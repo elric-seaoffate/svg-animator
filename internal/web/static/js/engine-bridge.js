@@ -2923,19 +2923,83 @@
       })) : [];
 
       const opticalRaw = raw.optical || {};
-      const optical = {
+      const numOr = (v, fb) => (v !== undefined && v !== null && v !== '' && !isNaN(Number(v))) ? Number(v) : fb;
+      const optical = Object.assign({}, opticalRaw, {
         type: String(opticalRaw.type || 'none'),
-        startBlur: Number(opticalRaw.startBlur) || 0,
-        endBlur: Number(opticalRaw.endBlur) || 0,
-        focusDur: Number(opticalRaw.focusDur) || 0,
+        mode: String(opticalRaw.mode || (opticalRaw.type === 'focus-pull' ? 'animated' : 'static')),
+        startDelay: numOr(opticalRaw.startDelay, 0),
+        focusDur: numOr(opticalRaw.focusDur, 0),
+        holdStart: numOr(opticalRaw.holdStart, 0),
+        holdEnd: numOr(opticalRaw.holdEnd, 0),
+        optLoop: String(opticalRaw.optLoop || 'inherit-camera'),
+        easing: String(opticalRaw.easing || 'ease-in-out'),
+        stops: Array.isArray(opticalRaw.stops) ? opticalRaw.stops : [],
+        focusRegionMode: String(opticalRaw.focusRegionMode || 'full-scene'),
+        startBlur: numOr(opticalRaw.startBlur, 0),
+        endBlur: numOr(opticalRaw.endBlur, 0),
+        focusPosX: numOr(opticalRaw.focusPosX, 50),
+        focusPosY: numOr(opticalRaw.focusPosY, 50),
+        focusRadius: numOr(opticalRaw.focusRadius, 30),
+        focusFeather: numOr(opticalRaw.focusFeather, 18),
+        focusAngle: numOr(opticalRaw.focusAngle, 0),
+        focusEndPosX: numOr(opticalRaw.focusEndPosX, 50),
+        focusEndPosY: numOr(opticalRaw.focusEndPosY, 50),
+        focusEndRadius: numOr(opticalRaw.focusEndRadius, 30),
+        focusEndFeather: numOr(opticalRaw.focusEndFeather, 18),
+        focusEndAngle: numOr(opticalRaw.focusEndAngle, 0),
         tsShape: String(opticalRaw.tsShape || 'horizontal'),
-        tsPosX: Number(opticalRaw.tsPosX) || 50,
-        tsPos: Number(opticalRaw.tsPos) || 50,
-        tsWidth: Number(opticalRaw.tsWidth) || 20,
-        tsBlur: Number(opticalRaw.tsBlur) || 12,
-        mbInt: Number(opticalRaw.mbInt) || 0,
-        mbAng: Number(opticalRaw.mbAng) || 0
-      };
+        tsPosX: numOr(opticalRaw.tsPosX, 50),
+        tsPos: numOr(opticalRaw.tsPos, 50),
+        tsAngle: numOr(opticalRaw.tsAngle, 0),
+        tsWidth: numOr(opticalRaw.tsWidth, 20),
+        tsFeather: numOr(opticalRaw.tsFeather, 15),
+        tsBlur: numOr(opticalRaw.tsBlur, 12),
+        tsEndPosX: numOr(opticalRaw.tsEndPosX, numOr(opticalRaw.tsPosX, 50)),
+        tsEndPos: numOr(opticalRaw.tsEndPos, numOr(opticalRaw.tsPos, 50)),
+        tsEndAngle: numOr(opticalRaw.tsEndAngle, numOr(opticalRaw.tsAngle, 0)),
+        tsEndWidth: numOr(opticalRaw.tsEndWidth, numOr(opticalRaw.tsWidth, 20)),
+        tsEndFeather: numOr(opticalRaw.tsEndFeather, numOr(opticalRaw.tsFeather, 15)),
+        tsEndBlur: numOr(opticalRaw.tsEndBlur, numOr(opticalRaw.tsBlur, 12)),
+        mbEnvelope: String(opticalRaw.mbEnvelope || 'start-to-end'),
+        mbRampRatio: numOr(opticalRaw.mbRampRatio, 0.35),
+        mbInt: numOr(opticalRaw.mbInt, 0),
+        mbAng: numOr(opticalRaw.mbAng, 0),
+        mbEndInt: numOr(opticalRaw.mbEndInt, numOr(opticalRaw.mbInt, 0)),
+        mbEndAng: numOr(opticalRaw.mbEndAng, numOr(opticalRaw.mbAng, 0)),
+        vigIntensity: numOr(opticalRaw.vigIntensity, 0.65),
+        vigRadius: numOr(opticalRaw.vigRadius, 65),
+        vigSoftness: numOr(opticalRaw.vigSoftness, 35),
+        vigRoundness: numOr(opticalRaw.vigRoundness, 1.0),
+        vigX: numOr(opticalRaw.vigX, 50),
+        vigY: numOr(opticalRaw.vigY, 50),
+        vigColor: String(opticalRaw.vigColor || '#000000'),
+        vigEndIntensity: numOr(opticalRaw.vigEndIntensity, numOr(opticalRaw.vigIntensity, 0.65)),
+        vigEndRadius: numOr(opticalRaw.vigEndRadius, numOr(opticalRaw.vigRadius, 65)),
+        vigEndSoftness: numOr(opticalRaw.vigEndSoftness, numOr(opticalRaw.vigSoftness, 35)),
+        vigEndRoundness: numOr(opticalRaw.vigEndRoundness, numOr(opticalRaw.vigRoundness, 1.0)),
+        vigEndX: numOr(opticalRaw.vigEndX, numOr(opticalRaw.vigX, 50)),
+        vigEndY: numOr(opticalRaw.vigEndY, numOr(opticalRaw.vigY, 50)),
+        vigEndColor: String(opticalRaw.vigEndColor || opticalRaw.vigColor || '#000000'),
+        cgBrightness: numOr(opticalRaw.cgBrightness, 1.0),
+        cgContrast: numOr(opticalRaw.cgContrast, 1.0),
+        cgSaturation: numOr(opticalRaw.cgSaturation, 1.0),
+        cgTintTemp: numOr(opticalRaw.cgTintTemp, 0),
+        cgEndBrightness: numOr(opticalRaw.cgEndBrightness, numOr(opticalRaw.cgBrightness, 1.0)),
+        cgEndContrast: numOr(opticalRaw.cgEndContrast, numOr(opticalRaw.cgContrast, 1.0)),
+        cgEndSaturation: numOr(opticalRaw.cgEndSaturation, numOr(opticalRaw.cgSaturation, 1.0)),
+        cgEndTintTemp: numOr(opticalRaw.cgEndTintTemp, numOr(opticalRaw.cgTintTemp, 0)),
+        caEnvelope: String(opticalRaw.caEnvelope || 'start-to-end'),
+        caOffset: numOr(opticalRaw.caOffset, 6),
+        caAngle: numOr(opticalRaw.caAngle, 0),
+        caEndOffset: numOr(opticalRaw.caEndOffset, numOr(opticalRaw.caOffset, 6)),
+        caEndAngle: numOr(opticalRaw.caEndAngle, numOr(opticalRaw.caAngle, 0)),
+        bloomThreshold: numOr(opticalRaw.bloomThreshold, 0.65),
+        bloomIntensity: numOr(opticalRaw.bloomIntensity, 0.85),
+        bloomRadius: numOr(opticalRaw.bloomRadius, 10),
+        bloomEndThreshold: numOr(opticalRaw.bloomEndThreshold, numOr(opticalRaw.bloomThreshold, 0.65)),
+        bloomEndIntensity: numOr(opticalRaw.bloomEndIntensity, numOr(opticalRaw.bloomIntensity, 0.85)),
+        bloomEndRadius: numOr(opticalRaw.bloomEndRadius, numOr(opticalRaw.bloomRadius, 10))
+      });
 
       const frameRaw = raw.frame || raw.overlays || {};
       const frame = {
@@ -3656,7 +3720,9 @@
 
       const optical = snap.optical || {};
       let optUpdate = { type: optical.type || 'none', active: false, isActive: false, blur: 0, filterAttr: '' };
-      if (optical.type === 'focus-pull') {
+      if (typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
+        optUpdate = window.Effects.evaluateOpticalAtTime(optical, timeSec, cDur, cam.camLoop || loop, width, height);
+      } else if (optical.type === 'focus-pull') {
         const fDur = optical.focusDur > 0 ? optical.focusDur : dur;
         const cyc = this._evaluateCycleJS(timeSec, 0, fDur, 0, snap.camera && snap.camera.camLoop || 'once');
         const easedP = this._solveCubicBezierJS(0.42, 0, 0.58, 1, cyc.progress);

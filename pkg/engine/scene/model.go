@@ -91,19 +91,122 @@ func (c *CameraConfig) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// OpticalConfig defines lens focus pull, tilt-shift, and motion blur parameters.
+// OpticalStop defines a timed focal or blur stage for multi-stop Focus Pull or Tilt-Shift sequences.
+type OpticalStop struct {
+	ID             string  `json:"id,omitempty"`
+	Blur           float64 `json:"blur"`
+	PosX           float64 `json:"posX"`
+	PosY           float64 `json:"posY"`
+	Width          float64 `json:"width,omitempty"`
+	Feather        float64 `json:"feather,omitempty"`
+	Angle          float64 `json:"angle,omitempty"`
+	TravelDuration float64 `json:"travelDur"`
+	HoldDuration   float64 `json:"holdDur"`
+	Easing         string  `json:"easing,omitempty"`
+}
+
+// OpticalCoordinationConfig reserves the Stage 18-M2 Camera Rig / Optical Effects coordination contract.
+type OpticalCoordinationConfig struct {
+	SyncTiming      string  `json:"syncTiming,omitempty"`      // "none" (default), "camera-move", "camera-stops"
+	FocalSpace      string  `json:"focalSpace,omitempty"`      // "viewport" (default), "scene", "camera-target"
+	TrackTargetType string  `json:"trackTargetType,omitempty"` // "none", "active-camera-stop", "node", "group", "lite", "image"
+	TrackTargetID   string  `json:"trackTargetId,omitempty"`
+	VelocityLink    bool    `json:"velocityLink,omitempty"`
+	VelocityGain    float64 `json:"velocityGain,omitempty"`
+	AutoDirection   bool    `json:"autoDirection,omitempty"`
+}
+
+// OpticalConfig defines Stage 18-M1 static and animated optical effect parameters across all 7 optical shaders.
 type OpticalConfig struct {
-	Type      string  `json:"type"` // "none", "focus-pull", "tilt-shift", "motion-blur"
-	StartBlur float64 `json:"startBlur"`
-	EndBlur   float64 `json:"endBlur"`
-	FocusDur  float64 `json:"focusDur"`
-	TSShape   string  `json:"tsShape,omitempty"` // "horizontal", "vertical", "radial"
-	TSPosX    float64 `json:"tsPosX,omitempty"`
-	TSPos     float64 `json:"tsPos,omitempty"`
-	TSWidth   float64 `json:"tsWidth,omitempty"`
-	TSBlur    float64 `json:"tsBlur,omitempty"`
-	MBInt     float64 `json:"mbInt,omitempty"`
-	MBAng     float64 `json:"mbAng,omitempty"`
+	Type       string                     `json:"type"`                 // "none", "focus-pull", "tilt-shift", "motion-blur", "vignette", "color-grade", "chromatic-aberration", "bloom"
+	Mode       string                     `json:"mode,omitempty"`       // "static" | "animated"
+	StartDelay float64                    `json:"startDelay,omitempty"` // 0 .. 300s
+	FocusDur   float64                    `json:"focusDur"`             // Active transition duration in seconds (0.1 .. 300s)
+	HoldStart  float64                    `json:"holdStart,omitempty"`  // Hold at start state after startDelay (0 .. 120s)
+	HoldEnd    float64                    `json:"holdEnd,omitempty"`    // Hold at end state (0 .. 120s)
+	OptLoop    string                     `json:"optLoop,omitempty"`    // "inherit-camera", "once", "loop", "pingpong"
+	Easing     string                     `json:"easing,omitempty"`     // "ease-in-out", "cinematic", "linear", "ease-out", "ease-in", "whip"
+	Stops      []OpticalStop              `json:"stops,omitempty"`      // Optional 2..6 timed stops for focus-pull or tilt-shift
+	Coord      *OpticalCoordinationConfig `json:"coord,omitempty"`      // Reserved for Stage 18-M2 camera/optics coordination
+
+	// 1. Extended Focus Pull ("focus-pull")
+	StartBlur       float64 `json:"startBlur"`
+	EndBlur         float64 `json:"endBlur"`
+	FocusRegionMode string  `json:"focusRegionMode,omitempty"` // "full-scene" (default), "radial-spot", "linear-band"
+	FocusPosX       float64 `json:"focusPosX,omitempty"`
+	FocusPosY       float64 `json:"focusPosY,omitempty"`
+	FocusRadius     float64 `json:"focusRadius,omitempty"`
+	FocusFeather    float64 `json:"focusFeather,omitempty"`
+	FocusAngle      float64 `json:"focusAngle,omitempty"`
+	FocusEndPosX    float64 `json:"focusEndPosX,omitempty"`
+	FocusEndPosY    float64 `json:"focusEndPosY,omitempty"`
+	FocusEndRadius  float64 `json:"focusEndRadius,omitempty"`
+	FocusEndFeather float64 `json:"focusEndFeather,omitempty"`
+	FocusEndAngle   float64 `json:"focusEndAngle,omitempty"`
+
+	// 2. Animated Tilt-Shift ("tilt-shift")
+	TSShape      string  `json:"tsShape,omitempty"` // "linear" / "horizontal" / "vertical" | "radial"
+	TSPosX       float64 `json:"tsPosX,omitempty"`
+	TSPos        float64 `json:"tsPos,omitempty"` // Pos Y (%)
+	TSWidth      float64 `json:"tsWidth,omitempty"`
+	TSFeather    float64 `json:"tsFeather,omitempty"`
+	TSAngle      float64 `json:"tsAngle,omitempty"`
+	TSBlur       float64 `json:"tsBlur,omitempty"`
+	TSEndPosX    float64 `json:"tsEndPosX,omitempty"`
+	TSEndPos     float64 `json:"tsEndPos,omitempty"`
+	TSEndWidth   float64 `json:"tsEndWidth,omitempty"`
+	TSEndFeather float64 `json:"tsEndFeather,omitempty"`
+	TSEndAngle   float64 `json:"tsEndAngle,omitempty"`
+	TSEndBlur    float64 `json:"tsEndBlur,omitempty"`
+
+	// 3. Directional Motion Blur ("motion-blur")
+	MBInt       float64 `json:"mbInt,omitempty"`
+	MBAng       float64 `json:"mbAng,omitempty"`
+	MBEndInt    float64 `json:"mbEndInt,omitempty"`
+	MBEndAng    float64 `json:"mbEndAng,omitempty"`
+	MBEnvelope  string  `json:"mbEnvelope,omitempty"`  // "start-to-end" (default) | "ramp-peak-ramp"
+	MBRampRatio float64 `json:"mbRampRatio,omitempty"` // 0.1 .. 0.5 (default 0.35)
+
+	// 4. Animated Vignette ("vignette")
+	VigIntensity    float64 `json:"vigIntensity,omitempty"`
+	VigEndIntensity float64 `json:"vigEndIntensity,omitempty"`
+	VigRadius       float64 `json:"vigRadius,omitempty"`
+	VigEndRadius    float64 `json:"vigEndRadius,omitempty"`
+	VigSoftness     float64 `json:"vigSoftness,omitempty"`
+	VigEndSoftness  float64 `json:"vigEndSoftness,omitempty"`
+	VigRoundness    float64 `json:"vigRoundness,omitempty"`
+	VigEndRoundness float64 `json:"vigEndRoundness,omitempty"`
+	VigX            float64 `json:"vigX,omitempty"`
+	VigY            float64 `json:"vigY,omitempty"`
+	VigEndX         float64 `json:"vigEndX,omitempty"`
+	VigEndY         float64 `json:"vigEndY,omitempty"`
+	VigColor        string  `json:"vigColor,omitempty"`
+	VigEndColor     string  `json:"vigEndColor,omitempty"`
+
+	// 5. Animated Colour Grading ("color-grade")
+	CGBrightness    float64 `json:"cgBrightness,omitempty"`
+	CGEndBrightness float64 `json:"cgEndBrightness,omitempty"`
+	CGContrast      float64 `json:"cgContrast,omitempty"`
+	CGEndContrast   float64 `json:"cgEndContrast,omitempty"`
+	CGSaturation    float64 `json:"cgSaturation,omitempty"`
+	CGEndSaturation float64 `json:"cgEndSaturation,omitempty"`
+	CGTintTemp      float64 `json:"cgTintTemp,omitempty"`
+	CGEndTintTemp   float64 `json:"cgEndTintTemp,omitempty"`
+
+	// 6. Animated Chromatic Aberration ("chromatic-aberration")
+	CAOffset    float64 `json:"caOffset,omitempty"`
+	CAEndOffset float64 `json:"caEndOffset,omitempty"`
+	CAAngle     float64 `json:"caAngle,omitempty"`
+	CAEndAngle  float64 `json:"caEndAngle,omitempty"`
+	CAEnvelope  string  `json:"caEnvelope,omitempty"` // "start-to-end" (default) | "ramp-peak-ramp"
+
+	// 7. Bounded Animated Bloom ("bloom")
+	BloomThreshold    float64 `json:"bloomThreshold,omitempty"`
+	BloomEndThreshold float64 `json:"bloomEndThreshold,omitempty"`
+	BloomIntensity    float64 `json:"bloomIntensity,omitempty"`
+	BloomEndIntensity float64 `json:"bloomEndIntensity,omitempty"`
+	BloomRadius       float64 `json:"bloomRadius,omitempty"`
+	BloomEndRadius    float64 `json:"bloomEndRadius,omitempty"`
 }
 
 // UnmarshalJSON supports both focusDur and duration aliases.

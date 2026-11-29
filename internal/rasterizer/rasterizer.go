@@ -747,6 +747,420 @@ const scrubberJS = `
 			}
 		}
 
+		function evaluateOpticalEasing(easing, p) {
+			if (p <= 0) return 0;
+			if (p >= 1) return 1;
+			const e = String(easing || 'ease-in-out').toLowerCase().trim();
+			if (e === 'linear') return p;
+			if (e === 'cinematic' || e === 'cinematic-smooth') return solveCubicBezier(0.22, 1.0, 0.36, 1.0, p);
+			if (e === 'ease-out') return solveCubicBezier(0.25, 1.0, 0.5, 1.0, p);
+			if (e === 'ease-in') return solveCubicBezier(0.42, 0.0, 1.0, 1.0, p);
+			if (e === 'whip') return solveCubicBezier(0.75, 0.0, 0.25, 1.0, p);
+			return solveCubicBezier(0.42, 0.0, 0.58, 1.0, p);
+		}
+
+		function lerpAngleShortest(degA, degB, u) {
+			const a = Number(degA) || 0;
+			const b = Number(degB) || 0;
+			const rad = (b - a) * (Math.PI / 180.0);
+			const delta = Math.atan2(Math.sin(rad), Math.cos(rad)) * (180.0 / Math.PI);
+			return a + delta * u;
+		}
+
+		function lerpColorLinearSRGB(hexA, hexB, u) {
+			function parseHex(str) {
+				let s = String(str || '#000000').trim().replace(/^#/, '');
+				if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+				if (s.length !== 6) return [0, 0, 0];
+				const r = parseInt(s.slice(0, 2), 16);
+				const g = parseInt(s.slice(2, 4), 16);
+				const b = parseInt(s.slice(4, 6), 16);
+				if (isNaN(r) || isNaN(g) || isNaN(b)) return [0, 0, 0];
+				return [r / 255.0, g / 255.0, b / 255.0];
+			}
+			const ca = String(hexA || '#000000');
+			const cb = String(hexB || ca);
+			if (u <= 0) return ca;
+			if (u >= 1) return cb;
+			const c1 = parseHex(ca);
+			const c2 = parseHex(cb);
+			const lr = Math.pow(c1[0], 2.2) * (1 - u) + Math.pow(c2[0], 2.2) * u;
+			const lg = Math.pow(c1[1], 2.2) * (1 - u) + Math.pow(c2[1], 2.2) * u;
+			const lb = Math.pow(c1[2], 2.2) * (1 - u) + Math.pow(c2[2], 2.2) * u;
+			function toHex(v) {
+				return Math.round(Math.pow(Math.max(0, Math.min(1, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0');
+			}
+			return '#' + toHex(lr) + toHex(lg) + toHex(lb);
+		}
+
+		function buildRegionalMaskDataURI(w, h, shape, posX, posY, widthPct, featherPct, angleDeg) {
+			const cw = Number(w) > 0 ? Number(w) : 1280;
+			const ch = Number(h) > 0 ? Number(h) : 720;
+			const wp = Number(widthPct) > 0 ? Number(widthPct) : 20;
+			const fp = Number(featherPct) > 0 ? Number(featherPct) : 15;
+			const cx = ((Number(posX) || 0) / 100.0) * cw;
+			const cy = ((Number(posY) || 0) / 100.0) * ch;
+			const halfW = wp / 2.0;
+			const cleanShape = String(shape || 'horizontal').toLowerCase().trim();
+			let svg = '';
+			if (cleanShape === 'radial' || cleanShape === 'radial-spot') {
+				const r = Math.max(10, Math.max(cw, ch) * 0.75);
+				const s1 = Math.max(0, Math.min(98, halfW));
+				const s2 = Math.max(s1 + 1.0, Math.min(100, halfW + fp));
+				svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + Math.round(cw) + ' ' + Math.round(ch) + '" width="' + Math.round(cw) + '" height="' + Math.round(ch) + '"><defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) + '" r="' + r.toFixed(2) + '"><stop offset="0%" stop-color="white" stop-opacity="0"/><stop offset="' + s1.toFixed(2) + '%" stop-color="white" stop-opacity="0"/><stop offset="' + s2.toFixed(2) + '%" stop-color="white" stop-opacity="1"/><stop offset="100%" stop-color="white" stop-opacity="1"/></radialGradient></defs><rect width="' + Math.round(cw) + '" height="' + Math.round(ch) + '" fill="url(#g)"/></svg>';
+			} else {
+				let effAngle = Number(angleDeg) || 0;
+				if (cleanShape === 'vertical' && Math.abs(effAngle) < 1e-4) effAngle = 90.0;
+				const span = Math.max(100, Math.hypot(cw, ch) * 1.15);
+				const s1 = Math.max(0, Math.min(100, 50.0 - halfW - fp));
+				const s2 = Math.max(s1, Math.min(100, 50.0 - halfW));
+				const s3 = Math.max(s2, Math.min(100, 50.0 + halfW));
+				const s4 = Math.max(s3, Math.min(100, 50.0 + halfW + fp));
+				svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + Math.round(cw) + ' ' + Math.round(ch) + '" width="' + Math.round(cw) + '" height="' + Math.round(ch) + '"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="' + cx.toFixed(2) + '" y1="' + (cy - span * 0.5).toFixed(2) + '" x2="' + cx.toFixed(2) + '" y2="' + (cy + span * 0.5).toFixed(2) + '" gradientTransform="rotate(' + effAngle.toFixed(2) + ', ' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')"><stop offset="0%" stop-color="white" stop-opacity="1"/><stop offset="' + s1.toFixed(2) + '%" stop-color="white" stop-opacity="1"/><stop offset="' + s2.toFixed(2) + '%" stop-color="white" stop-opacity="0"/><stop offset="' + s3.toFixed(2) + '%" stop-color="white" stop-opacity="0"/><stop offset="' + s4.toFixed(2) + '%" stop-color="white" stop-opacity="1"/><stop offset="100%" stop-color="white" stop-opacity="1"/></linearGradient></defs><rect width="' + Math.round(cw) + '" height="' + Math.round(ch) + '" fill="url(#g)"/></svg>';
+			}
+			return 'data:image/svg+xml;base64,' + btoa(svg);
+		}
+
+		function evaluateOpticalSceneAtTime(sec) {
+			const optRoot = document.querySelector('#opt-filter-root[data-sva-optical-config]');
+			if (!optRoot) return;
+			let opt;
+			try {
+				opt = JSON.parse(optRoot.getAttribute('data-sva-optical-config') || '{}');
+			} catch (_) {
+				return;
+			}
+			if (!opt || !opt.type || opt.type === 'none') return;
+
+			document.querySelectorAll(
+				'#opt-focus animate, #opt-ts-blur animate, #opt-mb-blur animate, #opt-mb-outer > animateTransform, #opt-mb-inner > animateTransform, #opt-vignette-grad animate, #opt-grade animate, #opt-chroma animate, #opt-bloom animate'
+			).forEach(el => el.remove());
+
+			const camDur = parseFloat(optRoot.getAttribute('data-cam-duration')) || 7.0;
+			const camLoop = optRoot.getAttribute('data-cam-loop') || 'once';
+			const w = parseFloat(optRoot.getAttribute('data-canvas-w')) || 1280;
+			const h = parseFloat(optRoot.getAttribute('data-canvas-h')) || 720;
+
+			const rawMode = String(opt.mode || '').toLowerCase().trim();
+			const mode = (rawMode === 'animated' || rawMode === 'static') ? rawMode : (opt.type === 'focus-pull' ? 'animated' : 'static');
+			const delay = Math.max(0, Number(opt.startDelay) || 0);
+			const dur = Math.max(0.1, Number(opt.focusDur) > 0 ? Number(opt.focusDur) : camDur);
+			const h0 = Math.max(0, Number(opt.holdStart) || 0);
+			const h1 = Math.max(0, Number(opt.holdEnd) || 0);
+			let loopMode = String(opt.optLoop || '').toLowerCase().trim();
+			if (!loopMode || loopMode === 'inherit-camera') loopMode = String(camLoop || 'once').toLowerCase().trim() || 'once';
+			const easing = opt.easing || 'ease-in-out';
+
+			let u = 0;
+			let rawP = 0;
+			if (mode === 'animated' && sec >= delay) {
+				const elapsed = sec - delay;
+				if (loopMode === 'pingpong') {
+					if (h0 === 0 && h1 === 0) {
+						const totalCycle = dur * 2.0;
+						const rem = (elapsed % totalCycle) / dur;
+						if (rem <= 1.0) { rawP = Math.max(0, Math.min(1, rem)); u = evaluateOpticalEasing(easing, rawP); }
+						else { const rev = Math.max(0, Math.min(1, rem - 1.0)); rawP = 1.0 - rev; u = 1.0 - evaluateOpticalEasing(easing, rev); }
+					} else {
+						const totalCycle = h0 + dur + h1 + dur;
+						const rem = elapsed % totalCycle;
+						if (rem <= h0) { u = 0; rawP = 0; }
+						else if (rem < h0 + dur) { rawP = (rem - h0) / dur; u = evaluateOpticalEasing(easing, rawP); }
+						else if (rem <= h0 + dur + h1) { u = 1; rawP = 1; }
+						else { const rev = (rem - (h0 + dur + h1)) / dur; rawP = Math.max(0, Math.min(1, 1.0 - rev)); u = 1.0 - evaluateOpticalEasing(easing, rev); }
+					}
+				} else if (loopMode === 'loop') {
+					const passSpan = h0 + dur + h1;
+					const rem = elapsed % passSpan;
+					if (rem <= h0) { u = 0; rawP = 0; }
+					else if (rem < h0 + dur) { rawP = (rem - h0) / dur; u = evaluateOpticalEasing(easing, rawP); }
+					else { u = 1; rawP = 1; }
+				} else {
+					if (elapsed <= h0) { u = 0; rawP = 0; }
+					else if (elapsed < h0 + dur) { rawP = (elapsed - h0) / dur; u = evaluateOpticalEasing(easing, rawP); }
+					else { u = 1; rawP = 1; }
+				}
+			}
+
+			function evalEnv(rp, ratio) {
+				if (rp <= 0 || rp >= 1) return 0;
+				let r = Number(ratio) > 0 ? Number(ratio) : 0.35;
+				r = Math.max(0.05, Math.min(0.49, r));
+				if (rp < r) return evaluateOpticalEasing(easing, rp / r);
+				if (rp <= 1.0 - r) return 1.0;
+				return 1.0 - evaluateOpticalEasing(easing, (rp - (1.0 - r)) / r);
+			}
+
+			function evalStops(stops) {
+				const s0 = stops[0];
+				if (stops.length === 1 || sec < delay) {
+					return { blur: Number(s0.blur) || 0, posX: Number(s0.posX) || 50, posY: Number(s0.posY) || 50, width: Number(s0.width) || 20, feather: Number(s0.feather) || 15, angle: Number(s0.angle) || 0 };
+				}
+				const elapsed = sec - delay;
+				const sh0 = Math.max(0, Number(s0.holdDur) || 0);
+				let totalForward = sh0;
+				for (let i = 1; i < stops.length; i++) {
+					totalForward += (Number(stops[i].travelDur) > 0 ? Number(stops[i].travelDur) : 1.0) + Math.max(0, Number(stops[i].holdDur) || 0);
+				}
+				let localSec = elapsed;
+				if (loopMode === 'pingpong') {
+					const cyc = totalForward * 2.0;
+					const rem = elapsed % cyc;
+					localSec = rem <= totalForward ? rem : (cyc - rem);
+				} else if (loopMode === 'loop') {
+					localSec = elapsed % totalForward;
+				} else if (elapsed >= totalForward) {
+					const last = stops[stops.length - 1];
+					return { blur: Number(last.blur) || 0, posX: Number(last.posX) || 50, posY: Number(last.posY) || 50, width: Number(last.width) || 20, feather: Number(last.feather) || 15, angle: Number(last.angle) || 0 };
+				}
+				if (localSec <= sh0) {
+					return { blur: Number(s0.blur) || 0, posX: Number(s0.posX) || 50, posY: Number(s0.posY) || 50, width: Number(s0.width) || 20, feather: Number(s0.feather) || 15, angle: Number(s0.angle) || 0 };
+				}
+				let cursor = sh0;
+				for (let i = 1; i < stops.length; i++) {
+					const prev = stops[i - 1];
+					const curr = stops[i];
+					const td = Number(curr.travelDur) > 0 ? Number(curr.travelDur) : 1.0;
+					const hd = Math.max(0, Number(curr.holdDur) || 0);
+					if (localSec < cursor + td) {
+						const su = evaluateOpticalEasing(curr.easing || easing, (localSec - cursor) / td);
+						return {
+							blur: (Number(prev.blur) || 0) + ((Number(curr.blur) || 0) - (Number(prev.blur) || 0)) * su,
+							posX: (Number(prev.posX) || 50) + ((Number(curr.posX) || 50) - (Number(prev.posX) || 50)) * su,
+							posY: (Number(prev.posY) || 50) + ((Number(curr.posY) || 50) - (Number(prev.posY) || 50)) * su,
+							width: (Number(prev.width) || 20) + ((Number(curr.width) || 20) - (Number(prev.width) || 20)) * su,
+							feather: (Number(prev.feather) || 15) + ((Number(curr.feather) || 15) - (Number(prev.feather) || 15)) * su,
+							angle: lerpAngleShortest(prev.angle || 0, curr.angle || 0, su)
+						};
+					}
+					cursor += td;
+					if (localSec <= cursor + hd) {
+						return { blur: Number(curr.blur) || 0, posX: Number(curr.posX) || 50, posY: Number(curr.posY) || 50, width: Number(curr.width) || 20, feather: Number(curr.feather) || 15, angle: Number(curr.angle) || 0 };
+					}
+					cursor += hd;
+				}
+				const last = stops[stops.length - 1];
+				return { blur: Number(last.blur) || 0, posX: Number(last.posX) || 50, posY: Number(last.posY) || 50, width: Number(last.width) || 20, feather: Number(last.feather) || 15, angle: Number(last.angle) || 0 };
+			}
+
+			if (opt.type === 'focus-pull') {
+				const regMode = String(opt.focusRegionMode || 'full-scene').toLowerCase().trim() || 'full-scene';
+				let curBlur, posX, posY, rad, feather, ang;
+				if (mode === 'animated' && Array.isArray(opt.stops) && opt.stops.length >= 2) {
+					const r = evalStops(opt.stops);
+					curBlur = r.blur; posX = r.posX; posY = r.posY; rad = r.width; feather = r.feather; ang = r.angle;
+				} else {
+					const sb = Number(opt.startBlur) || 0;
+					const eb = mode === 'static' ? sb : (Number(opt.endBlur) || 0);
+					curBlur = sb + (eb - sb) * u;
+					const sx = opt.focusPosX !== undefined ? Number(opt.focusPosX) : 50;
+					const sy = opt.focusPosY !== undefined ? Number(opt.focusPosY) : 50;
+					const sr = Number(opt.focusRadius) > 0 ? Number(opt.focusRadius) : 30;
+					const sf = Number(opt.focusFeather) > 0 ? Number(opt.focusFeather) : 18;
+					const sa = Number(opt.focusAngle) || 0;
+					const ex = opt.focusEndPosX !== undefined ? Number(opt.focusEndPosX) : sx;
+					const ey = opt.focusEndPosY !== undefined ? Number(opt.focusEndPosY) : sy;
+					const er = Number(opt.focusEndRadius) > 0 ? Number(opt.focusEndRadius) : sr;
+					const ef = Number(opt.focusEndFeather) > 0 ? Number(opt.focusEndFeather) : sf;
+					const ea = opt.focusEndAngle !== undefined ? Number(opt.focusEndAngle) : sa;
+					posX = sx + (ex - sx) * u; posY = sy + (ey - sy) * u; rad = sr + (er - sr) * u; feather = sf + (ef - sf) * u; ang = lerpAngleShortest(sa, ea, u);
+				}
+				curBlur = Math.max(0, curBlur);
+				if (curBlur < 0.05) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-focus)');
+				const fe = document.querySelector('#opt-focus-fe-blur') || document.querySelector('#opt-focus feGaussianBlur');
+				if (fe) fe.setAttribute('stdDeviation', curBlur.toFixed(2));
+				if (regMode === 'radial-spot' || regMode === 'linear-band') {
+					const fm = document.querySelector('#opt-focus-fe-mask');
+					if (fm) fm.setAttribute('href', buildRegionalMaskDataURI(w, h, regMode === 'linear-band' ? 'linear' : 'radial', posX, posY, rad, feather, ang));
+				}
+			} else if (opt.type === 'tilt-shift') {
+				const shape = opt.tsShape || 'horizontal';
+				let curBlur, posX, posY, widthPct, featherPct, ang;
+				if (mode === 'animated' && Array.isArray(opt.stops) && opt.stops.length >= 2) {
+					const r = evalStops(opt.stops);
+					curBlur = r.blur; posX = r.posX; posY = r.posY; widthPct = r.width; featherPct = r.feather; ang = r.angle;
+				} else {
+					const sb = Number(opt.tsBlur != null ? opt.tsBlur : 12);
+					const eb = mode === 'static' ? sb : Number(opt.tsEndBlur != null ? opt.tsEndBlur : sb);
+					const sx = Number(opt.tsPosX != null ? opt.tsPosX : 50);
+					const sy = Number(opt.tsPos != null ? opt.tsPos : 50);
+					const sw = Number(opt.tsWidth) > 0 ? Number(opt.tsWidth) : 20;
+					const sf = Number(opt.tsFeather) > 0 ? Number(opt.tsFeather) : 15;
+					let sa = Number(opt.tsAngle) || 0;
+					if (shape === 'vertical' && Math.abs(sa) < 1e-4) sa = 90;
+					const ex = Number(opt.tsEndPosX != null ? opt.tsEndPosX : sx);
+					const ey = Number(opt.tsEndPos != null ? opt.tsEndPos : sy);
+					const ew = Number(opt.tsEndWidth) > 0 ? Number(opt.tsEndWidth) : sw;
+					const ef = Number(opt.tsEndFeather) > 0 ? Number(opt.tsEndFeather) : sf;
+					let ea = Number(opt.tsEndAngle != null ? opt.tsEndAngle : sa);
+					if (shape === 'vertical' && Math.abs(ea) < 1e-4 && Math.abs(Number(opt.tsAngle) || 0) < 1e-4) ea = 90;
+					curBlur = sb + (eb - sb) * u; posX = sx + (ex - sx) * u; posY = sy + (ey - sy) * u; widthPct = sw + (ew - sw) * u; featherPct = sf + (ef - sf) * u; ang = lerpAngleShortest(sa, ea, u);
+				}
+				curBlur = Math.max(0, curBlur);
+				if (curBlur < 0.05) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-ts-blur)');
+				const fe = document.querySelector('#opt-ts-fe-blur') || document.querySelector('#opt-ts-blur feGaussianBlur');
+				if (fe) fe.setAttribute('stdDeviation', curBlur.toFixed(2));
+				const fm = document.querySelector('#opt-ts-fe-mask');
+				if (fm) fm.setAttribute('href', buildRegionalMaskDataURI(w, h, shape, posX, posY, widthPct, featherPct, ang));
+			} else if (opt.type === 'motion-blur') {
+				const sb = Number(opt.mbInt) || 0;
+				const eb = Number(opt.mbEndInt != null ? opt.mbEndInt : sb);
+				const sa = Number(opt.mbAng) || 0;
+				const ea = Number(opt.mbEndAng != null ? opt.mbEndAng : sa);
+				let curInt = sb;
+				let curAng = sa;
+				if (mode === 'animated') {
+					curAng = lerpAngleShortest(sa, ea, u);
+					if (String(opt.mbEnvelope || '').toLowerCase() === 'ramp-peak-ramp') curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
+					else curInt = sb + (eb - sb) * u;
+				}
+				curInt = Math.max(0, curInt);
+				if (curInt < 0.05) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-mb-blur)');
+				const fe = document.querySelector('#opt-mb-fe-blur') || document.querySelector('#opt-mb-blur feGaussianBlur');
+				if (fe) fe.setAttribute('stdDeviation', curInt.toFixed(2) + ' 0');
+				const cx = (w * 0.5).toFixed(2);
+				const cy = (h * 0.5).toFixed(2);
+				const outerG = document.querySelector('#opt-mb-outer');
+				const innerG = document.querySelector('#opt-mb-inner');
+				if (outerG) outerG.setAttribute('transform', 'rotate(' + curAng.toFixed(2) + ', ' + cx + ', ' + cy + ')');
+				if (innerG) innerG.setAttribute('transform', 'rotate(' + (-curAng).toFixed(2) + ', ' + cx + ', ' + cy + ')');
+			} else if (opt.type === 'vignette') {
+				const sInt = opt.vigIntensity != null ? Number(opt.vigIntensity) : 0.65;
+				const eInt = mode === 'static' ? sInt : (opt.vigEndIntensity != null ? Number(opt.vigEndIntensity) : sInt);
+				const sRad = Number(opt.vigRadius) > 0 ? Number(opt.vigRadius) : 65;
+				const eRad = mode === 'static' ? sRad : (Number(opt.vigEndRadius) > 0 ? Number(opt.vigEndRadius) : sRad);
+				const sSoft = Number(opt.vigSoftness) > 0 ? Number(opt.vigSoftness) : 35;
+				const eSoft = mode === 'static' ? sSoft : (Number(opt.vigEndSoftness) > 0 ? Number(opt.vigEndSoftness) : sSoft);
+				const sRnd = Number(opt.vigRoundness) > 0 ? Number(opt.vigRoundness) : 1.0;
+				const eRnd = mode === 'static' ? sRnd : (Number(opt.vigEndRoundness) > 0 ? Number(opt.vigEndRoundness) : sRnd);
+				const sx = opt.vigX != null ? Number(opt.vigX) : 50;
+				const ex = mode === 'static' ? sx : (opt.vigEndX != null ? Number(opt.vigEndX) : sx);
+				const sy = opt.vigY != null ? Number(opt.vigY) : 50;
+				const ey = mode === 'static' ? sy : (opt.vigEndY != null ? Number(opt.vigEndY) : sy);
+				const sCol = opt.vigColor || '#000000';
+				const eCol = mode === 'static' ? sCol : (opt.vigEndColor || sCol);
+
+				const curInt = Math.max(0, Math.min(1, sInt + (eInt - sInt) * u));
+				const curRad = sRad + (eRad - sRad) * u;
+				const curSoft = sSoft + (eSoft - sSoft) * u;
+				const curRnd = sRnd + (eRnd - sRnd) * u;
+				const curX = sx + (ex - sx) * u;
+				const curY = sy + (ey - sy) * u;
+				const curCol = lerpColorLinearSRGB(sCol, eCol, u);
+				const inner = Math.max(0, Math.min(98, curRad - curSoft * 0.65));
+				const outer = Math.max(inner + 2, Math.min(100, curRad + curSoft * 0.35));
+
+				const vigRect = document.querySelector('#opt-vignette-overlay');
+				if (vigRect) vigRect.style.display = curInt < 0.005 ? 'none' : '';
+				const vigGrad = document.querySelector('#opt-vignette-grad');
+				if (vigGrad) {
+					const cx = (curX / 100.0) * w;
+					const cy = (curY / 100.0) * h;
+					const baseR = Math.max(10, Math.hypot(w, h) * 0.5);
+					const natSX = (w / Math.SQRT2) / baseR;
+					const natSY = (h / Math.SQRT2) / baseR;
+					let sxScale = natSX;
+					let syScale = natSY;
+					if (curRnd >= 1.0) {
+						const blend = Math.min(1.0, curRnd - 1.0);
+						sxScale = natSX + (1.0 - natSX) * blend;
+						syScale = natSY + (1.0 - natSY) * blend;
+					} else {
+						const factor = Math.max(0.35, curRnd);
+						if (natSX < natSY) sxScale = natSX * factor;
+						else syScale = natSY * factor;
+					}
+					vigGrad.setAttribute('cx', cx.toFixed(2));
+					vigGrad.setAttribute('cy', cy.toFixed(2));
+					vigGrad.setAttribute('gradientTransform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ') scale(' + sxScale.toFixed(4) + ', ' + syScale.toFixed(4) + ') translate(' + (-cx).toFixed(2) + ', ' + (-cy).toFixed(2) + ')');
+				}
+				const sInner = document.querySelector('#opt-vig-stop-inner');
+				const sOuter = document.querySelector('#opt-vig-stop-outer');
+				const sEdge = document.querySelector('#opt-vig-stop-edge');
+				if (sInner) { sInner.setAttribute('offset', inner.toFixed(2) + '%'); sInner.setAttribute('stop-color', curCol); }
+				if (sOuter) { sOuter.setAttribute('offset', outer.toFixed(2) + '%'); sOuter.setAttribute('stop-color', curCol); sOuter.setAttribute('stop-opacity', curInt.toFixed(3)); }
+				if (sEdge) { sEdge.setAttribute('stop-color', curCol); sEdge.setAttribute('stop-opacity', curInt.toFixed(3)); }
+			} else if (opt.type === 'color-grade') {
+				const sb = Number(opt.cgBrightness) > 0 ? Number(opt.cgBrightness) : 1.0;
+				const eb = mode === 'static' ? sb : (Number(opt.cgEndBrightness) > 0 ? Number(opt.cgEndBrightness) : sb);
+				const sc = Number(opt.cgContrast) > 0 ? Number(opt.cgContrast) : 1.0;
+				const ec = mode === 'static' ? sc : (Number(opt.cgEndContrast) > 0 ? Number(opt.cgEndContrast) : sc);
+				const ss = opt.cgSaturation != null ? Math.max(0, Number(opt.cgSaturation)) : 1.0;
+				const es = mode === 'static' ? ss : (opt.cgEndSaturation != null ? Math.max(0, Number(opt.cgEndSaturation)) : ss);
+				const stmp = Number(opt.cgTintTemp) || 0;
+				const etmp = mode === 'static' ? stmp : (opt.cgEndTintTemp != null ? Number(opt.cgEndTintTemp) : stmp);
+
+				const curB = sb + (eb - sb) * u;
+				const curC = sc + (ec - sc) * u;
+				const curS = ss + (es - ss) * u;
+				const curT = stmp + (etmp - stmp) * u;
+				const t = Math.max(-1, Math.min(1, curT / 100.0));
+				const sr = Math.max(0, curB * curC * (1.0 + 0.35 * t));
+				const sg = Math.max(0, curB * curC * (1.0 + 0.05 * t));
+				const sblue = Math.max(0, curB * curC * (1.0 - 0.35 * t));
+				const icpt = (0.5 * (1.0 - curC)).toFixed(3);
+				const neutral = Math.abs(curB - 1) < 0.005 && Math.abs(curC - 1) < 0.005 && Math.abs(curS - 1) < 0.005 && Math.abs(curT) < 0.2;
+				if (neutral) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-grade)');
+				const satEl = document.querySelector('#opt-cg-sat');
+				if (satEl) satEl.setAttribute('values', curS.toFixed(3));
+				const rEl = document.querySelector('#opt-cg-r');
+				const gEl = document.querySelector('#opt-cg-g');
+				const bEl = document.querySelector('#opt-cg-b');
+				if (rEl) { rEl.setAttribute('slope', sr.toFixed(3)); rEl.setAttribute('intercept', icpt); }
+				if (gEl) { gEl.setAttribute('slope', sg.toFixed(3)); gEl.setAttribute('intercept', icpt); }
+				if (bEl) { bEl.setAttribute('slope', sblue.toFixed(3)); bEl.setAttribute('intercept', icpt); }
+			} else if (opt.type === 'chromatic-aberration') {
+				const so = Number(opt.caOffset) || 0;
+				const eo = Number(opt.caEndOffset != null ? opt.caEndOffset : so);
+				const sa = Number(opt.caAngle) || 0;
+				const ea = Number(opt.caEndAngle != null ? opt.caEndAngle : sa);
+				let curOff = so;
+				let curAng = sa;
+				if (mode === 'animated') {
+					curAng = lerpAngleShortest(sa, ea, u);
+					if (String(opt.caEnvelope || '').toLowerCase() === 'ramp-peak-ramp') curOff = Math.max(so, eo) * evalEnv(rawP, opt.mbRampRatio);
+					else curOff = so + (eo - so) * u;
+				}
+				curOff = Math.max(0, Math.min(20, curOff));
+				if (curOff < 0.05) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-chroma)');
+				const rad = curAng * (Math.PI / 180.0);
+				const dx = curOff * Math.cos(rad);
+				const dy = curOff * Math.sin(rad);
+				const rOff = document.querySelector('#opt-ca-r-off');
+				const bOff = document.querySelector('#opt-ca-b-off');
+				if (rOff) { rOff.setAttribute('dx', dx.toFixed(2)); rOff.setAttribute('dy', dy.toFixed(2)); }
+				if (bOff) { bOff.setAttribute('dx', (-dx).toFixed(2)); bOff.setAttribute('dy', (-dy).toFixed(2)); }
+			} else if (opt.type === 'bloom') {
+				const sThr = Number(opt.bloomThreshold) > 0 ? Number(opt.bloomThreshold) : 0.65;
+				const eThr = mode === 'static' ? sThr : (Number(opt.bloomEndThreshold) > 0 ? Number(opt.bloomEndThreshold) : sThr);
+				const sInt = opt.bloomIntensity != null ? Number(opt.bloomIntensity) : 0.85;
+				const eInt = mode === 'static' ? sInt : (opt.bloomEndIntensity != null ? Number(opt.bloomEndIntensity) : sInt);
+				const sRad = opt.bloomRadius != null ? Number(opt.bloomRadius) : 10;
+				const eRad = mode === 'static' ? sRad : (opt.bloomEndRadius != null ? Number(opt.bloomEndRadius) : sRad);
+
+				const curThr = Math.max(0.3, Math.min(0.95, sThr + (eThr - sThr) * u));
+				const curInt = Math.max(0, Math.min(2.0, sInt + (eInt - sInt) * u));
+				const curRad = Math.max(0, Math.min(24, sRad + (eRad - sRad) * u));
+				if (curInt < 0.01 || curRad < 0.05) optRoot.removeAttribute('filter');
+				else optRoot.setAttribute('filter', 'url(#opt-bloom)');
+				const gain = curInt / Math.max(0.08, 1.05 - curThr);
+				const off = -curThr * gain;
+				const ar = 0.299 * gain;
+				const ag = 0.587 * gain;
+				const ab = 0.114 * gain;
+				const mat = gain.toFixed(3) + ' 0 0 0 ' + off.toFixed(3) + '  0 ' + gain.toFixed(3) + ' 0 0 ' + off.toFixed(3) + '  0 0 ' + gain.toFixed(3) + ' 0 ' + off.toFixed(3) + '  ' + ar.toFixed(3) + ' ' + ag.toFixed(3) + ' ' + ab.toFixed(3) + ' 0 ' + off.toFixed(3);
+				const thrEl = document.querySelector('#opt-bloom-thresh');
+				const blrEl = document.querySelector('#opt-bloom-blur');
+				if (thrEl) thrEl.setAttribute('values', mat);
+				if (blrEl) blrEl.setAttribute('stdDeviation', curRad.toFixed(2));
+			}
+		}
+
 		function setAnimTime(ms) {
 			initDeterministicScene();
 			const sec = ms / 1000.0;
@@ -780,8 +1194,11 @@ const scrubberJS = `
 				evaluateTextLiteAtTime(g, ms);
 			});
 
-			document.querySelectorAll('filter animate, filter animateTransform, mask animate, mask animateTransform').forEach(anim => {
+			evaluateOpticalSceneAtTime(sec);
+
+			document.querySelectorAll('filter animate, filter animateTransform, mask animate, mask animateTransform, linearGradient animate, linearGradient animateTransform, radialGradient animate, radialGradient animateTransform').forEach(anim => {
 				const parent = anim.parentElement;
+				if (!parent) return;
 				const attr = anim.getAttribute('attributeName');
 				if (anim.getAttribute('begin') === 'indefinite' || isStoppedByPlayFalse(anim)) return;
 				let durAttr = anim.getAttribute('dur') || '';
@@ -865,20 +1282,31 @@ const scrubberJS = `
 				}
 
 				if (fromAttr != null && toAttr != null) {
+					if (calcMode === 'discrete') {
+						parent.setAttribute(attr, segProgress >= 1.0 ? toAttr : fromAttr);
+						return;
+					}
 					const fromParts = fromAttr.split(/[\s,]+/);
 					const toParts = toAttr.split(/[\s,]+/);
 					
 					let resultVals = [];
 					for (let i = 0; i < fromParts.length; i++) {
 						const f = parseFloat(fromParts[i]);
-						const t = parseFloat(toParts[i] || toParts[0]);
+						const t = parseFloat(toParts[i] !== undefined ? toParts[i] : toParts[0]);
 						if (!isNaN(f) && !isNaN(t)) {
 							const val = f + (t - f) * segProgress;
 							resultVals.push(val.toFixed(4));
 						}
 					}
 					if (resultVals.length > 0) {
-						parent.setAttribute(attr, resultVals.join(' '));
+						if (anim.tagName && anim.tagName.toLowerCase() === 'animatetransform') {
+							const tType = anim.getAttribute('type') || 'translate';
+							parent.setAttribute(attr, tType + '(' + resultVals.join(', ') + ')');
+						} else {
+							parent.setAttribute(attr, resultVals.join(' '));
+						}
+					} else {
+						parent.setAttribute(attr, segProgress >= 0.5 ? toAttr : fromAttr);
 					}
 				}
 			});

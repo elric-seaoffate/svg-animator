@@ -6315,17 +6315,291 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  let activeOptStateTab = 'start'; // 'start' | 'end'
+
+  function getOptStopsArray() {
+    const inp = document.getElementById('optStopsJsonInput');
+    if (!inp || !inp.value) return [];
+    try {
+      const parsed = JSON.parse(inp.value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function setOptStopsArray(stopsArr, shouldRecord = true) {
+    const clean = Array.isArray(stopsArr) ? stopsArr.slice(0, 6) : [];
+    const jsonStr = JSON.stringify(clean);
+    const inp = document.getElementById('optStopsJsonInput');
+    if (inp) inp.value = jsonStr;
+    if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+      window.SceneState.setControl('optStopsJsonInput', jsonStr);
+    }
+    renderOptStopsUI();
+    render();
+    if (shouldRecord) recordDebounced();
+  }
+
+  function renderOptStopsUI() {
+    const listEl = document.getElementById('optStopsListContainer');
+    const badgeEl = document.getElementById('optStopsCountBadge');
+    const clearBtn = document.getElementById('btnClearOptStops');
+    const addBtn = document.getElementById('btnAddOptStop');
+    if (!listEl) return;
+    const stops = getOptStopsArray();
+    if (badgeEl) badgeEl.textContent = String(stops.length);
+    if (clearBtn) clearBtn.style.display = stops.length > 0 ? 'inline-block' : 'none';
+    if (addBtn) addBtn.disabled = stops.length >= 6;
+    listEl.innerHTML = '';
+
+    stops.forEach((st, idx) => {
+      const card = document.createElement('div');
+      card.className = 'opt-stop-card';
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:0.68rem; color:#79c0ff; font-weight:600;';
+      const title = document.createElement('span');
+      title.textContent = idx === 0 ? `Stop #1 (Initial State)` : `Stop #${idx + 1}`;
+      hdr.appendChild(title);
+      if (stops.length > 2) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'mini-panel-btn';
+        rm.style.cssText = 'font-size:0.64rem; padding:0 5px; color:#f85149;';
+        rm.textContent = '✕';
+        rm.title = 'Remove this focus stop';
+        rm.addEventListener('click', () => {
+          const next = getOptStopsArray();
+          next.splice(idx, 1);
+          setOptStopsArray(next, true);
+        });
+        hdr.appendChild(rm);
+      }
+      card.appendChild(hdr);
+
+      const grid = document.createElement('div');
+      grid.className = 'opt-stop-grid';
+      const mkField = (lblText, prop, min, max, step, fallback) => {
+        const lbl = document.createElement('label');
+        lbl.textContent = lblText;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.step = String(step);
+        inp.value = String(st[prop] != null ? st[prop] : fallback);
+        inp.addEventListener('input', () => {
+          const next = getOptStopsArray();
+          if (next[idx]) {
+            next[idx][prop] = parseFloat(inp.value) || 0;
+            const jsonStr = JSON.stringify(next);
+            const hidden = document.getElementById('optStopsJsonInput');
+            if (hidden) hidden.value = jsonStr;
+            if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+              window.SceneState.setControl('optStopsJsonInput', jsonStr);
+            }
+            render();
+            recordDebounced();
+          }
+        });
+        lbl.appendChild(inp);
+        return lbl;
+      };
+
+      grid.appendChild(mkField('Blur (px)', 'blur', 0, 50, 0.5, 10));
+      grid.appendChild(mkField('Pos X (%)', 'posX', 0, 100, 1, 50));
+      grid.appendChild(mkField('Pos Y (%)', 'posY', 0, 100, 1, 50));
+      grid.appendChild(mkField('Size (%)', 'width', 5, 100, 1, 25));
+      if (idx > 0) {
+        grid.appendChild(mkField('Move (s)', 'travelDur', 0.1, 60, 0.1, 1.2));
+      }
+      grid.appendChild(mkField('Hold (s)', 'holdDur', 0, 60, 0.1, 0.5));
+      card.appendChild(grid);
+      listEl.appendChild(card);
+    });
+  }
+
+  function syncOpticalPanelVisibility() {
+    const v = document.getElementById('effectSelect')?.value || 'none';
+    const modeSel = document.getElementById('optModeSelect');
+    const mode = modeSel ? modeSel.value : (v === 'focus-pull' ? 'animated' : 'static');
+    const isAnim = v !== 'none' && mode === 'animated';
+
+    const setDisp = (id, show, dispType = 'block') => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = show ? dispType : 'none';
+    };
+
+    setDisp('panel-opt-mode-bar', v !== 'none');
+    setDisp('optStateTabBar', isAnim, 'flex');
+    setDisp('panel-opt-timing', isAnim);
+    setDisp('panel-opt-stops', isAnim && (v === 'focus-pull' || v === 'tilt-shift'));
+
+    setDisp('panel-opt-focus', v === 'focus-pull');
+    setDisp('panel-opt-tiltshift', v === 'tilt-shift');
+    setDisp('panel-opt-motionblur', v === 'motion-blur');
+    setDisp('panel-opt-vignette', v === 'vignette');
+    setDisp('panel-opt-colorgrade', v === 'color-grade');
+    setDisp('panel-opt-chromatic', v === 'chromatic-aberration');
+    setDisp('panel-opt-bloom', v === 'bloom');
+
+    const showStart = !isAnim || activeOptStateTab === 'start';
+    const showEnd = isAnim && activeOptStateTab === 'end';
+
+    const btnStart = document.getElementById('btnOptStateStart');
+    const btnEnd = document.getElementById('btnOptStateEnd');
+    if (btnStart) btnStart.classList.toggle('active-start', showStart);
+    if (btnEnd) btnEnd.classList.toggle('active-end', showEnd);
+
+    ['Focus', 'Ts', 'Mb', 'Vig', 'Cg', 'Ca', 'Bloom'].forEach((prefix) => {
+      setDisp('opt' + prefix + 'StartGroup', showStart);
+      setDisp('opt' + prefix + 'EndGroup', showEnd);
+    });
+
+    const fReg = document.getElementById('focusRegionModeSelect')?.value || 'full-scene';
+    setDisp('optFocusRegionStartFields', fReg !== 'full-scene');
+    setDisp('optFocusRegionEndFields', fReg !== 'full-scene');
+    setDisp('optFocusAngleStartRow', fReg === 'linear-band');
+    setDisp('optFocusAngleEndRow', fReg === 'linear-band');
+
+    const tsShape = document.getElementById('tsShapeSelect')?.value || 'horizontal';
+    setDisp('optTsAngleStartRow', tsShape !== 'radial');
+    setDisp('optTsAngleEndRow', tsShape !== 'radial');
+
+    const mbEnv = document.getElementById('mbEnvelopeSelect')?.value || 'start-to-end';
+    setDisp('optMbEnvelopeWrap', isAnim && v === 'motion-blur');
+    setDisp('optMbRampRatioRow', isAnim && mbEnv === 'ramp-peak-ramp');
+    setDisp('optCaEnvelopeWrap', isAnim && v === 'chromatic-aberration');
+
+    renderOptStopsUI();
+  }
+  window.syncOpticalPanelVisibility = syncOpticalPanelVisibility;
+
   const effSel = document.getElementById('effectSelect');
   if (effSel) {
     effSel.addEventListener('change', (e) => {
       const v = e.target.value;
-      document.getElementById('panel-opt-focus').style.display = v === 'focus-pull' ? 'block' : 'none';
-      document.getElementById('panel-opt-tiltshift').style.display = v === 'tilt-shift' ? 'block' : 'none';
-      document.getElementById('panel-opt-motionblur').style.display = v === 'motion-blur' ? 'block' : 'none';
+      const modeSel = document.getElementById('optModeSelect');
+      if (modeSel && v === 'focus-pull') {
+        modeSel.value = 'animated';
+        if (window.SceneState) window.SceneState.setControl('optModeSelect', 'animated');
+      }
+      activeOptStateTab = 'start';
+      syncOpticalPanelVisibility();
       render();
       recordImmediate();
     });
   }
+
+  document.getElementById('optModeSelect')?.addEventListener('change', () => {
+    activeOptStateTab = 'start';
+    syncOpticalPanelVisibility();
+  });
+
+  document.getElementById('btnOptStateStart')?.addEventListener('click', () => {
+    activeOptStateTab = 'start';
+    syncOpticalPanelVisibility();
+  });
+
+  document.getElementById('btnOptStateEnd')?.addEventListener('click', () => {
+    activeOptStateTab = 'end';
+    syncOpticalPanelVisibility();
+  });
+
+  ['focusRegionModeSelect', 'tsShapeSelect', 'mbEnvelopeSelect', 'caEnvelopeSelect'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      syncOpticalPanelVisibility();
+    });
+  });
+
+  document.getElementById('btnOptDelayPlayhead')?.addEventListener('click', () => {
+    const rawT = (window.TimelinePlayer && typeof window.TimelinePlayer.getDisplayTime === 'function')
+      ? window.TimelinePlayer.getDisplayTime()
+      : (window.TimelinePlayer ? window.TimelinePlayer.currentTime : 0);
+    const val = Math.max(0, Math.round((Number(rawT) || 0) * 100) / 100);
+    if (window.ControlStateAdaptor && typeof window.ControlStateAdaptor.setPairValue === 'function') {
+      window.ControlStateAdaptor.setPairValue('optDelay', val);
+    } else {
+      const s = document.getElementById('optDelaySlider');
+      const n = document.getElementById('optDelayNum');
+      if (s) s.value = String(val);
+      if (n) n.value = String(val);
+      if (window.SceneState) {
+        window.SceneState.setControl('optDelaySlider', val);
+        window.SceneState.setControl('optDelayNum', val);
+      }
+    }
+    render();
+    recordImmediate();
+  });
+
+  document.getElementById('btnAddOptStop')?.addEventListener('click', () => {
+    const v = document.getElementById('effectSelect')?.value || 'focus-pull';
+    const cur = getOptStopsArray();
+    if (cur.length >= 6) return;
+    if (cur.length === 0) {
+      if (v === 'tilt-shift') {
+        cur.push({
+          blur: parseFloat(document.getElementById('tsBlurSlider')?.value) || 12,
+          posX: parseFloat(document.getElementById('tsPosXSlider')?.value) || 30,
+          posY: parseFloat(document.getElementById('tsPosSlider')?.value) || 35,
+          width: parseFloat(document.getElementById('tsWidthSlider')?.value) || 20,
+          feather: parseFloat(document.getElementById('tsFeatherSlider')?.value) || 15,
+          angle: parseFloat(document.getElementById('tsAngleSlider')?.value) || 0,
+          travelDur: 0,
+          holdDur: 0.6
+        });
+        cur.push({
+          blur: parseFloat(document.getElementById('tsEndBlurSlider')?.value) || 12,
+          posX: parseFloat(document.getElementById('tsEndPosXSlider')?.value) || 70,
+          posY: parseFloat(document.getElementById('tsEndPosSlider')?.value) || 65,
+          width: parseFloat(document.getElementById('tsEndWidthSlider')?.value) || 25,
+          feather: parseFloat(document.getElementById('tsEndFeatherSlider')?.value) || 15,
+          angle: parseFloat(document.getElementById('tsEndAngleSlider')?.value) || 0,
+          travelDur: 1.5,
+          holdDur: 0.8
+        });
+      } else {
+        cur.push({
+          blur: parseFloat(document.getElementById('startBlurSlider')?.value) || 16,
+          posX: parseFloat(document.getElementById('focusPosXSlider')?.value) || 30,
+          posY: parseFloat(document.getElementById('focusPosYSlider')?.value) || 35,
+          width: parseFloat(document.getElementById('focusRadiusSlider')?.value) || 28,
+          feather: parseFloat(document.getElementById('focusFeatherSlider')?.value) || 18,
+          angle: 0,
+          travelDur: 0,
+          holdDur: 0.5
+        });
+        cur.push({
+          blur: parseFloat(document.getElementById('endBlurSlider')?.value) || 0,
+          posX: parseFloat(document.getElementById('focusEndPosXSlider')?.value) || 70,
+          posY: parseFloat(document.getElementById('focusEndPosYSlider')?.value) || 65,
+          width: parseFloat(document.getElementById('focusEndRadiusSlider')?.value) || 35,
+          feather: parseFloat(document.getElementById('focusEndFeatherSlider')?.value) || 18,
+          angle: 0,
+          travelDur: 1.4,
+          holdDur: 0.8
+        });
+      }
+    } else {
+      const last = cur[cur.length - 1];
+      cur.push({
+        blur: last.blur > 0 ? 0 : 12,
+        posX: Math.min(90, (Number(last.posX) || 50) + 15),
+        posY: Math.min(90, (Number(last.posY) || 50) + 15),
+        width: Number(last.width) || 25,
+        feather: Number(last.feather) || 15,
+        angle: Number(last.angle) || 0,
+        travelDur: 1.2,
+        holdDur: 0.6
+      });
+    }
+    setOptStopsArray(cur, true);
+  });
+
+  document.getElementById('btnClearOptStops')?.addEventListener('click', () => {
+    setOptStopsArray([], true);
+  });
 
   const chkFrame = document.getElementById('chkModuleFrame');
   if (chkFrame) {
@@ -6362,11 +6636,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateOrientationAndPaperUI();
     const cm = document.getElementById('cameraMotionSelect')?.value || 'static';
     syncCameraPanelVisibility(cm);
-
-    const ef = document.getElementById('effectSelect')?.value || 'none';
-    document.getElementById('panel-opt-focus').style.display = ef === 'focus-pull' ? 'block' : 'none';
-    document.getElementById('panel-opt-tiltshift').style.display = ef === 'tilt-shift' ? 'block' : 'none';
-    document.getElementById('panel-opt-motionblur').style.display = ef === 'motion-blur' ? 'block' : 'none';
+    syncOpticalPanelVisibility();
 
     const fr = document.getElementById('chkModuleFrame')?.checked;
     const grp = document.getElementById('groupFrame');

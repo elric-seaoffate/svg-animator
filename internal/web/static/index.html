@@ -4091,30 +4091,244 @@
             <div class="control-row" style="margin-top: 0;">
               <label>Primary Optical Shader</label>
               <select id="effectSelect">
-                <option value="none" selected>None (Clean Image)</option>
-                <option value="focus-pull">Focus Pull (Blur &harr; Sharp)</option>
-                <option value="tilt-shift">Tilt-Shift Miniature Focus</option>
+                <option value="none" selected>None (Clean Scene)</option>
+                <option value="focus-pull">Extended Focus Pull (Blur &harr; Sharp)</option>
+                <option value="tilt-shift">Animated Tilt-Shift (Focal Band / Spot)</option>
                 <option value="motion-blur">Directional Motion Blur</option>
+                <option value="vignette">Vignette (Scene Edge Falloff)</option>
+                <option value="color-grade">Colour Grading &amp; Exposure</option>
+                <option value="chromatic-aberration">Chromatic Aberration (RGB Split)</option>
+                <option value="bloom">Bloom / Selective Highlight Glow</option>
               </select>
             </div>
 
-            <div id="panel-opt-focus" style="display: none; margin-top: 0.5rem;">
-              <div class="control-row"><label>Start Blur Radius (px)</label><div class="slider-row"><input type="range" id="startBlurSlider" min="0" max="50" step="0.5" value="18"><input type="number" class="num-input" id="startBlurNum"></div></div>
-              <div class="control-row"><label>End Blur Radius (px)</label><div class="slider-row"><input type="range" id="endBlurSlider" min="0" max="50" step="0.5" value="0"><input type="number" class="num-input" id="endBlurNum"></div></div>
-              <div class="control-row"><label>Focus Duration (sec)</label><div class="slider-row"><input type="range" id="focusDurSlider" min="0.5" max="30" step="0.5" value="4"><input type="number" class="num-input" id="focusDurNum"></div></div>
+            <!-- Shared Mode Selector & [Start State | End State] Tab Bar (Shown when effect !== 'none') -->
+            <div id="panel-opt-mode-bar" style="display: none; margin-top: 0.45rem;">
+              <div class="control-row" style="margin-top: 0;">
+                <label>Optical Mode</label>
+                <select id="optModeSelect">
+                  <option value="static" selected>Static Treatment</option>
+                  <option value="animated">Animated Over Timeline</option>
+                </select>
+              </div>
+              <div id="optStateTabBar" class="target-mode-selector" style="display: none; margin-top: 0.45rem; margin-bottom: 0.35rem;">
+                <button type="button" class="mode-btn active-start" id="btnOptStateStart"><span>●</span> Start State</button>
+                <button type="button" class="mode-btn" id="btnOptStateEnd"><span>●</span> End State</button>
+              </div>
             </div>
 
-            <div id="panel-opt-tiltshift" style="display: none; margin-top: 0.5rem;">
-              <div class="control-row"><label>Mask Shape</label><select id="tsShapeSelect"><option value="horizontal">Horizontal Band (Letterbox)</option><option value="vertical">Vertical Band (Pillarbox)</option><option value="radial">Radial Target (Inner Circle)</option></select></div>
-              <div class="control-row"><label>Centre Pos X (%)</label><div class="slider-row"><input type="range" id="tsPosXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsPosXNum"></div></div>
-              <div class="control-row"><label>Centre Pos Y (%)</label><div class="slider-row"><input type="range" id="tsPosSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsPosNum"></div></div>
-              <div class="control-row"><label>Sharp Zone Width (%)</label><div class="slider-row"><input type="range" id="tsWidthSlider" min="5" max="80" step="1" value="20"><input type="number" class="num-input" id="tsWidthNum"></div></div>
-              <div class="control-row"><label>Background Blur (px)</label><div class="slider-row"><input type="range" id="tsBlurSlider" min="1" max="50" step="1" value="12"><input type="number" class="num-input" id="tsBlurNum"></div></div>
+            <!-- 1. EXTENDED FOCUS PULL -->
+            <div id="panel-opt-focus" style="display: none; margin-top: 0.45rem;">
+              <div class="control-row" style="margin-top: 0;">
+                <label>Focus Region</label>
+                <select id="focusRegionModeSelect">
+                  <option value="full-scene" selected>Full Scene Depth of Field</option>
+                  <option value="radial-spot">Radial Focal Spot</option>
+                  <option value="linear-band">Linear Focal Band</option>
+                </select>
+              </div>
+              <div id="optFocusStartGroup">
+                <div class="control-row"><label>Start Blur Radius (px)</label><div class="slider-row"><input type="range" id="startBlurSlider" min="0" max="50" step="0.5" value="18"><input type="number" class="num-input" id="startBlurNum"></div></div>
+                <div id="optFocusRegionStartFields" style="display: none;">
+                  <div class="control-row"><label>Focal Centre X (%)</label><div class="slider-row"><input type="range" id="focusPosXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="focusPosXNum"></div></div>
+                  <div class="control-row"><label>Focal Centre Y (%)</label><div class="slider-row"><input type="range" id="focusPosYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="focusPosYNum"></div></div>
+                  <div class="control-row"><label>Sharp Region Size (%)</label><div class="slider-row"><input type="range" id="focusRadiusSlider" min="5" max="100" step="1" value="30"><input type="number" class="num-input" id="focusRadiusNum"></div></div>
+                  <div class="control-row"><label>Feather Softness (%)</label><div class="slider-row"><input type="range" id="focusFeatherSlider" min="2" max="50" step="1" value="18"><input type="number" class="num-input" id="focusFeatherNum"></div></div>
+                  <div class="control-row" id="optFocusAngleStartRow" style="display: none;"><label>Band Angle (°)</label><div class="slider-row"><input type="range" id="focusAngleSlider" min="-90" max="90" step="1" value="0"><input type="number" class="num-input" id="focusAngleNum"></div></div>
+                </div>
+              </div>
+              <div id="optFocusEndGroup" style="display: none;">
+                <div class="control-row"><label>End Blur Radius (px)</label><div class="slider-row"><input type="range" id="endBlurSlider" min="0" max="50" step="0.5" value="0"><input type="number" class="num-input" id="endBlurNum"></div></div>
+                <div id="optFocusRegionEndFields" style="display: none;">
+                  <div class="control-row"><label>End Centre X (%)</label><div class="slider-row"><input type="range" id="focusEndPosXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="focusEndPosXNum"></div></div>
+                  <div class="control-row"><label>End Centre Y (%)</label><div class="slider-row"><input type="range" id="focusEndPosYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="focusEndPosYNum"></div></div>
+                  <div class="control-row"><label>End Sharp Size (%)</label><div class="slider-row"><input type="range" id="focusEndRadiusSlider" min="5" max="100" step="1" value="30"><input type="number" class="num-input" id="focusEndRadiusNum"></div></div>
+                  <div class="control-row"><label>End Feather (%)</label><div class="slider-row"><input type="range" id="focusEndFeatherSlider" min="2" max="50" step="1" value="18"><input type="number" class="num-input" id="focusEndFeatherNum"></div></div>
+                  <div class="control-row" id="optFocusAngleEndRow" style="display: none;"><label>End Band Angle (°)</label><div class="slider-row"><input type="range" id="focusEndAngleSlider" min="-90" max="90" step="1" value="0"><input type="number" class="num-input" id="focusEndAngleNum"></div></div>
+                </div>
+              </div>
             </div>
 
-            <div id="panel-opt-motionblur" style="display: none; margin-top: 0.5rem;">
-              <div class="control-row"><label>Blur Intensity (Velocity)</label><div class="slider-row"><input type="range" id="mbIntSlider" min="0" max="50" step="1" value="15"><input type="number" class="num-input" id="mbIntNum"></div></div>
-              <div class="control-row"><label>Motion Angle (Degrees)</label><div class="slider-row"><input type="range" id="mbAngSlider" min="0" max="360" step="1" value="0"><input type="number" class="num-input" id="mbAngNum"></div></div>
+            <!-- 2. ANIMATED TILT-SHIFT -->
+            <div id="panel-opt-tiltshift" style="display: none; margin-top: 0.45rem;">
+              <div class="control-row" style="margin-top: 0;">
+                <label>Mask Shape</label>
+                <select id="tsShapeSelect">
+                  <option value="horizontal">Linear Band (Rotatable)</option>
+                  <option value="vertical">Vertical Band (90° Pillarbox)</option>
+                  <option value="radial">Radial Target (Inner Circle)</option>
+                </select>
+              </div>
+              <div id="optTsStartGroup">
+                <div class="control-row"><label>Centre Pos X (%)</label><div class="slider-row"><input type="range" id="tsPosXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsPosXNum"></div></div>
+                <div class="control-row"><label>Centre Pos Y (%)</label><div class="slider-row"><input type="range" id="tsPosSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsPosNum"></div></div>
+                <div class="control-row" id="optTsAngleStartRow"><label>Focus Band Angle (°)</label><div class="slider-row"><input type="range" id="tsAngleSlider" min="-90" max="90" step="1" value="0"><input type="number" class="num-input" id="tsAngleNum"></div></div>
+                <div class="control-row"><label>Sharp Zone Width (%)</label><div class="slider-row"><input type="range" id="tsWidthSlider" min="5" max="80" step="1" value="20"><input type="number" class="num-input" id="tsWidthNum"></div></div>
+                <div class="control-row"><label>Feather Softness (%)</label><div class="slider-row"><input type="range" id="tsFeatherSlider" min="2" max="50" step="1" value="15"><input type="number" class="num-input" id="tsFeatherNum"></div></div>
+                <div class="control-row"><label>Blur Intensity (px)</label><div class="slider-row"><input type="range" id="tsBlurSlider" min="0" max="50" step="0.5" value="12"><input type="number" class="num-input" id="tsBlurNum"></div></div>
+              </div>
+              <div id="optTsEndGroup" style="display: none;">
+                <div class="control-row"><label>End Centre X (%)</label><div class="slider-row"><input type="range" id="tsEndPosXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsEndPosXNum"></div></div>
+                <div class="control-row"><label>End Centre Y (%)</label><div class="slider-row"><input type="range" id="tsEndPosSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="tsEndPosNum"></div></div>
+                <div class="control-row" id="optTsAngleEndRow"><label>End Band Angle (°)</label><div class="slider-row"><input type="range" id="tsEndAngleSlider" min="-90" max="90" step="1" value="0"><input type="number" class="num-input" id="tsEndAngleNum"></div></div>
+                <div class="control-row"><label>End Sharp Width (%)</label><div class="slider-row"><input type="range" id="tsEndWidthSlider" min="5" max="80" step="1" value="20"><input type="number" class="num-input" id="tsEndWidthNum"></div></div>
+                <div class="control-row"><label>End Feather (%)</label><div class="slider-row"><input type="range" id="tsEndFeatherSlider" min="2" max="50" step="1" value="15"><input type="number" class="num-input" id="tsEndFeatherNum"></div></div>
+                <div class="control-row"><label>End Blur Intensity (px)</label><div class="slider-row"><input type="range" id="tsEndBlurSlider" min="0" max="50" step="0.5" value="12"><input type="number" class="num-input" id="tsEndBlurNum"></div></div>
+              </div>
+            </div>
+
+            <!-- Multi-Stage Focus Stops Builder (Shared by Focus Pull & Tilt-Shift in Animated Mode) -->
+            <div id="panel-opt-stops" style="display: none; margin-top: 0.5rem; padding: 0.45rem; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px;">
+              <input type="hidden" id="optStopsJsonInput" value="[]">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 4px;">
+                <span style="font-size: 0.72rem; font-weight: 600; color: #79c0ff;">🎯 Multi-Stage Focus Stops (<span id="optStopsCountBadge">0</span>/6)</span>
+                <div style="display: flex; gap: 4px;">
+                  <button type="button" class="mini-panel-btn" id="btnAddOptStop" style="font-size: 0.68rem; padding: 2px 6px;" title="Add a timed focus/tilt-shift stage (2 to 6 stops)">+ Add Stop</button>
+                  <button type="button" class="mini-panel-btn" id="btnClearOptStops" style="font-size: 0.68rem; padding: 2px 6px; display: none;" title="Return to 2-point Start/End transition">Clear</button>
+                </div>
+              </div>
+              <div id="optStopsListContainer" style="display: flex; flex-direction: column; gap: 4px;"></div>
+            </div>
+
+            <!-- 3. DIRECTIONAL MOTION BLUR -->
+            <div id="panel-opt-motionblur" style="display: none; margin-top: 0.45rem;">
+              <div id="optMbEnvelopeWrap" style="display: none; margin-bottom: 0.35rem;">
+                <div class="control-row" style="margin-top: 0;">
+                  <label>Motion Envelope</label>
+                  <select id="mbEnvelopeSelect">
+                    <option value="start-to-end" selected>Start &rarr; End Transition</option>
+                    <option value="ramp-peak-ramp">Ramp-Up &rarr; Peak &rarr; Ramp-Down</option>
+                  </select>
+                </div>
+                <div class="control-row" id="optMbRampRatioRow" style="display: none;">
+                  <label>Ramp In/Out Ratio</label>
+                  <div class="slider-row"><input type="range" id="mbRampRatioSlider" min="0.1" max="0.49" step="0.05" value="0.35"><input type="number" class="num-input" id="mbRampRatioNum" min="0.1" max="0.49" step="0.05"></div>
+                </div>
+              </div>
+              <div id="optMbStartGroup">
+                <div class="control-row"><label>Blur Strength (px)</label><div class="slider-row"><input type="range" id="mbIntSlider" min="0" max="50" step="0.5" value="15"><input type="number" class="num-input" id="mbIntNum"></div></div>
+                <div class="control-row"><label>Direction Angle (°)</label><div class="slider-row"><input type="range" id="mbAngSlider" min="0" max="360" step="1" value="0"><input type="number" class="num-input" id="mbAngNum"></div></div>
+              </div>
+              <div id="optMbEndGroup" style="display: none;">
+                <div class="control-row"><label>End Blur Strength (px)</label><div class="slider-row"><input type="range" id="mbEndIntSlider" min="0" max="50" step="0.5" value="0"><input type="number" class="num-input" id="mbEndIntNum"></div></div>
+                <div class="control-row"><label>End Direction Angle (°)</label><div class="slider-row"><input type="range" id="mbEndAngSlider" min="0" max="360" step="1" value="0"><input type="number" class="num-input" id="mbEndAngNum"></div></div>
+              </div>
+            </div>
+
+            <!-- 4. VIGNETTE -->
+            <div id="panel-opt-vignette" style="display: none; margin-top: 0.45rem;">
+              <div id="optVigStartGroup">
+                <div class="control-row"><label>Edge Intensity</label><div class="slider-row"><input type="range" id="vigIntensitySlider" min="0" max="1" step="0.05" value="0.65"><input type="number" class="num-input" id="vigIntensityNum" min="0" max="1" step="0.05"></div></div>
+                <div class="control-row"><label>Aperture Radius (%)</label><div class="slider-row"><input type="range" id="vigRadiusSlider" min="15" max="100" step="1" value="65"><input type="number" class="num-input" id="vigRadiusNum"></div></div>
+                <div class="control-row"><label>Feather Softness (%)</label><div class="slider-row"><input type="range" id="vigSoftnessSlider" min="5" max="80" step="1" value="35"><input type="number" class="num-input" id="vigSoftnessNum"></div></div>
+                <div class="control-row"><label>Roundness</label><div class="slider-row"><input type="range" id="vigRoundnessSlider" min="0.5" max="2.0" step="0.05" value="1.0"><input type="number" class="num-input" id="vigRoundnessNum" min="0.5" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>Centre Pos X (%)</label><div class="slider-row"><input type="range" id="vigXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="vigXNum"></div></div>
+                <div class="control-row"><label>Centre Pos Y (%)</label><div class="slider-row"><input type="range" id="vigYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="vigYNum"></div></div>
+                <div class="control-row"><label>Vignette Colour</label><input type="color" id="vigColorPicker" value="#000000"></div>
+              </div>
+              <div id="optVigEndGroup" style="display: none;">
+                <div class="control-row"><label>End Edge Intensity</label><div class="slider-row"><input type="range" id="vigEndIntensitySlider" min="0" max="1" step="0.05" value="0.35"><input type="number" class="num-input" id="vigEndIntensityNum" min="0" max="1" step="0.05"></div></div>
+                <div class="control-row"><label>End Radius (%)</label><div class="slider-row"><input type="range" id="vigEndRadiusSlider" min="15" max="100" step="1" value="75"><input type="number" class="num-input" id="vigEndRadiusNum"></div></div>
+                <div class="control-row"><label>End Softness (%)</label><div class="slider-row"><input type="range" id="vigEndSoftnessSlider" min="5" max="80" step="1" value="40"><input type="number" class="num-input" id="vigEndSoftnessNum"></div></div>
+                <div class="control-row"><label>End Roundness</label><div class="slider-row"><input type="range" id="vigEndRoundnessSlider" min="0.5" max="2.0" step="0.05" value="1.0"><input type="number" class="num-input" id="vigEndRoundnessNum" min="0.5" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>End Centre X (%)</label><div class="slider-row"><input type="range" id="vigEndXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="vigEndXNum"></div></div>
+                <div class="control-row"><label>End Centre Y (%)</label><div class="slider-row"><input type="range" id="vigEndYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="vigEndYNum"></div></div>
+                <div class="control-row"><label>End Colour</label><input type="color" id="vigEndColorPicker" value="#000000"></div>
+              </div>
+            </div>
+
+            <!-- 5. COLOUR GRADING -->
+            <div id="panel-opt-colorgrade" style="display: none; margin-top: 0.45rem;">
+              <div id="optCgStartGroup">
+                <div class="control-row"><label>Brightness / Exposure</label><div class="slider-row"><input type="range" id="cgBrightnessSlider" min="0.2" max="2.5" step="0.05" value="1.0"><input type="number" class="num-input" id="cgBrightnessNum" min="0.2" max="2.5" step="0.05"></div></div>
+                <div class="control-row"><label>Contrast</label><div class="slider-row"><input type="range" id="cgContrastSlider" min="0.5" max="2.0" step="0.05" value="1.0"><input type="number" class="num-input" id="cgContrastNum" min="0.5" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>Saturation</label><div class="slider-row"><input type="range" id="cgSaturationSlider" min="0.0" max="2.5" step="0.05" value="1.0"><input type="number" class="num-input" id="cgSaturationNum" min="0.0" max="2.5" step="0.05"></div></div>
+                <div class="control-row"><label>Warm / Cool Tint</label><div class="slider-row"><input type="range" id="cgTintTempSlider" min="-100" max="100" step="1" value="0"><input type="number" class="num-input" id="cgTintTempNum" min="-100" max="100" step="1"></div></div>
+              </div>
+              <div id="optCgEndGroup" style="display: none;">
+                <div class="control-row"><label>End Brightness</label><div class="slider-row"><input type="range" id="cgEndBrightnessSlider" min="0.2" max="2.5" step="0.05" value="1.0"><input type="number" class="num-input" id="cgEndBrightnessNum" min="0.2" max="2.5" step="0.05"></div></div>
+                <div class="control-row"><label>End Contrast</label><div class="slider-row"><input type="range" id="cgEndContrastSlider" min="0.5" max="2.0" step="0.05" value="1.0"><input type="number" class="num-input" id="cgEndContrastNum" min="0.5" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>End Saturation</label><div class="slider-row"><input type="range" id="cgEndSaturationSlider" min="0.0" max="2.5" step="0.05" value="1.0"><input type="number" class="num-input" id="cgEndSaturationNum" min="0.0" max="2.5" step="0.05"></div></div>
+                <div class="control-row"><label>End Warm / Cool Tint</label><div class="slider-row"><input type="range" id="cgEndTintTempSlider" min="-100" max="100" step="1" value="0"><input type="number" class="num-input" id="cgEndTintTempNum" min="-100" max="100" step="1"></div></div>
+              </div>
+            </div>
+
+            <!-- 6. CHROMATIC ABERRATION -->
+            <div id="panel-opt-chromatic" style="display: none; margin-top: 0.45rem;">
+              <div id="optCaEnvelopeWrap" style="display: none; margin-bottom: 0.35rem;">
+                <div class="control-row" style="margin-top: 0;">
+                  <label>Dispersion Envelope</label>
+                  <select id="caEnvelopeSelect">
+                    <option value="start-to-end" selected>Start &rarr; End Transition</option>
+                    <option value="ramp-peak-ramp">Ramp-Up &rarr; Peak &rarr; Ramp-Down</option>
+                  </select>
+                </div>
+              </div>
+              <div id="optCaStartGroup">
+                <div class="control-row"><label>RGB Separation (px)</label><div class="slider-row"><input type="range" id="caOffsetSlider" min="0" max="20" step="0.5" value="6"><input type="number" class="num-input" id="caOffsetNum" min="0" max="20" step="0.5"></div></div>
+                <div class="control-row"><label>Separation Angle (°)</label><div class="slider-row"><input type="range" id="caAngleSlider" min="-180" max="180" step="1" value="0"><input type="number" class="num-input" id="caAngleNum" min="-180" max="180" step="1"></div></div>
+              </div>
+              <div id="optCaEndGroup" style="display: none;">
+                <div class="control-row"><label>End RGB Separation (px)</label><div class="slider-row"><input type="range" id="caEndOffsetSlider" min="0" max="20" step="0.5" value="0"><input type="number" class="num-input" id="caEndOffsetNum" min="0" max="20" step="0.5"></div></div>
+                <div class="control-row"><label>End Angle (°)</label><div class="slider-row"><input type="range" id="caEndAngleSlider" min="-180" max="180" step="1" value="0"><input type="number" class="num-input" id="caEndAngleNum" min="-180" max="180" step="1"></div></div>
+              </div>
+            </div>
+
+            <!-- 7. BOUNDED BLOOM -->
+            <div id="panel-opt-bloom" style="display: none; margin-top: 0.45rem;">
+              <div id="optBloomStartGroup">
+                <div class="control-row"><label>Highlight Threshold</label><div class="slider-row"><input type="range" id="bloomThresholdSlider" min="0.30" max="0.95" step="0.05" value="0.65"><input type="number" class="num-input" id="bloomThresholdNum" min="0.30" max="0.95" step="0.05"></div></div>
+                <div class="control-row"><label>Glow Intensity</label><div class="slider-row"><input type="range" id="bloomIntensitySlider" min="0" max="2.0" step="0.05" value="0.85"><input type="number" class="num-input" id="bloomIntensityNum" min="0" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>Blur Radius (px)</label><div class="slider-row"><input type="range" id="bloomRadiusSlider" min="0" max="24" step="0.5" value="10"><input type="number" class="num-input" id="bloomRadiusNum" min="0" max="24" step="0.5"></div></div>
+              </div>
+              <div id="optBloomEndGroup" style="display: none;">
+                <div class="control-row"><label>End Threshold</label><div class="slider-row"><input type="range" id="bloomEndThresholdSlider" min="0.30" max="0.95" step="0.05" value="0.65"><input type="number" class="num-input" id="bloomEndThresholdNum" min="0.30" max="0.95" step="0.05"></div></div>
+                <div class="control-row"><label>End Glow Intensity</label><div class="slider-row"><input type="range" id="bloomEndIntensitySlider" min="0" max="2.0" step="0.05" value="1.20"><input type="number" class="num-input" id="bloomEndIntensityNum" min="0" max="2.0" step="0.05"></div></div>
+                <div class="control-row"><label>End Blur Radius (px)</label><div class="slider-row"><input type="range" id="bloomEndRadiusSlider" min="0" max="24" step="0.5" value="14"><input type="number" class="num-input" id="bloomEndRadiusNum" min="0" max="24" step="0.5"></div></div>
+              </div>
+            </div>
+
+            <!-- SHARED OPTICAL TIMING & EASING CARD (Shown when effect !== 'none' && mode === 'animated') -->
+            <div id="panel-opt-timing" style="display: none; background: rgba(56, 189, 248, 0.07); border: 1px solid rgba(56, 189, 248, 0.32); border-radius: 6px; padding: 0.5rem; margin-top: 0.55rem;">
+              <div class="control-row" style="margin-top: 0;">
+                <label style="color: #79c0ff; font-weight: 600;">Playback Mode</label>
+                <select id="optLoopSelect">
+                  <option value="inherit-camera" selected>Match Camera Rig</option>
+                  <option value="once">Play Once &amp; Hold</option>
+                  <option value="loop">Continuous Loop</option>
+                  <option value="pingpong">Ping-Pong (Forward &amp; Reverse)</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <label style="color: #79c0ff; margin: 0;">Start Delay (s)</label>
+                  <button type="button" class="btn-playhead-delay" id="btnOptDelayPlayhead" title="Set Optical Start Delay from current Timeline Playhead position">⏱</button>
+                </div>
+                <div class="slider-row"><input type="range" id="optDelaySlider" min="0" max="60" step="0.1" value="0"><input type="number" class="num-input" id="optDelayNum" min="0" max="300" step="0.1" value="0"></div>
+              </div>
+              <div class="control-row">
+                <label style="color: #79c0ff;">Transition Duration (s)</label>
+                <div class="slider-row"><input type="range" id="focusDurSlider" min="0.2" max="60" step="0.1" value="4"><input type="number" class="num-input" id="focusDurNum" min="0.1" max="300" step="0.1" value="4"></div>
+              </div>
+              <div class="control-row">
+                <label style="color: #79c0ff;">Start Hold (s)</label>
+                <div class="slider-row"><input type="range" id="optHoldStartSlider" min="0" max="30" step="0.1" value="0"><input type="number" class="num-input" id="optHoldStartNum" min="0" max="120" step="0.1" value="0"></div>
+              </div>
+              <div class="control-row">
+                <label style="color: #79c0ff;">End Hold (s)</label>
+                <div class="slider-row"><input type="range" id="optHoldEndSlider" min="0" max="30" step="0.1" value="0"><input type="number" class="num-input" id="optHoldEndNum" min="0" max="120" step="0.1" value="0"></div>
+              </div>
+              <div class="control-row">
+                <label style="color: #79c0ff;">Transition Easing</label>
+                <select id="optEasingSelect">
+                  <option value="ease-in-out" selected>Ease In-Out (Smooth)</option>
+                  <option value="cinematic">Cinematic Smooth</option>
+                  <option value="linear">Linear</option>
+                  <option value="ease-out">Ease Out (Decelerate)</option>
+                  <option value="ease-in">Ease In (Accelerate)</option>
+                  <option value="whip">Whip Transition</option>
+                </select>
+              </div>
             </div>
           </div>
 

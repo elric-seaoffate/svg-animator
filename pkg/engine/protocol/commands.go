@@ -500,18 +500,82 @@ type CameraEvaluateRequest struct {
 
 // OpticsUpdatePayload defines typed pointer fields for safe partial updates to OpticalConfig.
 type OpticsUpdatePayload struct {
-	Type        *string  `json:"type,omitempty"`
-	StartBlur   *float64 `json:"startBlur,omitempty"`
-	EndBlur     *float64 `json:"endBlur,omitempty"`
-	FocusDur    *float64 `json:"focusDur,omitempty"`
-	AltDuration *float64 `json:"duration,omitempty"`
-	TSShape     *string  `json:"tsShape,omitempty"`
-	TSPosX      *float64 `json:"tsPosX,omitempty"`
-	TSPos       *float64 `json:"tsPos,omitempty"`
-	TSWidth     *float64 `json:"tsWidth,omitempty"`
-	TSBlur      *float64 `json:"tsBlur,omitempty"`
-	MBInt       *float64 `json:"mbInt,omitempty"`
-	MBAng       *float64 `json:"mbAng,omitempty"`
+	Type              *string                          `json:"type,omitempty"`
+	Mode              *string                          `json:"mode,omitempty"`
+	StartDelay        *float64                         `json:"startDelay,omitempty"`
+	FocusDur          *float64                         `json:"focusDur,omitempty"`
+	AltDuration       *float64                         `json:"duration,omitempty"`
+	HoldStart         *float64                         `json:"holdStart,omitempty"`
+	HoldEnd           *float64                         `json:"holdEnd,omitempty"`
+	OptLoop           *string                          `json:"optLoop,omitempty"`
+	Easing            *string                          `json:"easing,omitempty"`
+	Stops             *[]scene.OpticalStop             `json:"stops,omitempty"`
+	Coord             *scene.OpticalCoordinationConfig `json:"coord,omitempty"`
+	StartBlur         *float64                         `json:"startBlur,omitempty"`
+	EndBlur           *float64                         `json:"endBlur,omitempty"`
+	FocusRegionMode   *string                          `json:"focusRegionMode,omitempty"`
+	FocusPosX         *float64                         `json:"focusPosX,omitempty"`
+	FocusPosY         *float64                         `json:"focusPosY,omitempty"`
+	FocusRadius       *float64                         `json:"focusRadius,omitempty"`
+	FocusFeather      *float64                         `json:"focusFeather,omitempty"`
+	FocusAngle        *float64                         `json:"focusAngle,omitempty"`
+	FocusEndPosX      *float64                         `json:"focusEndPosX,omitempty"`
+	FocusEndPosY      *float64                         `json:"focusEndPosY,omitempty"`
+	FocusEndRadius    *float64                         `json:"focusEndRadius,omitempty"`
+	FocusEndFeather   *float64                         `json:"focusEndFeather,omitempty"`
+	FocusEndAngle     *float64                         `json:"focusEndAngle,omitempty"`
+	TSShape           *string                          `json:"tsShape,omitempty"`
+	TSPosX            *float64                         `json:"tsPosX,omitempty"`
+	TSPos             *float64                         `json:"tsPos,omitempty"`
+	TSWidth           *float64                         `json:"tsWidth,omitempty"`
+	TSFeather         *float64                         `json:"tsFeather,omitempty"`
+	TSAngle           *float64                         `json:"tsAngle,omitempty"`
+	TSBlur            *float64                         `json:"tsBlur,omitempty"`
+	TSEndPosX         *float64                         `json:"tsEndPosX,omitempty"`
+	TSEndPos          *float64                         `json:"tsEndPos,omitempty"`
+	TSEndWidth        *float64                         `json:"tsEndWidth,omitempty"`
+	TSEndFeather      *float64                         `json:"tsEndFeather,omitempty"`
+	TSEndAngle        *float64                         `json:"tsEndAngle,omitempty"`
+	TSEndBlur         *float64                         `json:"tsEndBlur,omitempty"`
+	MBInt             *float64                         `json:"mbInt,omitempty"`
+	MBAng             *float64                         `json:"mbAng,omitempty"`
+	MBEndInt          *float64                         `json:"mbEndInt,omitempty"`
+	MBEndAng          *float64                         `json:"mbEndAng,omitempty"`
+	MBEnvelope        *string                          `json:"mbEnvelope,omitempty"`
+	MBRampRatio       *float64                         `json:"mbRampRatio,omitempty"`
+	VigIntensity      *float64                         `json:"vigIntensity,omitempty"`
+	VigEndIntensity   *float64                         `json:"vigEndIntensity,omitempty"`
+	VigRadius         *float64                         `json:"vigRadius,omitempty"`
+	VigEndRadius      *float64                         `json:"vigEndRadius,omitempty"`
+	VigSoftness       *float64                         `json:"vigSoftness,omitempty"`
+	VigEndSoftness    *float64                         `json:"vigEndSoftness,omitempty"`
+	VigRoundness      *float64                         `json:"vigRoundness,omitempty"`
+	VigEndRoundness   *float64                         `json:"vigEndRoundness,omitempty"`
+	VigX              *float64                         `json:"vigX,omitempty"`
+	VigY              *float64                         `json:"vigY,omitempty"`
+	VigEndX           *float64                         `json:"vigEndX,omitempty"`
+	VigEndY           *float64                         `json:"vigEndY,omitempty"`
+	VigColor          *string                          `json:"vigColor,omitempty"`
+	VigEndColor       *string                          `json:"vigEndColor,omitempty"`
+	CGBrightness      *float64                         `json:"cgBrightness,omitempty"`
+	CGEndBrightness   *float64                         `json:"cgEndBrightness,omitempty"`
+	CGContrast        *float64                         `json:"cgContrast,omitempty"`
+	CGEndContrast     *float64                         `json:"cgEndContrast,omitempty"`
+	CGSaturation      *float64                         `json:"cgSaturation,omitempty"`
+	CGEndSaturation   *float64                         `json:"cgEndSaturation,omitempty"`
+	CGTintTemp        *float64                         `json:"cgTintTemp,omitempty"`
+	CGEndTintTemp     *float64                         `json:"cgEndTintTemp,omitempty"`
+	CAOffset          *float64                         `json:"caOffset,omitempty"`
+	CAEndOffset       *float64                         `json:"caEndOffset,omitempty"`
+	CAAngle           *float64                         `json:"caAngle,omitempty"`
+	CAEndAngle        *float64                         `json:"caEndAngle,omitempty"`
+	CAEnvelope        *string                          `json:"caEnvelope,omitempty"`
+	BloomThreshold    *float64                         `json:"bloomThreshold,omitempty"`
+	BloomEndThreshold *float64                         `json:"bloomEndThreshold,omitempty"`
+	BloomIntensity    *float64                         `json:"bloomIntensity,omitempty"`
+	BloomEndIntensity *float64                         `json:"bloomEndIntensity,omitempty"`
+	BloomRadius       *float64                         `json:"bloomRadius,omitempty"`
+	BloomEndRadius    *float64                         `json:"bloomEndRadius,omitempty"`
 }
 
 // OpticsUpdateRequest is the payload for "Optics.Update".
@@ -541,6 +605,8 @@ type OpticsEvaluateRequest struct {
 	Time        float64              `json:"time"`
 	CamDuration float64              `json:"camDuration"`
 	CamLoop     string               `json:"camLoop"`
+	CanvasW     float64              `json:"canvasW,omitempty"`
+	CanvasH     float64              `json:"canvasH,omitempty"`
 	Optical     *scene.OpticalConfig `json:"optical,omitempty"`
 }
 
@@ -2632,16 +2698,75 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			if p.Type != nil {
 				opt.Type = *p.Type
 			}
+			if p.Mode != nil {
+				opt.Mode = *p.Mode
+			}
+			if p.StartDelay != nil {
+				opt.StartDelay = *p.StartDelay
+			}
+			if p.FocusDur != nil {
+				opt.FocusDur = *p.FocusDur
+			} else if p.AltDuration != nil {
+				opt.FocusDur = *p.AltDuration
+			}
+			if p.HoldStart != nil {
+				opt.HoldStart = *p.HoldStart
+			}
+			if p.HoldEnd != nil {
+				opt.HoldEnd = *p.HoldEnd
+			}
+			if p.OptLoop != nil {
+				opt.OptLoop = *p.OptLoop
+			}
+			if p.Easing != nil {
+				opt.Easing = *p.Easing
+			}
+			if p.Stops != nil {
+				opt.Stops = make([]scene.OpticalStop, len(*p.Stops))
+				copy(opt.Stops, *p.Stops)
+			}
+			if p.Coord != nil {
+				c := *p.Coord
+				opt.Coord = &c
+			}
 			if p.StartBlur != nil {
 				opt.StartBlur = *p.StartBlur
 			}
 			if p.EndBlur != nil {
 				opt.EndBlur = *p.EndBlur
 			}
-			if p.FocusDur != nil {
-				opt.FocusDur = *p.FocusDur
-			} else if p.AltDuration != nil {
-				opt.FocusDur = *p.AltDuration
+			if p.FocusRegionMode != nil {
+				opt.FocusRegionMode = *p.FocusRegionMode
+			}
+			if p.FocusPosX != nil {
+				opt.FocusPosX = *p.FocusPosX
+			}
+			if p.FocusPosY != nil {
+				opt.FocusPosY = *p.FocusPosY
+			}
+			if p.FocusRadius != nil {
+				opt.FocusRadius = *p.FocusRadius
+			}
+			if p.FocusFeather != nil {
+				opt.FocusFeather = *p.FocusFeather
+			}
+			if p.FocusAngle != nil {
+				opt.FocusAngle = *p.FocusAngle
+			}
+			if p.FocusEndPosX != nil {
+				opt.FocusEndPosX = *p.FocusEndPosX
+			}
+			if p.FocusEndPosY != nil {
+				opt.FocusEndPosY = *p.FocusEndPosY
+			}
+			if p.FocusEndRadius != nil {
+				opt.FocusEndRadius = *p.FocusEndRadius
+			}
+			if p.FocusEndFeather != nil {
+				opt.FocusEndFeather = *p.FocusEndFeather
+			}
+			if p.FocusEndAngle != nil {
+				opt.FocusEndAngle = *p.FocusEndAngle
 			}
 			if p.TSShape != nil {
 				opt.TSShape = *p.TSShape
@@ -2655,14 +2780,149 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			if p.TSWidth != nil {
 				opt.TSWidth = *p.TSWidth
 			}
+			if p.TSFeather != nil {
+				opt.TSFeather = *p.TSFeather
+			}
+			if p.TSAngle != nil {
+				opt.TSAngle = *p.TSAngle
+			}
 			if p.TSBlur != nil {
 				opt.TSBlur = *p.TSBlur
+			}
+			if p.TSEndPosX != nil {
+				opt.TSEndPosX = *p.TSEndPosX
+			}
+			if p.TSEndPos != nil {
+				opt.TSEndPos = *p.TSEndPos
+			}
+			if p.TSEndWidth != nil {
+				opt.TSEndWidth = *p.TSEndWidth
+			}
+			if p.TSEndFeather != nil {
+				opt.TSEndFeather = *p.TSEndFeather
+			}
+			if p.TSEndAngle != nil {
+				opt.TSEndAngle = *p.TSEndAngle
+			}
+			if p.TSEndBlur != nil {
+				opt.TSEndBlur = *p.TSEndBlur
 			}
 			if p.MBInt != nil {
 				opt.MBInt = *p.MBInt
 			}
 			if p.MBAng != nil {
 				opt.MBAng = *p.MBAng
+			}
+			if p.MBEndInt != nil {
+				opt.MBEndInt = *p.MBEndInt
+			}
+			if p.MBEndAng != nil {
+				opt.MBEndAng = *p.MBEndAng
+			}
+			if p.MBEnvelope != nil {
+				opt.MBEnvelope = *p.MBEnvelope
+			}
+			if p.MBRampRatio != nil {
+				opt.MBRampRatio = *p.MBRampRatio
+			}
+			if p.VigIntensity != nil {
+				opt.VigIntensity = *p.VigIntensity
+			}
+			if p.VigEndIntensity != nil {
+				opt.VigEndIntensity = *p.VigEndIntensity
+			}
+			if p.VigRadius != nil {
+				opt.VigRadius = *p.VigRadius
+			}
+			if p.VigEndRadius != nil {
+				opt.VigEndRadius = *p.VigEndRadius
+			}
+			if p.VigSoftness != nil {
+				opt.VigSoftness = *p.VigSoftness
+			}
+			if p.VigEndSoftness != nil {
+				opt.VigEndSoftness = *p.VigEndSoftness
+			}
+			if p.VigRoundness != nil {
+				opt.VigRoundness = *p.VigRoundness
+			}
+			if p.VigEndRoundness != nil {
+				opt.VigEndRoundness = *p.VigEndRoundness
+			}
+			if p.VigX != nil {
+				opt.VigX = *p.VigX
+			}
+			if p.VigY != nil {
+				opt.VigY = *p.VigY
+			}
+			if p.VigEndX != nil {
+				opt.VigEndX = *p.VigEndX
+			}
+			if p.VigEndY != nil {
+				opt.VigEndY = *p.VigEndY
+			}
+			if p.VigColor != nil {
+				opt.VigColor = *p.VigColor
+			}
+			if p.VigEndColor != nil {
+				opt.VigEndColor = *p.VigEndColor
+			}
+			if p.CGBrightness != nil {
+				opt.CGBrightness = *p.CGBrightness
+			}
+			if p.CGEndBrightness != nil {
+				opt.CGEndBrightness = *p.CGEndBrightness
+			}
+			if p.CGContrast != nil {
+				opt.CGContrast = *p.CGContrast
+			}
+			if p.CGEndContrast != nil {
+				opt.CGEndContrast = *p.CGEndContrast
+			}
+			if p.CGSaturation != nil {
+				opt.CGSaturation = *p.CGSaturation
+			}
+			if p.CGEndSaturation != nil {
+				opt.CGEndSaturation = *p.CGEndSaturation
+			}
+			if p.CGTintTemp != nil {
+				opt.CGTintTemp = *p.CGTintTemp
+			}
+			if p.CGEndTintTemp != nil {
+				opt.CGEndTintTemp = *p.CGEndTintTemp
+			}
+			if p.CAOffset != nil {
+				opt.CAOffset = *p.CAOffset
+			}
+			if p.CAEndOffset != nil {
+				opt.CAEndOffset = *p.CAEndOffset
+			}
+			if p.CAAngle != nil {
+				opt.CAAngle = *p.CAAngle
+			}
+			if p.CAEndAngle != nil {
+				opt.CAEndAngle = *p.CAEndAngle
+			}
+			if p.CAEnvelope != nil {
+				opt.CAEnvelope = *p.CAEnvelope
+			}
+			if p.BloomThreshold != nil {
+				opt.BloomThreshold = *p.BloomThreshold
+			}
+			if p.BloomEndThreshold != nil {
+				opt.BloomEndThreshold = *p.BloomEndThreshold
+			}
+			if p.BloomIntensity != nil {
+				opt.BloomIntensity = *p.BloomIntensity
+			}
+			if p.BloomEndIntensity != nil {
+				opt.BloomEndIntensity = *p.BloomEndIntensity
+			}
+			if p.BloomRadius != nil {
+				opt.BloomRadius = *p.BloomRadius
+			}
+			if p.BloomEndRadius != nil {
+				opt.BloomEndRadius = *p.BloomEndRadius
 			}
 		}
 		if err := scene.ValidateOptical(&opt); err != nil {
@@ -2683,13 +2943,19 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		if req.Optical != nil {
 			opt = *req.Optical
 		}
-		blur, filterAttr, defs, isActive := scene.EvaluateOpticalAtTime(opt, req.Time, req.CamDuration, req.CamLoop, nil)
-		return json.Marshal(map[string]any{
-			"blur":       blur,
-			"filterAttr": filterAttr,
-			"defs":       defs,
-			"isActive":   isActive,
-		})
+		cw := req.CanvasW
+		ch := req.CanvasH
+		if cw <= 0 || ch <= 0 {
+			c := activeScene.Canvas()
+			if cw <= 0 {
+				cw = c.Width
+			}
+			if ch <= 0 {
+				ch = c.Height
+			}
+		}
+		st := scene.EvaluateOpticalStateAtTime(opt, req.Time, req.CamDuration, req.CamLoop, cw, ch, nil)
+		return json.Marshal(st)
 
 	case "Frame.Get":
 		return json.Marshal(activeScene.GetFrame())

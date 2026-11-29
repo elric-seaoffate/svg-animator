@@ -354,22 +354,102 @@
         }
       }
 
-      // 2. Optics (Focus Pull, Tilt-Shift, Motion Blur)
+      // 2. Optics (All 7 Stage 18-M1 Optical Effects: Focus Pull, Tilt-Shift, Directional Motion Blur, Vignette, Colour Grading, Chromatic Aberration, Bloom)
       if (frame.optical && (frame.optical.isActive || frame.optical.active)) {
-        // Neutralize declarative SMIL animations inside optics filters in the live editor preview
-        // so Go/WASM evaluation directly controls feGaussianBlur stdDeviation without SMIL overriding it.
-        container.querySelectorAll('#opt-focus animate, #opt-ts-blur animate, #opt-mb-blur animate').forEach((el) => el.remove());
+        this.applyOpticalStateToContainer(container, frame.optical);
+      }
+    },
 
-        if (frame.optical.type === 'focus-pull') {
-          const fe = container.querySelector('#opt-focus feGaussianBlur');
-          if (fe) fe.setAttribute('stdDeviation', String(frame.optical.blur.toFixed(2)));
-        } else if (frame.optical.type === 'tilt-shift') {
-          const fe = container.querySelector('#opt-ts-blur feGaussianBlur');
-          if (fe) fe.setAttribute('stdDeviation', String(frame.optical.blur.toFixed(2)));
-        } else if (frame.optical.type === 'motion-blur') {
-          const fe = container.querySelector('#opt-mb-blur feGaussianBlur');
-          if (fe) fe.setAttribute('stdDeviation', String(frame.optical.blur.toFixed(2)) + ' 0');
+    applyOpticalStateToContainer(container, optState) {
+      if (!container || !optState) return;
+      // Neutralize declarative SMIL animations inside optics filters/gradients in live editor preview
+      // so Go/WASM evaluation directly controls all optical attributes without SMIL overriding them.
+      container.querySelectorAll(
+        '#opt-focus animate, #opt-ts-blur animate, #opt-mb-blur animate, #opt-mb-outer > animateTransform, #opt-mb-inner > animateTransform, #opt-vignette-grad animate, #opt-grade animate, #opt-chroma animate, #opt-bloom animate'
+      ).forEach((el) => el.remove());
+
+      const optRoot = container.querySelector('#opt-filter-root');
+      if (optRoot) {
+        if (optState.filterBypass || !optState.filterAttr) {
+          optRoot.removeAttribute('filter');
+        } else {
+          const m = String(optState.filterAttr).match(/url\(#[^)]+\)/);
+          optRoot.setAttribute('filter', m ? m[0] : optState.filterAttr);
         }
+      }
+
+      if (optState.type === 'focus-pull') {
+        const fe = container.querySelector('#opt-focus-fe-blur') || container.querySelector('#opt-focus feGaussianBlur');
+        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
+        if (optState.maskDataUri) {
+          const fm = container.querySelector('#opt-focus-fe-mask');
+          if (fm) fm.setAttribute('href', optState.maskDataUri);
+        }
+      } else if (optState.type === 'tilt-shift') {
+        const fe = container.querySelector('#opt-ts-fe-blur') || container.querySelector('#opt-ts-blur feGaussianBlur');
+        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
+        if (optState.maskDataUri) {
+          const fm = container.querySelector('#opt-ts-fe-mask');
+          if (fm) fm.setAttribute('href', optState.maskDataUri);
+        }
+      } else if (optState.type === 'motion-blur') {
+        const fe = container.querySelector('#opt-mb-fe-blur') || container.querySelector('#opt-mb-blur feGaussianBlur');
+        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)) + ' 0');
+        const outerG = container.querySelector('#opt-mb-outer');
+        const innerG = container.querySelector('#opt-mb-inner');
+        if (outerG && optState.mbOuterRotate) outerG.setAttribute('transform', optState.mbOuterRotate);
+        if (innerG && optState.mbInnerRotate) innerG.setAttribute('transform', optState.mbInnerRotate);
+      } else if (optState.type === 'vignette') {
+        const vigRect = container.querySelector('#opt-vignette-overlay');
+        if (vigRect) {
+          vigRect.style.display = optState.filterBypass ? 'none' : '';
+        }
+        const vigGrad = container.querySelector('#opt-vignette-grad');
+        if (vigGrad) {
+          const w = parseFloat(optRoot && optRoot.getAttribute('data-canvas-w')) || 1280;
+          const h = parseFloat(optRoot && optRoot.getAttribute('data-canvas-h')) || 720;
+          vigGrad.setAttribute('cx', (((Number(optState.vigX) || 50) / 100.0) * w).toFixed(2));
+          vigGrad.setAttribute('cy', (((Number(optState.vigY) || 50) / 100.0) * h).toFixed(2));
+          if (optState.vigGradTransform) vigGrad.setAttribute('gradientTransform', optState.vigGradTransform);
+        }
+        const sInner = container.querySelector('#opt-vig-stop-inner');
+        const sOuter = container.querySelector('#opt-vig-stop-outer');
+        const sEdge = container.querySelector('#opt-vig-stop-edge');
+        if (sInner) {
+          sInner.setAttribute('offset', Number(optState.vigInnerOffset || 0).toFixed(2) + '%');
+          if (optState.vigColor) sInner.setAttribute('stop-color', optState.vigColor);
+        }
+        if (sOuter) {
+          sOuter.setAttribute('offset', Number(optState.vigOuterOffset || 100).toFixed(2) + '%');
+          if (optState.vigColor) sOuter.setAttribute('stop-color', optState.vigColor);
+          sOuter.setAttribute('stop-opacity', Number(optState.vigIntensity || 0).toFixed(3));
+        }
+        if (sEdge) {
+          if (optState.vigColor) sEdge.setAttribute('stop-color', optState.vigColor);
+          sEdge.setAttribute('stop-opacity', Number(optState.vigIntensity || 0).toFixed(3));
+        }
+      } else if (optState.type === 'color-grade') {
+        const satEl = container.querySelector('#opt-cg-sat');
+        if (satEl && optState.cgSaturation !== undefined) satEl.setAttribute('values', Number(optState.cgSaturation).toFixed(3));
+        const rEl = container.querySelector('#opt-cg-r');
+        const gEl = container.querySelector('#opt-cg-g');
+        const bEl = container.querySelector('#opt-cg-b');
+        const icpt = Number(optState.cgIntercept || 0).toFixed(3);
+        if (rEl && optState.cgSlopeR !== undefined) { rEl.setAttribute('slope', Number(optState.cgSlopeR).toFixed(3)); rEl.setAttribute('intercept', icpt); }
+        if (gEl && optState.cgSlopeG !== undefined) { gEl.setAttribute('slope', Number(optState.cgSlopeG).toFixed(3)); gEl.setAttribute('intercept', icpt); }
+        if (bEl && optState.cgSlopeB !== undefined) { bEl.setAttribute('slope', Number(optState.cgSlopeB).toFixed(3)); bEl.setAttribute('intercept', icpt); }
+      } else if (optState.type === 'chromatic-aberration') {
+        const rOff = container.querySelector('#opt-ca-r-off');
+        const bOff = container.querySelector('#opt-ca-b-off');
+        const dx = Number(optState.caDx || 0);
+        const dy = Number(optState.caDy || 0);
+        if (rOff) { rOff.setAttribute('dx', dx.toFixed(2)); rOff.setAttribute('dy', dy.toFixed(2)); }
+        if (bOff) { bOff.setAttribute('dx', (-dx).toFixed(2)); bOff.setAttribute('dy', (-dy).toFixed(2)); }
+      } else if (optState.type === 'bloom') {
+        const thrEl = container.querySelector('#opt-bloom-thresh');
+        const blrEl = container.querySelector('#opt-bloom-blur');
+        if (thrEl && optState.bloomMatrix) thrEl.setAttribute('values', optState.bloomMatrix);
+        if (blrEl && optState.bloomRadius !== undefined) blrEl.setAttribute('stdDeviation', Number(optState.bloomRadius).toFixed(2));
       }
     },
 
@@ -592,7 +672,26 @@
 
     _evaluateFilterAndMaskSMILAtTime(container, sec) {
       if (!container || typeof container.querySelectorAll !== 'function') return;
-      container.querySelectorAll('filter animate, filter animateTransform, mask animate, mask animateTransform').forEach((anim) => {
+
+      // If container has an embedded data-sva-optical-config and Effects evaluator is available, evaluate analytical optical state
+      const optRoot = container.querySelector('#opt-filter-root[data-sva-optical-config]');
+      if (optRoot && typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
+        try {
+          const cfg = JSON.parse(optRoot.getAttribute('data-sva-optical-config') || '{}');
+          if (cfg && cfg.type && cfg.type !== 'none') {
+            const cDur = parseFloat(optRoot.getAttribute('data-cam-duration')) || 7.0;
+            const cLoop = optRoot.getAttribute('data-cam-loop') || 'once';
+            const cw = parseFloat(optRoot.getAttribute('data-canvas-w')) || 1280;
+            const ch = parseFloat(optRoot.getAttribute('data-canvas-h')) || 720;
+            const st = window.Effects.evaluateOpticalAtTime(cfg, sec, cDur, cLoop, cw, ch);
+            this.applyOpticalStateToContainer(container, st);
+          }
+        } catch (_) {}
+      }
+
+      container.querySelectorAll(
+        'filter animate, filter animateTransform, mask animate, mask animateTransform, linearGradient animate, linearGradient animateTransform, radialGradient animate, radialGradient animateTransform'
+      ).forEach((anim) => {
         const parent = anim.parentElement;
         if (!parent) return;
         const attr = anim.getAttribute('attributeName');
@@ -687,19 +786,30 @@
         }
 
         if (fromAttr != null && toAttr != null) {
+          if (calcMode === 'discrete') {
+            parent.setAttribute(attr, segProgress >= 1.0 ? toAttr : fromAttr);
+            return;
+          }
           const fromParts = fromAttr.split(/[\s,]+/);
           const toParts = toAttr.split(/[\s,]+/);
           const resultVals = [];
           for (let i = 0; i < fromParts.length; i++) {
             const f = parseFloat(fromParts[i]);
-            const t = parseFloat(toParts[i] || toParts[0]);
+            const t = parseFloat(toParts[i] !== undefined ? toParts[i] : toParts[0]);
             if (!isNaN(f) && !isNaN(t)) {
               const val = f + (t - f) * segProgress;
               resultVals.push(val.toFixed(4));
             }
           }
           if (resultVals.length > 0) {
-            parent.setAttribute(attr, resultVals.join(' '));
+            if (anim.tagName && anim.tagName.toLowerCase() === 'animatetransform') {
+              const tType = anim.getAttribute('type') || 'translate';
+              parent.setAttribute(attr, `${tType}(${resultVals.join(', ')})`);
+            } else {
+              parent.setAttribute(attr, resultVals.join(' '));
+            }
+          } else {
+            parent.setAttribute(attr, segProgress >= 0.5 ? toAttr : fromAttr);
           }
         }
       });

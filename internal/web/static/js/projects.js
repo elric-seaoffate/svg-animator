@@ -419,8 +419,19 @@ window.ProjectManager = {
       if (Number.isFinite(parsedW) && parsedW >= 20) restoredCanvas.width = parsedW;
       if (Number.isFinite(parsedH) && parsedH >= 20) restoredCanvas.height = parsedH;
 
+      const builtState = (window.SceneState && typeof window.SceneState.buildRenderState === 'function')
+        ? window.SceneState.buildRenderState()
+        : null;
+      const restoredCamera = Object.assign({}, (builtState && builtState.camera) || {}, (data && data.camera) || {});
+      const restoredOptical = Object.assign({}, (builtState && builtState.optical) || {}, (data && data.optical) || {});
+      const restoredFrame = Object.assign({}, (builtState && builtState.overlays) || {}, (data && (data.frame || data.overlays)) || {});
+
       const projectSnapshot = {
         canvas: restoredCanvas,
+        camera: restoredCamera,
+        optical: restoredOptical,
+        frame: restoredFrame,
+        overlays: restoredFrame,
         nodes: Array.isArray(data.nodes) ? data.nodes : [],
         flows: Array.isArray(data.flows) ? data.flows : [],
         glows: Array.isArray(data.glows) ? data.glows : [],

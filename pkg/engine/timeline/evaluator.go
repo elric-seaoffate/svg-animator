@@ -60,14 +60,8 @@ type CameraFrameUpdate struct {
 	Stage3D    string  `json:"stage3d,omitempty"`
 }
 
-// OpticalFrameUpdate holds the animated optical state (focus pull blur, tilt-shift, motion-blur) at time T.
-type OpticalFrameUpdate struct {
-	Type       string  `json:"type"`
-	Blur       float64 `json:"blur"`
-	FilterAttr string  `json:"filterAttr,omitempty"`
-	Defs       string  `json:"defs,omitempty"`
-	IsActive   bool    `json:"isActive"`
-}
+// OpticalFrameUpdate holds the animated optical state across all 7 Stage 18-M1 optical shaders at time T.
+type OpticalFrameUpdate = scene.OpticalFrameState
 
 // FrameFrameUpdate holds the frame configuration and markup at time T.
 type FrameFrameUpdate struct {
@@ -360,14 +354,7 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 	easeOpt := func(p float64) float64 {
 		return SolveCubicBezier(0.42, 0, 0.58, 1, p)
 	}
-	optBlur, optFAttr, optDefs, optActive := scene.EvaluateOpticalAtTime(opt, timeSec, cDur, cLoop, easeOpt)
-	res.Optical = OpticalFrameUpdate{
-		Type:       opt.Type,
-		Blur:       math.Round(optBlur*100) / 100,
-		FilterAttr: optFAttr,
-		Defs:       optDefs,
-		IsActive:   optActive,
-	}
+	res.Optical = scene.EvaluateOpticalStateAtTime(opt, timeSec, cDur, cLoop, width, height, easeOpt)
 
 	// 6. Evaluate Frame
 	frm := snap.Frame

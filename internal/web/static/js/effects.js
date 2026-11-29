@@ -644,94 +644,137 @@ window.Effects = {
       }
     }
 
-    if (opt.type === 'focus-pull') {
-      filterDefs += `<filter id="opt-focus" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${opt.startBlur}">`;
-      if (opt.startBlur !== opt.endBlur) {
-        const fDur = opt.focusDur || camDur;
-        if (camLoop === 'pingpong') {
-          filterDefs += `<animate attributeName="stdDeviation" values="${opt.startBlur}; ${opt.endBlur}; ${opt.startBlur}" keyTimes="0; 0.5; 1" calcMode="spline" keySplines="0.42 0 0.58 1; 0.42 0 0.58 1" dur="${fDur * 2}s" repeatCount="indefinite" fill="freeze" />`;
-        } else {
-          const repeat = camLoop === 'once' ? '1' : 'indefinite';
-          filterDefs += `<animate attributeName="stdDeviation" values="${opt.startBlur}; ${opt.endBlur}" keyTimes="0; 1" calcMode="spline" keySplines="0.42 0 0.58 1" dur="${fDur}s" repeatCount="${repeat}" fill="freeze" />`;
+    const optType = String(opt.type || 'none');
+    const rawOptMode = String(opt.mode || '').toLowerCase().trim();
+    const optMode = (rawOptMode === 'animated' || rawOptMode === 'static')
+      ? rawOptMode
+      : (optType === 'focus-pull' ? 'animated' : 'static');
+    const isAnimatedOpt = optMode === 'animated' && optType !== 'none';
+
+    const initOptState = this.evaluateOpticalAtTime(opt, 0.0, camDur, camLoop, w, h);
+    const sampledOpt = isAnimatedOpt ? this.sampleOpticalCycle(opt, camDur, camLoop, w, h, 16) : null;
+
+    let mbOuterAttr = '';
+    let mbInnerAttr = '';
+    let mbOuterAnim = '';
+    let mbInnerAnim = '';
+    let vignetteOverlay = '';
+
+    const uniqJoin = (arr) => arr.join(';');
+
+    if (optType === 'focus-pull') {
+      const regMode = String(opt.focusRegionMode || 'full-scene').toLowerCase().trim() || 'full-scene';
+      let blurAnim = '';
+      if (sampledOpt) {
+        const blurVals = uniqJoin(sampledOpt.samples.map((s) => s.blur.toFixed(2)));
+        blurAnim = `<animate attributeName="stdDeviation" values="${blurVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      if (regMode === 'radial-spot' || regMode === 'linear-band') {
+        let maskAnim = '';
+        if (sampledOpt) {
+          const maskVals = uniqJoin(sampledOpt.samples.map((s) => s.maskDataUri));
+          maskAnim = `<animate attributeName="href" values="${maskVals}" keyTimes="${sampledOpt.keyTimesStr}" calcMode="discrete" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
         }
-      }
-      filterDefs += `</feGaussianBlur></filter>`;
-      filterAttr = `filter="url(#opt-focus)"`;
-
-    } else if (opt.type === 'tilt-shift') {
-      const tShape = opt.tsShape || 'horizontal';
-      const cw = opt.tsWidth / 2;
-      const feather = Math.max(8, opt.tsWidth * 0.45);
-
-      filterDefs += `<filter id="opt-ts-blur" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="${opt.tsBlur}" />
-      </filter>`;
-
-      if (tShape === 'horizontal' || tShape === 'linear') {
-        const topClear = Math.max(0, opt.tsPos - cw);
-        const topSolid = Math.max(0, topClear - feather);
-        const botClear = Math.min(100, opt.tsPos + cw);
-        const botSolid = Math.min(100, botClear + feather);
-        filterDefs += `
-          <linearGradient id="ts-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="white" stop-opacity="1" />
-            <stop offset="${topSolid.toFixed(1)}%" stop-color="white" stop-opacity="1" />
-            <stop offset="${topClear.toFixed(1)}%" stop-color="white" stop-opacity="0" />
-            <stop offset="${botClear.toFixed(1)}%" stop-color="white" stop-opacity="0" />
-            <stop offset="${botSolid.toFixed(1)}%" stop-color="white" stop-opacity="1" />
-            <stop offset="100%" stop-color="white" stop-opacity="1" />
-          </linearGradient>`;
-      } else if (tShape === 'vertical') {
-        const leftClear = Math.max(0, opt.tsPosX - cw);
-        const leftSolid = Math.max(0, leftClear - feather);
-        const rightClear = Math.min(100, opt.tsPosX + cw);
-        const rightSolid = Math.min(100, rightClear + feather);
-        filterDefs += `
-          <linearGradient id="ts-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="white" stop-opacity="1" />
-            <stop offset="${leftSolid.toFixed(1)}%" stop-color="white" stop-opacity="1" />
-            <stop offset="${leftClear.toFixed(1)}%" stop-color="white" stop-opacity="0" />
-            <stop offset="${rightClear.toFixed(1)}%" stop-color="white" stop-opacity="0" />
-            <stop offset="${rightSolid.toFixed(1)}%" stop-color="white" stop-opacity="1" />
-            <stop offset="100%" stop-color="white" stop-opacity="1" />
-          </linearGradient>`;
-      } else if (tShape === 'radial') {
-        const core = Math.max(0, opt.tsWidth);
-        const outer = Math.min(100, core + feather * 1.4);
-        filterDefs += `
-          <radialGradient id="ts-grad" cx="${opt.tsPosX}%" cy="${opt.tsPos}%" r="70%">
-            <stop offset="0%" stop-color="white" stop-opacity="0" />
-            <stop offset="${core.toFixed(1)}%" stop-color="white" stop-opacity="0" />
-            <stop offset="${outer.toFixed(1)}%" stop-color="white" stop-opacity="1" />
-            <stop offset="100%" stop-color="white" stop-opacity="1" />
-          </radialGradient>`;
-      }
-
-      filterDefs += `<mask id="ts-mask"><rect x="0" y="0" width="${w}" height="${h}" fill="url(#ts-grad)" /></mask>`;
-      if (!isBlank) {
-        extraOverlays = this.buildPhotoElement(state.image, w, h, `filter="url(#opt-ts-blur)" mask="url(#ts-mask)" pointer-events="none"`);
+        filterDefs += `<filter id="opt-focus" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur id="opt-focus-fe-blur" in="SourceGraphic" stdDeviation="${initOptState.blur.toFixed(2)}" result="blurred">${blurAnim}</feGaussianBlur><feImage id="opt-focus-fe-mask" href="${initOptState.maskDataUri}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="blurMask">${maskAnim}</feImage><feComposite in="blurred" in2="blurMask" operator="in" result="blurPart"/><feComposite in="SourceGraphic" in2="blurMask" operator="out" result="sharpPart"/><feComposite in="sharpPart" in2="blurPart" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/></filter>`;
       } else {
-        let tsBaseRects = c.bgTransparent ? '' : `<rect x="0" y="0" width="${w}" height="${h}" fill="${bgColor}" />`;
-        if (patternType === 'blueprint') {
-          tsBaseRects += `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bgMajorGrid)" />`;
-        } else if (patternType === 'dots') {
-          tsBaseRects += `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bgDotGrid)" />`;
-        } else if (patternType === 'graph') {
-          tsBaseRects += `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bgGraphGrid)" />`;
-        } else if (patternType === 'dark-radial') {
-          tsBaseRects += `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bgRadialGrad)" />`;
-        }
-        if (tsBaseRects) {
-          extraOverlays = `<g filter="url(#opt-ts-blur)" mask="url(#ts-mask)" pointer-events="none">${tsBaseRects}</g>`;
-        }
+        filterDefs += `<filter id="opt-focus" x="-8%" y="-8%" width="116%" height="116%"><feGaussianBlur id="opt-focus-fe-blur" stdDeviation="${initOptState.blur.toFixed(2)}">${blurAnim}</feGaussianBlur></filter>`;
       }
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-focus)"`;
 
-    } else if (opt.type === 'motion-blur') {
-      const rad = opt.mbAng * (Math.PI / 180);
-      const bx = Math.abs(Math.cos(rad) * opt.mbInt).toFixed(2);
-      const by = Math.abs(Math.sin(rad) * opt.mbInt).toFixed(2);
-      filterDefs += `<filter id="opt-mb-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${bx} ${by}" /></filter>`;
-      filterAttr = `filter="url(#opt-mb-blur)"`;
+    } else if (optType === 'tilt-shift') {
+      let blurAnim = '';
+      let maskAnim = '';
+      if (sampledOpt) {
+        const blurVals = uniqJoin(sampledOpt.samples.map((s) => s.blur.toFixed(2)));
+        const maskVals = uniqJoin(sampledOpt.samples.map((s) => s.maskDataUri));
+        blurAnim = `<animate attributeName="stdDeviation" values="${blurVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        maskAnim = `<animate attributeName="href" values="${maskVals}" keyTimes="${sampledOpt.keyTimesStr}" calcMode="discrete" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      filterDefs += `<filter id="opt-ts-blur" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur id="opt-ts-fe-blur" in="SourceGraphic" stdDeviation="${initOptState.blur.toFixed(2)}" result="blurred">${blurAnim}</feGaussianBlur><feImage id="opt-ts-fe-mask" href="${initOptState.maskDataUri}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="blurMask">${maskAnim}</feImage><feComposite in="blurred" in2="blurMask" operator="in" result="blurPart"/><feComposite in="SourceGraphic" in2="blurMask" operator="out" result="sharpPart"/><feComposite in="sharpPart" in2="blurPart" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/></filter>`;
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-ts-blur)"`;
+
+    } else if (optType === 'motion-blur') {
+      const maxInt = Math.max(Number(opt.mbInt) || 0, Number(opt.mbEndInt) || 0);
+      const pad = Math.max(120, Math.round(maxInt * 3.5));
+      let blurAnim = '';
+      if (sampledOpt) {
+        const blurVals = uniqJoin(sampledOpt.samples.map((s) => `${s.blur.toFixed(2)} 0`));
+        blurAnim = `<animate attributeName="stdDeviation" values="${blurVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        const cx = (w * 0.5).toFixed(2);
+        const cy = (h * 0.5).toFixed(2);
+        const outerRotVals = uniqJoin(sampledOpt.samples.map((s) => `${s.mbAngle.toFixed(2)} ${cx} ${cy}`));
+        const innerRotVals = uniqJoin(sampledOpt.samples.map((s) => `${(-s.mbAngle).toFixed(2)} ${cx} ${cy}`));
+        mbOuterAnim = `<animateTransform attributeName="transform" type="rotate" values="${outerRotVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        mbInnerAnim = `<animateTransform attributeName="transform" type="rotate" values="${innerRotVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      filterDefs += `<filter id="opt-mb-blur" filterUnits="userSpaceOnUse" x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}"><feGaussianBlur id="opt-mb-fe-blur" stdDeviation="${initOptState.blur.toFixed(2)} 0">${blurAnim}</feGaussianBlur></filter>`;
+      mbOuterAttr = `transform="${initOptState.mbOuterRotate}"`;
+      mbInnerAttr = `transform="${initOptState.mbInnerRotate}"`;
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-mb-blur)"`;
+
+    } else if (optType === 'vignette') {
+      const cx = ((initOptState.vigX / 100.0) * w).toFixed(2);
+      const cy = ((initOptState.vigY / 100.0) * h).toFixed(2);
+      const baseR = Math.max(10, Math.hypot(w, h) * 0.5).toFixed(2);
+      let cxAnim = '';
+      let cyAnim = '';
+      let s1OffAnim = '';
+      let s1ColAnim = '';
+      let s2OffAnim = '';
+      let s2OpAnim = '';
+      let s2ColAnim = '';
+      if (sampledOpt) {
+        cxAnim = `<animate attributeName="cx" values="${uniqJoin(sampledOpt.samples.map((s) => ((s.vigX / 100.0) * w).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        cyAnim = `<animate attributeName="cy" values="${uniqJoin(sampledOpt.samples.map((s) => ((s.vigY / 100.0) * h).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        s1OffAnim = `<animate attributeName="offset" values="${uniqJoin(sampledOpt.samples.map((s) => (s.vigInnerOffset / 100.0).toFixed(4)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        s1ColAnim = `<animate attributeName="stop-color" values="${uniqJoin(sampledOpt.samples.map((s) => s.vigColor))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        s2OffAnim = `<animate attributeName="offset" values="${uniqJoin(sampledOpt.samples.map((s) => (s.vigOuterOffset / 100.0).toFixed(4)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        s2OpAnim = `<animate attributeName="stop-opacity" values="${uniqJoin(sampledOpt.samples.map((s) => s.vigIntensity.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        s2ColAnim = s1ColAnim;
+      }
+      filterDefs += `<radialGradient id="opt-vignette-grad" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${baseR}" gradientTransform="${initOptState.vigGradTransform}">${cxAnim}${cyAnim}<stop id="opt-vig-stop-inner" offset="${initOptState.vigInnerOffset.toFixed(2)}%" stop-color="${initOptState.vigColor}" stop-opacity="0">${s1OffAnim}${s1ColAnim}</stop><stop id="opt-vig-stop-outer" offset="${initOptState.vigOuterOffset.toFixed(2)}%" stop-color="${initOptState.vigColor}" stop-opacity="${initOptState.vigIntensity.toFixed(3)}">${s2OffAnim}${s2OpAnim}${s2ColAnim}</stop><stop id="opt-vig-stop-edge" offset="100%" stop-color="${initOptState.vigColor}" stop-opacity="${initOptState.vigIntensity.toFixed(3)}">${s2OpAnim}${s2ColAnim}</stop></radialGradient>`;
+      const vigVis = (initOptState.filterBypass && !isAnimatedOpt) ? ' style="display:none;"' : '';
+      vignetteOverlay = `<rect id="opt-vignette-overlay" x="0" y="0" width="${w}" height="${h}" fill="url(#opt-vignette-grad)" pointer-events="none"${vigVis} />`;
+
+    } else if (optType === 'color-grade') {
+      let satAnim = '';
+      let rSlopeAnim = '';
+      let gSlopeAnim = '';
+      let bSlopeAnim = '';
+      let icptAnim = '';
+      if (sampledOpt) {
+        satAnim = `<animate attributeName="values" values="${uniqJoin(sampledOpt.samples.map((s) => s.cgSaturation.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        rSlopeAnim = `<animate attributeName="slope" values="${uniqJoin(sampledOpt.samples.map((s) => s.cgSlopeR.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        gSlopeAnim = `<animate attributeName="slope" values="${uniqJoin(sampledOpt.samples.map((s) => s.cgSlopeG.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        bSlopeAnim = `<animate attributeName="slope" values="${uniqJoin(sampledOpt.samples.map((s) => s.cgSlopeB.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        icptAnim = `<animate attributeName="intercept" values="${uniqJoin(sampledOpt.samples.map((s) => s.cgIntercept.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      filterDefs += `<filter id="opt-grade" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feColorMatrix id="opt-cg-sat" in="SourceGraphic" type="saturate" values="${initOptState.cgSaturation.toFixed(3)}" result="sat">${satAnim}</feColorMatrix><feComponentTransfer id="opt-cg-transfer" in="sat"><feFuncR id="opt-cg-r" type="linear" slope="${initOptState.cgSlopeR.toFixed(3)}" intercept="${initOptState.cgIntercept.toFixed(3)}">${rSlopeAnim}${icptAnim}</feFuncR><feFuncG id="opt-cg-g" type="linear" slope="${initOptState.cgSlopeG.toFixed(3)}" intercept="${initOptState.cgIntercept.toFixed(3)}">${gSlopeAnim}${icptAnim}</feFuncG><feFuncB id="opt-cg-b" type="linear" slope="${initOptState.cgSlopeB.toFixed(3)}" intercept="${initOptState.cgIntercept.toFixed(3)}">${bSlopeAnim}${icptAnim}</feFuncB></feComponentTransfer></filter>`;
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-grade)"`;
+
+    } else if (optType === 'chromatic-aberration') {
+      let rDxAnim = '';
+      let rDyAnim = '';
+      let bDxAnim = '';
+      let bDyAnim = '';
+      if (sampledOpt) {
+        rDxAnim = `<animate attributeName="dx" values="${uniqJoin(sampledOpt.samples.map((s) => s.caDx.toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        rDyAnim = `<animate attributeName="dy" values="${uniqJoin(sampledOpt.samples.map((s) => s.caDy.toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        bDxAnim = `<animate attributeName="dx" values="${uniqJoin(sampledOpt.samples.map((s) => (-s.caDx).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        bDyAnim = `<animate attributeName="dy" values="${uniqJoin(sampledOpt.samples.map((s) => (-s.caDy).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      filterDefs += `<filter id="opt-chroma" x="-2%" y="-2%" width="104%" height="104%" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="${initOptState.caDx.toFixed(2)}" dy="${initOptState.caDy.toFixed(2)}" result="ro">${rDxAnim}${rDyAnim}</feOffset><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="${(-initOptState.caDx).toFixed(2)}" dy="${(-initOptState.caDy).toFixed(2)}" result="bo">${bDxAnim}${bDyAnim}</feOffset><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`;
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-chroma)"`;
+
+    } else if (optType === 'bloom') {
+      let matAnim = '';
+      let blurAnim = '';
+      if (sampledOpt) {
+        matAnim = `<animate attributeName="values" values="${uniqJoin(sampledOpt.samples.map((s) => s.bloomMatrix))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        blurAnim = `<animate attributeName="stdDeviation" values="${uniqJoin(sampledOpt.samples.map((s) => s.bloomRadius.toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+      }
+      filterDefs += `<filter id="opt-bloom" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feColorMatrix id="opt-bloom-thresh" in="SourceGraphic" type="matrix" values="${initOptState.bloomMatrix}" result="hi">${matAnim}</feColorMatrix><feGaussianBlur id="opt-bloom-blur" in="hi" stdDeviation="${initOptState.bloomRadius.toFixed(2)}" result="glow">${blurAnim}</feGaussianBlur><feBlend mode="screen" in="SourceGraphic" in2="glow"/></filter>`;
+      filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-bloom)"`;
     }
 
     let baseSurfaceMarkup = '';
@@ -746,12 +789,12 @@ window.Effects = {
       } else if (patternType === 'dark-radial') {
         baseRects += `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bgRadialGrad)" />`;
       }
-      baseSurfaceMarkup = `<g ${filterAttr}>${baseRects}</g>`;
+      baseSurfaceMarkup = baseRects;
     } else {
       const bgRectIfContain = (state.image.photoFit === 'contain' && !c.bgTransparent)
         ? `<rect x="0" y="0" width="${w}" height="${h}" fill="${bgColor}" />`
         : '';
-      baseSurfaceMarkup = `<g ${filterAttr}>${bgRectIfContain}${this.buildPhotoElement(state.image, w, h)}</g>`;
+      baseSurfaceMarkup = `${bgRectIfContain}${this.buildPhotoElement(state.image, w, h)}`;
     }
 
     let frameOverlay = '';
@@ -760,6 +803,15 @@ window.Effects = {
       filterDefs += fResult.defs;
       frameOverlay = fResult.overlay;
     }
+
+    const escJsonAttr = (obj) => JSON.stringify(obj || {})
+      .replace(/&/g, '&amp;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const optDataAttr = optType !== 'none'
+      ? `data-sva-optical-config='${escJsonAttr(opt)}' data-cam-duration="${camDur}" data-cam-loop="${camLoop}" data-canvas-w="${w}" data-canvas-h="${h}"`
+      : '';
 
     return `
     <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" style="background-color: ${bg}; width: 100%; height: 100%;">
@@ -772,17 +824,539 @@ window.Effects = {
         
         <!-- INNER CAMERA LENS -->
         <g clip-path="url(#viewportClip)">
-          <g class="camera-stage-3d">
+          <g id="cameraStage3D" class="camera-stage-3d">
             <g class="camera-rig">
-              ${baseSurfaceMarkup}
-              ${extraOverlays}
-              <!-- INJECT_CAMERA_RIG_ELEMENTS -->
+              <g id="opt-mb-outer" ${mbOuterAttr}>
+                ${mbOuterAnim}
+                <g id="opt-filter-root" ${filterAttr} ${optDataAttr}>
+                  <g id="opt-mb-inner" ${mbInnerAttr}>
+                    ${mbInnerAnim}
+                    <g id="scene-world">
+                      <g id="scene-background">
+                        ${baseSurfaceMarkup}
+                      </g>
+                      ${extraOverlays}
+                      <!-- INJECT_CAMERA_RIG_ELEMENTS -->
+                    </g>
+                  </g>
+                </g>
+              </g>
             </g>
           </g>
+          ${vignetteOverlay}
+          <g id="scene-hud-layer"><!-- INJECT_HUD_ELEMENTS --></g>
         </g>
 
         ${frameOverlay}
     </svg>
     `;
+  },
+
+  solveBezier(x1, y1, x2, y2, x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    if (x1 === y1 && x2 === y2) return x;
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const cx = 3 * x1;
+      const bx = 3 * (x2 - x1) - cx;
+      const ax = 1 - cx - bx;
+      const currX = ((ax * t + bx) * t + cx) * t - x;
+      if (Math.abs(currX) < 1e-6) break;
+      const dx = (3 * ax * t + 2 * bx) * t + cx;
+      if (Math.abs(dx) < 1e-6) break;
+      t -= currX / dx;
+    }
+    t = Math.max(0, Math.min(1, t));
+    const cy = 3 * y1;
+    const by = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by;
+    return ((ay * t + by) * t + cy) * t;
+  },
+
+  evaluateOpticalEasing(easing, p) {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    const e = String(easing || 'ease-in-out').toLowerCase().trim();
+    if (e === 'linear') return p;
+    if (e === 'cinematic' || e === 'cinematic-smooth') return this.solveBezier(0.22, 1.0, 0.36, 1.0, p);
+    if (e === 'ease-out') return this.solveBezier(0.25, 1.0, 0.5, 1.0, p);
+    if (e === 'ease-in') return this.solveBezier(0.42, 0.0, 1.0, 1.0, p);
+    if (e === 'whip') return this.solveBezier(0.75, 0.0, 0.25, 1.0, p);
+    return this.solveBezier(0.42, 0.0, 0.58, 1.0, p);
+  },
+
+  lerpAngleShortest(degA, degB, u) {
+    const a = Number(degA) || 0;
+    const b = Number(degB) || 0;
+    const rad = (b - a) * (Math.PI / 180.0);
+    const delta = Math.atan2(Math.sin(rad), Math.cos(rad)) * (180.0 / Math.PI);
+    return a + delta * u;
+  },
+
+  lerpColorLinearSRGB(hexA, hexB, u) {
+    const parseHex = (str) => {
+      let s = String(str || '#000000').trim().replace(/^#/, '');
+      if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+      if (s.length !== 6) return [0, 0, 0];
+      const r = parseInt(s.slice(0, 2), 16);
+      const g = parseInt(s.slice(2, 4), 16);
+      const b = parseInt(s.slice(4, 6), 16);
+      if (isNaN(r) || isNaN(g) || isNaN(b)) return [0, 0, 0];
+      return [r / 255.0, g / 255.0, b / 255.0];
+    };
+    const ca = String(hexA || '#000000');
+    const cb = String(hexB || ca);
+    if (u <= 0) return ca;
+    if (u >= 1) return cb;
+    const [r1, g1, b1] = parseHex(ca);
+    const [r2, g2, b2] = parseHex(cb);
+    const lr = Math.pow(r1, 2.2) * (1 - u) + Math.pow(r2, 2.2) * u;
+    const lg = Math.pow(g1, 2.2) * (1 - u) + Math.pow(g2, 2.2) * u;
+    const lb = Math.pow(b1, 2.2) * (1 - u) + Math.pow(b2, 2.2) * u;
+    const toHex = (v) => Math.round(Math.pow(Math.max(0, Math.min(1, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0');
+    return '#' + toHex(lr) + toHex(lg) + toHex(lb);
+  },
+
+  buildRegionalMaskDataURI(w, h, shape, posX, posY, widthPct, featherPct, angleDeg) {
+    const cw = Number(w) > 0 ? Number(w) : 1280;
+    const ch = Number(h) > 0 ? Number(h) : 720;
+    const wp = Number(widthPct) > 0 ? Number(widthPct) : 20;
+    const fp = Number(featherPct) > 0 ? Number(featherPct) : 15;
+    const cx = ((Number(posX) || 0) / 100.0) * cw;
+    const cy = ((Number(posY) || 0) / 100.0) * ch;
+    const halfW = wp / 2.0;
+    const cleanShape = String(shape || 'horizontal').toLowerCase().trim();
+    let svg = '';
+    if (cleanShape === 'radial' || cleanShape === 'radial-spot') {
+      const r = Math.max(10, Math.max(cw, ch) * 0.75);
+      const s1 = Math.max(0, Math.min(98, halfW));
+      const s2 = Math.max(s1 + 1.0, Math.min(100, halfW + fp));
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.round(cw)} ${Math.round(ch)}" width="${Math.round(cw)}" height="${Math.round(ch)}"><defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}"><stop offset="0%" stop-color="white" stop-opacity="0"/><stop offset="${s1.toFixed(2)}%" stop-color="white" stop-opacity="0"/><stop offset="${s2.toFixed(2)}%" stop-color="white" stop-opacity="1"/><stop offset="100%" stop-color="white" stop-opacity="1"/></radialGradient></defs><rect width="${Math.round(cw)}" height="${Math.round(ch)}" fill="url(#g)"/></svg>`;
+    } else {
+      let effAngle = Number(angleDeg) || 0;
+      if (cleanShape === 'vertical' && Math.abs(effAngle) < 1e-4) effAngle = 90.0;
+      const span = Math.max(100, Math.hypot(cw, ch) * 1.15);
+      const s1 = Math.max(0, Math.min(100, 50.0 - halfW - fp));
+      const s2 = Math.max(s1, Math.min(100, 50.0 - halfW));
+      const s3 = Math.max(s2, Math.min(100, 50.0 + halfW));
+      const s4 = Math.max(s3, Math.min(100, 50.0 + halfW + fp));
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.round(cw)} ${Math.round(ch)}" width="${Math.round(cw)}" height="${Math.round(ch)}"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${cx.toFixed(2)}" y1="${(cy - span * 0.5).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + span * 0.5).toFixed(2)}" gradientTransform="rotate(${effAngle.toFixed(2)}, ${cx.toFixed(2)}, ${cy.toFixed(2)})"><stop offset="0%" stop-color="white" stop-opacity="1"/><stop offset="${s1.toFixed(2)}%" stop-color="white" stop-opacity="1"/><stop offset="${s2.toFixed(2)}%" stop-color="white" stop-opacity="0"/><stop offset="${s3.toFixed(2)}%" stop-color="white" stop-opacity="0"/><stop offset="${s4.toFixed(2)}%" stop-color="white" stop-opacity="1"/><stop offset="100%" stop-color="white" stop-opacity="1"/></linearGradient></defs><rect width="${Math.round(cw)}" height="${Math.round(ch)}" fill="url(#g)"/></svg>`;
+    }
+    const b64 = (typeof btoa === 'function')
+      ? btoa(svg)
+      : (typeof Buffer !== 'undefined' ? Buffer.from(svg, 'utf8').toString('base64') : '');
+    return 'data:image/svg+xml;base64,' + b64;
+  },
+
+  evaluateOpticalAtTime(opt, timeSec, camDur, camLoop, canvasW, canvasH) {
+    if (!opt || !opt.type || opt.type === 'none') {
+      return { type: 'none', mode: 'static', isActive: false, active: false, filterBypass: true, filterAttr: '', blur: 0 };
+    }
+    const w = Number(canvasW) > 0 ? Number(canvasW) : 1280;
+    const h = Number(canvasH) > 0 ? Number(canvasH) : 720;
+    const rawMode = String(opt.mode || '').toLowerCase().trim();
+    const mode = (rawMode === 'animated' || rawMode === 'static')
+      ? rawMode
+      : (opt.type === 'focus-pull' ? 'animated' : 'static');
+    const delay = Math.max(0, Number(opt.startDelay) || 0);
+    const dur = Math.max(0.1, Number(opt.focusDur) > 0 ? Number(opt.focusDur) : (Number(camDur) > 0 ? Number(camDur) : 4.0));
+    const h0 = Math.max(0, Number(opt.holdStart) || 0);
+    const h1 = Math.max(0, Number(opt.holdEnd) || 0);
+    let loopMode = String(opt.optLoop || '').toLowerCase().trim();
+    if (!loopMode || loopMode === 'inherit-camera') {
+      loopMode = String(camLoop || 'once').toLowerCase().trim() || 'once';
+    }
+    const easing = opt.easing || 'ease-in-out';
+
+    let u = 0;
+    let rawP = 0;
+    if (mode === 'animated' && timeSec >= delay) {
+      const elapsed = timeSec - delay;
+      if (loopMode === 'pingpong') {
+        if (h0 === 0 && h1 === 0) {
+          const totalCycle = dur * 2.0;
+          const rem = (elapsed % totalCycle) / dur;
+          if (rem <= 1.0) {
+            rawP = Math.max(0, Math.min(1, rem));
+            u = this.evaluateOpticalEasing(easing, rawP);
+          } else {
+            const rev = Math.max(0, Math.min(1, rem - 1.0));
+            rawP = 1.0 - rev;
+            u = 1.0 - this.evaluateOpticalEasing(easing, rev);
+          }
+        } else {
+          const totalCycle = h0 + dur + h1 + dur;
+          const rem = elapsed % totalCycle;
+          if (rem <= h0) {
+            u = 0; rawP = 0;
+          } else if (rem < h0 + dur) {
+            rawP = (rem - h0) / dur;
+            u = this.evaluateOpticalEasing(easing, rawP);
+          } else if (rem <= h0 + dur + h1) {
+            u = 1; rawP = 1;
+          } else {
+            const rev = (rem - (h0 + dur + h1)) / dur;
+            rawP = Math.max(0, Math.min(1, 1.0 - rev));
+            u = 1.0 - this.evaluateOpticalEasing(easing, rev);
+          }
+        }
+      } else if (loopMode === 'loop') {
+        const passSpan = h0 + dur + h1;
+        const rem = elapsed % passSpan;
+        if (rem <= h0) { u = 0; rawP = 0; }
+        else if (rem < h0 + dur) { rawP = (rem - h0) / dur; u = this.evaluateOpticalEasing(easing, rawP); }
+        else { u = 1; rawP = 1; }
+      } else {
+        if (elapsed <= h0) { u = 0; rawP = 0; }
+        else if (elapsed < h0 + dur) { rawP = (elapsed - h0) / dur; u = this.evaluateOpticalEasing(easing, rawP); }
+        else { u = 1; rawP = 1; }
+      }
+    }
+
+    const evalEnv = (rp, ratio) => {
+      if (rp <= 0 || rp >= 1) return 0;
+      let r = Number(ratio) > 0 ? Number(ratio) : 0.35;
+      r = Math.max(0.05, Math.min(0.49, r));
+      if (rp < r) return this.evaluateOpticalEasing(easing, rp / r);
+      if (rp <= 1.0 - r) return 1.0;
+      return 1.0 - this.evaluateOpticalEasing(easing, (rp - (1.0 - r)) / r);
+    };
+
+    const evalStops = (stops) => {
+      const s0 = stops[0];
+      if (stops.length === 1 || timeSec < delay) {
+        return { blur: Number(s0.blur) || 0, posX: Number(s0.posX) || 50, posY: Number(s0.posY) || 50, width: Number(s0.width) || 20, feather: Number(s0.feather) || 15, angle: Number(s0.angle) || 0, progress: 0 };
+      }
+      const elapsed = timeSec - delay;
+      const sh0 = Math.max(0, Number(s0.holdDur) || 0);
+      let totalForward = sh0;
+      for (let i = 1; i < stops.length; i++) {
+        const td = Number(stops[i].travelDur) > 0 ? Number(stops[i].travelDur) : 1.0;
+        totalForward += td + Math.max(0, Number(stops[i].holdDur) || 0);
+      }
+      let localSec = elapsed;
+      if (loopMode === 'pingpong') {
+        const cyc = totalForward * 2.0;
+        const rem = elapsed % cyc;
+        localSec = rem <= totalForward ? rem : (cyc - rem);
+      } else if (loopMode === 'loop') {
+        localSec = elapsed % totalForward;
+      } else if (elapsed >= totalForward) {
+        const last = stops[stops.length - 1];
+        return { blur: Number(last.blur) || 0, posX: Number(last.posX) || 50, posY: Number(last.posY) || 50, width: Number(last.width) || 20, feather: Number(last.feather) || 15, angle: Number(last.angle) || 0, progress: 1 };
+      }
+      if (localSec <= sh0) {
+        return { blur: Number(s0.blur) || 0, posX: Number(s0.posX) || 50, posY: Number(s0.posY) || 50, width: Number(s0.width) || 20, feather: Number(s0.feather) || 15, angle: Number(s0.angle) || 0, progress: 0 };
+      }
+      let cursor = sh0;
+      for (let i = 1; i < stops.length; i++) {
+        const prev = stops[i - 1];
+        const curr = stops[i];
+        const td = Number(curr.travelDur) > 0 ? Number(curr.travelDur) : 1.0;
+        const hd = Math.max(0, Number(curr.holdDur) || 0);
+        if (localSec < cursor + td) {
+          const segP = (localSec - cursor) / td;
+          const su = this.evaluateOpticalEasing(curr.easing || easing, segP);
+          return {
+            blur: (Number(prev.blur) || 0) + ((Number(curr.blur) || 0) - (Number(prev.blur) || 0)) * su,
+            posX: (Number(prev.posX) || 50) + ((Number(curr.posX) || 50) - (Number(prev.posX) || 50)) * su,
+            posY: (Number(prev.posY) || 50) + ((Number(curr.posY) || 50) - (Number(prev.posY) || 50)) * su,
+            width: (Number(prev.width) || 20) + ((Number(curr.width) || 20) - (Number(prev.width) || 20)) * su,
+            feather: (Number(prev.feather) || 15) + ((Number(curr.feather) || 15) - (Number(prev.feather) || 15)) * su,
+            angle: this.lerpAngleShortest(prev.angle || 0, curr.angle || 0, su),
+            progress: localSec / totalForward
+          };
+        }
+        cursor += td;
+        if (localSec <= cursor + hd) {
+          return { blur: Number(curr.blur) || 0, posX: Number(curr.posX) || 50, posY: Number(curr.posY) || 50, width: Number(curr.width) || 20, feather: Number(curr.feather) || 15, angle: Number(curr.angle) || 0, progress: localSec / totalForward };
+        }
+        cursor += hd;
+      }
+      const last = stops[stops.length - 1];
+      return { blur: Number(last.blur) || 0, posX: Number(last.posX) || 50, posY: Number(last.posY) || 50, width: Number(last.width) || 20, feather: Number(last.feather) || 15, angle: Number(last.angle) || 0, progress: 1 };
+    };
+
+    const st = {
+      type: opt.type,
+      mode: mode,
+      isActive: true,
+      active: true,
+      progress: Number(u.toFixed(4)),
+      rawProgress: Number(rawP.toFixed(4)),
+      filterBypass: false,
+      filterAttr: ''
+    };
+
+    if (opt.type === 'focus-pull') {
+      const regMode = String(opt.focusRegionMode || 'full-scene').toLowerCase().trim() || 'full-scene';
+      st.regionMode = regMode;
+      let curBlur, posX, posY, rad, feather, ang;
+      if (mode === 'animated' && Array.isArray(opt.stops) && opt.stops.length >= 2) {
+        const r = evalStops(opt.stops);
+        curBlur = r.blur; posX = r.posX; posY = r.posY; rad = r.width; feather = r.feather; ang = r.angle; st.progress = Number(r.progress.toFixed(4));
+      } else {
+        const sb = Number(opt.startBlur) || 0;
+        const eb = mode === 'static' ? sb : (Number(opt.endBlur) || 0);
+        curBlur = sb + (eb - sb) * u;
+        const sx = opt.focusPosX !== undefined ? Number(opt.focusPosX) : 50;
+        const sy = opt.focusPosY !== undefined ? Number(opt.focusPosY) : 50;
+        const sr = Number(opt.focusRadius) > 0 ? Number(opt.focusRadius) : 30;
+        const sf = Number(opt.focusFeather) > 0 ? Number(opt.focusFeather) : 18;
+        const sa = Number(opt.focusAngle) || 0;
+        const ex = opt.focusEndPosX !== undefined ? Number(opt.focusEndPosX) : sx;
+        const ey = opt.focusEndPosY !== undefined ? Number(opt.focusEndPosY) : sy;
+        const er = Number(opt.focusEndRadius) > 0 ? Number(opt.focusEndRadius) : sr;
+        const ef = Number(opt.focusEndFeather) > 0 ? Number(opt.focusEndFeather) : sf;
+        const ea = opt.focusEndAngle !== undefined ? Number(opt.focusEndAngle) : sa;
+        posX = sx + (ex - sx) * u;
+        posY = sy + (ey - sy) * u;
+        rad = sr + (er - sr) * u;
+        feather = sf + (ef - sf) * u;
+        ang = this.lerpAngleShortest(sa, ea, u);
+      }
+      st.blur = Number(Math.max(0, curBlur).toFixed(2));
+      st.posX = Number(posX.toFixed(2));
+      st.posY = Number(posY.toFixed(2));
+      st.width = Number(rad.toFixed(2));
+      st.feather = Number(feather.toFixed(2));
+      st.angle = Number(ang.toFixed(2));
+      st.filterBypass = st.blur < 0.05;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-focus)"';
+      if (regMode === 'radial-spot' || regMode === 'linear-band') {
+        st.maskDataUri = this.buildRegionalMaskDataURI(w, h, regMode === 'linear-band' ? 'linear' : 'radial', st.posX, st.posY, st.width, st.feather, st.angle);
+      }
+      return st;
+    }
+
+    if (opt.type === 'tilt-shift') {
+      const shape = opt.tsShape || 'horizontal';
+      st.regionMode = shape;
+      let curBlur, posX, posY, widthPct, featherPct, ang;
+      if (mode === 'animated' && Array.isArray(opt.stops) && opt.stops.length >= 2) {
+        const r = evalStops(opt.stops);
+        curBlur = r.blur; posX = r.posX; posY = r.posY; widthPct = r.width; featherPct = r.feather; ang = r.angle; st.progress = Number(r.progress.toFixed(4));
+      } else {
+        const sb = Number(opt.tsBlur != null ? opt.tsBlur : 12);
+        const eb = mode === 'static' ? sb : Number(opt.tsEndBlur != null ? opt.tsEndBlur : sb);
+        const sx = Number(opt.tsPosX != null ? opt.tsPosX : 50);
+        const sy = Number(opt.tsPos != null ? opt.tsPos : 50);
+        const sw = Number(opt.tsWidth) > 0 ? Number(opt.tsWidth) : 20;
+        const sf = Number(opt.tsFeather) > 0 ? Number(opt.tsFeather) : 15;
+        let sa = Number(opt.tsAngle) || 0;
+        if (shape === 'vertical' && Math.abs(sa) < 1e-4) sa = 90;
+        const ex = Number(opt.tsEndPosX != null ? opt.tsEndPosX : sx);
+        const ey = Number(opt.tsEndPos != null ? opt.tsEndPos : sy);
+        const ew = Number(opt.tsEndWidth) > 0 ? Number(opt.tsEndWidth) : sw;
+        const ef = Number(opt.tsEndFeather) > 0 ? Number(opt.tsEndFeather) : sf;
+        let ea = Number(opt.tsEndAngle != null ? opt.tsEndAngle : sa);
+        if (shape === 'vertical' && Math.abs(ea) < 1e-4 && Math.abs(Number(opt.tsAngle) || 0) < 1e-4) ea = 90;
+        curBlur = sb + (eb - sb) * u;
+        posX = sx + (ex - sx) * u;
+        posY = sy + (ey - sy) * u;
+        widthPct = sw + (ew - sw) * u;
+        featherPct = sf + (ef - sf) * u;
+        ang = this.lerpAngleShortest(sa, ea, u);
+      }
+      st.blur = Number(Math.max(0, curBlur).toFixed(2));
+      st.posX = Number(posX.toFixed(2));
+      st.posY = Number(posY.toFixed(2));
+      st.width = Number(widthPct.toFixed(2));
+      st.feather = Number(featherPct.toFixed(2));
+      st.angle = Number(ang.toFixed(2));
+      st.maskDataUri = this.buildRegionalMaskDataURI(w, h, shape, st.posX, st.posY, st.width, st.feather, st.angle);
+      st.filterBypass = st.blur < 0.05;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-ts-blur)"';
+      return st;
+    }
+
+    if (opt.type === 'motion-blur') {
+      const sb = Number(opt.mbInt) || 0;
+      const eb = Number(opt.mbEndInt != null ? opt.mbEndInt : sb);
+      const sa = Number(opt.mbAng) || 0;
+      const ea = Number(opt.mbEndAng != null ? opt.mbEndAng : sa);
+      let curInt = sb;
+      let curAng = sa;
+      if (mode === 'animated') {
+        curAng = this.lerpAngleShortest(sa, ea, u);
+        if (String(opt.mbEnvelope || '').toLowerCase() === 'ramp-peak-ramp') {
+          curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
+        } else {
+          curInt = sb + (eb - sb) * u;
+        }
+      }
+      st.blur = Number(Math.max(0, curInt).toFixed(2));
+      st.blurX = st.blur;
+      st.blurY = 0;
+      st.mbAngle = Number(curAng.toFixed(2));
+      st.angle = st.mbAngle;
+      const cx = (w * 0.5).toFixed(2);
+      const cy = (h * 0.5).toFixed(2);
+      st.mbOuterRotate = `rotate(${st.mbAngle.toFixed(2)}, ${cx}, ${cy})`;
+      st.mbInnerRotate = `rotate(${(-st.mbAngle).toFixed(2)}, ${cx}, ${cy})`;
+      st.filterBypass = st.blur < 0.05;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-mb-blur)"';
+      return st;
+    }
+
+    if (opt.type === 'vignette') {
+      const sInt = opt.vigIntensity != null ? Number(opt.vigIntensity) : 0.65;
+      const eInt = mode === 'static' ? sInt : (opt.vigEndIntensity != null ? Number(opt.vigEndIntensity) : sInt);
+      const sRad = Number(opt.vigRadius) > 0 ? Number(opt.vigRadius) : 65;
+      const eRad = mode === 'static' ? sRad : (Number(opt.vigEndRadius) > 0 ? Number(opt.vigEndRadius) : sRad);
+      const sSoft = Number(opt.vigSoftness) > 0 ? Number(opt.vigSoftness) : 35;
+      const eSoft = mode === 'static' ? sSoft : (Number(opt.vigEndSoftness) > 0 ? Number(opt.vigEndSoftness) : sSoft);
+      const sRnd = Number(opt.vigRoundness) > 0 ? Number(opt.vigRoundness) : 1.0;
+      const eRnd = mode === 'static' ? sRnd : (Number(opt.vigEndRoundness) > 0 ? Number(opt.vigEndRoundness) : sRnd);
+      const sx = opt.vigX != null ? Number(opt.vigX) : 50;
+      const ex = mode === 'static' ? sx : (opt.vigEndX != null ? Number(opt.vigEndX) : sx);
+      const sy = opt.vigY != null ? Number(opt.vigY) : 50;
+      const ey = mode === 'static' ? sy : (opt.vigEndY != null ? Number(opt.vigEndY) : sy);
+      const sCol = opt.vigColor || '#000000';
+      const eCol = mode === 'static' ? sCol : (opt.vigEndColor || sCol);
+
+      st.vigIntensity = Number(Math.max(0, Math.min(1, sInt + (eInt - sInt) * u)).toFixed(3));
+      st.vigRadius = Number((sRad + (eRad - sRad) * u).toFixed(2));
+      st.vigSoftness = Number((sSoft + (eSoft - sSoft) * u).toFixed(2));
+      st.vigRoundness = Number((sRnd + (eRnd - sRnd) * u).toFixed(2));
+      st.vigX = Number((sx + (ex - sx) * u).toFixed(2));
+      st.vigY = Number((sy + (ey - sy) * u).toFixed(2));
+      st.vigColor = this.lerpColorLinearSRGB(sCol, eCol, u);
+      const inner = Math.max(0, Math.min(98, st.vigRadius - st.vigSoftness * 0.65));
+      const outer = Math.max(inner + 2, Math.min(100, st.vigRadius + st.vigSoftness * 0.35));
+      st.vigInnerOffset = Number(inner.toFixed(2));
+      st.vigOuterOffset = Number(outer.toFixed(2));
+      const cx = (st.vigX / 100.0) * w;
+      const cy = (st.vigY / 100.0) * h;
+      const baseR = Math.max(10, Math.hypot(w, h) * 0.5);
+      const natSX = (w / Math.SQRT2) / baseR;
+      const natSY = (h / Math.SQRT2) / baseR;
+      let sxScale = natSX;
+      let syScale = natSY;
+      if (st.vigRoundness >= 1.0) {
+        const blend = Math.min(1.0, st.vigRoundness - 1.0);
+        sxScale = natSX + (1.0 - natSX) * blend;
+        syScale = natSY + (1.0 - natSY) * blend;
+      } else {
+        const factor = Math.max(0.35, st.vigRoundness);
+        if (natSX < natSY) sxScale = natSX * factor;
+        else syScale = natSY * factor;
+      }
+      st.vigGradTransform = `translate(${cx.toFixed(2)}, ${cy.toFixed(2)}) scale(${sxScale.toFixed(4)}, ${syScale.toFixed(4)}) translate(${(-cx).toFixed(2)}, ${(-cy).toFixed(2)})`;
+      st.filterBypass = st.vigIntensity < 0.005;
+      return st;
+    }
+
+    if (opt.type === 'color-grade') {
+      const sb = Number(opt.cgBrightness) > 0 ? Number(opt.cgBrightness) : 1.0;
+      const eb = mode === 'static' ? sb : (Number(opt.cgEndBrightness) > 0 ? Number(opt.cgEndBrightness) : sb);
+      const sc = Number(opt.cgContrast) > 0 ? Number(opt.cgContrast) : 1.0;
+      const ec = mode === 'static' ? sc : (Number(opt.cgEndContrast) > 0 ? Number(opt.cgEndContrast) : sc);
+      const ss = opt.cgSaturation != null ? Math.max(0, Number(opt.cgSaturation)) : 1.0;
+      const es = mode === 'static' ? ss : (opt.cgEndSaturation != null ? Math.max(0, Number(opt.cgEndSaturation)) : ss);
+      const stmp = Number(opt.cgTintTemp) || 0;
+      const etmp = mode === 'static' ? stmp : (opt.cgEndTintTemp != null ? Number(opt.cgEndTintTemp) : stmp);
+
+      st.cgBrightness = Number((sb + (eb - sb) * u).toFixed(3));
+      st.cgContrast = Number((sc + (ec - sc) * u).toFixed(3));
+      st.cgSaturation = Number((ss + (es - ss) * u).toFixed(3));
+      st.cgTintTemp = Number((stmp + (etmp - stmp) * u).toFixed(2));
+      const t = Math.max(-1, Math.min(1, st.cgTintTemp / 100.0));
+      st.cgSlopeR = Number(Math.max(0, st.cgBrightness * st.cgContrast * (1.0 + 0.35 * t)).toFixed(3));
+      st.cgSlopeG = Number(Math.max(0, st.cgBrightness * st.cgContrast * (1.0 + 0.05 * t)).toFixed(3));
+      st.cgSlopeB = Number(Math.max(0, st.cgBrightness * st.cgContrast * (1.0 - 0.35 * t)).toFixed(3));
+      st.cgIntercept = Number((0.5 * (1.0 - st.cgContrast)).toFixed(3));
+      st.filterBypass = Math.abs(st.cgBrightness - 1) < 0.005 && Math.abs(st.cgContrast - 1) < 0.005 && Math.abs(st.cgSaturation - 1) < 0.005 && Math.abs(st.cgTintTemp) < 0.2;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-grade)"';
+      return st;
+    }
+
+    if (opt.type === 'chromatic-aberration') {
+      const so = Number(opt.caOffset) || 0;
+      const eo = Number(opt.caEndOffset != null ? opt.caEndOffset : so);
+      const sa = Number(opt.caAngle) || 0;
+      const ea = Number(opt.caEndAngle != null ? opt.caEndAngle : sa);
+      let curOff = so;
+      let curAng = sa;
+      if (mode === 'animated') {
+        curAng = this.lerpAngleShortest(sa, ea, u);
+        if (String(opt.caEnvelope || '').toLowerCase() === 'ramp-peak-ramp') {
+          curOff = Math.max(so, eo) * evalEnv(rawP, opt.mbRampRatio);
+        } else {
+          curOff = so + (eo - so) * u;
+        }
+      }
+      curOff = Math.max(0, Math.min(20, curOff));
+      const rad = curAng * (Math.PI / 180.0);
+      st.caOffset = Number(curOff.toFixed(2));
+      st.caAngle = Number(curAng.toFixed(2));
+      st.caDx = Number((curOff * Math.cos(rad)).toFixed(2));
+      st.caDy = Number((curOff * Math.sin(rad)).toFixed(2));
+      st.filterBypass = st.caOffset < 0.05;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-chroma)"';
+      return st;
+    }
+
+    if (opt.type === 'bloom') {
+      const sThr = Number(opt.bloomThreshold) > 0 ? Number(opt.bloomThreshold) : 0.65;
+      const eThr = mode === 'static' ? sThr : (Number(opt.bloomEndThreshold) > 0 ? Number(opt.bloomEndThreshold) : sThr);
+      const sInt = opt.bloomIntensity != null ? Number(opt.bloomIntensity) : 0.85;
+      const eInt = mode === 'static' ? sInt : (opt.bloomEndIntensity != null ? Number(opt.bloomEndIntensity) : sInt);
+      const sRad = opt.bloomRadius != null ? Number(opt.bloomRadius) : 10;
+      const eRad = mode === 'static' ? sRad : (opt.bloomEndRadius != null ? Number(opt.bloomEndRadius) : sRad);
+
+      st.bloomThreshold = Number(Math.max(0.3, Math.min(0.95, sThr + (eThr - sThr) * u)).toFixed(3));
+      st.bloomIntensity = Number(Math.max(0, Math.min(2.0, sInt + (eInt - sInt) * u)).toFixed(3));
+      st.bloomRadius = Number(Math.max(0, Math.min(24, sRad + (eRad - sRad) * u)).toFixed(2));
+      st.blur = st.bloomRadius;
+      const gain = st.bloomIntensity / Math.max(0.08, 1.05 - st.bloomThreshold);
+      const off = -st.bloomThreshold * gain;
+      const ar = 0.299 * gain;
+      const ag = 0.587 * gain;
+      const ab = 0.114 * gain;
+      st.bloomMatrix = `${gain.toFixed(3)} 0 0 0 ${off.toFixed(3)}  0 ${gain.toFixed(3)} 0 0 ${off.toFixed(3)}  0 0 ${gain.toFixed(3)} 0 ${off.toFixed(3)}  ${ar.toFixed(3)} ${ag.toFixed(3)} ${ab.toFixed(3)} 0 ${off.toFixed(3)}`;
+      st.filterBypass = st.bloomIntensity < 0.01 || st.bloomRadius < 0.05;
+      st.filterAttr = st.filterBypass ? '' : 'filter="url(#opt-bloom)"';
+      return st;
+    }
+
+    return st;
+  },
+
+  sampleOpticalCycle(opt, camDur, camLoop, w, h, numSteps = 16) {
+    const delay = Math.max(0, Number(opt.startDelay) || 0);
+    let dur = Number(opt.focusDur) > 0 ? Number(opt.focusDur) : (Number(camDur) > 0 ? Number(camDur) : 4.0);
+    const h0 = Math.max(0, Number(opt.holdStart) || 0);
+    const h1 = Math.max(0, Number(opt.holdEnd) || 0);
+    let loopMode = String(opt.optLoop || '').toLowerCase().trim();
+    if (!loopMode || loopMode === 'inherit-camera') {
+      loopMode = String(camLoop || 'once').toLowerCase().trim() || 'once';
+    }
+    let passSpan = h0 + dur + h1;
+    if (Array.isArray(opt.stops) && opt.stops.length >= 2) {
+      passSpan = Math.max(0, Number(opt.stops[0].holdDur) || 0);
+      for (let i = 1; i < opt.stops.length; i++) {
+        passSpan += (Number(opt.stops[i].travelDur) > 0 ? Number(opt.stops[i].travelDur) : 1.0) + Math.max(0, Number(opt.stops[i].holdDur) || 0);
+      }
+    }
+    if (passSpan <= 0) passSpan = 4.0;
+    const cycleSpan = loopMode === 'pingpong' ? (passSpan * 2.0) : passSpan;
+    const repeatCount = loopMode === 'once' ? '1' : 'indefinite';
+    const samples = [];
+    const keyTimes = [];
+    for (let i = 0; i <= numSteps; i++) {
+      const kt = i / numSteps;
+      const t = delay + kt * cycleSpan;
+      samples.push(this.evaluateOpticalAtTime(opt, t, camDur, camLoop, w, h));
+      keyTimes.push(kt.toFixed(4));
+    }
+    return {
+      beginAttr: delay > 0 ? `begin="${delay.toFixed(3)}s"` : 'begin="0s"',
+      durAttr: `dur="${cycleSpan.toFixed(3)}s"`,
+      repeatAttr: `repeatCount="${repeatCount}" fill="freeze"`,
+      keyTimesStr: keyTimes.join(';'),
+      samples
+    };
   }
 };

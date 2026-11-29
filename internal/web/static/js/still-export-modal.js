@@ -130,6 +130,9 @@ window.StillExportStudio = {
     }
 
     if (fromStr == null || toStr == null) return null;
+    if (calcMode === 'discrete') {
+      return segProgress >= 1.0 ? toStr : fromStr;
+    }
 
     const fromParts = fromStr.split(/[\s,]+/);
     const toParts = toStr.split(/[\s,]+/);
@@ -141,7 +144,7 @@ window.StillExportStudio = {
         out.push((f + (t - f) * segProgress).toFixed(3));
       }
     }
-    return out.length > 0 ? out.join(' ') : null;
+    return out.length > 0 ? out.join(' ') : (segProgress >= 0.5 ? toStr : fromStr);
   },
 
   evaluateSetTiming(setEl, snapshotSec, forcePeakVis) {
@@ -547,6 +550,24 @@ window.StillExportStudio = {
           });
           flowsLayer.querySelectorAll('.flow-label-badge').forEach((badge) => badge.remove());
         });
+      }
+
+      // Deterministically evaluate Stage 18-M1 analytical optical state at snapshotSec
+      const optRootEl = svgEl.querySelector('#opt-filter-root[data-sva-optical-config]');
+      if (optRootEl && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
+        try {
+          const cfg = JSON.parse(optRootEl.getAttribute('data-sva-optical-config') || '{}');
+          if (cfg && cfg.type && cfg.type !== 'none') {
+            const cDur = parseFloat(optRootEl.getAttribute('data-cam-duration')) || 7.0;
+            const cLoop = optRootEl.getAttribute('data-cam-loop') || 'once';
+            const cw = parseFloat(optRootEl.getAttribute('data-canvas-w')) || this.baseWidth || 1280;
+            const ch = parseFloat(optRootEl.getAttribute('data-canvas-h')) || this.baseHeight || 720;
+            const optSt = window.Effects.evaluateOpticalAtTime(cfg, snapshotSec, cDur, cLoop, cw, ch);
+            if (window.TimelinePlayer && typeof window.TimelinePlayer.applyOpticalStateToContainer === 'function') {
+              window.TimelinePlayer.applyOpticalStateToContainer(svgEl, optSt);
+            }
+          }
+        } catch (_) {}
       }
 
       svgEl.querySelectorAll('animate').forEach((anim) => {
