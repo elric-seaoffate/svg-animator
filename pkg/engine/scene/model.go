@@ -198,7 +198,8 @@ type OpticalConfig struct {
 	CAEndOffset float64 `json:"caEndOffset,omitempty"`
 	CAAngle     float64 `json:"caAngle,omitempty"`
 	CAEndAngle  float64 `json:"caEndAngle,omitempty"`
-	CAEnvelope  string  `json:"caEnvelope,omitempty"` // "start-to-end" (default) | "ramp-peak-ramp"
+	CAEnvelope  string  `json:"caEnvelope,omitempty"`  // "start-to-end" (default) | "ramp-peak-ramp" | "ramp-in" | "ramp-out"
+	CARampRatio float64 `json:"caRampRatio,omitempty"` // default 0.35
 
 	// 7. Bounded Animated Bloom ("bloom")
 	BloomThreshold    float64 `json:"bloomThreshold,omitempty"`

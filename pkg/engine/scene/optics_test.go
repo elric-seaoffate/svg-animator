@@ -189,4 +189,23 @@ func TestStage18M1_AllSevenEffectsAndReverseScrubbing(t *testing.T) {
 	if !strings.HasPrefix(stRackMid1.MaskDataURI, "data:image/svg+xml;base64,") {
 		t.Fatalf("expected base64 SVG mask data URI for regional focus pull")
 	}
+
+	// Verify Chromatic Aberration up to 40px, ramp-peak-ramp with CARampRatio, and luminance-assisted dispersion defs
+	caRamp := OpticalConfig{
+		Type: "chromatic-aberration", Mode: "animated", FocusDur: 4.0, Easing: "linear",
+		CAOffset: 36.0, CAEndOffset: 10.0, CAAngle: 0, CAEndAngle: 180,
+		CAEnvelope: "ramp-peak-ramp", CARampRatio: 0.25,
+	}
+	ca0 := EvaluateOpticalStateAtTime(caRamp, 0.0, 4.0, "once", 1280, 1280, nil)
+	caMid := EvaluateOpticalStateAtTime(caRamp, 2.0, 4.0, "once", 1280, 1280, nil)
+	caEnd := EvaluateOpticalStateAtTime(caRamp, 4.0, 4.0, "once", 1280, 1280, nil)
+	if !ca0.FilterBypass || !caEnd.FilterBypass {
+		t.Fatalf("expected CA ramp-peak-ramp to bypass at t=0 (off=%.2f) and t=end (off=%.2f)", ca0.CAOffset, caEnd.CAOffset)
+	}
+	if math.Abs(caMid.CAOffset-36.0) > 0.05 || math.Abs(caMid.CAAngle-90.0) > 0.05 || math.Abs(caMid.CADY-36.0) > 0.05 {
+		t.Fatalf("expected CA ramp-peak-ramp midpoint offset=36, angle=90, dy=36, got %+v", caMid)
+	}
+	if !strings.Contains(caMid.Defs, "0.80 0.25 0.15") {
+		t.Fatalf("expected luminance-assisted prism dispersion matrix in CA defs: %s", caMid.Defs)
+	}
 }

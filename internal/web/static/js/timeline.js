@@ -412,21 +412,41 @@
           vigGrad.setAttribute('cy', (((Number(optState.vigY) || 50) / 100.0) * h).toFixed(2));
           if (optState.vigGradTransform) vigGrad.setAttribute('gradientTransform', optState.vigGradTransform);
         }
-        const sInner = container.querySelector('#opt-vig-stop-inner');
-        const sOuter = container.querySelector('#opt-vig-stop-outer');
-        const sEdge = container.querySelector('#opt-vig-stop-edge');
-        if (sInner) {
-          sInner.setAttribute('offset', Number(optState.vigInnerOffset || 0).toFixed(2) + '%');
-          if (optState.vigColor) sInner.setAttribute('stop-color', optState.vigColor);
-        }
-        if (sOuter) {
-          sOuter.setAttribute('offset', Number(optState.vigOuterOffset || 100).toFixed(2) + '%');
-          if (optState.vigColor) sOuter.setAttribute('stop-color', optState.vigColor);
-          sOuter.setAttribute('stop-opacity', Number(optState.vigIntensity || 0).toFixed(3));
-        }
-        if (sEdge) {
-          if (optState.vigColor) sEdge.setAttribute('stop-color', optState.vigColor);
-          sEdge.setAttribute('stop-opacity', Number(optState.vigIntensity || 0).toFixed(3));
+        const inner = Number(optState.vigInnerOffset || 0);
+        const outer = Number(optState.vigOuterOffset || 100);
+        const vInt = Number(optState.vigIntensity || 0);
+        const vCol = optState.vigColor || '#000000';
+        const vigStops = container.querySelectorAll('#opt-vignette-grad stop[data-vig-stop]');
+        if (vigStops && vigStops.length >= 16) {
+          const N = 15;
+          vigStops.forEach((stEl) => {
+            const k = parseInt(stEl.getAttribute('data-vig-stop') || '0', 10);
+            const isEdge = k === N;
+            const t = isEdge ? 1.0 : (k / (N - 1));
+            const curve = isEdge ? 1.0 : (t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
+            const pct = isEdge ? 100.0 : (inner + (outer - inner) * t);
+            const op = vInt * curve;
+            stEl.setAttribute('offset', pct.toFixed(2) + '%');
+            stEl.setAttribute('stop-color', vCol);
+            stEl.setAttribute('stop-opacity', op.toFixed(4));
+          });
+        } else {
+          const sInner = container.querySelector('#opt-vig-stop-inner');
+          const sOuter = container.querySelector('#opt-vig-stop-outer');
+          const sEdge = container.querySelector('#opt-vig-stop-edge');
+          if (sInner) {
+            sInner.setAttribute('offset', inner.toFixed(2) + '%');
+            sInner.setAttribute('stop-color', vCol);
+          }
+          if (sOuter) {
+            sOuter.setAttribute('offset', outer.toFixed(2) + '%');
+            sOuter.setAttribute('stop-color', vCol);
+            sOuter.setAttribute('stop-opacity', vInt.toFixed(4));
+          }
+          if (sEdge) {
+            sEdge.setAttribute('stop-color', vCol);
+            sEdge.setAttribute('stop-opacity', vInt.toFixed(4));
+          }
         }
       } else if (optState.type === 'color-grade') {
         const satEl = container.querySelector('#opt-cg-sat');
@@ -874,6 +894,10 @@
       if (timeDisplay) {
         timeDisplay.textContent = `${this.formatTime(displayTime)} / ${this.formatTime(this.duration)}`;
       }
+      const optTimeBadge = document.getElementById('optQuickTimeBadge');
+      if (optTimeBadge) {
+        optTimeBadge.textContent = `${this.formatTime(displayTime)} / ${this.formatTime(this.duration)}`;
+      }
       const frameDisplay = document.getElementById('timelineFrameDisplay');
       if (frameDisplay) {
         frameDisplay.textContent = `Frame ${this.getCurrentFrameIndex()} / ${this.getTotalFrames()}`;
@@ -914,6 +938,16 @@
           btn.textContent = '▶ Resume Scene';
         } else {
           btn.textContent = '▶ Play Scene';
+        }
+      }
+      const optBtn = document.getElementById('btnOptQuickPlay');
+      if (optBtn) {
+        if (this.status === 'playing') {
+          optBtn.textContent = '⏸ Pause';
+        } else if (this.status === 'paused') {
+          optBtn.textContent = '▶ Resume';
+        } else {
+          optBtn.textContent = '▶ Preview';
         }
       }
     },

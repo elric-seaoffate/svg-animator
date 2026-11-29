@@ -199,6 +199,8 @@ window.HistoryManager = {
     'cgEndTintTempSlider',
     'cgEndTintTempNum',
     'caEnvelopeSelect',
+    'caRampRatioSlider',
+    'caRampRatioNum',
     'caOffsetSlider',
     'caOffsetNum',
     'caAngleSlider',

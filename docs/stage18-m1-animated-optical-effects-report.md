@@ -5,8 +5,8 @@
 - **Milestone:** Stage 18-M1 — Animated Optical Effects
 - **Agent:** Hydrogen — Implementation
 - **Planning Reference:** [`docs/stage18-animated-optics-and-camera-rig-plan.md`](stage18-animated-optics-and-camera-rig-plan.md) (Sections 1–5) & BookStack Project Log Page `532`
-- **Starting Baseline:** `2360711` (Stage 17-M3)
-- **Milestone Status:** **IMPLEMENTED — AWAITING USER VISUAL ACCEPTANCE**
+- **Starting Baseline:** `2360711` (Stage 17-M3) → `54e8dbb` (Stage 18-M1 Initial Implementation)
+- **Milestone Status:** **Stage 18-M1 — CORRECTIONS IMPLEMENTED, AWAITING USER VISUAL ACCEPTANCE**
 
 ---
 
@@ -109,3 +109,43 @@ Every exported file was decoded back into individual PNG frames via FFmpeg and c
 - **Stage 17-M2 Timeline Scrubbing & Frame Stepping Suite (`verify-stage17-m2`):** `100% PASS` (all 14 browser checks + Go unit tests).
 - **Stage 17-M3 Creative Animation Sequencing & Timing Suite (`verify-stage17-m3`):** `100% PASS` (all browser & export checks).
 - **Leftover Process Check (`pgrep -af "svg-chrome-profile|ffmpeg.*image2pipe"`):** `0` leftover headless Chromium or FFmpeg processes (`zeroLeftoverProcesses: true`).
+
+---
+
+## 5. Visual Acceptance Corrections (Vignette Banding & Chromatic Aberration / 7-Effect Audit)
+
+### 5.1 Defect 1 — Vignette Gradient Banding: Root Cause & Resolution
+- **Confirmed Root Causes:**
+  1. **Piecewise-Linear 3-Stop Ramp with $C^1$ Derivative Discontinuities (Mach Bands):** `#opt-vignette-grad` previously emitted only 3 stops (`#opt-vig-stop-inner` at `inner = vigRadius - 0.65 * vigSoftness` with `opacity = 0`, `#opt-vig-stop-outer` at `outer = vigRadius + 0.35 * vigSoftness` with `opacity = vigIntensity`, and `#opt-vig-stop-edge` at `100%` with `opacity = vigIntensity`). The abrupt slope jump $\frac{d\alpha}{dr}$ at `inner` and abrupt flattening at `outer` (`~77%` of the corner radius, well inside the canvas corners) created two prominent concentric Mach-band rings (`slopeKink = 0.2917`).
+  2. **2-Stop Background Radial Gradient (`#bgRadialGrad`):** When the canvas background type was set to `Studio Radial Vignette` (`dark-radial`), `#bgRadialGrad` also used a 2-stop linear gradient capped at `r="70%"`, adding a third concentric boundary ring inside the canvas.
+- **Implemented Correction:**
+  - Replaced the 3-stop piecewise-linear vignette ramp with a **16-stop $C^2$-continuous Perlin Quintic Smoothstep optical falloff curve** ($s(t) = 6t^5 - 15t^4 + 10t^3$, where $s'(0)=s''(0)=s'(1)=s''(1)=0$) across `inner = max(0, min(88, vigRadius - 0.85 * vigSoftness))` to `outer = max(inner + 10, min(100, vigRadius + 0.65 * vigSoftness))` with 4-decimal opacity precision (`data-vig-stop="0".."15"`), updated deterministically across `effects.js`, `timeline.js`, `rasterizer.go`, and `optics.go`.
+  - Upgraded `#bgRadialGrad` (`dark-radial` canvas pattern) to a 13-stop $C^2$ quintic linear-sRGB radial curve (`r="75%"`).
+- **Before / After Pixel Evidence (`1280 × 1280` Canvas Scanline):**
+  - **Before (3-stop linear):** `slopeKink = 0.2917`, visible concentric Mach-band inflection rings at `42.25%` (`382 px`) and `77.25%` (`699 px`).
+  - **After (16-stop $C^2$ quintic):** `maxAdjacentStep = 1` (Out of 255 levels across 640px horizontal half-scanline on mid-grey `#404550`, dark `#161b22`, light `#d0d7de`, and coloured `#2563eb` canvases), `slopeKink = 0.0833` (3.5× reduction down to the 1-LSB quantization floor).
+
+### 5.2 Defect 2 — Chromatic Aberration & 7-Effect Animation Audit: Root Causes & Resolution
+- **Confirmed Root Causes:**
+  1. **Pure-Red (`1 0 0 0 0`) and Pure-Blue (`0 0 1 0 0`) Isolation Matrices on Saturated Single/Dual-Channel Vector Artwork:** In SVG Animator Studio, diagram nodes, data flows, and low-load effects frequently use saturated cyan (`#00ffcc`, where $R = 0$), green (`#22c55e`, where $R \approx 0, B \approx 0$), or red (`#ff0044`, where $G = 0, B \approx 0$). Pure-channel isolation produced zero Red fringe on cyan/green objects and zero Blue fringe on red/green objects.
+  2. **Weak Default Start/End Separation & Zero Angular Rotation (`6px @ 0° -> 0px @ 0°`) + `20px` Cap + Missing CA Ramp Ratio Slider:** Chromatic Aberration defaulted to `6px -> 0px` (`2.7` screen pixels on a scaled `1280 × 1280` viewport) with `0° -> 0°` angle (zero directional rotation), was capped at `20px` instead of the planned `40px`, and lacked its own Ramp In/Out Ratio slider in `#panel-opt-chromatic` when `Dispersion Envelope` was set to `Ramp-Up -> Peak -> Ramp-Down`.
+  3. **7-Effect Default Audit (`Start == End` in `index.html` and `engine-bridge.js`):** Auditing all 7 optical effects revealed that `tilt-shift` (`50,50,0,20,15,12 -> 50,50,0,20,15,12`) and `color-grade` (`1,1,1,0 -> 1,1,1,0`) had identical Start and End defaults in `index.html`, and `engine-bridge.js:normalizeSceneSnapshot` fell back omitted `End` fields to `Start` values (`caEndOffset = caOffset`), causing out-of-the-box `Animated Over Timeline` mode to evaluate `Start == End` unless the user opened the `● End State` tab and manually changed the End sliders.
+  4. **Hidden Timeline Transport While `#acc-optics` Drawer Is Open:** Because `WorkspaceController.showToolPanel('acc-optics')` hides `#acc-playback` (`▶ Play Scene`) in the right drawer, switching `#optModeSelect` to `Animated Over Timeline` while `TimelinePlayer` was `stopped` (`t = 0.0s`) or `ended` (`t = 7.0s`) left the stage paused on a single static frame.
+- **Implemented Corrections:**
+  1. **Luminance-Assisted Prism Dispersion Filter (`#opt-chroma`):** Upgraded `#opt-chroma` in `optics.go` and `effects.js` to `filterUnits="userSpaceOnUse" x="-64" y="-64" width="${w+128}" height="${h+128}"` with luminance-assisted channel matrices (`R_fringe = 0.80R + 0.25G + 0.15B`, `G_anchor = 0.12R + 0.82G + 0.12B`, `B_fringe = 0.15R + 0.25G + 0.80B`) so every object colour (including pure green `#22c55e`, cyan `#00ffcc`, red `#ff0044`, and white/photos) casts vivid red and blue dispersion fringes.
+  2. **Expanded `0..40 px` Range, Dedicated `#caRampRatioSlider`, and Envelope Support (`start-to-end`, `ramp-peak-ramp`, `ramp-in`, `ramp-out`):** Updated `model.go`, `optics.go`, `commands.go`, `effects.js`, `rasterizer.go`, `scene-state.js`, `history.js`, `index.html`, and `app.js`.
+  3. **Distinct Out-of-the-Box Animated Start & End Defaults Across All 7 Effects:** Configured distinct, visually unmistakable Start and End defaults for all 7 effects (`chromatic-aberration`: `14px @ -35° -> 2px @ +145°`; `tilt-shift`: `Y=28%, -18°, 16px -> Y=72%, +18°, 8px`; `motion-blur`: `22px @ 0° -> 0px @ 90°`; `focus-pull`: `18px -> 0px`, regional `30%,35%,25%,-20° -> 70%,65%,45%,+20°`; `vignette`: `0.75 @ 55% -> 0.25 @ 82%`; `color-grade`: warm vibrant `1.12, 1.18, 1.35, +45` -> cool `0.92, 1.08, 0.65, -55`; `bloom`: `0.72, 0.35, 6px -> 0.48, 1.45, 20px`).
+  4. **In-Panel `▶ Preview` / `⏸ Pause` + `⏮ Reset` Controls & Auto-Preview on Animated Mode Selection:** Added `#btnOptQuickPlay`, `#btnOptQuickReset`, and `#optQuickTimeBadge` directly inside `#panel-opt-timing` in `#acc-optics`, auto-starting playback when the user switches `#optModeSelect` to `Animated Over Timeline`, and seeking to Start/End state when the user clicks `● Start State` or `● End State` while paused.
+
+### 5.3 Seven-Effect Rendered-Pixel Animation Audit Results (`640 × 640` Static Scene)
+| Optical Effect | Static Mode (`0s vs 2s`) | Animated `0s → 2s` (Midpoint) | Animated `0s → 4s` (End) | Reverse Scrub (`4s → 0s`) | Result |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **1. `focus-pull`** | `0 px` diff | `11,089 px` (`maxCh=6`) | `322,909 px` (`maxCh=30`) | `0 px` diff | **PASS** |
+| **2. `tilt-shift`** | `0 px` diff | `4,909 px` (`maxCh=22`) | `11,373 px` (`maxCh=27`) | `0 px` diff | **PASS** |
+| **3. `motion-blur`** | `0 px` diff | `32,111 px` (`maxCh=21`) | `323,170 px` (`maxCh=23`) | `0 px` diff | **PASS** |
+| **4. `vignette`** | `0 px` diff | `239,834 px` (`maxCh=16`) | `252,696 px` (`maxCh=25`) | `0 px` diff | **PASS** |
+| **5. `color-grade`** | `0 px` diff | `363,496 px` (`maxCh=6`) | `363,605 px` (`maxCh=10`) | `0 px` diff | **PASS** |
+| **6. `chromatic-aberration`** | `0 px` diff | `49,747 px` (`maxCh=46`) | `52,741 px` (`maxCh=46`) | `0 px` diff | **PASS** |
+| **7. `bloom`** | `0 px` diff | `3,591 px` (`maxCh=10`) | `3,591 px` (`maxCh=10`) | `0 px` diff | **PASS** |
+| **CA `32px` `ramp-peak-ramp` + `+1f` step + `Reset`** | — | `+15f` step: `349,841 px` | Peak `1.5s`: `350,302 px` | Reset `0.0s`: `0 px` diff | **PASS** |
+

@@ -6467,9 +6467,11 @@ document.addEventListener('DOMContentLoaded', () => {
     setDisp('optTsAngleEndRow', tsShape !== 'radial');
 
     const mbEnv = document.getElementById('mbEnvelopeSelect')?.value || 'start-to-end';
+    const caEnv = document.getElementById('caEnvelopeSelect')?.value || 'start-to-end';
     setDisp('optMbEnvelopeWrap', isAnim && v === 'motion-blur');
-    setDisp('optMbRampRatioRow', isAnim && mbEnv === 'ramp-peak-ramp');
+    setDisp('optMbRampRatioRow', isAnim && v === 'motion-blur' && mbEnv === 'ramp-peak-ramp');
     setDisp('optCaEnvelopeWrap', isAnim && v === 'chromatic-aberration');
+    setDisp('optCaRampRatioRow', isAnim && v === 'chromatic-aberration' && caEnv === 'ramp-peak-ramp');
 
     renderOptStopsUI();
   }
@@ -6488,22 +6490,50 @@ document.addEventListener('DOMContentLoaded', () => {
       syncOpticalPanelVisibility();
       render();
       recordImmediate();
+      if (e && e.isTrusted && v !== 'none' && modeSel && modeSel.value === 'animated' && window.TimelinePlayer && (window.TimelinePlayer.status === 'stopped' || window.TimelinePlayer.status === 'ended')) {
+        window.TimelinePlayer.restart();
+      }
     });
   }
 
-  document.getElementById('optModeSelect')?.addEventListener('change', () => {
+  document.getElementById('optModeSelect')?.addEventListener('change', (e) => {
     activeOptStateTab = 'start';
     syncOpticalPanelVisibility();
+    if (e && e.isTrusted && e.target && e.target.value === 'animated' && window.TimelinePlayer && (window.TimelinePlayer.status === 'stopped' || window.TimelinePlayer.status === 'ended')) {
+      window.TimelinePlayer.restart();
+    }
   });
 
-  document.getElementById('btnOptStateStart')?.addEventListener('click', () => {
+  document.getElementById('btnOptStateStart')?.addEventListener('click', (e) => {
     activeOptStateTab = 'start';
     syncOpticalPanelVisibility();
+    if (e && e.isTrusted && window.TimelinePlayer && window.TimelinePlayer.status !== 'playing') {
+      const d = parseFloat(document.getElementById('optDelaySlider')?.value) || 0;
+      window.TimelinePlayer.seek(d);
+    }
   });
 
-  document.getElementById('btnOptStateEnd')?.addEventListener('click', () => {
+  document.getElementById('btnOptStateEnd')?.addEventListener('click', (e) => {
     activeOptStateTab = 'end';
     syncOpticalPanelVisibility();
+    if (e && e.isTrusted && window.TimelinePlayer && window.TimelinePlayer.status !== 'playing') {
+      const d = parseFloat(document.getElementById('optDelaySlider')?.value) || 0;
+      const h0 = parseFloat(document.getElementById('optHoldStartSlider')?.value) || 0;
+      const dur = parseFloat(document.getElementById('focusDurSlider')?.value) || 4.0;
+      window.TimelinePlayer.seek(d + h0 + dur);
+    }
+  });
+
+  document.getElementById('btnOptQuickPlay')?.addEventListener('click', () => {
+    if (window.TimelinePlayer && typeof window.TimelinePlayer.toggle === 'function') {
+      window.TimelinePlayer.toggle();
+    }
+  });
+
+  document.getElementById('btnOptQuickReset')?.addEventListener('click', () => {
+    if (window.TimelinePlayer && typeof window.TimelinePlayer.stop === 'function') {
+      window.TimelinePlayer.stop();
+    }
   });
 
   ['focusRegionModeSelect', 'tsShapeSelect', 'mbEnvelopeSelect', 'caEnvelopeSelect'].forEach((id) => {

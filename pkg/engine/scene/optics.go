@@ -706,10 +706,17 @@ func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camL
 		var curAng float64
 		if mode == "animated" {
 			curAng = LerpAngleShortest(opt.MBAng, opt.MBEndAng, u)
-			if strings.ToLower(strings.TrimSpace(opt.MBEnvelope)) == "ramp-peak-ramp" {
+			switch strings.ToLower(strings.TrimSpace(opt.MBEnvelope)) {
+			case "ramp-peak-ramp":
 				peak := math.Max(opt.MBInt, opt.MBEndInt)
 				curInt = peak * EvaluateEnvelopeGain(rawP, opt.MBRampRatio, opt.Easing)
-			} else {
+			case "ramp-in":
+				peak := math.Max(opt.MBInt, opt.MBEndInt)
+				curInt = peak * u
+			case "ramp-out":
+				peak := math.Max(opt.MBInt, opt.MBEndInt)
+				curInt = peak * (1.0 - u)
+			default:
 				curInt = opt.MBInt + (opt.MBEndInt-opt.MBInt)*u
 			}
 		} else {
@@ -809,8 +816,8 @@ func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camL
 		state.VigY = math.Round((sy+(ey-sy)*u)*100) / 100
 		state.VigColor = LerpColorLinearSRGB(sCol, eCol, u)
 
-		inner := math.Max(0, math.Min(98, state.VigRadius-state.VigSoftness*0.65))
-		outer := math.Max(inner+2.0, math.Min(100, state.VigRadius+state.VigSoftness*0.35))
+		inner := math.Max(0, math.Min(88, state.VigRadius-state.VigSoftness*0.85))
+		outer := math.Max(inner+10.0, math.Min(100, state.VigRadius+state.VigSoftness*0.65))
 		state.VigInnerOffset = math.Round(inner*100) / 100
 		state.VigOuterOffset = math.Round(outer*100) / 100
 
@@ -901,17 +908,28 @@ func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camL
 		var curOff, curAng float64
 		if mode == "animated" {
 			curAng = LerpAngleShortest(opt.CAAngle, opt.CAEndAngle, u)
-			if strings.ToLower(strings.TrimSpace(opt.CAEnvelope)) == "ramp-peak-ramp" {
+			caRatio := opt.CARampRatio
+			if caRatio <= 0 {
+				caRatio = opt.MBRampRatio
+			}
+			switch strings.ToLower(strings.TrimSpace(opt.CAEnvelope)) {
+			case "ramp-peak-ramp":
 				peak := math.Max(opt.CAOffset, opt.CAEndOffset)
-				curOff = peak * EvaluateEnvelopeGain(rawP, opt.MBRampRatio, opt.Easing)
-			} else {
+				curOff = peak * EvaluateEnvelopeGain(rawP, caRatio, opt.Easing)
+			case "ramp-in":
+				peak := math.Max(opt.CAOffset, opt.CAEndOffset)
+				curOff = peak * u
+			case "ramp-out":
+				peak := math.Max(opt.CAOffset, opt.CAEndOffset)
+				curOff = peak * (1.0 - u)
+			default:
 				curOff = opt.CAOffset + (opt.CAEndOffset-opt.CAOffset)*u
 			}
 		} else {
 			curOff = opt.CAOffset
 			curAng = opt.CAAngle
 		}
-		curOff = math.Max(0, math.Min(20.0, curOff))
+		curOff = math.Max(0, math.Min(40.0, curOff))
 		rad := curAng * (math.Pi / 180.0)
 		dx := curOff * math.Cos(rad)
 		dy := curOff * math.Sin(rad)
@@ -927,8 +945,8 @@ func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camL
 		} else {
 			state.FilterAttr = `filter="url(#opt-chroma)"`
 		}
-		state.Defs = fmt.Sprintf(`<filter id="opt-chroma" x="-2%%" y="-2%%" width="104%%" height="104%%" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="%.2f" dy="%.2f" result="ro"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="%.2f" dy="%.2f" result="bo"/><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`,
-			state.CADX, state.CADY, -state.CADX, -state.CADY)
+		state.Defs = fmt.Sprintf(`<filter id="opt-chroma" filterUnits="userSpaceOnUse" x="-64" y="-64" width="%.0f" height="%.0f" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0.80 0.25 0.15 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="%.2f" dy="%.2f" result="ro"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0.12 0.82 0.12 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0.15 0.25 0.80 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="%.2f" dy="%.2f" result="bo"/><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`,
+			canvasW+128, canvasH+128, state.CADX, state.CADY, -state.CADX, -state.CADY)
 		return state
 
 	case "bloom":

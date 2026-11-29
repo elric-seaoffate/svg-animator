@@ -570,6 +570,7 @@ type OpticsUpdatePayload struct {
 	CAAngle           *float64                         `json:"caAngle,omitempty"`
 	CAEndAngle        *float64                         `json:"caEndAngle,omitempty"`
 	CAEnvelope        *string                          `json:"caEnvelope,omitempty"`
+	CARampRatio       *float64                         `json:"caRampRatio,omitempty"`
 	BloomThreshold    *float64                         `json:"bloomThreshold,omitempty"`
 	BloomEndThreshold *float64                         `json:"bloomEndThreshold,omitempty"`
 	BloomIntensity    *float64                         `json:"bloomIntensity,omitempty"`
@@ -2905,6 +2906,9 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			}
 			if p.CAEnvelope != nil {
 				opt.CAEnvelope = *p.CAEnvelope
+			}
+			if p.CARampRatio != nil {
+				opt.CARampRatio = *p.CARampRatio
 			}
 			if p.BloomThreshold != nil {
 				opt.BloomThreshold = *p.BloomThreshold

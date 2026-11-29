@@ -1013,7 +1013,10 @@ const scrubberJS = `
 				let curAng = sa;
 				if (mode === 'animated') {
 					curAng = lerpAngleShortest(sa, ea, u);
-					if (String(opt.mbEnvelope || '').toLowerCase() === 'ramp-peak-ramp') curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
+					const env = String(opt.mbEnvelope || '').toLowerCase().trim();
+					if (env === 'ramp-peak-ramp') curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
+					else if (env === 'ramp-in') curInt = Math.max(sb, eb) * u;
+					else if (env === 'ramp-out') curInt = Math.max(sb, eb) * (1.0 - u);
 					else curInt = sb + (eb - sb) * u;
 				}
 				curInt = Math.max(0, curInt);
@@ -1050,8 +1053,8 @@ const scrubberJS = `
 				const curX = sx + (ex - sx) * u;
 				const curY = sy + (ey - sy) * u;
 				const curCol = lerpColorLinearSRGB(sCol, eCol, u);
-				const inner = Math.max(0, Math.min(98, curRad - curSoft * 0.65));
-				const outer = Math.max(inner + 2, Math.min(100, curRad + curSoft * 0.35));
+				const inner = Math.max(0, Math.min(88, curRad - curSoft * 0.85));
+				const outer = Math.max(inner + 10, Math.min(100, curRad + curSoft * 0.65));
 
 				const vigRect = document.querySelector('#opt-vignette-overlay');
 				if (vigRect) vigRect.style.display = curInt < 0.005 ? 'none' : '';
@@ -1077,12 +1080,28 @@ const scrubberJS = `
 					vigGrad.setAttribute('cy', cy.toFixed(2));
 					vigGrad.setAttribute('gradientTransform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ') scale(' + sxScale.toFixed(4) + ', ' + syScale.toFixed(4) + ') translate(' + (-cx).toFixed(2) + ', ' + (-cy).toFixed(2) + ')');
 				}
-				const sInner = document.querySelector('#opt-vig-stop-inner');
-				const sOuter = document.querySelector('#opt-vig-stop-outer');
-				const sEdge = document.querySelector('#opt-vig-stop-edge');
-				if (sInner) { sInner.setAttribute('offset', inner.toFixed(2) + '%'); sInner.setAttribute('stop-color', curCol); }
-				if (sOuter) { sOuter.setAttribute('offset', outer.toFixed(2) + '%'); sOuter.setAttribute('stop-color', curCol); sOuter.setAttribute('stop-opacity', curInt.toFixed(3)); }
-				if (sEdge) { sEdge.setAttribute('stop-color', curCol); sEdge.setAttribute('stop-opacity', curInt.toFixed(3)); }
+				const vigStops = document.querySelectorAll('#opt-vignette-grad stop[data-vig-stop]');
+				if (vigStops && vigStops.length >= 16) {
+					const N = 15;
+					vigStops.forEach(stEl => {
+						const k = parseInt(stEl.getAttribute('data-vig-stop') || '0', 10);
+						const isEdge = k === N;
+						const t = isEdge ? 1.0 : (k / (N - 1));
+						const curve = isEdge ? 1.0 : (t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
+						const pct = isEdge ? 100.0 : (inner + (outer - inner) * t);
+						const op = curInt * curve;
+						stEl.setAttribute('offset', pct.toFixed(2) + '%');
+						stEl.setAttribute('stop-color', curCol);
+						stEl.setAttribute('stop-opacity', op.toFixed(4));
+					});
+				} else {
+					const sInner = document.querySelector('#opt-vig-stop-inner');
+					const sOuter = document.querySelector('#opt-vig-stop-outer');
+					const sEdge = document.querySelector('#opt-vig-stop-edge');
+					if (sInner) { sInner.setAttribute('offset', inner.toFixed(2) + '%'); sInner.setAttribute('stop-color', curCol); }
+					if (sOuter) { sOuter.setAttribute('offset', outer.toFixed(2) + '%'); sOuter.setAttribute('stop-color', curCol); sOuter.setAttribute('stop-opacity', curInt.toFixed(4)); }
+					if (sEdge) { sEdge.setAttribute('stop-color', curCol); sEdge.setAttribute('stop-opacity', curInt.toFixed(4)); }
+				}
 			} else if (opt.type === 'color-grade') {
 				const sb = Number(opt.cgBrightness) > 0 ? Number(opt.cgBrightness) : 1.0;
 				const eb = mode === 'static' ? sb : (Number(opt.cgEndBrightness) > 0 ? Number(opt.cgEndBrightness) : sb);
@@ -1122,10 +1141,14 @@ const scrubberJS = `
 				let curAng = sa;
 				if (mode === 'animated') {
 					curAng = lerpAngleShortest(sa, ea, u);
-					if (String(opt.caEnvelope || '').toLowerCase() === 'ramp-peak-ramp') curOff = Math.max(so, eo) * evalEnv(rawP, opt.mbRampRatio);
+					const env = String(opt.caEnvelope || '').toLowerCase().trim();
+					const caRatio = Number(opt.caRampRatio) > 0 ? Number(opt.caRampRatio) : opt.mbRampRatio;
+					if (env === 'ramp-peak-ramp') curOff = Math.max(so, eo) * evalEnv(rawP, caRatio);
+					else if (env === 'ramp-in') curOff = Math.max(so, eo) * u;
+					else if (env === 'ramp-out') curOff = Math.max(so, eo) * (1.0 - u);
 					else curOff = so + (eo - so) * u;
 				}
-				curOff = Math.max(0, Math.min(20, curOff));
+				curOff = Math.max(0, Math.min(40, curOff));
 				if (curOff < 0.05) optRoot.removeAttribute('filter');
 				else optRoot.setAttribute('filter', 'url(#opt-chroma)');
 				const rad = curAng * (Math.PI / 180.0);

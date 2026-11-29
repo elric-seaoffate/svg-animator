@@ -636,11 +636,15 @@ window.Effects = {
             <path d="M ${gridSize} 0 L 0 0 0 ${gridSize}" fill="none" stroke="${gridColor}" stroke-width="1.1" stroke-opacity="0.8" />
           </pattern>`;
       } else if (patternType === 'dark-radial') {
-        filterDefs += `
-          <radialGradient id="bgRadialGrad" cx="50%" cy="50%" r="70%">
-            <stop offset="0%" stop-color="${gridColor}" stop-opacity="0.65" />
-            <stop offset="100%" stop-color="${bgColor}" stop-opacity="1" />
-          </radialGradient>`;
+        let bgStops = '';
+        for (let k = 0; k <= 12; k++) {
+          const t = k / 12;
+          const q = t * t * t * (t * (t * 6 - 15) + 10);
+          const col = this.lerpColorLinearSRGB(gridColor, bgColor, q);
+          const op = (0.65 + 0.35 * q).toFixed(4);
+          bgStops += `<stop offset="${(t * 100).toFixed(2)}%" stop-color="${col}" stop-opacity="${op}" />`;
+        }
+        filterDefs += `<radialGradient id="bgRadialGrad" cx="50%" cy="50%" r="75%">${bgStops}</radialGradient>`;
       }
     }
 
@@ -718,21 +722,12 @@ window.Effects = {
       const baseR = Math.max(10, Math.hypot(w, h) * 0.5).toFixed(2);
       let cxAnim = '';
       let cyAnim = '';
-      let s1OffAnim = '';
-      let s1ColAnim = '';
-      let s2OffAnim = '';
-      let s2OpAnim = '';
-      let s2ColAnim = '';
       if (sampledOpt) {
         cxAnim = `<animate attributeName="cx" values="${uniqJoin(sampledOpt.samples.map((s) => ((s.vigX / 100.0) * w).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
         cyAnim = `<animate attributeName="cy" values="${uniqJoin(sampledOpt.samples.map((s) => ((s.vigY / 100.0) * h).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
-        s1OffAnim = `<animate attributeName="offset" values="${uniqJoin(sampledOpt.samples.map((s) => (s.vigInnerOffset / 100.0).toFixed(4)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
-        s1ColAnim = `<animate attributeName="stop-color" values="${uniqJoin(sampledOpt.samples.map((s) => s.vigColor))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
-        s2OffAnim = `<animate attributeName="offset" values="${uniqJoin(sampledOpt.samples.map((s) => (s.vigOuterOffset / 100.0).toFixed(4)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
-        s2OpAnim = `<animate attributeName="stop-opacity" values="${uniqJoin(sampledOpt.samples.map((s) => s.vigIntensity.toFixed(3)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
-        s2ColAnim = s1ColAnim;
       }
-      filterDefs += `<radialGradient id="opt-vignette-grad" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${baseR}" gradientTransform="${initOptState.vigGradTransform}">${cxAnim}${cyAnim}<stop id="opt-vig-stop-inner" offset="${initOptState.vigInnerOffset.toFixed(2)}%" stop-color="${initOptState.vigColor}" stop-opacity="0">${s1OffAnim}${s1ColAnim}</stop><stop id="opt-vig-stop-outer" offset="${initOptState.vigOuterOffset.toFixed(2)}%" stop-color="${initOptState.vigColor}" stop-opacity="${initOptState.vigIntensity.toFixed(3)}">${s2OffAnim}${s2OpAnim}${s2ColAnim}</stop><stop id="opt-vig-stop-edge" offset="100%" stop-color="${initOptState.vigColor}" stop-opacity="${initOptState.vigIntensity.toFixed(3)}">${s2OpAnim}${s2ColAnim}</stop></radialGradient>`;
+      const vigStopsMarkup = this.buildVignetteStopsMarkup(initOptState, sampledOpt);
+      filterDefs += `<radialGradient id="opt-vignette-grad" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${baseR}" gradientTransform="${initOptState.vigGradTransform}">${cxAnim}${cyAnim}${vigStopsMarkup}</radialGradient>`;
       const vigVis = (initOptState.filterBypass && !isAnimatedOpt) ? ' style="display:none;"' : '';
       vignetteOverlay = `<rect id="opt-vignette-overlay" x="0" y="0" width="${w}" height="${h}" fill="url(#opt-vignette-grad)" pointer-events="none"${vigVis} />`;
 
@@ -763,7 +758,7 @@ window.Effects = {
         bDxAnim = `<animate attributeName="dx" values="${uniqJoin(sampledOpt.samples.map((s) => (-s.caDx).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
         bDyAnim = `<animate attributeName="dy" values="${uniqJoin(sampledOpt.samples.map((s) => (-s.caDy).toFixed(2)))}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
       }
-      filterDefs += `<filter id="opt-chroma" x="-2%" y="-2%" width="104%" height="104%" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="${initOptState.caDx.toFixed(2)}" dy="${initOptState.caDy.toFixed(2)}" result="ro">${rDxAnim}${rDyAnim}</feOffset><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="${(-initOptState.caDx).toFixed(2)}" dy="${(-initOptState.caDy).toFixed(2)}" result="bo">${bDxAnim}${bDyAnim}</feOffset><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`;
+      filterDefs += `<filter id="opt-chroma" filterUnits="userSpaceOnUse" x="-64" y="-64" width="${w + 128}" height="${h + 128}" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0.80 0.25 0.15 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="${initOptState.caDx.toFixed(2)}" dy="${initOptState.caDy.toFixed(2)}" result="ro">${rDxAnim}${rDyAnim}</feOffset><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0.12 0.82 0.12 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0.15 0.25 0.80 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="${(-initOptState.caDx).toFixed(2)}" dy="${(-initOptState.caDy).toFixed(2)}" result="bo">${bDxAnim}${bDyAnim}</feOffset><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`;
       filterAttr = (initOptState.filterBypass && !isAnimatedOpt) ? '' : `filter="url(#opt-chroma)"`;
 
     } else if (optType === 'bloom') {
@@ -916,6 +911,48 @@ window.Effects = {
     const lb = Math.pow(b1, 2.2) * (1 - u) + Math.pow(b2, 2.2) * u;
     const toHex = (v) => Math.round(Math.pow(Math.max(0, Math.min(1, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0');
     return '#' + toHex(lr) + toHex(lg) + toHex(lb);
+  },
+
+  buildVignetteStopsMarkup(initOptState, sampledOpt = null) {
+    const N = 15; // 16 stops total: k=0..14 from inner..outer, k=15 at 100%
+    const inner0 = Number(initOptState.vigInnerOffset) || 0;
+    const outer0 = Number(initOptState.vigOuterOffset) || 100;
+    const int0 = Number(initOptState.vigIntensity) || 0;
+    const col0 = initOptState.vigColor || '#000000';
+    let out = '';
+    for (let k = 0; k <= N; k++) {
+      const isEdge = k === N;
+      const t = isEdge ? 1.0 : (k / (N - 1));
+      const curve = isEdge ? 1.0 : (t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
+      const pct0 = isEdge ? 100.0 : (inner0 + (outer0 - inner0) * t);
+      const op0 = int0 * curve;
+      let idAttr = '';
+      if (k === 0) idAttr = ' id="opt-vig-stop-inner"';
+      else if (k === N - 1) idAttr = ' id="opt-vig-stop-outer"';
+      else if (k === N) idAttr = ' id="opt-vig-stop-edge"';
+      let anims = '';
+      if (sampledOpt && Array.isArray(sampledOpt.samples) && sampledOpt.samples.length > 0) {
+        const colVals = sampledOpt.samples.map((s) => s.vigColor || '#000000').join(';');
+        const colAnim = `<animate attributeName="stop-color" values="${colVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+        if (isEdge) {
+          const opVals = sampledOpt.samples.map((s) => (Number(s.vigIntensity) || 0).toFixed(4)).join(';');
+          const opAnim = `<animate attributeName="stop-opacity" values="${opVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+          anims = `${opAnim}${colAnim}`;
+        } else {
+          const offVals = sampledOpt.samples.map((s) => {
+            const inn = Number(s.vigInnerOffset) || 0;
+            const outr = Number(s.vigOuterOffset) || 100;
+            return ((inn + (outr - inn) * t) / 100.0).toFixed(4);
+          }).join(';');
+          const opVals = sampledOpt.samples.map((s) => ((Number(s.vigIntensity) || 0) * curve).toFixed(4)).join(';');
+          const offAnim = `<animate attributeName="offset" values="${offVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+          const opAnim = (k === 0) ? '' : `<animate attributeName="stop-opacity" values="${opVals}" keyTimes="${sampledOpt.keyTimesStr}" ${sampledOpt.beginAttr} ${sampledOpt.durAttr} ${sampledOpt.repeatAttr} />`;
+          anims = `${offAnim}${opAnim}${colAnim}`;
+        }
+      }
+      out += `<stop${idAttr} data-vig-stop="${k}" offset="${pct0.toFixed(2)}%" stop-color="${col0}" stop-opacity="${op0.toFixed(4)}">${anims}</stop>`;
+    }
+    return out;
   },
 
   buildRegionalMaskDataURI(w, h, shape, posX, posY, widthPct, featherPct, angleDeg) {
@@ -1180,8 +1217,13 @@ window.Effects = {
       let curAng = sa;
       if (mode === 'animated') {
         curAng = this.lerpAngleShortest(sa, ea, u);
-        if (String(opt.mbEnvelope || '').toLowerCase() === 'ramp-peak-ramp') {
+        const env = String(opt.mbEnvelope || '').toLowerCase().trim();
+        if (env === 'ramp-peak-ramp') {
           curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
+        } else if (env === 'ramp-in') {
+          curInt = Math.max(sb, eb) * u;
+        } else if (env === 'ramp-out') {
+          curInt = Math.max(sb, eb) * (1.0 - u);
         } else {
           curInt = sb + (eb - sb) * u;
         }
@@ -1223,8 +1265,8 @@ window.Effects = {
       st.vigX = Number((sx + (ex - sx) * u).toFixed(2));
       st.vigY = Number((sy + (ey - sy) * u).toFixed(2));
       st.vigColor = this.lerpColorLinearSRGB(sCol, eCol, u);
-      const inner = Math.max(0, Math.min(98, st.vigRadius - st.vigSoftness * 0.65));
-      const outer = Math.max(inner + 2, Math.min(100, st.vigRadius + st.vigSoftness * 0.35));
+      const inner = Math.max(0, Math.min(88, st.vigRadius - st.vigSoftness * 0.85));
+      const outer = Math.max(inner + 10, Math.min(100, st.vigRadius + st.vigSoftness * 0.65));
       st.vigInnerOffset = Number(inner.toFixed(2));
       st.vigOuterOffset = Number(outer.toFixed(2));
       const cx = (st.vigX / 100.0) * w;
@@ -1281,13 +1323,19 @@ window.Effects = {
       let curAng = sa;
       if (mode === 'animated') {
         curAng = this.lerpAngleShortest(sa, ea, u);
-        if (String(opt.caEnvelope || '').toLowerCase() === 'ramp-peak-ramp') {
-          curOff = Math.max(so, eo) * evalEnv(rawP, opt.mbRampRatio);
+        const env = String(opt.caEnvelope || '').toLowerCase().trim();
+        const caRatio = Number(opt.caRampRatio) > 0 ? Number(opt.caRampRatio) : opt.mbRampRatio;
+        if (env === 'ramp-peak-ramp') {
+          curOff = Math.max(so, eo) * evalEnv(rawP, caRatio);
+        } else if (env === 'ramp-in') {
+          curOff = Math.max(so, eo) * u;
+        } else if (env === 'ramp-out') {
+          curOff = Math.max(so, eo) * (1.0 - u);
         } else {
           curOff = so + (eo - so) * u;
         }
       }
-      curOff = Math.max(0, Math.min(20, curOff));
+      curOff = Math.max(0, Math.min(40, curOff));
       const rad = curAng * (Math.PI / 180.0);
       st.caOffset = Number(curOff.toFixed(2));
       st.caAngle = Number(curAng.toFixed(2));
