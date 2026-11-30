@@ -179,11 +179,11 @@ func Encode(proj *Project) ([]byte, error) {
 func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJson []byte) (*Project, error) {
 	var raw struct {
 		Version         string                  `json:"version"`
-		Canvas          scene.CanvasConfig      `json:"canvas"`
-		Camera          scene.CameraConfig      `json:"camera"`
-		Optical         scene.OpticalConfig     `json:"optical"`
-		Frame           scene.FrameConfig       `json:"frame"`
-		Overlays        scene.FrameConfig       `json:"overlays"`
+		Canvas          *scene.CanvasConfig     `json:"canvas"`
+		Camera          *scene.CameraConfig     `json:"camera"`
+		Optical         *scene.OpticalConfig    `json:"optical"`
+		Frame           *scene.FrameConfig      `json:"frame"`
+		Overlays        *scene.FrameConfig      `json:"overlays"`
 		Controls        map[string]any          `json:"controls"`
 		LoadedPhoto     map[string]any          `json:"loadedPhoto"`
 		Background      *scene.BackgroundConfig `json:"background"`
@@ -405,6 +405,28 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 		}
 	}
 
+	var canvasCfg scene.CanvasConfig
+	if raw.Canvas != nil {
+		canvasCfg = *raw.Canvas
+	}
+	var cameraCfg scene.CameraConfig
+	if raw.Camera != nil {
+		cameraCfg = *raw.Camera
+	}
+	var opticalCfg scene.OpticalConfig
+	if raw.Optical != nil {
+		opticalCfg = *raw.Optical
+	}
+	var frameCfg scene.FrameConfig
+	hasFrame := false
+	if raw.Frame != nil {
+		frameCfg = *raw.Frame
+		hasFrame = true
+	} else if raw.Overlays != nil {
+		frameCfg = *raw.Overlays
+		hasFrame = true
+	}
+
 	proj := &Project{
 		Manifest: Manifest{
 			Format:           FormatSignature,
@@ -420,11 +442,11 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 		},
 		Scene: SceneData{
 			SchemaVersion:   CurrentFormatVersion,
-			Canvas:          raw.Canvas,
+			Canvas:          canvasCfg,
 			Background:      raw.Background,
-			Camera:          raw.Camera,
-			Optical:         raw.Optical,
-			Frame:           raw.Frame,
+			Camera:          cameraCfg,
+			Optical:         opticalCfg,
+			Frame:           frameCfg,
 			Controls:        raw.Controls,
 			Presets:         raw.Presets,
 			AutoApplyPreset: autoApply,
@@ -452,12 +474,9 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 		Assets: assets,
 	}
 
-	if proj.Scene.Frame.Style == "" && !proj.Scene.Frame.Enabled && (raw.Overlays.Style != "" || raw.Overlays.Enabled) {
-		proj.Scene.Frame = raw.Overlays
-	}
-
-	// Extract standard scene config from Controls if available
-	extractSceneConfigsFromControls(&proj.Scene, raw.Controls)
+	// Structured raw.Canvas / raw.Camera / raw.Optical / raw.Frame are authoritative whenever present.
+	// Only fall back to legacy Controls extraction for sections that were omitted.
+	extractSceneConfigsFromControls(&proj.Scene, raw.Controls, raw.Canvas != nil, raw.Camera != nil, raw.Optical != nil, hasFrame)
 
 	return proj, nil
 }
@@ -568,7 +587,7 @@ func sanitizeFilename(s string) string {
 	return clean
 }
 
-func extractSceneConfigsFromControls(sceneData *SceneData, controls map[string]any) {
+func extractSceneConfigsFromControls(sceneData *SceneData, controls map[string]any, hasCanvas, hasCamera, hasOptical, hasFrame bool) {
 	if controls == nil {
 		return
 	}
@@ -587,10 +606,28 @@ func extractSceneConfigsFromControls(sceneData *SceneData, controls map[string]a
 		}
 		return def
 	}
+	getFloatAny := func(def float64, keys ...string) float64 {
+		for _, k := range keys {
+			if _, ok := controls[k]; ok {
+				return getFloat(k, def)
+			}
+		}
+		return def
+	}
 	getStr := func(key string, def string) string {
 		if v, ok := controls[key]; ok {
 			if s, ok := v.(string); ok && s != "" {
 				return s
+			}
+		}
+		return def
+	}
+	getStrAny := func(def string, keys ...string) string {
+		for _, k := range keys {
+			if v, ok := controls[k]; ok {
+				if s, ok := v.(string); ok && s != "" {
+					return s
+				}
 			}
 		}
 		return def
@@ -604,112 +641,143 @@ func extractSceneConfigsFromControls(sceneData *SceneData, controls map[string]a
 		return def
 	}
 
-	defW := sceneData.Canvas.Width
-	if defW <= 0 { defW = 1600 }
-	sceneData.Canvas.Width = getFloat("canvasWidthInput", defW)
+	if !hasCanvas {
+		defW := sceneData.Canvas.Width
+		if defW <= 0 { defW = 1600 }
+		sceneData.Canvas.Width = getFloat("canvasWidthInput", defW)
 
-	defH := sceneData.Canvas.Height
-	if defH <= 0 { defH = 900 }
-	sceneData.Canvas.Height = getFloat("canvasHeightInput", defH)
+		defH := sceneData.Canvas.Height
+		if defH <= 0 { defH = 900 }
+		sceneData.Canvas.Height = getFloat("canvasHeightInput", defH)
 
-	defDur := sceneData.Canvas.Duration
-	if defDur <= 0 { defDur = 17 }
-	sceneData.Canvas.Duration = getFloat("exportDurationInput", defDur)
+		defDur := sceneData.Canvas.Duration
+		if defDur <= 0 { defDur = 17 }
+		sceneData.Canvas.Duration = getFloatAny(defDur, "durationSlider", "exportDurationInput")
 
-	defLoop := sceneData.Canvas.PlaybackMode
-	if defLoop == "" { defLoop = "loop" }
-	sceneData.Canvas.PlaybackMode = getStr("exportLoopSelect", defLoop)
+		defLoop := sceneData.Canvas.PlaybackMode
+		if defLoop == "" { defLoop = "loop" }
+		sceneData.Canvas.PlaybackMode = getStrAny(defLoop, "loopSelect", "exportLoopSelect")
 
-	defPattern := sceneData.Canvas.Pattern
-	if defPattern == "" { defPattern = "blueprint" }
-	sceneData.Canvas.Pattern = getStr("canvasPatternSelect", defPattern)
+		defPattern := sceneData.Canvas.Pattern
+		if defPattern == "" { defPattern = "blueprint" }
+		sceneData.Canvas.Pattern = getStr("canvasPatternSelect", defPattern)
 
-	defGrid := sceneData.Canvas.GridSize
-	if defGrid <= 0 { defGrid = 25 }
-	sceneData.Canvas.GridSize = getFloat("canvasGridSizeSlider", defGrid)
+		defGrid := sceneData.Canvas.GridSize
+		if defGrid <= 0 { defGrid = 25 }
+		sceneData.Canvas.GridSize = getFloat("canvasGridSizeSlider", defGrid)
 
-	defBg := sceneData.Canvas.BgColor
-	if defBg == "" { defBg = "#070b12" }
-	sceneData.Canvas.BgColor = getStr("canvasBgColorPicker", defBg)
+		defBg := sceneData.Canvas.BgColor
+		if defBg == "" { defBg = "#070b12" }
+		sceneData.Canvas.BgColor = getStr("canvasBgColorPicker", defBg)
 
-	if _, ok := controls["chkCanvasBgTransparent"]; ok {
-		sceneData.Canvas.BgTransparent = getBool("chkCanvasBgTransparent", sceneData.Canvas.BgTransparent)
+		if _, ok := controls["chkCanvasBgTransparent"]; ok {
+			sceneData.Canvas.BgTransparent = getBool("chkCanvasBgTransparent", sceneData.Canvas.BgTransparent)
+		}
+	} else {
+		// Backfill only missing/zero fields when structured Canvas was partially populated
+		if sceneData.Canvas.Width <= 0 {
+			sceneData.Canvas.Width = getFloat("canvasWidthInput", 1600)
+		}
+		if sceneData.Canvas.Height <= 0 {
+			sceneData.Canvas.Height = getFloat("canvasHeightInput", 900)
+		}
+		if sceneData.Canvas.Duration <= 0 {
+			sceneData.Canvas.Duration = getFloatAny(17, "durationSlider", "exportDurationInput")
+		}
+		if sceneData.Canvas.PlaybackMode == "" {
+			sceneData.Canvas.PlaybackMode = getStrAny("loop", "loopSelect", "exportLoopSelect")
+		}
+		if sceneData.Canvas.Pattern == "" {
+			sceneData.Canvas.Pattern = getStr("canvasPatternSelect", "blueprint")
+		}
+		if sceneData.Canvas.GridSize <= 0 {
+			sceneData.Canvas.GridSize = getFloat("canvasGridSizeSlider", 25)
+		}
+		if sceneData.Canvas.BgColor == "" {
+			sceneData.Canvas.BgColor = getStr("canvasBgColorPicker", "#070b12")
+		}
 	}
 
-	defMotion := sceneData.Camera.Motion
-	if defMotion == "" { defMotion = "ken-burns" }
-	sceneData.Camera.Motion = getStr("cameraMotionSelect", defMotion)
+	if !hasCamera {
+		defMotion := sceneData.Camera.Motion
+		if defMotion == "" { defMotion = "ken-burns" }
+		sceneData.Camera.Motion = getStr("cameraMotionSelect", defMotion)
 
-	defCamDur := sceneData.Camera.Duration
-	if defCamDur <= 0 { defCamDur = 8 }
-	sceneData.Camera.Duration = getFloat("camDurationSlider", defCamDur)
+		defCamDur := sceneData.Camera.Duration
+		if defCamDur <= 0 { defCamDur = 8 }
+		sceneData.Camera.Duration = getFloatAny(defCamDur, "camDurationSlider", "durationSlider")
 
-	defCamLoop := sceneData.Camera.Loop
-	if defCamLoop == "" { defCamLoop = "loop" }
-	sceneData.Camera.Loop = getStr("camLoopSelect", defCamLoop)
+		defCamLoop := sceneData.Camera.Loop
+		if defCamLoop == "" { defCamLoop = "loop" }
+		sceneData.Camera.Loop = getStrAny(defCamLoop, "camLoopSelect", "loopSelect")
 
-	sceneData.Camera.StartX = getFloat("startXSlider", sceneData.Camera.StartX)
-	sceneData.Camera.StartY = getFloat("startYSlider", sceneData.Camera.StartY)
-	defZoom := sceneData.Camera.StartZoom
-	if defZoom <= 0 { defZoom = 1.0 }
-	sceneData.Camera.StartZoom = getFloat("startZoomSlider", defZoom)
+		sceneData.Camera.StartX = getFloat("startXSlider", sceneData.Camera.StartX)
+		sceneData.Camera.StartY = getFloat("startYSlider", sceneData.Camera.StartY)
+		defZoom := sceneData.Camera.StartZoom
+		if defZoom <= 0 { defZoom = 1.0 }
+		sceneData.Camera.StartZoom = getFloatAny(defZoom, "startXZoomSlider", "startZoomSlider")
 
-	sceneData.Camera.EndX = getFloat("endXSlider", sceneData.Camera.EndX)
-	sceneData.Camera.EndY = getFloat("endYSlider", sceneData.Camera.EndY)
-	defEndZoom := sceneData.Camera.EndZoom
-	if defEndZoom <= 0 { defEndZoom = 1.25 }
-	sceneData.Camera.EndZoom = getFloat("endZoomSlider", defEndZoom)
+		sceneData.Camera.EndX = getFloat("endXSlider", sceneData.Camera.EndX)
+		sceneData.Camera.EndY = getFloat("endYSlider", sceneData.Camera.EndY)
+		defEndZoom := sceneData.Camera.EndZoom
+		if defEndZoom <= 0 { defEndZoom = 1.25 }
+		sceneData.Camera.EndZoom = getFloatAny(defEndZoom, "endXZoomSlider", "endZoomSlider")
 
-	defSway := sceneData.Camera.Sway
-	if defSway <= 0 { defSway = 1.4 }
-	sceneData.Camera.Sway = getFloat("swaySlider", defSway)
+		defSway := sceneData.Camera.Sway
+		if defSway <= 0 { defSway = 1.4 }
+		sceneData.Camera.Sway = getFloatAny(defSway, "driftSwaySlider", "swaySlider")
 
-	defBreathe := sceneData.Camera.Breathe
-	if defBreathe <= 0 { defBreathe = 1.8 }
-	sceneData.Camera.Breathe = getFloat("breatheSlider", defBreathe)
+		defBreathe := sceneData.Camera.Breathe
+		if defBreathe <= 0 { defBreathe = 1.8 }
+		sceneData.Camera.Breathe = getFloatAny(defBreathe, "driftBreatheSlider", "breatheSlider")
 
-	sceneData.Camera.TiltX = getFloat("perspTiltXSlider", sceneData.Camera.TiltX)
-	sceneData.Camera.TiltY = getFloat("perspTiltYSlider", sceneData.Camera.TiltY)
-
-	defOptType := sceneData.Optical.Type
-	if defOptType == "" { defOptType = "none" }
-	sceneData.Optical.Type = getStr("effectSelect", defOptType)
-	sceneData.Optical.StartBlur = getFloat("startBlurSlider", sceneData.Optical.StartBlur)
-	sceneData.Optical.EndBlur = getFloat("endBlurSlider", sceneData.Optical.EndBlur)
-	sceneData.Optical.FocusDur = getFloat("focusDurSlider", sceneData.Optical.FocusDur)
-	defTSShape := sceneData.Optical.TSShape
-	if defTSShape == "" { defTSShape = "horizontal" }
-	sceneData.Optical.TSShape = getStr("tsShapeSelect", defTSShape)
-	sceneData.Optical.TSPosX = getFloat("tsPosXSlider", sceneData.Optical.TSPosX)
-	sceneData.Optical.TSPos = getFloat("tsPosSlider", sceneData.Optical.TSPos)
-	sceneData.Optical.TSWidth = getFloat("tsWidthSlider", sceneData.Optical.TSWidth)
-	sceneData.Optical.TSBlur = getFloat("tsBlurSlider", sceneData.Optical.TSBlur)
-	sceneData.Optical.MBInt = getFloat("mbIntSlider", sceneData.Optical.MBInt)
-	sceneData.Optical.MBAng = getFloat("mbAngSlider", sceneData.Optical.MBAng)
-
-	if _, ok := controls["chkModuleFrame"]; ok {
-		sceneData.Frame.Enabled = getBool("chkModuleFrame", sceneData.Frame.Enabled)
+		sceneData.Camera.TiltX = getFloat("perspTiltXSlider", sceneData.Camera.TiltX)
+		sceneData.Camera.TiltY = getFloat("perspTiltYSlider", sceneData.Camera.TiltY)
 	}
-	defFrameStyle := sceneData.Frame.Style
-	if defFrameStyle == "" { defFrameStyle = "none" }
-	sceneData.Frame.Style = getStr("frameStyleSelect", defFrameStyle)
-	defDepth := sceneData.Frame.Depth
-	if defDepth <= 0 { defDepth = 48 }
-	sceneData.Frame.Depth = getFloat("frameDepthSlider", defDepth)
-	if _, ok := controls["chkFrameLighting"]; ok {
-		sceneData.Frame.Lighting = getBool("chkFrameLighting", sceneData.Frame.Lighting)
+
+	if !hasOptical {
+		defOptType := sceneData.Optical.Type
+		if defOptType == "" { defOptType = "none" }
+		sceneData.Optical.Type = getStr("effectSelect", defOptType)
+		sceneData.Optical.StartBlur = getFloat("startBlurSlider", sceneData.Optical.StartBlur)
+		sceneData.Optical.EndBlur = getFloat("endBlurSlider", sceneData.Optical.EndBlur)
+		sceneData.Optical.FocusDur = getFloat("focusDurSlider", sceneData.Optical.FocusDur)
+		defTSShape := sceneData.Optical.TSShape
+		if defTSShape == "" { defTSShape = "horizontal" }
+		sceneData.Optical.TSShape = getStr("tsShapeSelect", defTSShape)
+		sceneData.Optical.TSPosX = getFloat("tsPosXSlider", sceneData.Optical.TSPosX)
+		sceneData.Optical.TSPos = getFloat("tsPosSlider", sceneData.Optical.TSPos)
+		sceneData.Optical.TSWidth = getFloat("tsWidthSlider", sceneData.Optical.TSWidth)
+		sceneData.Optical.TSBlur = getFloat("tsBlurSlider", sceneData.Optical.TSBlur)
+		sceneData.Optical.MBInt = getFloat("mbIntSlider", sceneData.Optical.MBInt)
+		sceneData.Optical.MBAng = getFloat("mbAngSlider", sceneData.Optical.MBAng)
 	}
-	defLightDir := sceneData.Frame.LightDir
-	if defLightDir == "" { defLightDir = "tl" }
-	sceneData.Frame.LightDir = getStr("frameLightDirSelect", defLightDir)
-	defLightInt := sceneData.Frame.LightInt
-	if defLightInt <= 0 { defLightInt = 0.6 }
-	sceneData.Frame.LightInt = getFloat("frameLightIntSlider", defLightInt)
-	defShadow := sceneData.Frame.Shadow
-	if defShadow <= 0 { defShadow = 0.55 }
-	sceneData.Frame.Shadow = getFloat("frameShadowSlider", defShadow)
-	if _, ok := controls["chkFrameFillet"]; ok {
-		sceneData.Frame.Fillet = getBool("chkFrameFillet", sceneData.Frame.Fillet)
+
+	if !hasFrame {
+		if _, ok := controls["chkModuleFrame"]; ok {
+			sceneData.Frame.Enabled = getBool("chkModuleFrame", sceneData.Frame.Enabled)
+		}
+		defFrameStyle := sceneData.Frame.Style
+		if defFrameStyle == "" { defFrameStyle = "none" }
+		sceneData.Frame.Style = getStr("frameStyleSelect", defFrameStyle)
+		defDepth := sceneData.Frame.Depth
+		if defDepth <= 0 { defDepth = 48 }
+		sceneData.Frame.Depth = getFloat("frameDepthSlider", defDepth)
+		if _, ok := controls["chkFrameLighting"]; ok {
+			sceneData.Frame.Lighting = getBool("chkFrameLighting", sceneData.Frame.Lighting)
+		}
+		defLightDir := sceneData.Frame.LightDir
+		if defLightDir == "" { defLightDir = "tl" }
+		sceneData.Frame.LightDir = getStr("frameLightDirSelect", defLightDir)
+		defLightInt := sceneData.Frame.LightInt
+		if defLightInt <= 0 { defLightInt = 0.6 }
+		sceneData.Frame.LightInt = getFloat("frameLightIntSlider", defLightInt)
+		defShadow := sceneData.Frame.Shadow
+		if defShadow <= 0 { defShadow = 0.55 }
+		sceneData.Frame.Shadow = getFloat("frameShadowSlider", defShadow)
+		if _, ok := controls["chkFrameFillet"]; ok {
+			sceneData.Frame.Fillet = getBool("chkFrameFillet", sceneData.Frame.Fillet)
+		}
 	}
 }
 

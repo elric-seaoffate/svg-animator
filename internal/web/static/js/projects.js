@@ -16,8 +16,15 @@ window.ProjectManager = {
   currentProjectId: 0,
   currentProjectName: 'Untitled Project',
   currentProjectDesc: '',
+  currentProjectUpdatedAt: '',
+  isDirty: false,
   projectsList: [],
   _initialized: false,
+  _autoRecoveryTimer: null,
+  _pendingRecoveryDraft: null,
+  AUTO_RECOVERY_KEY: 'sva_studio_autorecovery_v1',
+  AUTO_RECOVERY_DEBOUNCE_MS: 2500,
+  AUTO_RECOVERY_LOCALSTORAGE_MAX_BYTES: 3500000,
 
   // =========================================================================
   // Layer 3: Operational Serialization & REST API Client
@@ -552,15 +559,258 @@ window.ProjectManager = {
       }
     });
 
+    window.addEventListener('beforeunload', (e) => {
+      if (this.isDirty && !window.__svaSkipUnsavedPrompt) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    document.getElementById('btnRestoreRecoveryDraft')?.addEventListener('click', () => this.restoreAutoRecoveryDraft());
+    document.getElementById('btnDiscardRecoveryDraft')?.addEventListener('click', () => this.discardAutoRecoveryDraft());
+
     this.updateHeaderBadge();
+    this.checkAutoRecoveryDraft();
+  },
+
+  markDirty() {
+    if (!this.isDirty) {
+      this.isDirty = true;
+      this.updateHeaderBadge();
+    }
+    this.scheduleAutoRecoverySave();
+  },
+
+  clearDirty(options = {}) {
+    this.isDirty = false;
+    if (this._autoRecoveryTimer) {
+      clearTimeout(this._autoRecoveryTimer);
+      this._autoRecoveryTimer = null;
+    }
+    this.updateHeaderBadge();
+    if (!options.keepDraft) {
+      this.clearAutoRecoveryDraft();
+    }
+  },
+
+  confirmDiscardIfDirty(actionLabel = 'continue') {
+    if (!this.isDirty || window.__svaSkipUnsavedPrompt || typeof confirm !== 'function') return true;
+    return confirm(`You have unsaved changes in "${this.currentProjectName || 'Untitled Project'}". Discard unsaved changes and ${actionLabel}?`);
+  },
+
+  scheduleAutoRecoverySave() {
+    if (this._autoRecoveryTimer) {
+      clearTimeout(this._autoRecoveryTimer);
+    }
+    this._autoRecoveryTimer = setTimeout(() => {
+      this._autoRecoveryTimer = null;
+      if (this.isDirty) {
+        this.saveAutoRecoveryDraftNow();
+      }
+    }, this.AUTO_RECOVERY_DEBOUNCE_MS);
+  },
+
+  async saveAutoRecoveryDraftNow() {
+    try {
+      const schemaJson = this.serializeStudioState();
+      const draftRecord = {
+        sourceProjectId: this.currentProjectId || 0,
+        sourceProjectName: this.currentProjectName || 'Untitled Project',
+        sourceSavedAt: this.currentProjectUpdatedAt || '',
+        draftSavedAt: new Date().toISOString(),
+        schemaJson
+      };
+      const serialized = JSON.stringify(draftRecord);
+      let storedLocally = false;
+
+      if (serialized.length < this.AUTO_RECOVERY_LOCALSTORAGE_MAX_BYTES) {
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(this.AUTO_RECOVERY_KEY, serialized);
+            storedLocally = true;
+          }
+        } catch (_) {
+          storedLocally = false;
+        }
+      }
+
+      if (storedLocally) {
+        // Clear any stale SQLite fallback so localStorage remains the single newest copy
+        try {
+          if (typeof fetch === 'function') {
+            fetch('/api/recovery-draft', { method: 'DELETE' }).catch(() => {});
+          }
+        } catch (_) {}
+        return { stored: true, storage: 'localStorage', draftSavedAt: draftRecord.draftSavedAt };
+      }
+
+      // Fallback to dedicated SQLite recovery_drafts table (completely separate from projects table)
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.removeItem(this.AUTO_RECOVERY_KEY);
+        }
+      } catch (_) {}
+
+      if (typeof fetch === 'function') {
+        const res = await fetch('/api/recovery-draft', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(draftRecord)
+        });
+        if (res.ok) {
+          return { stored: true, storage: 'sqlite', draftSavedAt: draftRecord.draftSavedAt };
+        }
+      }
+      return { stored: false, storage: 'none' };
+    } catch (_) {
+      // Never block or interrupt editing if storage is unavailable or fails
+      return { stored: false, storage: 'none' };
+    }
+  },
+
+  async clearAutoRecoveryDraft() {
+    this._pendingRecoveryDraft = null;
+    this.hideAutoRecoveryBanner();
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(this.AUTO_RECOVERY_KEY);
+      }
+    } catch (_) {}
+    try {
+      if (typeof fetch === 'function') {
+        await fetch('/api/recovery-draft', { method: 'DELETE' });
+      }
+    } catch (_) {}
+  },
+
+  async checkAutoRecoveryDraft() {
+    let localDraft = null;
+    let sqliteDraft = null;
+
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = window.localStorage.getItem(this.AUTO_RECOVERY_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.schemaJson === 'string' && parsed.schemaJson.trim()) {
+            localDraft = Object.assign({ storage: 'localStorage' }, parsed);
+          }
+        }
+      }
+    } catch (_) {
+      localDraft = null;
+    }
+
+    try {
+      if (typeof fetch === 'function') {
+        const res = await fetch('/api/recovery-draft');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.hasDraft && data.draft && data.draft.schemaJson) {
+            sqliteDraft = Object.assign({ storage: 'sqlite' }, data.draft);
+          }
+        }
+      }
+    } catch (_) {
+      sqliteDraft = null;
+    }
+
+    let chosen = localDraft;
+    if (sqliteDraft && (!chosen || String(sqliteDraft.draftSavedAt || '') > String(chosen.draftSavedAt || ''))) {
+      chosen = sqliteDraft;
+    }
+
+    if (!chosen) {
+      this._pendingRecoveryDraft = null;
+      this.hideAutoRecoveryBanner();
+      return null;
+    }
+
+    this._pendingRecoveryDraft = chosen;
+    this.showAutoRecoveryBanner(chosen);
+    return chosen;
+  },
+
+  showAutoRecoveryBanner(draft) {
+    const banner = document.getElementById('autoRecoveryBanner');
+    const msgEl = document.getElementById('autoRecoveryBannerMessage');
+    if (!banner || !draft) return;
+
+    const srcLabel = draft.sourceProjectId > 0
+      ? `#${draft.sourceProjectId} "${draft.sourceProjectName || 'Untitled Project'}"`
+      : `"${draft.sourceProjectName || 'Untitled Project'}" (unsaved project)`;
+    const versionInfo = draft.sourceSavedAt
+      ? ` (base saved ${new Date(draft.sourceSavedAt).toLocaleString()})`
+      : '';
+    const draftTime = draft.draftSavedAt
+      ? new Date(draft.draftSavedAt).toLocaleString()
+      : 'recently';
+    const storageLabel = draft.storage === 'sqlite' ? 'SQLite recovery store' : 'browser storage';
+
+    if (msgEl) {
+      msgEl.textContent = `Recovery draft found for ${srcLabel}${versionInfo} — captured ${draftTime} (${storageLabel}). Restoring loads the draft into the workspace without overwriting any saved project.`;
+    }
+    banner.style.display = 'flex';
+  },
+
+  hideAutoRecoveryBanner() {
+    const banner = document.getElementById('autoRecoveryBanner');
+    if (banner) banner.style.display = 'none';
+  },
+
+  restoreAutoRecoveryDraft() {
+    const draft = this._pendingRecoveryDraft;
+    if (!draft || !draft.schemaJson) {
+      this.hideAutoRecoveryBanner();
+      return false;
+    }
+    try {
+      this.applyStudioState(draft.schemaJson, { coordinate: true });
+      this.currentProjectId = Number(draft.sourceProjectId) || 0;
+      this.currentProjectName = draft.sourceProjectName || 'Untitled Project';
+      this.currentProjectUpdatedAt = draft.sourceSavedAt || '';
+
+      const nameIn = document.getElementById('projectNameInput');
+      if (nameIn) nameIn.value = this.currentProjectName;
+
+      // Restored draft remains dirty until user explicitly saves (never silently overwrites saved project)
+      this.isDirty = true;
+      this.updateHeaderBadge();
+      this.hideAutoRecoveryBanner();
+
+      if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+        window.AppCoordinator.showNotification('Recovered draft loaded. Click Save when ready to commit changes.', 'info', 3500);
+      }
+      return true;
+    } catch (err) {
+      console.error('Failed to restore auto-recovery draft:', err);
+      if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+        window.AppCoordinator.showNotification('Could not restore recovery draft: ' + err.message, 'error');
+      }
+      return false;
+    }
+  },
+
+  async discardAutoRecoveryDraft() {
+    await this.clearAutoRecoveryDraft();
+    if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+      window.AppCoordinator.showNotification('Auto-recovery draft discarded.', 'info', 2000);
+    }
   },
 
   updateHeaderBadge() {
     const lbl = document.getElementById('activeProjectHeaderName');
     if (lbl) {
-      lbl.textContent = this.currentProjectId > 0
-        ? ('#' + this.currentProjectId + ' ' + this.currentProjectName)
-        : (this.currentProjectName + ' (Unsaved)');
+      if (this.currentProjectId > 0) {
+        lbl.textContent = '#' + this.currentProjectId + ' ' + this.currentProjectName + (this.isDirty ? ' • Unsaved' : '');
+      } else {
+        lbl.textContent = this.currentProjectName + (this.isDirty ? ' • Unsaved' : ' (Unsaved)');
+      }
+      if (this.isDirty) {
+        lbl.classList.add('project-pill-dirty');
+      } else {
+        lbl.classList.remove('project-pill-dirty');
+      }
     }
     const overwriteBtn = document.getElementById('btnSaveProjectOverwrite');
     if (overwriteBtn) {
@@ -764,7 +1014,8 @@ window.ProjectManager = {
       this.currentProjectId = saved.id;
       this.currentProjectName = saved.name;
       this.currentProjectDesc = saved.description;
-      this.updateHeaderBadge();
+      this.currentProjectUpdatedAt = saved.updatedAt || new Date().toISOString();
+      this.clearDirty();
 
       if (silentQuickSave) {
         const quickBtn = document.getElementById('btnQuickSaveProject');
@@ -791,6 +1042,7 @@ window.ProjectManager = {
   },
 
   async loadProject(id) {
+    if (!this.confirmDiscardIfDirty('load project #' + id)) return;
     try {
       this.setStatusMessage('Loading project #' + id + '...');
       const proj = await this.fetchProjectById(id);
@@ -799,13 +1051,14 @@ window.ProjectManager = {
       this.currentProjectId = proj.id;
       this.currentProjectName = proj.name;
       this.currentProjectDesc = proj.description || '';
+      this.currentProjectUpdatedAt = proj.updatedAt || '';
 
       const nameIn = document.getElementById('projectNameInput');
       const descIn = document.getElementById('projectDescInput');
       if (nameIn) nameIn.value = this.currentProjectName;
       if (descIn) descIn.value = this.currentProjectDesc;
 
-      this.updateHeaderBadge();
+      this.clearDirty();
       this.renderProjectsList();
 
       if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {
@@ -835,10 +1088,18 @@ window.ProjectManager = {
   },
 
   resetToNewProject() {
-    if (!confirm('Clear the canvas and start a fresh blank project?')) return;
+    if (!window.__svaSkipUnsavedPrompt && typeof confirm === 'function') {
+      if (this.isDirty) {
+        if (!this.confirmDiscardIfDirty('start a fresh blank project')) return;
+      } else if (!confirm('Clear the canvas and start a fresh blank project?')) {
+        return;
+      }
+    }
     this.currentProjectId = 0;
     this.currentProjectName = 'Untitled Project';
     this.currentProjectDesc = '';
+    this.currentProjectUpdatedAt = '';
+    this.clearDirty();
 
     // 1. Reset Go authoritative scene and history
     if (window.EngineBridge && typeof window.EngineBridge.resetScene === 'function' && window.EngineBridge.isReady()) {
@@ -1062,6 +1323,7 @@ window.ProjectManager = {
 
   async importSVA(file) {
     if (!file) return;
+    if (!this.confirmDiscardIfDirty('import "' + file.name + '"')) return;
     try {
       this.setStatusMessage('Reading .sva package: ' + file.name + '...');
 
@@ -1115,13 +1377,14 @@ window.ProjectManager = {
       this.currentProjectId = 0; // External import
       this.currentProjectName = projName;
       this.currentProjectDesc = projDesc;
+      this.currentProjectUpdatedAt = '';
 
       const nameIn = document.getElementById('projectNameInput');
       const descIn = document.getElementById('projectDescInput');
       if (nameIn) nameIn.value = projName;
       if (descIn) descIn.value = projDesc;
 
-      this.updateHeaderBadge();
+      this.clearDirty();
       this.setStatusMessage('Successfully imported .sva: ' + projName);
 
       if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {

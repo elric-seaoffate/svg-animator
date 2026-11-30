@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"runtime"
 	"strings"
@@ -120,6 +121,7 @@ type NodeUpdatePayload struct {
 	Y           *float64       `json:"y,omitempty"`
 	Width       *float64       `json:"width,omitempty"`
 	Height      *float64       `json:"height,omitempty"`
+	Rotation    *float64       `json:"rotation,omitempty"`
 	Fill        *string        `json:"fill,omitempty"`
 	FillColor   *string        `json:"fillColor,omitempty"`
 	FillOpacity *float64       `json:"fillOpacity,omitempty"`
@@ -724,6 +726,39 @@ type NodesTransformResponse struct {
 	Flows   []scene.Flow `json:"flows,omitempty"`
 	Count   int          `json:"count"`
 	Error   string       `json:"error,omitempty"`
+}
+
+// ObjectsMoveRequest is the payload for "Objects.Move".
+type ObjectsMoveRequest struct {
+	Items   []scene.SelectionItem `json:"items"`
+	DX      float64               `json:"dx"`
+	DY      float64               `json:"dy"`
+	CanvasW float64               `json:"canvasW"`
+	CanvasH float64               `json:"canvasH"`
+}
+
+// ObjectsAlignRequest is the payload for "Objects.Align".
+type ObjectsAlignRequest struct {
+	Items   []scene.SelectionItem `json:"items"`
+	Mode    string                `json:"mode"`
+	CanvasW float64               `json:"canvasW"`
+	CanvasH float64               `json:"canvasH"`
+}
+
+// ObjectsDistributeRequest is the payload for "Objects.Distribute".
+type ObjectsDistributeRequest struct {
+	Items   []scene.SelectionItem `json:"items"`
+	Mode    string                `json:"mode"`
+	CanvasW float64               `json:"canvasW"`
+	CanvasH float64               `json:"canvasH"`
+}
+
+// ObjectsTransformResponse is the response payload for "Objects.Move", "Objects.Align", "Objects.Distribute".
+type ObjectsTransformResponse struct {
+	Success  bool            `json:"success"`
+	Snapshot *scene.Snapshot `json:"snapshot,omitempty"`
+	Count    int             `json:"count"`
+	Error    string          `json:"error,omitempty"`
 }
 
 // GroupCreateRequest payload for "Group.Create".
@@ -1766,6 +1801,15 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		if p.Height != nil {
 			candidate.Height = *p.Height
 		}
+		if p.Rotation != nil {
+			rot := *p.Rotation
+			if rot < -360 {
+				rot = -360
+			} else if rot > 360 {
+				rot = 360
+			}
+			candidate.Rotation = math.Round(rot*100.0) / 100.0
+		}
 		if p.FillColor != nil {
 			candidate.FillColor = *p.FillColor
 			candidate.Fill = *p.FillColor
@@ -1961,6 +2005,60 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			Nodes:   updated,
 			Flows:   activeScene.GetAllFlows(),
 			Count:   len(updated),
+		})
+
+	case "Objects.Move":
+		var req ObjectsMoveRequest
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding ObjectsMoveRequest: %w", err)
+		}
+		if err := activeScene.MoveObjects(req.Items, req.DX, req.DY, req.CanvasW, req.CanvasH); err != nil {
+			return json.Marshal(ObjectsTransformResponse{
+				Success: false,
+				Error:   err.Error(),
+			})
+		}
+		snap := activeScene.GetSnapshot()
+		return json.Marshal(ObjectsTransformResponse{
+			Success:  true,
+			Snapshot: &snap,
+			Count:    len(req.Items),
+		})
+
+	case "Objects.Align":
+		var req ObjectsAlignRequest
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding ObjectsAlignRequest: %w", err)
+		}
+		if err := activeScene.AlignObjects(req.Items, req.Mode, req.CanvasW, req.CanvasH); err != nil {
+			return json.Marshal(ObjectsTransformResponse{
+				Success: false,
+				Error:   err.Error(),
+			})
+		}
+		snap := activeScene.GetSnapshot()
+		return json.Marshal(ObjectsTransformResponse{
+			Success:  true,
+			Snapshot: &snap,
+			Count:    len(req.Items),
+		})
+
+	case "Objects.Distribute":
+		var req ObjectsDistributeRequest
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding ObjectsDistributeRequest: %w", err)
+		}
+		if err := activeScene.DistributeObjects(req.Items, req.Mode, req.CanvasW, req.CanvasH); err != nil {
+			return json.Marshal(ObjectsTransformResponse{
+				Success: false,
+				Error:   err.Error(),
+			})
+		}
+		snap := activeScene.GetSnapshot()
+		return json.Marshal(ObjectsTransformResponse{
+			Success:  true,
+			Snapshot: &snap,
+			Count:    len(req.Items),
 		})
 
 	case "Flow.Create":

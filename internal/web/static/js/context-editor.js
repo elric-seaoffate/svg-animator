@@ -369,6 +369,7 @@ window.FloatingPropertiesEditor = {
         this._setVal('fctx-nodeSubtextInput', node.subtext || '');
         this._setPair('fctx-nodeWidth', node.width);
         this._setPair('fctx-nodeHeight', node.height);
+        this._setPair('fctx-nodeRotation', Number(node.rotation) || 0);
         this._setVal('fctx-nodeFillColorPicker', node.fillColor || '#161b22');
         this._setVal('fctx-nodeStrokeColorPicker', node.strokeColor || '#58a6ff');
         this._setVal('fctx-nodeTextColorPicker', node.textColor || '#e6edf3');
@@ -823,6 +824,7 @@ window.FloatingPropertiesEditor = {
         this._setVal('fctx-imageNameInput', img.name || '');
         this._setPair('fctx-imageWidth', img.width || 200);
         this._setPair('fctx-imageHeight', img.height || 150);
+        this._setPair('fctx-imageRotation', Number(img.rotation) || 0);
         this._setChk('fctx-imageLockAspect', img.maintainAspectRatio !== false);
         this._setChk('fctx-imagePinToViewportChk', Boolean(img.pinToViewport));
         this._setPair('fctx-imageOpacity', img.opacity !== undefined ? img.opacity : 1.0);
@@ -996,6 +998,7 @@ window.FloatingPropertiesEditor = {
         shape: ['nodeShapeSelect'],
         width: ['nodeWidthSlider', 'nodeWidthNum'],
         height: ['nodeHeightSlider', 'nodeHeightNum'],
+        rotation: ['nodeRotationSlider', 'nodeRotationNum'],
         fillColor: ['nodeFillColorPicker'],
         strokeColor: ['nodeStrokeColorPicker'],
         textColor: ['nodeTextColorPicker'],
@@ -1134,6 +1137,7 @@ window.FloatingPropertiesEditor = {
     const nodePairs = [
       { key: 'width', prefix: 'fctx-nodeWidth' },
       { key: 'height', prefix: 'fctx-nodeHeight' },
+      { key: 'rotation', prefix: 'fctx-nodeRotation' },
       { key: 'fillOpacity', prefix: 'fctx-nodeFillOpacity' },
       { key: 'strokeWidth', prefix: 'fctx-nodeStrokeWidth' },
       { key: 'fontSize', prefix: 'fctx-nodeFontSize' },
@@ -2201,6 +2205,26 @@ window.FloatingPropertiesEditor = {
         const other = document.getElementById(suffix === 'Slider' ? 'fctx-imageHeightNum' : 'fctx-imageHeightSlider');
         if (other) other.value = e.target.value;
         handleImageDimChange('height', e.target.value);
+      });
+      document.getElementById('fctx-imageRotation' + suffix)?.addEventListener('input', (e) => {
+        if (this._isSyncing || this.activeType !== 'image') return;
+        const val = Math.max(-360, Math.min(360, parseFloat(e.target.value) || 0));
+        const other = document.getElementById(suffix === 'Slider' ? 'fctx-imageRotationNum' : 'fctx-imageRotationSlider');
+        if (other) other.value = val;
+        const sideS = document.getElementById('imageRotationSlider');
+        const sideN = document.getElementById('imageRotationNum');
+        if (sideS) sideS.value = val;
+        if (sideN) sideN.value = val;
+        if (window.ImageObjects && typeof window.ImageObjects.updateImage === 'function') {
+          window.ImageObjects.updateImage(this.activeId, { rotation: val });
+        } else if (window.EngineBridge && typeof window.EngineBridge.updateImage === 'function' && window.EngineBridge.isReady()) {
+          window.EngineBridge.updateImage(this.activeId, { rotation: val });
+        }
+        if (window.AppCoordinator) {
+          window.AppCoordinator.requestRender();
+          window.AppCoordinator.updateActiveOverlays();
+          window.AppCoordinator.recordHistoryDebounced();
+        }
       });
     });
 

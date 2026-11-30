@@ -410,6 +410,59 @@ window.HistoryManager = {
     this.recordImmediate();
   },
 
+  _captureUISidecar() {
+    const controls = {};
+    const ids = (window.SceneState && Array.isArray(window.SceneState.trackedControlIds))
+      ? window.SceneState.trackedControlIds
+      : this.trackedControlIds;
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      controls[id] = el.type === 'checkbox' ? !!el.checked : el.value;
+    }
+    const presetState = (window.NodePresets && typeof window.NodePresets.getState === 'function')
+      ? window.NodePresets.getState()
+      : {
+          preset: window.NodePresets ? window.NodePresets.preset : null,
+          autoApplyToNewNodes: window.NodePresets ? window.NodePresets.autoApplyToNewNodes : true
+        };
+    return JSON.stringify({
+      __uiSidecar: true,
+      controls,
+      presets: presetState.preset,
+      autoApplyPreset: presetState.autoApplyToNewNodes
+    });
+  },
+
+  _applyUISidecar(sidecarStr) {
+    if (!sidecarStr || typeof sidecarStr !== 'string') return;
+    try {
+      const data = JSON.parse(sidecarStr);
+      if (!data || !data.__uiSidecar) return;
+      if (data.controls && window.ControlStateAdaptor && typeof window.ControlStateAdaptor.syncToDOM === 'function') {
+        window.ControlStateAdaptor.syncToDOM(data.controls);
+      } else if (data.controls) {
+        for (const [id, val] of Object.entries(data.controls)) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          if (el.type === 'checkbox') el.checked = !!val;
+          else el.value = val;
+        }
+      }
+      if (data.presets && window.NodePresets) {
+        if (typeof window.NodePresets.setState === 'function') {
+          window.NodePresets.setState({
+            preset: data.presets,
+            autoApplyToNewNodes: data.autoApplyPreset !== undefined ? !!data.autoApplyPreset : true
+          });
+        } else {
+          window.NodePresets.preset = data.presets;
+          window.NodePresets.autoApplyToNewNodes = data.autoApplyPreset !== undefined ? !!data.autoApplyPreset : true;
+        }
+      }
+    } catch (_) {}
+  },
+
   recordImmediate() {
     if (this.isRestoring) return;
     if (this.debounceTimer) {
@@ -418,13 +471,40 @@ window.HistoryManager = {
     }
 
     if (window.EngineBridge && typeof window.EngineBridge.recordHistory === 'function' && window.EngineBridge.isReady()) {
+      // Ensure Go authoritative camera/optical/frame state matches current DOM before snapshotting
+      if (window.SceneState && typeof window.SceneState.buildRenderState === 'function') {
+        try {
+          if (window.ControlStateAdaptor) {
+            window.ControlStateAdaptor.syncFromDOM(window.SceneState.trackedControlIds);
+          }
+          const stNow = window.SceneState.buildRenderState();
+          if (stNow) {
+            const validCamMotions = new Set(['', 'static', 'ken-burns', 'pan', 'whip-pan', 'push-in', 'pull-back', 'tracking', 'reveal', 'camera-roll', 'camera-shake', 'handheld-drift', 'perspective-tilt', 'multi-stop']);
+            if (stNow.camera && validCamMotions.has(stNow.camera.motion || '') && typeof window.EngineBridge.updateCamera === 'function') {
+              window.EngineBridge.updateCamera(stNow.camera);
+            }
+            if (stNow.optical && typeof window.EngineBridge.updateOptics === 'function') {
+              window.EngineBridge.updateOptics(stNow.optical);
+            }
+            if (stNow.overlays && typeof window.EngineBridge.updateFrame === 'function') {
+              window.EngineBridge.updateFrame(stNow.overlays);
+            }
+          }
+        } catch (_) {}
+      }
       const res = window.EngineBridge.recordHistory();
+      const sidecar = this._captureUISidecar();
       if (res && res.recorded) {
-        this.undoStack.push('go-state-' + Date.now());
+        this.undoStack.push(sidecar);
         if (this.undoStack.length > this.maxDepth) {
           this.undoStack.shift();
         }
         this.redoStack = [];
+        if (this.undoStack.length > 1 && window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
+          window.ProjectManager.markDirty();
+        }
+      } else if (this.undoStack.length === 0) {
+        this.undoStack.push(sidecar);
       }
       this.notifyStackChange(res);
       return;
@@ -440,6 +520,9 @@ window.HistoryManager = {
       this.undoStack.shift();
     }
     this.redoStack = [];
+    if (this.undoStack.length > 1 && window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
+      window.ProjectManager.markDirty();
+    }
     this.notifyStackChange();
   },
 
@@ -593,16 +676,22 @@ window.HistoryManager = {
     if (window.EngineBridge && typeof window.EngineBridge.undoHistory === 'function' && window.EngineBridge.isReady()) {
       const res = window.EngineBridge.undoHistory();
       if (res && res.success && res.snapshot) {
+        if (this.undoStack.length > 1) {
+          const popped = this.undoStack.pop();
+          this.redoStack.push(popped);
+        }
+        const prevSidecar = this.undoStack.length > 0 ? this.undoStack[this.undoStack.length - 1] : null;
+
         this.isRestoring = true;
         try {
+          if (prevSidecar) this._applyUISidecar(prevSidecar);
           window.EngineBridge.syncFromEngineSnapshot(res.snapshot);
         } finally {
           this.isRestoring = false;
         }
 
-        if (this.undoStack.length > 1) {
-          const popped = this.undoStack.pop();
-          this.redoStack.push(popped);
+        if (window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
+          window.ProjectManager.markDirty();
         }
 
         this.notifyStackChange({
@@ -645,16 +734,22 @@ window.HistoryManager = {
     if (window.EngineBridge && typeof window.EngineBridge.redoHistory === 'function' && window.EngineBridge.isReady()) {
       const res = window.EngineBridge.redoHistory();
       if (res && res.success && res.snapshot) {
+        let nextSidecar = null;
+        if (this.redoStack.length > 0) {
+          nextSidecar = this.redoStack.pop();
+          this.undoStack.push(nextSidecar);
+        }
+
         this.isRestoring = true;
         try {
+          if (nextSidecar) this._applyUISidecar(nextSidecar);
           window.EngineBridge.syncFromEngineSnapshot(res.snapshot);
         } finally {
           this.isRestoring = false;
         }
 
-        if (this.redoStack.length > 0) {
-          const popped = this.redoStack.pop();
-          this.undoStack.push(popped);
+        if (window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
+          window.ProjectManager.markDirty();
         }
 
         this.notifyStackChange({

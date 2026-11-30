@@ -279,6 +279,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	mux.HandleFunc("/api/projects/get", handleProjectGet)
 	mux.HandleFunc("/api/projects/save", handleProjectSave)
 	mux.HandleFunc("/api/projects/delete", handleProjectDelete)
+	mux.HandleFunc("/api/recovery-draft", handleRecoveryDraft)
 
 	// Reusable Component Library Endpoints
 	mux.HandleFunc("/api/components", handleComponentsList)
@@ -1224,4 +1225,83 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="export%s"`, outExt))
 	io.Copy(w, file)
+}
+
+func handleRecoveryDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	draftKey := strings.TrimSpace(r.URL.Query().Get("key"))
+	if draftKey == "" {
+		draftKey = "default"
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		rec, err := db.GetRecoveryDraft(draftKey)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+		if rec == nil {
+			json.NewEncoder(w).Encode(map[string]any{"hasDraft": false, "draft": nil})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"hasDraft": true, "draft": rec})
+
+	case http.MethodPut, http.MethodPost:
+		// Allow up to 64 MB for large background-photo drafts
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
+		var req struct {
+			DraftKey          string          `json:"draftKey"`
+			SourceProjectID   int64           `json:"sourceProjectId"`
+			SourceProjectName string          `json:"sourceProjectName"`
+			SourceSavedAt     string          `json:"sourceSavedAt"`
+			DraftSavedAt      string          `json:"draftSavedAt"`
+			SchemaJSON        json.RawMessage `json:"schemaJson"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": %q}`, "invalid recovery draft payload: "+err.Error()), http.StatusBadRequest)
+			return
+		}
+		if req.DraftKey == "" {
+			req.DraftKey = draftKey
+		}
+		schemaStr := strings.TrimSpace(string(req.SchemaJSON))
+		if len(schemaStr) >= 2 && schemaStr[0] == '"' && schemaStr[len(schemaStr)-1] == '"' {
+			var unwrapped string
+			if err := json.Unmarshal(req.SchemaJSON, &unwrapped); err == nil {
+				schemaStr = unwrapped
+			}
+		}
+		if schemaStr == "" {
+			http.Error(w, `{"error": "schemaJson is required"}`, http.StatusBadRequest)
+			return
+		}
+		saved, err := db.SaveRecoveryDraft(db.RecoveryDraftRecord{
+			DraftKey:          req.DraftKey,
+			SourceProjectID:   req.SourceProjectID,
+			SourceProjectName: req.SourceProjectName,
+			SourceSavedAt:     req.SourceSavedAt,
+			DraftSavedAt:      req.DraftSavedAt,
+			SchemaJSON:        schemaStr,
+		})
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{
+			"success":      true,
+			"draftKey":     saved.DraftKey,
+			"draftSavedAt": saved.DraftSavedAt,
+		})
+
+	case http.MethodDelete:
+		if err := db.DeleteRecoveryDraft(draftKey); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"success": true})
+
+	default:
+		http.Error(w, `{"error": "Method not allowed"}`, http.StatusMethodNotAllowed)
+	}
 }

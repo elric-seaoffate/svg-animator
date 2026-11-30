@@ -14280,6 +14280,83 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 104 PASS: Stage 18-M2 Extended Camera Rig, Multi-Stop Journeys, Pin to Viewport & Draft Preview verified.');
 
+  // =========================================================================
+  // Scenario 105: Stage 19-M1 Studio Workflow and Project Reliability (M1-1..M1-6)
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 105: Stage 19-M1 Studio Workflow and Project Reliability...');
+  {
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+    assert.strictEqual(window.ProjectManager.isDirty, false, 'S19M1-01a: Fresh project starts clean (isDirty=false)');
+
+    // Create mixed objects: Node (with rotation), Image (with rotation), and Text Lite
+    const m1Node = window.DiagramNodes.createNode({ shape: 'rounded', x: 20, y: 30, text: 'M1 Node', width: 140, height: 70, rotation: 30 });
+    const m1Img = window.ImageObjects.createImage({
+      name: 'M1 Image',
+      src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      mime: 'image/png',
+      x: 50,
+      y: 60,
+      width: 120,
+      height: 80,
+      rotation: -45,
+      opacity: 1.0
+    });
+    const m1Lite = window.LiteEffects.createLiteEffect({ kind: 'text-lite', text: 'M1 Label', x: 960, y: 500, width: 120, height: 40 });
+    assert.ok(m1Node && m1Img && m1Lite, 'S19M1-01b: Mixed scene objects created');
+
+    window.HistoryManager.recordImmediate();
+    assert.strictEqual(window.ProjectManager.isDirty, true, 'S19M1-01c: Recording edit marks project dirty');
+
+    // Verify M1-6: Node & Image Rotation appear in compiled SVG
+    const svgRot = window.buildFullSVG(window.SceneState.buildRenderState());
+    assert.ok(svgRot.includes('rotate(30.00)'), 'S19M1-02a: Rotated Node renders rotate(30.00) in SVG');
+    assert.ok(svgRot.includes('rotate(-45.00 '), 'S19M1-02b: Rotated Image renders rotate(-45.00 cx cy) in SVG');
+
+    // Verify M1-5: Mixed-selection Move, Align Top, Distribute Horizontal
+    window.AppCoordinator.setMultiSelection([
+      { type: 'node', id: m1Node.id },
+      { type: 'image', id: m1Img.id },
+      { type: 'lite', id: m1Lite.id }
+    ], m1Node.id);
+
+    const prevNodeX = m1Node.x;
+    const prevImgX = m1Img.x;
+    const prevLiteX = m1Lite.x;
+    const moved = window.AppCoordinator.moveSelectedNodes(5, 0);
+    assert.strictEqual(moved, true, 'S19M1-03a: Universal moveSelectedNodes succeeds on mixed selection');
+    assert.ok(Math.abs(m1Node.x - (prevNodeX + 5)) < 0.05, 'S19M1-03b: Node moved +5%');
+    assert.ok(Math.abs(m1Img.x - (prevImgX + 5)) < 0.05, 'S19M1-03c: Image moved +5%');
+    assert.ok(m1Lite.x > prevLiteX + 40, 'S19M1-03d: LiteEffect moved right in pixels');
+
+    const aligned = window.AppCoordinator.alignSelectedNodes('top');
+    assert.strictEqual(aligned, true, 'S19M1-03e: Universal alignSelectedNodes(top) succeeds on mixed selection');
+
+    const distributed = window.AppCoordinator.distributeSelectedNodes('horizontal');
+    assert.strictEqual(distributed, true, 'S19M1-03f: Universal distributeSelectedNodes(horizontal) succeeds on mixed selection');
+
+    // Verify M1-1: .sva round-trip via WASM preserves Node/Image rotation & camera/optical config
+    const rawState = window.ProjectManager.serializeStudioState();
+    const encRes = window.EngineBridge.encodeSVA('M1 Test', 'Roundtrip', JSON.parse(rawState));
+    assert.ok(encRes && encRes.success && encRes.dataB64, 'S19M1-04a: WASM encodeSVA succeeds');
+    const decRes = window.EngineBridge.decodeSVA(encRes.dataB64);
+    assert.ok(decRes && decRes.success && decRes.state, 'S19M1-04b: WASM decodeSVA succeeds');
+    const decParsed = typeof decRes.state === 'string' ? JSON.parse(decRes.state) : decRes.state;
+    const decNode = (decParsed.nodes || []).find((n) => String(n.id) === String(m1Node.id));
+    const decImg = (decParsed.images || []).find((i) => String(i.id) === String(m1Img.id));
+    assert.ok(decNode && Number(decNode.rotation) === 30, 'S19M1-04c: Node.Rotation preserved across .sva round-trip');
+    assert.ok(decImg && Number(decImg.rotation) === -45, 'S19M1-04d: Image.Rotation preserved across .sva round-trip');
+
+    // Verify M1-3: Auto-recovery draft handles missing storage safely and preserves clean clearDirty()
+    const draftRes = await window.ProjectManager.saveAutoRecoveryDraftNow();
+    assert.ok(draftRes && typeof draftRes.stored === 'boolean', 'S19M1-05a: saveAutoRecoveryDraftNow handles headless storage safely without throwing');
+    window.ProjectManager.clearDirty();
+    assert.strictEqual(window.ProjectManager.isDirty, false, 'S19M1-05b: clearDirty resets isDirty to false');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 105 PASS: Stage 19-M1 Studio Workflow and Project Reliability verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

@@ -302,6 +302,7 @@ type Node struct {
 	Y           float64  `json:"y"`
 	Width       float64  `json:"width"`
 	Height      float64  `json:"height"`
+	Rotation    float64  `json:"rotation,omitempty"` // Rotation in degrees (-360..360)
 	Fill        string   `json:"fill,omitempty"`
 	FillColor   string   `json:"fillColor,omitempty"` // Legacy JS alias
 	FillOpacity float64  `json:"fillOpacity,omitempty"`
@@ -538,6 +539,7 @@ type Image struct {
 	Y                   float64        `json:"y"` // Center Y in canvas percentage [0..100]
 	Width               float64        `json:"width"` // Display width in pixels
 	Height              float64        `json:"height"` // Display height in pixels
+	Rotation            float64        `json:"rotation,omitempty"` // Rotation in degrees (-360..360)
 	NaturalWidth        float64        `json:"naturalWidth,omitempty"` // Source image width (for non-destructive crop in Stage 15)
 	NaturalHeight       float64        `json:"naturalHeight,omitempty"` // Source image height (for non-destructive crop in Stage 15)
 	MaintainAspectRatio bool           `json:"maintainAspectRatio"`

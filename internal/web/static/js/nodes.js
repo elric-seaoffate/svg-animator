@@ -110,7 +110,7 @@ window.DiagramNodes = {
         const localNode = Object.assign({}, wasmNode, { id: isNaN(numId) ? wasmNode.id : numId });
         const explicitProps = [
           'shape', 'text', 'subtext', 'x', 'y',
-          'width', 'height', 'fillColor', 'fillOpacity',
+          'width', 'height', 'rotation', 'fillColor', 'fillOpacity',
           'strokeColor', 'strokeWidth', 'strokeStyle',
           'textColor', 'fontSize', 'anim', 'animDur', 'animDelay', 'play', 'pinToViewport'
         ];
@@ -375,7 +375,9 @@ window.DiagramNodes = {
     const nodePlayAttr = n.play === false ? ' data-play-animation="false"' : '';
     const nodePinAttr = n.pinToViewport ? ' data-pin-to-viewport="true"' : '';
     const preEntranceOpacityAttr = (isEntrance && animDelayVal > 0 && isPlaying) ? ' opacity="0"' : '';
-    return '<g id="node-' + n.id + '" class="diagram-node-instance" data-node-id="' + n.id + '" data-semantic-target="node-' + n.id + '"' + nodeNameAttr + nodePlayAttr + nodePinAttr + preEntranceOpacityAttr + ' transform="translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')" style="cursor: move;">' + animTags + shapeSVG + textSVG + '</g>';
+    const rotDeg = Number(n.rotation) || 0;
+    const rotTransform = Math.abs(rotDeg) > 0.001 ? (' rotate(' + rotDeg.toFixed(2) + ')') : '';
+    return '<g id="node-' + n.id + '" class="diagram-node-instance" data-node-id="' + n.id + '" data-semantic-target="node-' + n.id + '"' + nodeNameAttr + nodePlayAttr + nodePinAttr + preEntranceOpacityAttr + ' transform="translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')' + rotTransform + '" style="cursor: move;">' + animTags + shapeSVG + textSVG + '</g>';
   },
 
   injectIntoSVG(svgString, state) {
@@ -525,7 +527,7 @@ window.DiagramNodes = {
       }
     });
 
-    ['width', 'height', 'fillOpacity', 'strokeWidth', 'fontSize'].forEach((key) => {
+    ['width', 'height', 'rotation', 'fillOpacity', 'strokeWidth', 'fontSize'].forEach((key) => {
       const cap = key.charAt(0).toUpperCase() + key.slice(1);
       const slider = document.getElementById('node' + cap + 'Slider');
       const num = document.getElementById('node' + cap + 'Num');
@@ -742,12 +744,13 @@ window.DiagramNodes = {
     if (dlySl) dlySl.value = effDelay;
     if (dlyNu) dlyNu.value = effDelay;
 
-    ['width', 'height', 'fillOpacity', 'strokeWidth', 'fontSize'].forEach((key) => {
+    ['width', 'height', 'rotation', 'fillOpacity', 'strokeWidth', 'fontSize'].forEach((key) => {
       const cap = key.charAt(0).toUpperCase() + key.slice(1);
       const sl = document.getElementById('node' + cap + 'Slider');
       const nu = document.getElementById('node' + cap + 'Num');
-      if (sl) sl.value = node[key];
-      if (nu) nu.value = node[key];
+      const val = key === 'rotation' ? (Number(node.rotation) || 0) : node[key];
+      if (sl) sl.value = val;
+      if (nu) nu.value = val;
     });
 
     if (typeof window.syncInspectorLayerSections === 'function') {
@@ -829,7 +832,9 @@ window.DiagramNodes = {
       const cy = (node.y / 100) * dims.height;
       const liveGroup = document.querySelector('#svgContainer [data-node-id="' + node.id + '"]');
       if (liveGroup) {
-        liveGroup.setAttribute('transform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')');
+        const rotDeg = Number(node.rotation) || 0;
+        const rotStr = Math.abs(rotDeg) > 0.001 ? (' rotate(' + rotDeg.toFixed(2) + ')') : '';
+        liveGroup.setAttribute('transform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')' + rotStr);
       } else {
         this.triggerAppRender();
       }
@@ -1137,8 +1142,8 @@ window.DiagramNodes = {
             btnGroup.title = 'Group selected shapes into a persistent group (Ctrl+G)';
           }
         }
-        const canAlign = !isGroup && nodeIds.length >= 2;
-        const canDist = !isGroup && nodeIds.length >= 3;
+        const canAlign = !isGroup && items.length >= 2;
+        const canDist = !isGroup && items.length >= 3;
         ['btnAlignLeft', 'btnAlignHCenter', 'btnAlignRight', 'btnAlignTop', 'btnAlignVCenter', 'btnAlignBottom'].forEach((btnId) => {
           const btn = document.getElementById(btnId);
           if (btn) btn.disabled = !canAlign;

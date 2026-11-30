@@ -98,6 +98,37 @@ header h1 {
   outline-offset: 1px;
 }
 
+.project-pill-dirty {
+  border-color: rgba(210, 153, 34, 0.75) !important;
+  color: #f2cc60 !important;
+  background: rgba(210, 153, 34, 0.14) !important;
+}
+
+.auto-recovery-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 1.25rem;
+  background: rgba(187, 128, 9, 0.18);
+  border-bottom: 1px solid rgba(210, 153, 34, 0.55);
+  color: #f2cc60;
+  font-size: 0.82rem;
+}
+
+.auto-recovery-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auto-recovery-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
 .history-btn:disabled {
   opacity: 0.38;
   cursor: not-allowed;

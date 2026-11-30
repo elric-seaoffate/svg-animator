@@ -263,6 +263,14 @@ window.Stage = {
       this.trajectorySvg.appendChild(rect);
     }
 
+    if (this.trajectorySvg && !document.getElementById('transformHandlesGroup')) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('id', 'transformHandlesGroup');
+      g.style.display = 'none';
+      this.trajectorySvg.appendChild(g);
+    }
+
     this.initZoomControls();
 
     // Prevent Spacebar from activating focused buttons when used to pan the stage
@@ -432,6 +440,12 @@ window.Stage = {
           return;
         }
 
+        // 1a. On-Canvas Resize & Rotation Handles (Stage 19-M1)
+        const tfHandle = e.target.closest ? e.target.closest('[data-transform-handle]') : null;
+        if (tfHandle && this._startTransformHandleDrag(tfHandle.getAttribute('data-transform-handle'), e)) {
+          return;
+        }
+
         // 1b. Camera Journey Stop marker drag (Multi-Stop mode)
         const camStopMarker = e.target.closest ? e.target.closest('[data-cam-stop-idx]') : null;
         if (camStopMarker) {
@@ -460,7 +474,10 @@ window.Stage = {
           return;
         }
 
-        // 3. Node hit testing
+        // 3. Node hit testing (Stage 19-M1: respect direct DOM stacking order before geometric fallbacks)
+        const directNonNodeHit = e.target.closest
+          ? e.target.closest('[data-image-id], [id^="img-image-"], [data-lite-id], [data-glow-id], [data-ripple-id], [data-flow-id]')
+          : null;
         let clickedNode = null;
         const nodeGroup = e.target.closest ? e.target.closest('[data-node-id]') : null;
         if (nodeGroup) {
@@ -470,7 +487,7 @@ window.Stage = {
           clickedNode = window.DiagramNodes && typeof window.DiagramNodes.getNode === 'function'
             ? (window.DiagramNodes.getNode(queryId) || window.DiagramNodes.getNode(rawId))
             : (window.DiagramNodes && window.DiagramNodes.list ? window.DiagramNodes.list.find((n) => String(n.id) === String(rawId)) : null);
-        } else if (window.DiagramNodes && typeof window.DiagramNodes.findNodeAtPct === 'function') {
+        } else if (!directNonNodeHit && window.DiagramNodes && typeof window.DiagramNodes.findNodeAtPct === 'function') {
           const otherOverlay = (window.DataFlows && window.DataFlows.activeId !== null) ||
             (window.Glows && window.Glows.activeId !== null) ||
             (window.Ripples && window.Ripples.activeId !== null);
@@ -537,7 +554,10 @@ window.Stage = {
           return;
         }
 
-        // 3b. Image hit testing
+        // 3b. Image hit testing (respect direct DOM stacking order before geometric fallback)
+        const directNonImageHit = e.target.closest
+          ? e.target.closest('[data-lite-id], [data-glow-id], [data-ripple-id], [data-flow-id]')
+          : null;
         let clickedImage = null;
         const imgEl = e.target.closest ? e.target.closest('[data-image-id], [id^="img-image-"]') : null;
         if (imgEl && window.ImageObjects) {
@@ -548,7 +568,7 @@ window.Stage = {
           if (rawId) {
             clickedImage = window.ImageObjects.getImage(rawId);
           }
-        } else if (window.ImageObjects && typeof window.ImageObjects.findImageAtPct === 'function') {
+        } else if (!directNonImageHit && window.ImageObjects && typeof window.ImageObjects.findImageAtPct === 'function') {
           clickedImage = window.ImageObjects.findImageAtPct(coords.x, coords.y, this.canvasWidth, this.canvasHeight);
         }
 
@@ -1040,6 +1060,11 @@ window.Stage = {
           return;
         }
 
+        if (this.isTransformDragging && this._transformDragState) {
+          this._handleTransformHandleMove(e);
+          return;
+        }
+
         if (this.isMarqueeSelecting) {
           const dist = Math.hypot(e.clientX - this.marqueeStartClient.x, e.clientY - this.marqueeStartClient.y);
           if (dist > 3) {
@@ -1086,7 +1111,9 @@ window.Stage = {
                 if (liveGroup) {
                   const cx = (n.x / 100) * this.canvasWidth;
                   const cy = (n.y / 100) * this.canvasHeight;
-                  liveGroup.setAttribute('transform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')');
+                  const rotDeg = Number(n.rotation) || 0;
+                  const rotStr = Math.abs(rotDeg) > 0.001 ? (' rotate(' + rotDeg.toFixed(2) + ')') : '';
+                  liveGroup.setAttribute('transform', 'translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')' + rotStr);
                 }
               }
             } else if (item.type === 'glow') {
@@ -1257,6 +1284,11 @@ window.Stage = {
           return;
         }
 
+        if (this.isTransformDragging && this._transformDragState) {
+          this._handleTransformHandleMove(e);
+          return;
+        }
+
         if (this.isMarqueeSelecting) {
           this.isMarqueeSelecting = false;
           if (this.marqueeBox) this.marqueeBox.style.display = 'none';
@@ -1390,6 +1422,11 @@ window.Stage = {
             }
           }
           try { this.previewBox.releasePointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+
+        if (this.isTransformDragging && this._transformDragState) {
+          this._finishTransformHandleDrag(e);
           return;
         }
 
@@ -2644,6 +2681,351 @@ window.Stage = {
     }
     if (typeof window.executeBackgroundExtraction === 'function') {
       window.executeBackgroundExtraction(box);
+    }
+  },
+
+  // =========================================================================
+  // Stage 19-M1 (M1-6): Direct On-Canvas Resize & Rotation Handles
+  // =========================================================================
+
+  _getTransformTarget() {
+    if (this.isCroppingImage || this.isClippingImage || this.isExtractingBg) return null;
+    if (!window.AppCoordinator || typeof window.AppCoordinator.getSelectedItems !== 'function') return null;
+    const items = window.AppCoordinator.getSelectedItems();
+    if (!Array.isArray(items) || items.length !== 1) return null;
+    const sel = items[0];
+    if (!sel || !sel.id) return null;
+    // Preserve specialised manipulation for Flow, Glow, Ripple, Group
+    if (sel.type !== 'node' && sel.type !== 'image' && sel.type !== 'lite') return null;
+    if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
+      const eff = window.LayerManager.getEffective(sel.type, sel.id);
+      if (eff && (eff.locked || !eff.visible)) return null;
+    }
+
+    const cw = this.canvasWidth || 1280;
+    const ch = this.canvasHeight || 720;
+
+    if (sel.type === 'node' && window.DiagramNodes) {
+      const n = window.DiagramNodes.getNode(sel.id);
+      if (!n) return null;
+      const eff = typeof window.DiagramNodes.getNodeEffectiveProps === 'function' ? window.DiagramNodes.getNodeEffectiveProps(n) : n;
+      return {
+        type: 'node',
+        id: n.id,
+        obj: n,
+        cx: (Number(n.x) / 100) * cw,
+        cy: (Number(n.y) / 100) * ch,
+        width: Math.max(10, Number(eff.width || n.width) || 120),
+        height: Math.max(10, Number(eff.height || n.height) || 60),
+        rotation: Number(n.rotation) || 0,
+        lockAspect: false
+      };
+    }
+
+    if (sel.type === 'image' && window.ImageObjects) {
+      const img = window.ImageObjects.getImage(sel.id);
+      if (!img) return null;
+      return {
+        type: 'image',
+        id: img.id,
+        obj: img,
+        cx: (Number(img.x) / 100) * cw,
+        cy: (Number(img.y) / 100) * ch,
+        width: Math.max(10, Number(img.width) || 200),
+        height: Math.max(10, Number(img.height) || 150),
+        rotation: Number(img.rotation) || 0,
+        lockAspect: img.maintainAspectRatio !== false
+      };
+    }
+
+    if (sel.type === 'lite' && window.LiteEffects) {
+      const le = window.LiteEffects.getLiteEffect ? window.LiteEffects.getLiteEffect(sel.id) : null;
+      if (!le || le.kind === 'flow-lite') return null;
+      return {
+        type: 'lite',
+        id: le.id,
+        obj: le,
+        cx: Number(le.x) || cw / 2,
+        cy: Number(le.y) || ch / 2,
+        width: Math.max(10, Number(le.width) || 56),
+        height: Math.max(10, Number(le.height) || 56),
+        rotation: Number(le.rotation) || 0,
+        lockAspect: false
+      };
+    }
+
+    return null;
+  },
+
+  updateTransformHandles() {
+    const grp = document.getElementById('transformHandlesGroup');
+    if (!grp) return;
+
+    const target = this._getTransformTarget();
+    if (!target) {
+      grp.style.display = 'none';
+      grp.innerHTML = '';
+      return;
+    }
+
+    const minDim = Math.min(this.canvasWidth || 1280, this.canvasHeight || 720);
+    const r = minDim < 120 ? Math.max(2, minDim * 0.03) : 6;
+    const stemLen = minDim < 120 ? Math.max(8, minDim * 0.14) : 26;
+    const x0 = target.cx - target.width / 2;
+    const y0 = target.cy - target.height / 2;
+    const x1 = target.cx + target.width / 2;
+    const y1 = target.cy + target.height / 2;
+    const mx = target.cx;
+    const my = target.cy;
+
+    const ns = 'http://www.w3.org/2000/svg';
+    grp.innerHTML = '';
+    grp.style.display = 'block';
+    grp.setAttribute('transform', Math.abs(target.rotation) > 0.001
+      ? `rotate(${target.rotation.toFixed(2)} ${mx.toFixed(2)} ${my.toFixed(2)})`
+      : '');
+
+    // Outline frame matching rotated object
+    const outline = document.createElementNS(ns, 'rect');
+    outline.setAttribute('x', x0.toFixed(2));
+    outline.setAttribute('y', y0.toFixed(2));
+    outline.setAttribute('width', target.width.toFixed(2));
+    outline.setAttribute('height', target.height.toFixed(2));
+    outline.setAttribute('fill', 'none');
+    outline.setAttribute('stroke', '#a371f7');
+    outline.setAttribute('stroke-width', '1.5');
+    outline.setAttribute('stroke-dasharray', '5,3');
+    outline.setAttribute('vector-effect', 'non-scaling-stroke');
+    outline.style.pointerEvents = 'none';
+    grp.appendChild(outline);
+
+    // Rotation stem + top handle
+    const stem = document.createElementNS(ns, 'line');
+    stem.setAttribute('x1', mx.toFixed(2));
+    stem.setAttribute('y1', y0.toFixed(2));
+    stem.setAttribute('x2', mx.toFixed(2));
+    stem.setAttribute('y2', (y0 - stemLen).toFixed(2));
+    stem.setAttribute('stroke', '#a371f7');
+    stem.setAttribute('stroke-width', '1.5');
+    stem.setAttribute('vector-effect', 'non-scaling-stroke');
+    stem.style.pointerEvents = 'none';
+    grp.appendChild(stem);
+
+    const rotHandle = document.createElementNS(ns, 'circle');
+    rotHandle.setAttribute('cx', mx.toFixed(2));
+    rotHandle.setAttribute('cy', (y0 - stemLen).toFixed(2));
+    rotHandle.setAttribute('r', (r * 1.15).toFixed(2));
+    rotHandle.setAttribute('fill', '#f2cc60');
+    rotHandle.setAttribute('stroke', '#0d1117');
+    rotHandle.setAttribute('stroke-width', '1.5');
+    rotHandle.setAttribute('vector-effect', 'non-scaling-stroke');
+    rotHandle.setAttribute('data-transform-handle', 'rotate');
+    rotHandle.style.cursor = 'grab';
+    rotHandle.style.pointerEvents = 'all';
+    grp.appendChild(rotHandle);
+
+    // 8 Resize handles
+    const handles = [
+      { id: 'nw', x: x0, y: y0, cursor: 'nwse-resize' },
+      { id: 'n',  x: mx, y: y0, cursor: 'ns-resize' },
+      { id: 'ne', x: x1, y: y0, cursor: 'nesw-resize' },
+      { id: 'e',  x: x1, y: my, cursor: 'ew-resize' },
+      { id: 'se', x: x1, y: y1, cursor: 'nwse-resize' },
+      { id: 's',  x: mx, y: y1, cursor: 'ns-resize' },
+      { id: 'sw', x: x0, y: y1, cursor: 'nesw-resize' },
+      { id: 'w',  x: x0, y: my, cursor: 'ew-resize' }
+    ];
+
+    handles.forEach((h) => {
+      const hr = document.createElementNS(ns, 'rect');
+      hr.setAttribute('x', (h.x - r).toFixed(2));
+      hr.setAttribute('y', (h.y - r).toFixed(2));
+      hr.setAttribute('width', (r * 2).toFixed(2));
+      hr.setAttribute('height', (r * 2).toFixed(2));
+      hr.setAttribute('rx', '2');
+      hr.setAttribute('fill', '#ffffff');
+      hr.setAttribute('stroke', '#a371f7');
+      hr.setAttribute('stroke-width', '1.5');
+      hr.setAttribute('vector-effect', 'non-scaling-stroke');
+      hr.setAttribute('data-transform-handle', h.id);
+      hr.style.cursor = h.cursor;
+      hr.style.pointerEvents = 'all';
+      grp.appendChild(hr);
+    });
+  },
+
+  _startTransformHandleDrag(handleId, e) {
+    const target = this._getTransformTarget();
+    if (!target || !handleId) return false;
+    const coordsPct = this.clientToCanvasPct(e.clientX, e.clientY);
+    const cw = this.canvasWidth || 1280;
+    const ch = this.canvasHeight || 720;
+    this.isTransformDragging = true;
+    this._transformDragState = {
+      handle: handleId,
+      targetType: target.type,
+      targetId: target.id,
+      initCx: target.cx,
+      initCy: target.cy,
+      initW: target.width,
+      initH: target.height,
+      initRot: target.rotation,
+      lockAspect: target.lockAspect,
+      startPxX: (coordsPct.x / 100) * cw,
+      startPxY: (coordsPct.y / 100) * ch,
+      changed: false
+    };
+    try { this.previewBox.setPointerCapture(e.pointerId); } catch (_) {}
+    return true;
+  },
+
+  _applyTransformPatch(targetType, targetId, patch, commitToEngine = false) {
+    const cw = this.canvasWidth || 1280;
+    const ch = this.canvasHeight || 720;
+    if (targetType === 'node' && window.DiagramNodes) {
+      const n = window.DiagramNodes.getNode(targetId);
+      if (!n) return;
+      if (patch.xPct !== undefined) n.x = patch.xPct;
+      if (patch.yPct !== undefined) n.y = patch.yPct;
+      if (patch.width !== undefined) n.width = patch.width;
+      if (patch.height !== undefined) n.height = patch.height;
+      if (patch.rotation !== undefined) n.rotation = patch.rotation;
+      if (commitToEngine) {
+        window.DiagramNodes.updateNode(targetId, {
+          x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation
+        });
+      }
+      if (typeof window.DiagramNodes.syncEditorUI === 'function') window.DiagramNodes.syncEditorUI(n);
+    } else if (targetType === 'image' && window.ImageObjects) {
+      const img = window.ImageObjects.getImage(targetId);
+      if (!img) return;
+      const imgPatch = {};
+      if (patch.xPct !== undefined) { img.x = patch.xPct; imgPatch.x = patch.xPct; }
+      if (patch.yPct !== undefined) { img.y = patch.yPct; imgPatch.y = patch.yPct; }
+      if (patch.width !== undefined) { img.width = patch.width; imgPatch.width = patch.width; }
+      if (patch.height !== undefined) { img.height = patch.height; imgPatch.height = patch.height; }
+      if (patch.rotation !== undefined) { img.rotation = patch.rotation; imgPatch.rotation = patch.rotation; }
+      if (commitToEngine && typeof window.ImageObjects.updateImage === 'function') {
+        window.ImageObjects.updateImage(targetId, imgPatch);
+      }
+      if (typeof window.syncImageEditorUI === 'function') window.syncImageEditorUI();
+    } else if (targetType === 'lite' && window.LiteEffects) {
+      const le = window.LiteEffects.getLiteEffect ? window.LiteEffects.getLiteEffect(targetId) : null;
+      if (!le) return;
+      const lePatch = {};
+      if (patch.cx !== undefined) { le.x = Math.round(patch.cx * 100) / 100; lePatch.x = le.x; }
+      if (patch.cy !== undefined) { le.y = Math.round(patch.cy * 100) / 100; lePatch.y = le.y; }
+      if (patch.width !== undefined) { le.width = patch.width; lePatch.width = patch.width; }
+      if (patch.height !== undefined) { le.height = patch.height; lePatch.height = patch.height; }
+      if (patch.rotation !== undefined) { le.rotation = patch.rotation; lePatch.rotation = patch.rotation; }
+      if (commitToEngine && typeof window.LiteEffects.updateLiteEffect === 'function') {
+        window.LiteEffects.updateLiteEffect(targetId, lePatch);
+      }
+    }
+    if (window.ContextEditor && typeof window.ContextEditor.syncFromActive === 'function') {
+      try { window.ContextEditor.syncFromActive(); } catch (_) {}
+    }
+    if (window.AppCoordinator) {
+      window.AppCoordinator.requestRender();
+    }
+    this.updateTransformHandles();
+  },
+
+  _handleTransformHandleMove(e) {
+    const st = this._transformDragState;
+    if (!st) return;
+    const coordsPct = this.clientToCanvasPct(e.clientX, e.clientY);
+    const cw = this.canvasWidth || 1280;
+    const ch = this.canvasHeight || 720;
+    const curX = (coordsPct.x / 100) * cw;
+    const curY = (coordsPct.y / 100) * ch;
+
+    if (st.handle === 'rotate') {
+      let deg = (Math.atan2(curY - st.initCy, curX - st.initCx) * 180) / Math.PI + 90;
+      if (deg > 180) deg -= 360;
+      if (deg < -180) deg += 360;
+      if (e.shiftKey) {
+        deg = Math.round(deg / 15) * 15;
+      } else {
+        deg = Math.round(deg);
+      }
+      deg = Math.max(-360, Math.min(360, deg));
+      st.changed = true;
+      st.lastPatch = { rotation: deg };
+      this._applyTransformPatch(st.targetType, st.targetId, st.lastPatch, false);
+      return;
+    }
+
+    // Resize handle drag in local unrotated coordinates
+    const dxWorld = curX - st.startPxX;
+    const dyWorld = curY - st.startPxY;
+    const rad = (-st.initRot * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dxLocal = dxWorld * cos - dyWorld * sin;
+    const dyLocal = dxWorld * sin + dyWorld * cos;
+
+    let newW = st.initW;
+    let newH = st.initH;
+    let shiftXLocal = 0;
+    let shiftYLocal = 0;
+    const h = st.handle;
+
+    if (h.includes('e')) {
+      newW = Math.max(10, st.initW + dxLocal);
+      shiftXLocal = (newW - st.initW) / 2;
+    } else if (h.includes('w')) {
+      newW = Math.max(10, st.initW - dxLocal);
+      shiftXLocal = -(newW - st.initW) / 2;
+    }
+
+    if (h.includes('s')) {
+      newH = Math.max(10, st.initH + dyLocal);
+      shiftYLocal = (newH - st.initH) / 2;
+    } else if (h.includes('n')) {
+      newH = Math.max(10, st.initH - dyLocal);
+      shiftYLocal = -(newH - st.initH) / 2;
+    }
+
+    const isCorner = (h.length === 2);
+    if (isCorner && (e.shiftKey || st.lockAspect) && st.initH > 0) {
+      const aspect = st.initW / st.initH;
+      if (Math.abs(newW - st.initW) >= Math.abs(newH - st.initH)) {
+        newH = Math.max(10, newW / aspect);
+        shiftYLocal = (h.includes('s') ? 1 : -1) * ((newH - st.initH) / 2);
+      } else {
+        newW = Math.max(10, newH * aspect);
+        shiftXLocal = (h.includes('e') ? 1 : -1) * ((newW - st.initW) / 2);
+      }
+    }
+
+    const rotRad = (st.initRot * Math.PI) / 180;
+    const cxNew = st.initCx + (shiftXLocal * Math.cos(rotRad) - shiftYLocal * Math.sin(rotRad));
+    const cyNew = st.initCy + (shiftXLocal * Math.sin(rotRad) + shiftYLocal * Math.cos(rotRad));
+
+    st.changed = true;
+    st.lastPatch = {
+      cx: cxNew,
+      cy: cyNew,
+      xPct: Math.round(((cxNew / cw) * 100) * 1000) / 1000,
+      yPct: Math.round(((cyNew / ch) * 100) * 1000) / 1000,
+      width: Math.round(newW),
+      height: Math.round(newH)
+    };
+    this._applyTransformPatch(st.targetType, st.targetId, st.lastPatch, false);
+  },
+
+  _finishTransformHandleDrag(e) {
+    const st = this._transformDragState;
+    this.isTransformDragging = false;
+    this._transformDragState = null;
+    try { this.previewBox.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (st && st.changed && st.lastPatch) {
+      this._applyTransformPatch(st.targetType, st.targetId, st.lastPatch, true);
+      if (window.AppCoordinator) {
+        window.AppCoordinator.recordHistoryImmediate();
+        window.AppCoordinator.updateActiveOverlays();
+      }
     }
   }
 };

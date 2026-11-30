@@ -755,6 +755,12 @@
     if (opSlider && document.activeElement !== opSlider) opSlider.value = opacityVal;
     if (opNum && document.activeElement !== opNum) opNum.value = opacityVal;
 
+    const rotSlider = document.getElementById('imageRotationSlider');
+    const rotNum = document.getElementById('imageRotationNum');
+    const rotVal = Number(img.rotation) || 0;
+    if (rotSlider && document.activeElement !== rotSlider) rotSlider.value = rotVal;
+    if (rotNum && document.activeElement !== rotNum) rotNum.value = rotVal;
+
     const cropStatusLabel = document.getElementById('imageCropStatusLabel');
     const btnResetCrop = document.getElementById('btnResetCropImage');
     const fctxBtnReset = document.getElementById('fctx-btnResetCrop');
@@ -923,6 +929,43 @@
     if (opNum && !opNum._hasBound) {
       opNum._hasBound = true;
       opNum.addEventListener('input', (e) => handleOpacity(e.target.value));
+    }
+
+    const handleRotation = (val) => {
+      const sel = window.AppCoordinator ? window.AppCoordinator.getActiveSelection() : null;
+      if (!sel || sel.type !== 'image' || !sel.id) return;
+      const parsed = Math.max(-360, Math.min(360, parseFloat(val) || 0));
+      const rotSlider = document.getElementById('imageRotationSlider');
+      const rotNum = document.getElementById('imageRotationNum');
+      if (rotSlider) rotSlider.value = parsed;
+      if (rotNum) rotNum.value = parsed;
+      const fctxRotS = document.getElementById('fctx-imageRotationSlider');
+      const fctxRotN = document.getElementById('fctx-imageRotationNum');
+      if (fctxRotS) fctxRotS.value = parsed;
+      if (fctxRotN) fctxRotN.value = parsed;
+      let res = null;
+      if (window.ImageObjects && typeof window.ImageObjects.updateImage === 'function') {
+        res = window.ImageObjects.updateImage(sel.id, { rotation: parsed });
+      } else if (window.EngineBridge && window.EngineBridge.isReady()) {
+        res = window.EngineBridge.updateImage(sel.id, { rotation: parsed });
+      }
+      if (res && window.AppCoordinator) {
+        window.AppCoordinator.requestRender();
+        window.AppCoordinator.updateActiveOverlays();
+        window.AppCoordinator.recordHistoryDebounced();
+      }
+    };
+
+    const rotSlider = document.getElementById('imageRotationSlider');
+    if (rotSlider && !rotSlider._hasBound) {
+      rotSlider._hasBound = true;
+      rotSlider.addEventListener('input', (e) => handleRotation(e.target.value));
+    }
+
+    const rotNum = document.getElementById('imageRotationNum');
+    if (rotNum && !rotNum._hasBound) {
+      rotNum._hasBound = true;
+      rotNum.addEventListener('input', (e) => handleRotation(e.target.value));
     }
 
     const btnDel = document.getElementById('btnDeleteImage');

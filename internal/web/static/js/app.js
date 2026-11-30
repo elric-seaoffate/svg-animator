@@ -5756,11 +5756,15 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // 3. Arrow keys: Nudge selected shapes
+      // 3. Arrow keys: Nudge any selected visual objects (Stage 19-M1)
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
-        if (window.AppCoordinator && window.AppCoordinator.getSelectedNodeIds().length > 0) {
+        const movableTypes = new Set(['node', 'lite', 'image', 'glow', 'ripple', 'flow', 'group']);
+        const selectedMovables = (window.AppCoordinator && typeof window.AppCoordinator.getSelectedItems === 'function')
+          ? window.AppCoordinator.getSelectedItems().filter((it) => movableTypes.has(it.type))
+          : [];
+        if (selectedMovables.length > 0) {
           e.preventDefault();
-          const step = e.shiftKey ? 2 : 0.5;
+          const step = e.altKey ? 0.2 : (e.shiftKey ? 5 : 1);
           let dx = 0, dy = 0;
           if (e.key === 'ArrowLeft') dx = -step;
           else if (e.key === 'ArrowRight') dx = step;

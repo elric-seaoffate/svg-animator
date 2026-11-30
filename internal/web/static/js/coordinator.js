@@ -882,182 +882,149 @@
       return false;
     },
 
-    moveSelectedNodes(deltaX, deltaY) {
-      if (this.activeSelection.type === 'group' && this.activeSelection.id) {
+    _getUnlockedMovableSelection() {
+      const movableTypes = new Set(['node', 'lite', 'image', 'glow', 'ripple', 'flow', 'group']);
+      const rawItems = typeof this.getSelectedItems === 'function' ? this.getSelectedItems() : [];
+      const result = [];
+      const seen = new Set();
+      for (const it of rawItems) {
+        if (!it || !movableTypes.has(it.type) || !it.id) continue;
+        const key = `${it.type}:${it.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
-          const eff = window.LayerManager.getEffective('group', this.activeSelection.id);
-          if (eff && eff.locked) return false;
+          const eff = window.LayerManager.getEffective(it.type, it.id);
+          if (eff && eff.locked) continue;
         }
-        let res = null;
-        if (window.EngineBridge && typeof window.EngineBridge.moveGroup === 'function') {
-          res = window.EngineBridge.moveGroup(this.activeSelection.id, deltaX, deltaY);
-        } else if (window.ObjectGroups && typeof window.ObjectGroups.moveGroup === 'function') {
-          res = window.ObjectGroups.moveGroup(this.activeSelection.id, deltaX, deltaY);
-        }
-        if (res && res.success === false) {
-          return false;
-        }
-        if (!res && window.EngineBridge && window.EngineBridge.isReady()) {
-          return false;
-        }
-        if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
-          window.DiagramNodes.refreshAfterChange();
-        }
-        if (window.LiteEffects && window.EngineBridge && typeof window.EngineBridge.getAllLiteEffects === 'function' && window.EngineBridge.isReady()) {
-          const goLites = window.EngineBridge.getAllLiteEffects();
-          if (Array.isArray(goLites)) {
-            window.LiteEffects.list = goLites.map((l) => window.LiteEffects._migrateLiteEffect(l));
-            window.LiteEffects.renderList();
-          }
-        }
+        result.push({ type: it.type, id: String(it.id) });
+      }
+      return result;
+    },
+
+    _refreshAllObjectListsAfterTransform() {
+      if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
+        window.DiagramNodes.refreshAfterChange();
+      }
+      if (window.LiteEffects && typeof window.LiteEffects.renderList === 'function') {
+        window.LiteEffects.renderList();
+      }
+      if (window.ImageObjects && typeof window.ImageObjects.renderList === 'function') {
+        window.ImageObjects.renderList();
+      }
+      if (window.Glows && typeof window.Glows.renderList === 'function') {
+        window.Glows.renderList();
+      }
+      if (window.Ripples && typeof window.Ripples.renderList === 'function') {
+        window.Ripples.renderList();
+      }
+      if (window.DataFlows && typeof window.DataFlows.renderList === 'function') {
+        window.DataFlows.renderList();
+      }
+    },
+
+    moveSelectedNodes(deltaX, deltaY) {
+      const unlockedItems = this._getUnlockedMovableSelection();
+      if (unlockedItems.length === 0) return false;
+      const dims = this.getCanvasDimensions();
+
+      if (window.EngineBridge && typeof window.EngineBridge.moveObjects === 'function' && window.EngineBridge.isReady()) {
+        const res = window.EngineBridge.moveObjects(unlockedItems, deltaX, deltaY, dims.width, dims.height);
+        if (!res || res.success === false) return false;
+        this._refreshAllObjectListsAfterTransform();
         this.requestRender();
         this.updateActiveOverlays();
         return true;
       }
-      const ids = this.getSelectedNodeIds();
-      if (ids.length === 0) return false;
-      const unlockedIds = ids.filter((id) => {
-        if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
-          const eff = window.LayerManager.getEffective('node', id);
-          if (eff && eff.locked) return false;
-        }
-        return true;
-      });
-      if (unlockedIds.length === 0) return false;
-      let res = null;
-      if (window.EngineBridge && typeof window.EngineBridge.moveNodesGroup === 'function') {
-        res = window.EngineBridge.moveNodesGroup(unlockedIds, deltaX, deltaY);
-      }
-      if (window.EngineBridge && window.EngineBridge.isReady()) {
-        if (!res || res.success === false) {
-          return false;
-        }
-      }
-      if (res && res.nodes && window.DiagramNodes && Array.isArray(window.DiagramNodes.list)) {
-        res.nodes.forEach((un) => {
-          const existing = window.DiagramNodes.getNode(un.id);
-          if (existing) {
-            existing.x = un.x;
-            existing.y = un.y;
+
+      // Fallback when WASM is offline
+      const dxPx = (deltaX / 100) * (dims.width || 1280);
+      const dyPx = (deltaY / 100) * (dims.height || 720);
+      for (const it of unlockedItems) {
+        if (it.type === 'node' && window.DiagramNodes) {
+          const n = window.DiagramNodes.getNode(it.id);
+          if (n) { n.x = Math.round((n.x + deltaX) * 1000) / 1000; n.y = Math.round((n.y + deltaY) * 1000) / 1000; }
+        } else if (it.type === 'image' && window.ImageObjects) {
+          const img = window.ImageObjects.getImage(it.id);
+          if (img) { img.x = Math.round((img.x + deltaX) * 1000) / 1000; img.y = Math.round((img.y + deltaY) * 1000) / 1000; }
+        } else if (it.type === 'glow' && window.Glows) {
+          const g = window.Glows.getGlow(it.id);
+          if (g) { g.x = Math.round((g.x + deltaX) * 1000) / 1000; g.y = Math.round((g.y + deltaY) * 1000) / 1000; }
+        } else if (it.type === 'ripple' && window.Ripples) {
+          const r = window.Ripples.getRipple(it.id);
+          if (r) { r.x = Math.round((r.x + deltaX) * 1000) / 1000; r.y = Math.round((r.y + deltaY) * 1000) / 1000; }
+        } else if (it.type === 'lite' && window.LiteEffects) {
+          const le = window.LiteEffects.getEffect ? window.LiteEffects.getEffect(it.id) : (window.LiteEffects.list || []).find((x) => String(x.id) === String(it.id));
+          if (le) {
+            if (le.kind === 'flow-lite' && Array.isArray(le.points)) {
+              le.points.forEach((p) => { p.x = Math.round((p.x + deltaX) * 1000) / 1000; p.y = Math.round((p.y + deltaY) * 1000) / 1000; });
+            } else {
+              le.x = Math.round((le.x + dxPx) * 100) / 100;
+              le.y = Math.round((le.y + dyPx) * 100) / 100;
+            }
           }
-        });
+        } else if (it.type === 'group' && window.ObjectGroups && typeof window.ObjectGroups.moveGroup === 'function') {
+          window.ObjectGroups.moveGroup(it.id, deltaX, deltaY);
+        }
       }
-      if (res && res.flows && window.DataFlows && Array.isArray(window.DataFlows.list)) {
-        res.flows.forEach((uf) => {
-          const existing = window.DataFlows.getFlow(uf.id);
-          if (existing) {
-            existing.nodes = uf.nodes;
-            existing.fromNodeId = uf.fromNodeId;
-            existing.toNodeId = uf.toNodeId;
-          }
-        });
-      }
-      if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
-        window.DiagramNodes.refreshAfterChange();
-      }
+      this._refreshAllObjectListsAfterTransform();
+      this.requestRender();
       this.updateActiveOverlays();
       return true;
     },
 
     alignSelectedNodes(mode) {
-      const ids = this.getSelectedNodeIds();
-      const unlockedIds = ids.filter((id) => {
-        if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
-          const eff = window.LayerManager.getEffective('node', id);
-          if (eff && eff.locked) return false;
-        }
-        return true;
-      });
-      if (unlockedIds.length < 2) {
-        this.showNotification('Select at least 2 unlocked shapes to align.', 'warning');
+      const unlockedItems = this._getUnlockedMovableSelection();
+      if (unlockedItems.length < 2) {
+        this.showNotification('Select at least 2 unlocked objects to align.', 'warning');
         return false;
       }
       const dims = this.getCanvasDimensions();
       let res = null;
-      if (window.EngineBridge && typeof window.EngineBridge.alignNodes === 'function') {
-        res = window.EngineBridge.alignNodes(unlockedIds, mode, dims.width, dims.height);
+      if (window.EngineBridge && typeof window.EngineBridge.alignObjects === 'function' && window.EngineBridge.isReady()) {
+        res = window.EngineBridge.alignObjects(unlockedItems, mode, dims.width, dims.height);
+      } else if (window.EngineBridge && typeof window.EngineBridge.alignNodes === 'function') {
+        const nodeIds = unlockedItems.filter((it) => it.type === 'node').map((it) => it.id);
+        if (nodeIds.length >= 2) {
+          res = window.EngineBridge.alignNodes(nodeIds, mode, dims.width, dims.height);
+        }
       }
       if (!res || !res.success) {
         this.showNotification((res && res.error) ? res.error : 'Alignment failed.', 'error');
         return false;
       }
-      if (res.nodes && window.DiagramNodes && Array.isArray(window.DiagramNodes.list)) {
-        res.nodes.forEach((un) => {
-          const existing = window.DiagramNodes.getNode(un.id);
-          if (existing) {
-            existing.x = un.x;
-            existing.y = un.y;
-          }
-        });
-      }
-      if (res.flows && window.DataFlows && Array.isArray(window.DataFlows.list)) {
-        res.flows.forEach((uf) => {
-          const existing = window.DataFlows.getFlow(uf.id);
-          if (existing) {
-            existing.nodes = uf.nodes;
-            existing.fromNodeId = uf.fromNodeId;
-            existing.toNodeId = uf.toNodeId;
-          }
-        });
-      }
-      if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
-        window.DiagramNodes.refreshAfterChange();
-      }
+      this._refreshAllObjectListsAfterTransform();
       this.requestRender();
       this.recordHistoryImmediate();
       this.updateActiveOverlays();
-      this.showNotification(`Aligned ${unlockedIds.length} shapes.`, 'info', 2000);
+      this.showNotification(`Aligned ${unlockedItems.length} objects.`, 'info', 2000);
       return true;
     },
 
     distributeSelectedNodes(mode) {
-      const ids = this.getSelectedNodeIds();
-      const unlockedIds = ids.filter((id) => {
-        if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
-          const eff = window.LayerManager.getEffective('node', id);
-          if (eff && eff.locked) return false;
-        }
-        return true;
-      });
-      if (unlockedIds.length < 3) {
-        this.showNotification('Select at least 3 unlocked shapes to distribute.', 'warning');
+      const unlockedItems = this._getUnlockedMovableSelection();
+      if (unlockedItems.length < 3) {
+        this.showNotification('Select at least 3 unlocked objects to distribute.', 'warning');
         return false;
       }
       const dims = this.getCanvasDimensions();
       let res = null;
-      if (window.EngineBridge && typeof window.EngineBridge.distributeNodes === 'function') {
-        res = window.EngineBridge.distributeNodes(unlockedIds, mode, dims.width, dims.height);
+      if (window.EngineBridge && typeof window.EngineBridge.distributeObjects === 'function' && window.EngineBridge.isReady()) {
+        res = window.EngineBridge.distributeObjects(unlockedItems, mode, dims.width, dims.height);
+      } else if (window.EngineBridge && typeof window.EngineBridge.distributeNodes === 'function') {
+        const nodeIds = unlockedItems.filter((it) => it.type === 'node').map((it) => it.id);
+        if (nodeIds.length >= 3) {
+          res = window.EngineBridge.distributeNodes(nodeIds, mode, dims.width, dims.height);
+        }
       }
       if (!res || !res.success) {
         this.showNotification((res && res.error) ? res.error : 'Distribution failed.', 'error');
         return false;
       }
-      if (res.nodes && window.DiagramNodes && Array.isArray(window.DiagramNodes.list)) {
-        res.nodes.forEach((un) => {
-          const existing = window.DiagramNodes.getNode(un.id);
-          if (existing) {
-            existing.x = un.x;
-            existing.y = un.y;
-          }
-        });
-      }
-      if (res.flows && window.DataFlows && Array.isArray(window.DataFlows.list)) {
-        res.flows.forEach((uf) => {
-          const existing = window.DataFlows.getFlow(uf.id);
-          if (existing) {
-            existing.nodes = uf.nodes;
-            existing.fromNodeId = uf.fromNodeId;
-            existing.toNodeId = uf.toNodeId;
-          }
-        });
-      }
-      if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
-        window.DiagramNodes.refreshAfterChange();
-      }
+      this._refreshAllObjectListsAfterTransform();
       this.requestRender();
       this.recordHistoryImmediate();
       this.updateActiveOverlays();
-      this.showNotification(`Distributed ${unlockedIds.length} shapes.`, 'info', 2000);
+      this.showNotification(`Distributed ${unlockedItems.length} objects.`, 'info', 2000);
       return true;
     },
 
@@ -1312,6 +1279,9 @@
       }
       if (typeof window.syncImageToolsUI === 'function') {
         window.syncImageToolsUI();
+      }
+      if (window.Stage && typeof window.Stage.updateTransformHandles === 'function') {
+        window.Stage.updateTransformHandles();
       }
     },
 

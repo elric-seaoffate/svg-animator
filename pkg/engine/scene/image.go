@@ -181,6 +181,7 @@ func (s *Scene) CreateImage(initial Image) (Image, error) {
 		Y:                   math.Round(y*1000.0) / 1000.0,
 		Width:               w,
 		Height:              h,
+		Rotation:            math.Round(math.Max(-360.0, math.Min(360.0, initial.Rotation))*100.0) / 100.0,
 		NaturalWidth:        initial.NaturalWidth,
 		NaturalHeight:       initial.NaturalHeight,
 		MaintainAspectRatio: initial.MaintainAspectRatio,
@@ -244,6 +245,7 @@ type ImagePatch struct {
 	Y                   *float64             `json:"y,omitempty"`
 	Width               *float64             `json:"width,omitempty"`
 	Height              *float64             `json:"height,omitempty"`
+	Rotation            *float64             `json:"rotation,omitempty"`
 	NaturalWidth        *float64             `json:"naturalWidth,omitempty"`
 	NaturalHeight       *float64             `json:"naturalHeight,omitempty"`
 	MaintainAspectRatio *bool                `json:"maintainAspectRatio,omitempty"`
@@ -300,6 +302,15 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 	}
 	if patch.Height != nil {
 		candidate.Height = *patch.Height
+	}
+	if patch.Rotation != nil {
+		rot := *patch.Rotation
+		if rot < -360 {
+			rot = -360
+		} else if rot > 360 {
+			rot = 360
+		}
+		candidate.Rotation = math.Round(rot*100.0) / 100.0
 	}
 	if patch.NaturalWidth != nil {
 		candidate.NaturalWidth = *patch.NaturalWidth

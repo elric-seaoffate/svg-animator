@@ -837,9 +837,16 @@ window.StillExportStudio = {
     const tSlider = document.getElementById('stillTimeSlider');
     const tNum = document.getElementById('stillTimeNum');
     const tReadout = document.getElementById('stillTimeReadout');
+    const playheadSec = (window.AppCoordinator && typeof window.AppCoordinator.getCurrentPlayheadSeconds === 'function')
+      ? Math.min(dur, Math.max(0, Number(window.AppCoordinator.getCurrentPlayheadSeconds()) || 0))
+      : null;
     if (tSlider) {
       tSlider.max = dur;
-      if (parseFloat(tSlider.value) > dur) tSlider.value = (dur / 2).toFixed(1);
+      if (playheadSec !== null) {
+        tSlider.value = playheadSec.toFixed(2);
+      } else if (parseFloat(tSlider.value) > dur) {
+        tSlider.value = (dur / 2).toFixed(1);
+      }
     }
     if (tNum && tSlider) {
       tNum.value = tSlider.value;

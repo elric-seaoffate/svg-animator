@@ -1441,32 +1441,235 @@
         window.LayerManager.setLayers(snap.layers || [], { skipBridge: true, skipEngineSync: true });
       }
 
+      if (window.WidgetParameters && Array.isArray(snap.parameters)) {
+        if (typeof window.WidgetParameters.setState === 'function') {
+          window.WidgetParameters.setState({ parameters: snap.parameters });
+        } else {
+          window.WidgetParameters.list = snap.parameters;
+        }
+      }
+
+      const setDomVal = (id, val) => {
+        if (val === undefined || val === null) return;
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.type === 'checkbox') {
+          el.checked = !!val;
+        } else {
+          el.value = String(val);
+        }
+      };
+
       if (snap.canvas) {
-        if (snap.canvas.width && document.getElementById('canvasWidthInput')) {
-          document.getElementById('canvasWidthInput').value = snap.canvas.width;
-        }
-        if (snap.canvas.height && document.getElementById('canvasHeightInput')) {
-          document.getElementById('canvasHeightInput').value = snap.canvas.height;
-        }
-        if (snap.canvas.pattern && document.getElementById('canvasPatternSelect')) {
-          document.getElementById('canvasPatternSelect').value = snap.canvas.pattern;
+        if (snap.canvas.width) setDomVal('canvasWidthInput', snap.canvas.width);
+        if (snap.canvas.height) setDomVal('canvasHeightInput', snap.canvas.height);
+        if (snap.canvas.pattern) setDomVal('canvasPatternSelect', snap.canvas.pattern);
+        if (snap.canvas.duration > 0) setDomVal('durationSlider', snap.canvas.duration);
+        if (snap.canvas.playbackMode) setDomVal('loopSelect', snap.canvas.playbackMode);
+        if (snap.canvas.gridSize > 0) setDomVal('canvasGridSizeSlider', snap.canvas.gridSize);
+        if (snap.canvas.bgColor) setDomVal('canvasBgColorPicker', snap.canvas.bgColor);
+        if (typeof snap.canvas.bgTransparent === 'boolean') setDomVal('chkCanvasBgTransparent', snap.canvas.bgTransparent);
+      }
+
+      if (snap.camera) {
+        const c = snap.camera;
+        setDomVal('cameraMotionSelect', c.motion || 'static');
+        if (c.duration > 0) setDomVal('durationSlider', c.duration);
+        if (c.loop) setDomVal('loopSelect', c.loop);
+        if (c.startX !== undefined) setDomVal('startXSlider', c.startX);
+        if (c.startY !== undefined) setDomVal('startYSlider', c.startY);
+        if (c.startZoom > 0) setDomVal('startXZoomSlider', c.startZoom);
+        if (c.endX !== undefined) setDomVal('endXSlider', c.endX);
+        if (c.endY !== undefined) setDomVal('endYSlider', c.endY);
+        if (c.endZoom > 0) setDomVal('endXZoomSlider', c.endZoom);
+        if (c.sway !== undefined) setDomVal('driftSwaySlider', c.sway);
+        if (c.breathe !== undefined) setDomVal('driftBreatheSlider', c.breathe);
+        if (c.tiltX !== undefined) setDomVal('perspTiltXSlider', c.tiltX);
+        if (c.tiltY !== undefined) setDomVal('perspTiltYSlider', c.tiltY);
+        if (c.startRoll !== undefined) setDomVal('camStartRollSlider', c.startRoll);
+        if (c.endRoll !== undefined) setDomVal('camEndRollSlider', c.endRoll);
+        if (c.shakeIntensity !== undefined) setDomVal('camShakeIntensitySlider', c.shakeIntensity);
+        if (c.shakeFreq !== undefined) setDomVal('camShakeFreqSlider', c.shakeFreq);
+        if (c.shakeEnvelope) setDomVal('camShakeEnvelopeSelect', c.shakeEnvelope);
+        if (c.trackTargetType) setDomVal('camTrackTargetTypeSelect', c.trackTargetType);
+        if (c.trackTargetId !== undefined) setDomVal('camTrackTargetIdSelect', c.trackTargetId);
+        if (c.trackZoom > 0) setDomVal('camTrackZoomSlider', c.trackZoom);
+        if (typeof c.clampToCanvas === 'boolean') setDomVal('chkCamClampToCanvas', c.clampToCanvas);
+        if (Array.isArray(c.stops)) {
+          window._cameraJourneyStops = JSON.parse(JSON.stringify(c.stops));
+          if (typeof window.renderCameraStopsList === 'function') {
+            window.renderCameraStopsList();
+          }
         }
       }
-      if (snap.camera && snap.camera.motion && document.getElementById('cameraMotionSelect')) {
-        document.getElementById('cameraMotionSelect').value = snap.camera.motion;
+
+      if (snap.optical) {
+        const o = snap.optical;
+        setDomVal('effectSelect', o.type || 'none');
+        if (o.startBlur !== undefined) setDomVal('startBlurSlider', o.startBlur);
+        if (o.endBlur !== undefined) setDomVal('endBlurSlider', o.endBlur);
+        if (o.focusDur !== undefined) setDomVal('focusDurSlider', o.focusDur);
+        if (o.tsShape) setDomVal('tsShapeSelect', o.tsShape);
+        if (o.tsPosX !== undefined) setDomVal('tsPosXSlider', o.tsPosX);
+        if (o.tsPos !== undefined) setDomVal('tsPosSlider', o.tsPos);
+        if (o.tsWidth !== undefined) setDomVal('tsWidthSlider', o.tsWidth);
+        if (o.tsBlur !== undefined) setDomVal('tsBlurSlider', o.tsBlur);
+        if (o.mbInt !== undefined) setDomVal('mbIntSlider', o.mbInt);
+        if (o.mbAng !== undefined) setDomVal('mbAngSlider', o.mbAng);
+        if (o.fpStyle) setDomVal('fpStyleSelect', o.fpStyle);
+        if (o.fpFocalX !== undefined) setDomVal('fpFocalXSlider', o.fpFocalX);
+        if (o.fpFocalY !== undefined) setDomVal('fpFocalYSlider', o.fpFocalY);
+        if (o.fpFocalRadius !== undefined) setDomVal('fpFocalRadiusSlider', o.fpFocalRadius);
+        if (o.fpAnimMode) setDomVal('fpAnimModeSelect', o.fpAnimMode);
+        if (o.fpFocalSpace) setDomVal('fpFocalSpaceSelect', o.fpFocalSpace);
+        if (o.vigIntensity !== undefined) setDomVal('vigIntensitySlider', o.vigIntensity);
+        if (o.vigSpread !== undefined) setDomVal('vigSpreadSlider', o.vigSpread);
+        if (o.vigColor) setDomVal('vigColorPicker', o.vigColor);
+        if (o.vigAnimMode) setDomVal('vigAnimModeSelect', o.vigAnimMode);
+        if (o.cgPreset) setDomVal('cgPresetSelect', o.cgPreset);
+        if (o.cgIntensity !== undefined) setDomVal('cgIntensitySlider', o.cgIntensity);
+        if (o.cgAnimMode) setDomVal('cgAnimModeSelect', o.cgAnimMode);
+        if (o.caIntensity !== undefined) setDomVal('caIntensitySlider', o.caIntensity);
+        if (o.caAngle !== undefined) setDomVal('caAngleSlider', o.caAngle);
+        if (o.caAnimMode) setDomVal('caAnimModeSelect', o.caAnimMode);
+        if (o.bloomIntensity !== undefined) setDomVal('bloomIntensitySlider', o.bloomIntensity);
+        if (o.bloomRadius !== undefined) setDomVal('bloomRadiusSlider', o.bloomRadius);
+        if (o.bloomAnimMode) setDomVal('bloomAnimModeSelect', o.bloomAnimMode);
+        if (o.coord) {
+          if (o.coord.syncTiming) setDomVal('optCoordSyncTimingSelect', o.coord.syncTiming);
+          if (o.coord.linkMode) setDomVal('optCoordLinkModeSelect', o.coord.linkMode);
+          if (o.coord.targetId !== undefined) setDomVal('optCoordTargetSelect', o.coord.targetId);
+        }
+        if (Array.isArray(o.stops)) {
+          window._opticalStops = JSON.parse(JSON.stringify(o.stops));
+          if (typeof window.renderOpticalStopsList === 'function') {
+            window.renderOpticalStopsList();
+          }
+        }
       }
-      if (snap.optical && snap.optical.type && document.getElementById('effectSelect')) {
-        document.getElementById('effectSelect').value = snap.optical.type;
-      }
+
       if (snap.frame) {
-        const frameChk = document.getElementById('chkModuleFrame');
-        if (frameChk) frameChk.checked = !!snap.frame.enabled;
-        const styleSel = document.getElementById('frameStyleSelect');
-        if (styleSel && snap.frame.style) styleSel.value = snap.frame.style;
+        const f = snap.frame;
+        const fEnabled = f.frame !== undefined ? f.frame : f.enabled;
+        const fStyle = f.frameStyle || f.style;
+        const fDepth = f.frameDepth !== undefined ? f.frameDepth : f.depth;
+        const fLighting = f.frameLighting !== undefined ? f.frameLighting : f.lighting;
+        const fLightDir = f.frameLightDir || f.lightDir;
+        const fLightInt = f.frameLightInt !== undefined ? f.frameLightInt : f.lightInt;
+        const fShadow = f.frameShadow !== undefined ? f.frameShadow : f.shadow;
+        const fFillet = f.frameFillet !== undefined ? f.frameFillet : f.fillet;
+        if (typeof fEnabled === 'boolean') setDomVal('chkModuleFrame', fEnabled);
+        if (fStyle) setDomVal('frameStyleSelect', fStyle);
+        if (fDepth !== undefined) setDomVal('frameDepthSlider', fDepth);
+        if (typeof fLighting === 'boolean') setDomVal('chkFrameLighting', fLighting);
+        if (fLightDir) setDomVal('frameLightDirSelect', fLightDir);
+        if (fLightInt !== undefined) setDomVal('frameLightIntSlider', fLightInt);
+        if (fShadow !== undefined) setDomVal('frameShadowSlider', fShadow);
+        if (typeof fFillet === 'boolean') setDomVal('chkFrameFillet', fFillet);
       }
+
       if (window.ControlStateAdaptor && window.SceneState) {
         window.ControlStateAdaptor.syncFromDOM(window.SceneState.trackedControlIds);
       }
+      if (typeof window.syncUI === 'function') {
+        try { window.syncUI(); } catch (_) {}
+      }
+    },
+
+    _syncTransformSnapshotInPlace(snap) {
+      if (!snap) return;
+      if (Array.isArray(snap.nodes) && window.DiagramNodes) {
+        snap.nodes.forEach((un) => {
+          const existing = window.DiagramNodes.getNode ? window.DiagramNodes.getNode(un.id) : (window.DiagramNodes.list || []).find((n) => String(n.id) === String(un.id));
+          if (existing) { existing.x = un.x; existing.y = un.y; }
+        });
+      }
+      if (Array.isArray(snap.flows) && window.DataFlows) {
+        snap.flows.forEach((uf) => {
+          const existing = window.DataFlows.getFlow ? window.DataFlows.getFlow(uf.id) : (window.DataFlows.list || []).find((f) => String(f.id) === String(uf.id));
+          if (existing) { existing.nodes = uf.nodes; existing.fromNodeId = uf.fromNodeId; existing.toNodeId = uf.toNodeId; }
+        });
+      }
+      if (Array.isArray(snap.images) && window.ImageObjects) {
+        snap.images.forEach((ui) => {
+          const existing = window.ImageObjects.getImage ? window.ImageObjects.getImage(ui.id) : (window.ImageObjects.list || []).find((i) => String(i.id) === String(ui.id));
+          if (existing) { existing.x = ui.x; existing.y = ui.y; }
+        });
+      }
+      if (Array.isArray(snap.glows) && window.Glows) {
+        snap.glows.forEach((ug) => {
+          const existing = window.Glows.getGlow ? window.Glows.getGlow(ug.id) : (window.Glows.list || []).find((g) => String(g.id) === String(ug.id));
+          if (existing) { existing.x = ug.x; existing.y = ug.y; }
+        });
+      }
+      if (Array.isArray(snap.ripples) && window.Ripples) {
+        snap.ripples.forEach((ur) => {
+          const existing = window.Ripples.getRipple ? window.Ripples.getRipple(ur.id) : (window.Ripples.list || []).find((r) => String(r.id) === String(ur.id));
+          if (existing) { existing.x = ur.x; existing.y = ur.y; }
+        });
+      }
+      if (Array.isArray(snap.liteEffects) && window.LiteEffects) {
+        snap.liteEffects.forEach((ul) => {
+          const existing = window.LiteEffects.getLiteEffect ? window.LiteEffects.getLiteEffect(ul.id) : (window.LiteEffects.list || []).find((l) => String(l.id) === String(ul.id));
+          if (existing) {
+            existing.x = ul.x;
+            existing.y = ul.y;
+            if (Array.isArray(ul.points)) existing.points = ul.points;
+          }
+        });
+      }
+    },
+
+    moveObjects(items, dx, dy, canvasW, canvasH) {
+      if (this.isReady() && Array.isArray(items) && items.length > 0) {
+        const payload = {
+          items: items.map((it) => ({ type: String(it.type), id: String(it.id) })),
+          dx: Number(dx) || 0,
+          dy: Number(dy) || 0,
+          canvasW: Number(canvasW) || 1280,
+          canvasH: Number(canvasH) || 720
+        };
+        const res = this.dispatch('Objects.Move', payload);
+        if (res && res.success && res.snapshot) {
+          this._syncTransformSnapshotInPlace(res.snapshot);
+        }
+        return res;
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    alignObjects(items, mode, canvasW, canvasH) {
+      if (this.isReady() && Array.isArray(items) && items.length >= 2) {
+        const payload = {
+          items: items.map((it) => ({ type: String(it.type), id: String(it.id) })),
+          mode: String(mode || ''),
+          canvasW: Number(canvasW) || 1280,
+          canvasH: Number(canvasH) || 720
+        };
+        const res = this.dispatch('Objects.Align', payload);
+        if (res && res.success && res.snapshot) {
+          this._syncTransformSnapshotInPlace(res.snapshot);
+        }
+        return res;
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    distributeObjects(items, mode, canvasW, canvasH) {
+      if (this.isReady() && Array.isArray(items) && items.length >= 3) {
+        const payload = {
+          items: items.map((it) => ({ type: String(it.type), id: String(it.id) })),
+          mode: String(mode || ''),
+          canvasW: Number(canvasW) || 1280,
+          canvasH: Number(canvasH) || 720
+        };
+        const res = this.dispatch('Objects.Distribute', payload);
+        if (res && res.success && res.snapshot) {
+          this._syncTransformSnapshotInPlace(res.snapshot);
+        }
+        return res;
+      }
+      return { success: false, error: 'Engine not ready' };
     },
 
     moveGroup(groupId, dx, dy) {
@@ -4947,13 +5150,19 @@
         innerSvg = `<image id="img-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${imgNameAttr}${pinAttr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" href="${href}" preserveAspectRatio="${par}" opacity="${parseFloat(op.toFixed(4))}" />`;
       }
 
+      let finalSvg = innerSvg;
       if (img.clip && img.clip.enabled && img.clip.width > 0 && img.clip.height > 0) {
         const clip = img.clip;
         const clipId = `clip-${img.id}`;
-        return `<g id="clip-group-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${pinAttr}><defs><clipPath id="${clipId}"><rect x="${(x + clip.x).toFixed(2)}" y="${(y + clip.y).toFixed(2)}" width="${clip.width.toFixed(2)}" height="${clip.height.toFixed(2)}" /></clipPath></defs><g clip-path="url(#${clipId})">${innerSvg}</g></g>`;
+        finalSvg = `<g id="clip-group-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${pinAttr}><defs><clipPath id="${clipId}"><rect x="${(x + clip.x).toFixed(2)}" y="${(y + clip.y).toFixed(2)}" width="${clip.width.toFixed(2)}" height="${clip.height.toFixed(2)}" /></clipPath></defs><g clip-path="url(#${clipId})">${innerSvg}</g></g>`;
       }
 
-      return innerSvg;
+      const rotDeg = Number(img.rotation) || 0;
+      if (Math.abs(rotDeg) > 0.001) {
+        return `<g data-image-id="${img.id}" data-semantic-target="image-${img.id}"${pinAttr} transform="rotate(${rotDeg.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})">${finalSvg}</g>`;
+      }
+
+      return finalSvg;
     },
 
     injectIntoSVG(svgString, state) {
