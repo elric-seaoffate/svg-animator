@@ -292,10 +292,37 @@ func DeepCopyCompositeDef(c CompositeDef) CompositeDef {
 	return cp
 }
 
+// DeepCopyCamera creates an isolated deep copy of CameraConfig.
+func DeepCopyCamera(c CameraConfig) CameraConfig {
+	cp := c
+	cp.ClampToCanvas = deepCopyBoolPtr(c.ClampToCanvas)
+	if c.Stops != nil {
+		cp.Stops = make([]CameraStop, len(c.Stops))
+		copy(cp.Stops, c.Stops)
+	}
+	return cp
+}
+
+// DeepCopyOptical creates an isolated deep copy of OpticalConfig.
+func DeepCopyOptical(opt OpticalConfig) OpticalConfig {
+	cp := opt
+	if opt.Stops != nil {
+		cp.Stops = make([]OpticalStop, len(opt.Stops))
+		copy(cp.Stops, opt.Stops)
+	}
+	if opt.Coord != nil {
+		coordCopy := *opt.Coord
+		cp.Coord = &coordCopy
+	}
+	return cp
+}
+
 // DeepCopySnapshot creates a complete, deeply isolated copy of a Snapshot.
 func DeepCopySnapshot(snap Snapshot) Snapshot {
 	cp := snap
 	cp.Background = DeepCopyBackground(snap.Background)
+	cp.Camera = DeepCopyCamera(snap.Camera)
+	cp.Optical = DeepCopyOptical(snap.Optical)
 
 	if snap.Nodes != nil {
 		cp.Nodes = make([]Node, len(snap.Nodes))

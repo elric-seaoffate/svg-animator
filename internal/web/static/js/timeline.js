@@ -337,20 +337,17 @@
       const container = typeof document !== 'undefined' ? document.getElementById('svgContainer') : null;
       if (!container || !frame) return;
 
-      // 1. Camera (Ken Burns, Pan, Drift, 3D Perspective Tilt)
+      // 1. Camera (All Stage 18-M2 Camera Rig modes & 3D Perspective Tilt)
       if (frame.camera && frame.camera.transform) {
         const camRig = container.querySelector('.camera-rig');
         if (camRig) {
-          if (frame.camera.motion && frame.camera.motion !== 'static') {
-            camRig.style.animation = 'none';
-            camRig.style.transform = frame.camera.transform;
-          } else {
-            camRig.style.transform = '';
-          }
+          camRig.style.animation = 'none';
+          camRig.style.transform = frame.camera.transform;
         }
         const camStage = container.querySelector('#cameraStage3D') || container.querySelector('.camera-stage-3d');
-        if (camStage && frame.camera.stage3d) {
-          camStage.style.transform = frame.camera.stage3d;
+        if (camStage) {
+          camStage.style.animation = 'none';
+          camStage.style.transform = frame.camera.stage3d || '';
         }
       }
 
@@ -379,22 +376,22 @@
       }
 
       if (optState.type === 'focus-pull') {
-        const fe = container.querySelector('#opt-focus-fe-blur') || container.querySelector('#opt-focus feGaussianBlur');
-        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
+        const fe = container.querySelector('#opt-focus feGaussianBlur') || container.querySelector('#opt-focus-fe-blur');
+        if (fe && typeof fe.setAttribute === 'function') fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
         if (optState.maskDataUri) {
           const fm = container.querySelector('#opt-focus-fe-mask');
-          if (fm) fm.setAttribute('href', optState.maskDataUri);
+          if (fm && typeof fm.setAttribute === 'function') fm.setAttribute('href', optState.maskDataUri);
         }
       } else if (optState.type === 'tilt-shift') {
-        const fe = container.querySelector('#opt-ts-fe-blur') || container.querySelector('#opt-ts-blur feGaussianBlur');
-        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
+        const fe = container.querySelector('#opt-ts-blur feGaussianBlur') || container.querySelector('#opt-ts-fe-blur');
+        if (fe && typeof fe.setAttribute === 'function') fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)));
         if (optState.maskDataUri) {
           const fm = container.querySelector('#opt-ts-fe-mask');
-          if (fm) fm.setAttribute('href', optState.maskDataUri);
+          if (fm && typeof fm.setAttribute === 'function') fm.setAttribute('href', optState.maskDataUri);
         }
       } else if (optState.type === 'motion-blur') {
-        const fe = container.querySelector('#opt-mb-fe-blur') || container.querySelector('#opt-mb-blur feGaussianBlur');
-        if (fe) fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)) + ' 0');
+        const fe = container.querySelector('#opt-mb-blur feGaussianBlur') || container.querySelector('#opt-mb-fe-blur');
+        if (fe && typeof fe.setAttribute === 'function') fe.setAttribute('stdDeviation', String(Number(optState.blur || 0).toFixed(2)) + ' 0');
         const outerG = container.querySelector('#opt-mb-outer');
         const innerG = container.querySelector('#opt-mb-inner');
         if (outerG && optState.mbOuterRotate) outerG.setAttribute('transform', optState.mbOuterRotate);
@@ -693,6 +690,27 @@
     _evaluateFilterAndMaskSMILAtTime(container, sec) {
       if (!container || typeof container.querySelectorAll !== 'function') return;
 
+      let camCfg = null;
+      let camState = null;
+      const camRig = container.querySelector('.camera-rig[data-sva-camera-config]');
+      if (camRig && typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateCameraStateAtTime === 'function') {
+        try {
+          camCfg = JSON.parse(camRig.getAttribute('data-sva-camera-config') || '{}');
+          const cw = parseFloat(camRig.getAttribute('data-canvas-w')) || 1280;
+          const ch = parseFloat(camRig.getAttribute('data-canvas-h')) || 720;
+          camState = window.Effects.evaluateCameraStateAtTime(camCfg, sec, cw, ch);
+          if (camState && camState.transform) {
+            camRig.style.animation = 'none';
+            camRig.style.transform = camState.transform;
+          }
+          const camStage = container.querySelector('#cameraStage3D') || container.querySelector('.camera-stage-3d');
+          if (camStage) {
+            camStage.style.animation = 'none';
+            camStage.style.transform = (camState && camState.stage3d) || '';
+          }
+        } catch (_) {}
+      }
+
       // If container has an embedded data-sva-optical-config and Effects evaluator is available, evaluate analytical optical state
       const optRoot = container.querySelector('#opt-filter-root[data-sva-optical-config]');
       if (optRoot && typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
@@ -703,7 +721,9 @@
             const cLoop = optRoot.getAttribute('data-cam-loop') || 'once';
             const cw = parseFloat(optRoot.getAttribute('data-canvas-w')) || 1280;
             const ch = parseFloat(optRoot.getAttribute('data-canvas-h')) || 720;
-            const st = window.Effects.evaluateOpticalAtTime(cfg, sec, cDur, cLoop, cw, ch);
+            const st = (typeof window.Effects.evaluateCoordinatedOpticalAtTime === 'function' && camCfg)
+              ? window.Effects.evaluateCoordinatedOpticalAtTime(cfg, camCfg, camState, sec, cw, ch)
+              : window.Effects.evaluateOpticalAtTime(cfg, sec, cDur, cLoop, cw, ch);
             this.applyOpticalStateToContainer(container, st);
           }
         } catch (_) {}
@@ -898,6 +918,10 @@
       if (optTimeBadge) {
         optTimeBadge.textContent = `${this.formatTime(displayTime)} / ${this.formatTime(this.duration)}`;
       }
+      const camTimeBadge = document.getElementById('camQuickTimeBadge');
+      if (camTimeBadge) {
+        camTimeBadge.textContent = `${this.formatTime(displayTime)} / ${this.formatTime(this.duration)}`;
+      }
       const frameDisplay = document.getElementById('timelineFrameDisplay');
       if (frameDisplay) {
         frameDisplay.textContent = `Frame ${this.getCurrentFrameIndex()} / ${this.getTotalFrames()}`;
@@ -948,6 +972,16 @@
           optBtn.textContent = '▶ Resume';
         } else {
           optBtn.textContent = '▶ Preview';
+        }
+      }
+      const camBtn = document.getElementById('btnCamQuickPlay');
+      if (camBtn) {
+        if (this.status === 'playing') {
+          camBtn.textContent = '⏸ Pause';
+        } else if (this.status === 'paused') {
+          camBtn.textContent = '▶ Resume';
+        } else {
+          camBtn.textContent = '▶ Preview';
         }
       }
     },

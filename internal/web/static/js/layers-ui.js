@@ -501,6 +501,8 @@
         const grp = (window.AppCoordinator && typeof window.AppCoordinator.getGroup === 'function')
           ? window.AppCoordinator.getGroup(targetId)
           : (window.ObjectGroups && typeof window.ObjectGroups.getGroup === 'function' ? window.ObjectGroups.getGroup(targetId) : null);
+        const grpPinChk = document.getElementById('groupPinToViewportChk');
+        if (grpPinChk) grpPinChk.checked = Boolean(grp && grp.pinToViewport);
         if (grp && Array.isArray(grp.members) && grp.members.length > 0) {
           const memberKeys = new Set(grp.members.map((m) => `${m.type}:${m.id}`));
           layers.forEach((l, idx) => {
@@ -683,6 +685,27 @@
         });
       }
     });
+
+    const grpPinChk = document.getElementById('groupPinToViewportChk');
+    if (grpPinChk && !grpPinChk._hasLayerEvent) {
+      grpPinChk._hasLayerEvent = true;
+      grpPinChk.addEventListener('change', (e) => {
+        const sel = window.AppCoordinator ? window.AppCoordinator.getActiveSelection() : null;
+        if (!sel || sel.type !== 'group' || !sel.id) return;
+        const pinned = Boolean(e.target.checked);
+        if (window.EngineBridge && typeof window.EngineBridge.setGroupPinToViewport === 'function') {
+          window.EngineBridge.setGroupPinToViewport(sel.id, pinned);
+        } else if (window.ObjectGroups && typeof window.ObjectGroups.setPinToViewport === 'function') {
+          window.ObjectGroups.setPinToViewport(sel.id, pinned);
+        }
+        const fctxGrpPin = document.getElementById('fctx-groupPinToViewportChk');
+        if (fctxGrpPin) fctxGrpPin.checked = pinned;
+        if (window.AppCoordinator) {
+          window.AppCoordinator.requestRender();
+          window.AppCoordinator.recordHistoryImmediate();
+        }
+      });
+    }
   }
 
   function syncImageEditorUI() {
@@ -722,6 +745,9 @@
 
     const lockChk = document.getElementById('imageLockAspect');
     if (lockChk) lockChk.checked = img.maintainAspectRatio !== undefined ? !!img.maintainAspectRatio : true;
+
+    const pinChk = document.getElementById('imagePinToViewportChk');
+    if (pinChk) pinChk.checked = Boolean(img.pinToViewport);
 
     const opSlider = document.getElementById('imageOpacitySlider');
     const opNum = document.getElementById('imageOpacityNum');
@@ -842,6 +868,27 @@
           window.ImageObjects.updateImage(sel.id, { maintainAspectRatio: e.target.checked });
         } else if (window.EngineBridge && window.EngineBridge.isReady()) {
           window.EngineBridge.updateImage(sel.id, { maintainAspectRatio: e.target.checked });
+        }
+      });
+    }
+
+    const pinChk = document.getElementById('imagePinToViewportChk');
+    if (pinChk && !pinChk._hasBound) {
+      pinChk._hasBound = true;
+      pinChk.addEventListener('change', (e) => {
+        const sel = window.AppCoordinator ? window.AppCoordinator.getActiveSelection() : null;
+        if (!sel || sel.type !== 'image' || !sel.id) return;
+        const pinned = Boolean(e.target.checked);
+        if (window.ImageObjects && typeof window.ImageObjects.updateImage === 'function') {
+          window.ImageObjects.updateImage(sel.id, { pinToViewport: pinned });
+        } else if (window.EngineBridge && window.EngineBridge.isReady()) {
+          window.EngineBridge.updateImage(sel.id, { pinToViewport: pinned });
+        }
+        const fctxImgPin = document.getElementById('fctx-imagePinToViewportChk');
+        if (fctxImgPin) fctxImgPin.checked = pinned;
+        if (window.AppCoordinator) {
+          window.AppCoordinator.requestRender();
+          window.AppCoordinator.recordHistoryImmediate();
         }
       });
     }

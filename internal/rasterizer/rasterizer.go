@@ -821,25 +821,464 @@ const scrubberJS = `
 			return 'data:image/svg+xml;base64,' + btoa(svg);
 		}
 
-		function evaluateOpticalSceneAtTime(sec) {
+		function computeCameraTransformWithBounds(w, h, zx, zy, zz, rollDeg, clampToCanvas) {
+			const cw = Number(w) > 0 ? Number(w) : 1280;
+			const ch = Number(h) > 0 ? Number(h) : 720;
+			const rawZoom = Number(zz) > 0 ? Number(zz) : 1.0;
+			const safeZoom = clampToCanvas ? Math.max(1.0, rawZoom) : Math.max(0.1, rawZoom);
+			const vw = cw / safeZoom;
+			const vh = ch / safeZoom;
+			let cx = ((zx !== undefined && zx !== null ? Number(zx) : 50) / 100.0) * cw;
+			let cy = ((zy !== undefined && zy !== null ? Number(zy) : 50) / 100.0) * ch;
+			const roll = Number(rollDeg) || 0;
+			const rad = roll * (Math.PI / 180.0);
+			const cosR = Math.cos(rad);
+			const sinR = Math.sin(rad);
+
+			if (clampToCanvas) {
+				if (Math.abs(roll) <= 0.001) {
+					let vx = cx - (vw / 2.0);
+					let vy = cy - (vh / 2.0);
+					if (vx < 0) vx = 0;
+					if (vy < 0) vy = 0;
+					if (vx + vw > cw) vx = cw - vw;
+					if (vy + vh > ch) vy = ch - vh;
+					const tx = -vx * safeZoom;
+					const ty = -vy * safeZoom;
+					return {
+						translateX: tx,
+						translateY: ty,
+						scale: safeZoom,
+						roll: 0,
+						transform: 'translate3d(' + tx.toFixed(3) + 'px, ' + ty.toFixed(3) + 'px, 0px) scale(' + safeZoom.toFixed(4) + ')'
+					};
+				}
+				const hx = (vw * 0.5) * Math.abs(cosR) + (vh * 0.5) * Math.abs(sinR);
+				const hy = (vw * 0.5) * Math.abs(sinR) + (vh * 0.5) * Math.abs(cosR);
+				if (2.0 * hx <= cw) cx = Math.max(hx, Math.min(cw - hx, cx));
+				else cx = cw * 0.5;
+				if (2.0 * hy <= ch) cy = Math.max(hy, Math.min(ch - hy, cy));
+				else cy = ch * 0.5;
+			}
+
+			const tx = (cw * 0.5) - safeZoom * (cx * cosR - cy * sinR);
+			const ty = (ch * 0.5) - safeZoom * (cx * sinR + cy * cosR);
+			const rotStr = Math.abs(roll) > 0.001 ? ' rotateZ(' + roll.toFixed(3) + 'deg)' : '';
+			return {
+				translateX: tx,
+				translateY: ty,
+				scale: safeZoom,
+				roll: roll,
+				transform: 'translate3d(' + tx.toFixed(3) + 'px, ' + ty.toFixed(3) + 'px, 0px)' + rotStr + ' scale(' + safeZoom.toFixed(4) + ')'
+			};
+		}
+
+		function projectScenePointToViewport(xPct, yPct, cw, ch, cs) {
+			const sx = ((Number(xPct) || 0) / 100.0) * cw;
+			const sy = ((Number(yPct) || 0) / 100.0) * ch;
+			const z = (cs && Number(cs.scale) > 0) ? Number(cs.scale) : 1.0;
+			const roll = (cs && Number(cs.roll)) || 0;
+			const rad = roll * (Math.PI / 180.0);
+			const cosR = Math.cos(rad);
+			const sinR = Math.sin(rad);
+			const tx = (cs && Number(cs.translateX)) || 0;
+			const ty = (cs && Number(cs.translateY)) || 0;
+			const screenX = tx + z * (sx * cosR - sy * sinR);
+			const screenY = ty + z * (sx * sinR + sy * cosR);
+			return { x: (screenX / cw) * 100.0, y: (screenY / ch) * 100.0 };
+		}
+
+		function evaluateCameraPhaseAtTime(c, timeSec) {
+			const delay = Math.max(0, Number(c.startDelay) || 0);
+			if (timeSec < delay) return { u: 0, rawProgress: 0, isHolding: true };
+			const elapsed = timeSec - delay;
+			const dur = Math.max(0.1, Number(c.camDuration) || Number(c.duration) || 7.0);
+			const h0 = Math.max(0, Number(c.holdStart) || 0);
+			const h1 = Math.max(0, Number(c.holdEnd) || 0);
+			const loopMode = String(c.camLoop || c.loop || 'once').toLowerCase().trim() || 'once';
+
+			function applyEase(p) {
+				const clamped = Math.max(0, Math.min(1, p));
+				if (c.easing) return evaluateOpticalEasing(c.easing, clamped);
+				if (c.motion === 'whip-pan') return evaluateOpticalEasing('whip', clamped);
+				if (c.motion === 'ken-burns') {
+					if (loopMode === 'pingpong') return solveCubicBezier(0.42, 0, 0.58, 1, clamped);
+					return solveCubicBezier(0.37, 0, 0.63, 1, clamped);
+				}
+				return evaluateOpticalEasing('ease-in-out', clamped);
+			}
+
+			if (loopMode === 'pingpong') {
+				if (h0 === 0 && h1 === 0) {
+					const cycles = Math.floor(elapsed / dur);
+					const rem = Math.max(0, Math.min(1, (elapsed - cycles * dur) / dur));
+					const rawP = (cycles % 2 === 1) ? (1.0 - rem) : rem;
+					return { u: applyEase(rawP), rawProgress: rawP, isHolding: false };
+				}
+				const totalCycle = h0 + dur + h1 + dur;
+				const rem = elapsed % totalCycle;
+				if (rem <= h0) return { u: 0, rawProgress: 0, isHolding: true };
+				if (rem < h0 + dur) { const rawP = (rem - h0) / dur; return { u: applyEase(rawP), rawProgress: rawP, isHolding: false }; }
+				if (rem <= h0 + dur + h1) return { u: 1, rawProgress: 1, isHolding: true };
+				const rev = Math.max(0, Math.min(1, (rem - (h0 + dur + h1)) / dur));
+				return { u: 1.0 - applyEase(rev), rawProgress: 1.0 - rev, isHolding: false };
+			}
+			if (loopMode === 'loop') {
+				const passSpan = h0 + dur + h1;
+				const rem = elapsed % passSpan;
+				if (rem <= h0) return { u: 0, rawProgress: 0, isHolding: true };
+				if (rem < h0 + dur) { const rawP = (rem - h0) / dur; return { u: applyEase(rawP), rawProgress: rawP, isHolding: false }; }
+				return { u: 1, rawProgress: 1, isHolding: h1 > 0 };
+			}
+			if (elapsed < h0 || (h0 > 0 && elapsed <= h0)) return { u: 0, rawProgress: 0, isHolding: true };
+			if (elapsed < h0 + dur) { const rawP = (elapsed - h0) / dur; return { u: applyEase(rawP), rawProgress: rawP, isHolding: false }; }
+			return { u: 1, rawProgress: 1, isHolding: true };
+		}
+
+		function evaluateCameraShakeAtTime(c, timeSec, rawProgress, isHolding) {
+			let amp = Number(c.shakeIntensity) || 0;
+			if (amp <= 0 && c.motion === 'camera-shake') amp = 1.2;
+			if (amp <= 0) return { dx: 0, dy: 0, dRoll: 0 };
+			const delay = Math.max(0, Number(c.startDelay) || 0);
+			if (timeSec < delay) return { dx: 0, dy: 0, dRoll: 0 };
+			let freq = Number(c.shakeFreq) > 0 ? Number(c.shakeFreq) : 8.0;
+			freq = Math.max(0.5, Math.min(30.0, freq));
+			let envGain = 1.0;
+			const env = String(c.shakeEnvelope || 'continuous').toLowerCase().trim();
+			if (env === 'decay') {
+				if (isHolding && rawProgress >= 1.0) return { dx: 0, dy: 0, dRoll: 0 };
+				envGain = Math.pow(Math.max(0, 1.0 - rawProgress), 1.8);
+			} else if (env === 'peak') {
+				if (isHolding) return { dx: 0, dy: 0, dRoll: 0 };
+				envGain = Math.sin(Math.max(0, Math.min(1, rawProgress)) * Math.PI);
+			}
+			if (envGain <= 1e-4) return { dx: 0, dy: 0, dRoll: 0 };
+			const t = (timeSec - delay) * freq * 2.0 * Math.PI;
+			const nx = 0.55 * Math.sin(t) + 0.30 * Math.sin(t * 1.73205 + 1.1) + 0.15 * Math.cos(t * 2.64575 + 2.3);
+			const ny = 0.55 * Math.cos(t * 1.14142 + 0.7) + 0.30 * Math.sin(t * 1.93185 + 3.1) + 0.15 * Math.sin(t * 2.82843 + 0.4);
+			const nr = 0.60 * Math.sin(t * 0.86602 + 1.9) + 0.40 * Math.cos(t * 1.61803 + 0.5);
+			return { dx: amp * envGain * nx, dy: amp * envGain * ny, dRoll: (amp * 0.45) * envGain * nr };
+		}
+
+		function evaluateCameraCoreAtTime(c, timeSec, cw, ch) {
+			const clamp = c.clampToCanvas !== false;
+			const sz = Number(c.startZoom) > 0 ? Number(c.startZoom) : 1.0;
+			const ez = Number(c.endZoom) > 0 ? Number(c.endZoom) : sz;
+			const sx = c.startX !== undefined ? Number(c.startX) : 50;
+			const sy = c.startY !== undefined ? Number(c.startY) : 50;
+			const ex = c.endX !== undefined ? Number(c.endX) : sx;
+			const ey = c.endY !== undefined ? Number(c.endY) : sy;
+
+			if (c.motion === 'multi-stop') {
+				const stops = Array.isArray(c.stops) ? c.stops : [];
+				if (stops.length === 0) {
+					const tf0 = computeCameraTransformWithBounds(cw, ch, sx, sy, sz, Number(c.startRoll) || 0, clamp);
+					return { motion: c.motion, progress: 0, rawProgress: 0, focalX: sx, focalY: sy, scale: tf0.scale, roll: tf0.roll, translateX: tf0.translateX, translateY: tf0.translateY, rotateX: 0, rotateY: 0, transform: tf0.transform, stage3d: '', isHolding: true };
+				}
+				const s0 = stops[0];
+				const delay = Math.max(0, Number(c.startDelay) || 0);
+				if (stops.length === 1 || timeSec < delay) {
+					const tf0 = computeCameraTransformWithBounds(cw, ch, Number(s0.x) || 50, Number(s0.y) || 50, Number(s0.zoom) || 1, Number(s0.roll) || 0, clamp);
+					return { motion: c.motion, progress: 0, rawProgress: 0, focalX: Number(s0.x) || 50, focalY: Number(s0.y) || 50, scale: tf0.scale, roll: tf0.roll, translateX: tf0.translateX, translateY: tf0.translateY, rotateX: 0, rotateY: 0, transform: tf0.transform, stage3d: '', isHolding: true };
+				}
+				const elapsed = timeSec - delay;
+				const h0 = Math.max(0, Number(s0.holdDur) || 0);
+				let totalForward = h0;
+				for (let i = 1; i < stops.length; i++) {
+					totalForward += (Number(stops[i].travelDur) > 0 ? Number(stops[i].travelDur) : 1.5) + Math.max(0, Number(stops[i].holdDur) || 0);
+				}
+				const loopMode = String(c.camLoop || c.loop || 'once').toLowerCase().trim() || 'once';
+				let localSec = elapsed;
+				let isEndHold = false;
+				if (loopMode === 'pingpong') {
+					const cyc = totalForward * 2.0;
+					const rem = elapsed % cyc;
+					localSec = rem <= totalForward ? rem : (cyc - rem);
+				} else if (loopMode === 'loop') {
+					localSec = elapsed % totalForward;
+				} else if (elapsed >= totalForward) {
+					localSec = totalForward;
+					isEndHold = true;
+				}
+				const rawProgress = totalForward > 0 ? Math.max(0, Math.min(1, localSec / totalForward)) : 0;
+				let zx = Number(s0.x) || 50, zy = Number(s0.y) || 50, zz = Number(s0.zoom) || 1, roll = Number(s0.roll) || 0;
+				let u = 0, holding = true;
+				if (isEndHold) {
+					const last = stops[stops.length - 1];
+					zx = Number(last.x) || 50; zy = Number(last.y) || 50; zz = Number(last.zoom) || 1; roll = Number(last.roll) || 0;
+					u = 1; holding = true;
+				} else if (!(localSec <= h0 && h0 > 0)) {
+					const n = stops.length;
+					const tx = new Array(n).fill(0);
+					const ty = new Array(n).fill(0);
+					for (let i = 1; i < n - 1; i++) {
+						if (Number(stops[i].holdDur) > 0) continue;
+						const p0x = Number(stops[i - 1].x) || 0, p0y = Number(stops[i - 1].y) || 0;
+						const p1x = Number(stops[i].x) || 0, p1y = Number(stops[i].y) || 0;
+						const p2x = Number(stops[i + 1].x) || 0, p2y = Number(stops[i + 1].y) || 0;
+						const d01 = Math.pow(Math.hypot(p1x - p0x, p1y - p0y), 0.5);
+						const d12 = Math.pow(Math.hypot(p2x - p1x, p2y - p1y), 0.5);
+						if (d01 < 1e-4 || d12 < 1e-4) {
+							tx[i] = 0.5 * (p2x - p0x); ty[i] = 0.5 * (p2y - p0y);
+						} else {
+							const w0 = d12 / (d01 * (d01 + d12));
+							const w2 = d01 / (d12 * (d01 + d12));
+							tx[i] = (w0 * (p1x - p0x) + w2 * (p2x - p1x)) * d12;
+							ty[i] = (w0 * (p1y - p0y) + w2 * (p2y - p1y)) * d12;
+						}
+					}
+					let cursor = h0;
+					for (let i = 1; i < n; i++) {
+						const prev = stops[i - 1], curr = stops[i];
+						const td = Number(curr.travelDur) > 0 ? Number(curr.travelDur) : 1.5;
+						const hd = Math.max(0, Number(curr.holdDur) || 0);
+						if (localSec < cursor + td) {
+							const segP = Math.max(0, Math.min(1, (localSec - cursor) / td));
+							u = evaluateOpticalEasing(curr.easing || c.easing || 'cinematic', segP);
+							const u2 = u * u, u3 = u2 * u;
+							const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+							zx = h00 * (Number(prev.x) || 0) + h10 * tx[i - 1] + h01 * (Number(curr.x) || 0) + h11 * tx[i];
+							zy = h00 * (Number(prev.y) || 0) + h10 * ty[i - 1] + h01 * (Number(curr.y) || 0) + h11 * ty[i];
+							const z0 = Math.max(0.1, Number(prev.zoom) || 1), z1 = Math.max(0.1, Number(curr.zoom) || 1);
+							zz = z0 * Math.pow(z1 / z0, u);
+							roll = (Number(prev.roll) || 0) + ((Number(curr.roll) || 0) - (Number(prev.roll) || 0)) * u;
+							holding = false;
+							break;
+						}
+						cursor += td;
+						if (localSec <= cursor + hd) {
+							zx = Number(curr.x) || 50; zy = Number(curr.y) || 50; zz = Number(curr.zoom) || 1; roll = Number(curr.roll) || 0;
+							u = 1; holding = true;
+							break;
+						}
+						cursor += hd;
+					}
+				}
+				const sh = evaluateCameraShakeAtTime(c, timeSec, rawProgress, holding);
+				zx += sh.dx; zy += sh.dy; roll += sh.dRoll;
+				const tf = computeCameraTransformWithBounds(cw, ch, zx, zy, zz, roll, clamp);
+				return { motion: c.motion, progress: u, rawProgress: rawProgress, focalX: zx, focalY: zy, scale: tf.scale, roll: roll, translateX: tf.translateX, translateY: tf.translateY, rotateX: 0, rotateY: 0, transform: tf.transform, stage3d: '', isHolding: holding };
+			}
+
+			if (['ken-burns', 'pan', 'whip-pan', 'push-in', 'pull-back', 'tracking', 'reveal', 'camera-roll'].indexOf(c.motion) !== -1) {
+				const ph = evaluateCameraPhaseAtTime(c, timeSec);
+				let endZ = ez;
+				if ((c.motion === 'pan' || c.motion === 'whip-pan') && Math.abs(ez - 1.3) < 1e-6 && Math.abs(sz - 1.0) < 1e-6) {
+					endZ = sz;
+				}
+				let zx = sx + (ex - sx) * ph.u;
+				let zy = sy + (ey - sy) * ph.u;
+				let zz;
+				if (c.motion === 'ken-burns' && !c.easing && !(Number(c.startDelay) > 0) && !(Number(c.holdStart) > 0) && !(Number(c.holdEnd) > 0)) {
+					zz = sz + (endZ - sz) * ph.u;
+				} else {
+					zz = Math.max(0.1, sz) * Math.pow(Math.max(0.1, endZ) / Math.max(0.1, sz), ph.u);
+				}
+				let roll = (Number(c.startRoll) || 0) + ((Number(c.endRoll) || 0) - (Number(c.startRoll) || 0)) * ph.u;
+				const sh = evaluateCameraShakeAtTime(c, timeSec, ph.rawProgress, ph.isHolding);
+				zx += sh.dx; zy += sh.dy; roll += sh.dRoll;
+				const tf = computeCameraTransformWithBounds(cw, ch, zx, zy, zz, roll, clamp);
+				return { motion: c.motion, progress: ph.u, rawProgress: ph.rawProgress, focalX: zx, focalY: zy, scale: tf.scale, roll: roll, translateX: tf.translateX, translateY: tf.translateY, rotateX: 0, rotateY: 0, transform: tf.transform, stage3d: '', isHolding: ph.isHolding };
+			}
+
+			if (c.motion === 'camera-shake') {
+				const ph = evaluateCameraPhaseAtTime(c, timeSec);
+				let zx = sx, zy = sy;
+				if ((ex !== 0 || ey !== 0) && (ex !== sx || ey !== sy)) {
+					zx = sx + (ex - sx) * ph.u; zy = sy + (ey - sy) * ph.u;
+				}
+				let roll = (Number(c.startRoll) || 0) + ((Number(c.endRoll) || 0) - (Number(c.startRoll) || 0)) * ph.u;
+				const sh = evaluateCameraShakeAtTime(c, timeSec, ph.rawProgress, ph.isHolding);
+				zx += sh.dx; zy += sh.dy; roll += sh.dRoll;
+				const tf = computeCameraTransformWithBounds(cw, ch, zx, zy, sz, roll, clamp);
+				const holding = ph.isHolding && String(c.shakeEnvelope || 'continuous').toLowerCase() !== 'continuous' && timeSec < (Number(c.startDelay) || 0);
+				return { motion: c.motion, progress: ph.u, rawProgress: ph.rawProgress, focalX: zx, focalY: zy, scale: tf.scale, roll: roll, translateX: tf.translateX, translateY: tf.translateY, rotateX: 0, rotateY: 0, transform: tf.transform, stage3d: '', isHolding: holding };
+			}
+
+			if (c.motion === 'handheld-drift') {
+				const sway = c.sway !== undefined ? Number(c.sway) : 1.4;
+				const breatheRatio = (c.breathe !== undefined ? Number(c.breathe) : 1.8) / 100.0;
+				const baseZoom = Math.max(1.06, sz > 1.0 ? sz : 1.1);
+				const delay = Math.max(0, Number(c.startDelay) || 0);
+				if (timeSec < delay) {
+					const tf0 = computeCameraTransformWithBounds(cw, ch, sx, sy, baseZoom, 0, clamp);
+					return { motion: c.motion, progress: 0, rawProgress: 0, focalX: sx, focalY: sy, scale: tf0.scale, roll: 0, translateX: tf0.translateX, translateY: tf0.translateY, rotateX: 0, rotateY: 0, transform: tf0.transform, stage3d: '', isHolding: true };
+				}
+				const ph = evaluateCameraPhaseAtTime(c, timeSec);
+				const tNorm = ph.rawProgress;
+				const kfs = [
+					[0.000, 0.0, 0.0, 0.0, 0.0],
+					[0.125, 0.50 * sway, -0.35 * sway, 0.35 * breatheRatio, 0.18],
+					[0.250, 0.70 * sway, 0.15 * sway, 0.75 * breatheRatio, -0.12],
+					[0.375, 0.25 * sway, 0.55 * sway, 0.45 * breatheRatio, -0.28],
+					[0.500, -0.45 * sway, 0.30 * sway, 0.90 * breatheRatio, 0.15],
+					[0.625, -0.65 * sway, -0.25 * sway, 0.50 * breatheRatio, 0.25],
+					[0.750, -0.30 * sway, -0.55 * sway, 0.20 * breatheRatio, -0.18],
+					[0.875, 0.20 * sway, -0.25 * sway, 0.10 * breatheRatio, -0.08],
+					[1.000, 0.0, 0.0, 0.0, 0.0]
+				];
+				let prev = kfs[0], next = kfs[1];
+				for (let i = 0; i < kfs.length - 1; i++) {
+					if (tNorm >= kfs[i][0] && tNorm <= kfs[i + 1][0]) { prev = kfs[i]; next = kfs[i + 1]; break; }
+				}
+				const span = next[0] - prev[0];
+				const segP = span > 0 ? (tNorm - prev[0]) / span : 0;
+				const smoothP = segP * segP * (3.0 - 2.0 * segP);
+				const curZx = sx + prev[1] + (next[1] - prev[1]) * smoothP;
+				const curZy = sy + prev[2] + (next[2] - prev[2]) * smoothP;
+				const curZz = baseZoom * (1.0 + prev[3] + (next[3] - prev[3]) * smoothP);
+				const curRoll = prev[4] + (next[4] - prev[4]) * smoothP;
+				const tf = computeCameraTransformWithBounds(cw, ch, curZx, curZy, curZz, curRoll, clamp);
+				return { motion: c.motion, progress: tNorm, rawProgress: tNorm, focalX: curZx, focalY: curZy, scale: tf.scale, roll: curRoll, translateX: tf.translateX, translateY: tf.translateY, rotateX: 0, rotateY: 0, transform: tf.transform, stage3d: '', isHolding: ph.isHolding };
+			}
+
+			if (c.motion === 'perspective-tilt') {
+				let pitch = Number(c.tiltX) || 0, yaw = Number(c.tiltY) || 0;
+				let zx = sx, zy = sy, zz = sz, roll = Number(c.startRoll) || 0;
+				let holding = true, u = 0, rawP = 0;
+				if (String(c.mode || '').toLowerCase().trim() === 'animated') {
+					const ph = evaluateCameraPhaseAtTime(c, timeSec);
+					u = ph.u; rawP = ph.rawProgress; holding = ph.isHolding;
+					const endPitch = c.endTiltX !== undefined ? Number(c.endTiltX) : pitch;
+					const endYaw = c.endTiltY !== undefined ? Number(c.endTiltY) : yaw;
+					pitch = pitch + (endPitch - pitch) * u;
+					yaw = yaw + (endYaw - yaw) * u;
+					zx = sx + (ex - sx) * u; zy = sy + (ey - sy) * u;
+					zz = Math.max(0.1, sz) * Math.pow(Math.max(0.1, ez) / Math.max(0.1, sz), u);
+					roll = (Number(c.startRoll) || 0) + ((Number(c.endRoll) || 0) - (Number(c.startRoll) || 0)) * u;
+				}
+				const tf = computeCameraTransformWithBounds(cw, ch, zx, zy, zz, roll, clamp);
+				return {
+					motion: c.motion, progress: u, rawProgress: rawP, focalX: zx, focalY: zy, scale: tf.scale, roll: roll,
+					translateX: tf.translateX, translateY: tf.translateY, rotateX: pitch, rotateY: yaw, transform: tf.transform,
+					stage3d: 'perspective(1000px) rotateX(' + pitch.toFixed(2) + 'deg) rotateY(' + yaw.toFixed(2) + 'deg)',
+					isHolding: holding
+				};
+			}
+
+			const tf = computeCameraTransformWithBounds(cw, ch, sx, sy, sz, Number(c.startRoll) || 0, clamp);
+			return { motion: c.motion || 'static', progress: 0, rawProgress: 0, focalX: sx, focalY: sy, scale: tf.scale, roll: tf.roll, translateX: tf.translateX, translateY: tf.translateY, rotateX: 0, rotateY: 0, transform: tf.transform, stage3d: '', isHolding: true };
+		}
+
+		function evaluateCameraSceneAtTime(sec) {
+			const camRig = document.querySelector('.camera-rig[data-sva-camera-config]');
+			if (!camRig) return null;
+			let c;
+			try {
+				c = JSON.parse(camRig.getAttribute('data-sva-camera-config') || '{}');
+			} catch (_) {
+				return null;
+			}
+			const cw = parseFloat(camRig.getAttribute('data-canvas-w')) || 1280;
+			const ch = parseFloat(camRig.getAttribute('data-canvas-h')) || 720;
+			const state = evaluateCameraCoreAtTime(c, sec, cw, ch);
+			state.speedPxPerSec = 0;
+			state.motionAngleDeg = 0;
+			if (!state.isHolding && c.motion && c.motion !== 'static') {
+				const delta = 1.0 / 120.0;
+				const tPrev = Math.max(0, sec - delta);
+				const tNext = sec + delta;
+				const dt = tNext - tPrev;
+				if (dt > 1e-6) {
+					const prev = evaluateCameraCoreAtTime(c, tPrev, cw, ch);
+					const next = evaluateCameraCoreAtTime(c, tNext, cw, ch);
+					let vx = (next.translateX - prev.translateX) / dt;
+					let vy = (next.translateY - prev.translateY) / dt;
+					if (c.motion === 'perspective-tilt') {
+						vx += ((next.rotateY - prev.rotateY) / dt) * (cw / 45.0);
+						vy -= ((next.rotateX - prev.rotateX) / dt) * (ch / 45.0);
+					}
+					const speed = Math.hypot(vx, vy);
+					state.speedPxPerSec = speed;
+					state.motionAngleDeg = speed > 0.5 ? (Math.atan2(vy, vx) * (180.0 / Math.PI)) : 0;
+				}
+			}
+			if (state.transform) {
+				camRig.style.animation = 'none';
+				camRig.style.transform = state.transform;
+			}
+			const camStage = document.querySelector('#cameraStage3D') || document.querySelector('.camera-stage-3d');
+			if (camStage) {
+				camStage.style.animation = 'none';
+				camStage.style.transform = state.stage3d || '';
+			}
+			return { cam: c, state: state, cw: cw, ch: ch };
+		}
+
+		function evaluateOpticalSceneAtTime(sec, camEval) {
 			const optRoot = document.querySelector('#opt-filter-root[data-sva-optical-config]');
 			if (!optRoot) return;
-			let opt;
+			let rawOpt;
 			try {
-				opt = JSON.parse(optRoot.getAttribute('data-sva-optical-config') || '{}');
+				rawOpt = JSON.parse(optRoot.getAttribute('data-sva-optical-config') || '{}');
 			} catch (_) {
 				return;
 			}
-			if (!opt || !opt.type || opt.type === 'none') return;
+			if (!rawOpt || !rawOpt.type || rawOpt.type === 'none') return;
+			const opt = JSON.parse(JSON.stringify(rawOpt));
 
 			document.querySelectorAll(
 				'#opt-focus animate, #opt-ts-blur animate, #opt-mb-blur animate, #opt-mb-outer > animateTransform, #opt-mb-inner > animateTransform, #opt-vignette-grad animate, #opt-grade animate, #opt-chroma animate, #opt-bloom animate'
 			).forEach(el => el.remove());
 
-			const camDur = parseFloat(optRoot.getAttribute('data-cam-duration')) || 7.0;
-			const camLoop = optRoot.getAttribute('data-cam-loop') || 'once';
+			let camDur = parseFloat(optRoot.getAttribute('data-cam-duration')) || 7.0;
+			let camLoop = optRoot.getAttribute('data-cam-loop') || 'once';
 			const w = parseFloat(optRoot.getAttribute('data-canvas-w')) || 1280;
 			const h = parseFloat(optRoot.getAttribute('data-canvas-h')) || 720;
+
+			const coord = opt.coord || {};
+			const c = (camEval && camEval.cam) || {};
+			const cs = (camEval && camEval.state) || { focalX: 50, focalY: 50, scale: 1, roll: 0, translateX: 0, translateY: 0, speedPxPerSec: 0, motionAngleDeg: 0, isHolding: true };
+
+			const syncTiming = String(coord.syncTiming || 'none').toLowerCase().trim();
+			if (syncTiming === 'camera-move' && camEval) {
+				opt.mode = 'animated';
+				opt.startDelay = Number(c.startDelay) || 0;
+				opt.focusDur = Number(c.camDuration) || camDur;
+				opt.holdStart = Number(c.holdStart) || 0;
+				opt.holdEnd = Number(c.holdEnd) || 0;
+				if (c.camLoop) opt.optLoop = c.camLoop;
+				if (c.easing) opt.easing = c.easing;
+				else if (c.motion === 'whip-pan') opt.easing = 'whip';
+			} else if (syncTiming === 'camera-stops' && camEval) {
+				opt.mode = 'animated';
+				opt.startDelay = Number(c.startDelay) || 0;
+				if (c.motion === 'multi-stop' && Array.isArray(c.stops) && c.stops.length >= 2) {
+					let totalFwd = Math.max(0, Number(c.stops[0].holdDur) || 0);
+					for (let i = 1; i < c.stops.length; i++) {
+						totalFwd += (Number(c.stops[i].travelDur) > 0 ? Number(c.stops[i].travelDur) : 1.5) + Math.max(0, Number(c.stops[i].holdDur) || 0);
+					}
+					if (totalFwd > 0) opt.focusDur = totalFwd;
+				}
+			}
+
+			const focalSpace = String(coord.focalSpace || 'viewport').toLowerCase().trim();
+			if (focalSpace === 'scene' && camEval) {
+				if (opt.type === 'focus-pull') {
+					const p0 = projectScenePointToViewport(opt.focusPosX != null ? opt.focusPosX : 50, opt.focusPosY != null ? opt.focusPosY : 50, w, h, cs);
+					const p1 = projectScenePointToViewport(opt.focusEndPosX != null ? opt.focusEndPosX : (opt.focusPosX != null ? opt.focusPosX : 50), opt.focusEndPosY != null ? opt.focusEndPosY : (opt.focusPosY != null ? opt.focusPosY : 50), w, h, cs);
+					opt.focusPosX = p0.x; opt.focusPosY = p0.y; opt.focusEndPosX = p1.x; opt.focusEndPosY = p1.y;
+				} else if (opt.type === 'tilt-shift') {
+					const p0 = projectScenePointToViewport(opt.tsPosX != null ? opt.tsPosX : 50, opt.tsPos != null ? opt.tsPos : 50, w, h, cs);
+					const p1 = projectScenePointToViewport(opt.tsEndPosX != null ? opt.tsEndPosX : (opt.tsPosX != null ? opt.tsPosX : 50), opt.tsEndPos != null ? opt.tsEndPos : (opt.tsPos != null ? opt.tsPos : 50), w, h, cs);
+					opt.tsPosX = p0.x; opt.tsPos = p0.y; opt.tsEndPosX = p1.x; opt.tsEndPos = p1.y;
+				} else if (opt.type === 'vignette') {
+					const p0 = projectScenePointToViewport(opt.vigX != null ? opt.vigX : 50, opt.vigY != null ? opt.vigY : 50, w, h, cs);
+					const p1 = projectScenePointToViewport(opt.vigEndX != null ? opt.vigEndX : (opt.vigX != null ? opt.vigX : 50), opt.vigEndY != null ? opt.vigEndY : (opt.vigY != null ? opt.vigY : 50), w, h, cs);
+					opt.vigX = p0.x; opt.vigY = p0.y; opt.vigEndX = p1.x; opt.vigEndY = p1.y;
+				}
+			} else if (focalSpace === 'camera-target' && camEval) {
+				const vp = projectScenePointToViewport(cs.focalX != null ? cs.focalX : 50, cs.focalY != null ? cs.focalY : 50, w, h, cs);
+				if (opt.type === 'focus-pull') {
+					opt.focusPosX = vp.x; opt.focusPosY = vp.y; opt.focusEndPosX = vp.x; opt.focusEndPosY = vp.y;
+					if (Array.isArray(opt.stops)) opt.stops.forEach(st => { st.posX = vp.x; st.posY = vp.y; });
+				} else if (opt.type === 'tilt-shift') {
+					opt.tsPosX = vp.x; opt.tsPos = vp.y; opt.tsEndPosX = vp.x; opt.tsEndPos = vp.y;
+					if (Array.isArray(opt.stops)) opt.stops.forEach(st => { st.posX = vp.x; st.posY = vp.y; });
+				} else if (opt.type === 'vignette') {
+					opt.vigX = vp.x; opt.vigY = vp.y; opt.vigEndX = vp.x; opt.vigEndY = vp.y;
+				}
+			}
 
 			const rawMode = String(opt.mode || '').toLowerCase().trim();
 			const mode = (rawMode === 'animated' || rawMode === 'static') ? rawMode : (opt.type === 'focus-pull' ? 'animated' : 'static');
@@ -1011,7 +1450,15 @@ const scrubberJS = `
 				const ea = Number(opt.mbEndAng != null ? opt.mbEndAng : sa);
 				let curInt = sb;
 				let curAng = sa;
-				if (mode === 'animated') {
+				if (coord.velocityLink && camEval) {
+					const gain = Number(coord.velocityGain) > 0 ? Number(coord.velocityGain) : 1.0;
+					const refDim = Math.max(320.0, Math.hypot(w, h));
+					const normSpeed = (Number(cs.speedPxPerSec) || 0) / refDim;
+					const isMoving = !cs.isHolding && (Number(cs.speedPxPerSec) || 0) >= 1.0;
+					const peakBlur = Math.max(sb, eb) || 18.0;
+					curInt = isMoving ? Math.min(50.0, normSpeed * peakBlur * gain * 1.35) : 0;
+					if (coord.autoDirection && isMoving) curAng = Number(cs.motionAngleDeg) || 0;
+				} else if (mode === 'animated') {
 					curAng = lerpAngleShortest(sa, ea, u);
 					const env = String(opt.mbEnvelope || '').toLowerCase().trim();
 					if (env === 'ramp-peak-ramp') curInt = Math.max(sb, eb) * evalEnv(rawP, opt.mbRampRatio);
@@ -1139,7 +1586,15 @@ const scrubberJS = `
 				const ea = Number(opt.caEndAngle != null ? opt.caEndAngle : sa);
 				let curOff = so;
 				let curAng = sa;
-				if (mode === 'animated') {
+				if (coord.velocityLink && camEval) {
+					const gain = Number(coord.velocityGain) > 0 ? Number(coord.velocityGain) : 1.0;
+					const refDim = Math.max(320.0, Math.hypot(w, h));
+					const normSpeed = (Number(cs.speedPxPerSec) || 0) / refDim;
+					const isMoving = !cs.isHolding && (Number(cs.speedPxPerSec) || 0) >= 1.0;
+					const peakOff = Math.max(so, eo) || 10.0;
+					curOff = isMoving ? Math.min(40.0, normSpeed * peakOff * gain * 1.35) : 0;
+					if (coord.autoDirection && isMoving) curAng = Number(cs.motionAngleDeg) || 0;
+				} else if (mode === 'animated') {
 					curAng = lerpAngleShortest(sa, ea, u);
 					const env = String(opt.caEnvelope || '').toLowerCase().trim();
 					const caRatio = Number(opt.caRampRatio) > 0 ? Number(opt.caRampRatio) : opt.mbRampRatio;
@@ -1217,7 +1672,8 @@ const scrubberJS = `
 				evaluateTextLiteAtTime(g, ms);
 			});
 
-			evaluateOpticalSceneAtTime(sec);
+			const camEval = evaluateCameraSceneAtTime(sec);
+			evaluateOpticalSceneAtTime(sec, camEval);
 
 			document.querySelectorAll('filter animate, filter animateTransform, mask animate, mask animateTransform, linearGradient animate, linearGradient animateTransform, radialGradient animate, radialGradient animateTransform').forEach(anim => {
 				const parent = anim.parentElement;

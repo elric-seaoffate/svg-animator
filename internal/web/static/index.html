@@ -312,6 +312,10 @@
                       <button type="button" class="btn-layer-toggle btn-layer-lock" id="btnGroupLayerLock" data-action="toggleLock" title="Toggle Group Lock">🔓 Unlocked</button>
                     </div>
                   </div>
+                  <div class="inspector-prop-row" style="margin-top: 0.35rem;">
+                    <label for="groupPinToViewportChk" title="Keep this entire group stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+                    <input type="checkbox" id="groupPinToViewportChk">
+                  </div>
                 </div>
               </div>
 
@@ -457,6 +461,11 @@
                       <button type="button" class="btn-playhead-delay" id="btnNodeDelayFromPlayhead" title="Set Start Delay from current timeline playhead position">⏱</button>
                     </div>
                   </div>
+                </div>
+
+                <div class="inspector-prop-row">
+                  <label for="nodePinToViewportChk" title="Keep this shape stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+                  <input type="checkbox" id="nodePinToViewportChk">
                 </div>
 
                 <div class="inspector-layer-section" id="nodeLayerSection">
@@ -1329,6 +1338,11 @@
                 </div>
 
                 <div class="inspector-prop-row">
+                  <label for="litePinToViewportChk" title="Keep this effect stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+                  <input type="checkbox" id="litePinToViewportChk">
+                </div>
+
+                <div class="inspector-prop-row">
                   <label for="litePlayChk" title="Start or stop this effect's animation (independent of playbackMode)">Play Animation</label>
                   <input type="checkbox" id="litePlayChk" checked>
                 </div>
@@ -2166,6 +2180,10 @@
                 <label class="toggle-switch" style="font-size: 0.72rem; flex: 1; margin: 0;"><input type="checkbox" id="imageLockAspect" checked> 🔒 Lock Ratio</label>
               </div>
               <div class="inspector-prop-row">
+                <label for="imagePinToViewportChk" title="Keep this image stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+                <input type="checkbox" id="imagePinToViewportChk">
+              </div>
+              <div class="inspector-prop-row">
                 <label>Opacity</label>
                 <div class="slider-row">
                   <input type="range" id="imageOpacitySlider" min="0" max="1.0" step="0.05" value="1.0">
@@ -2502,6 +2520,8 @@
           <div class="canvas-border-badge" id="canvasBorderBadge">1280 &times; 720</div>
           <svg class="trajectory-overlay" id="trajectorySvg" viewBox="0 0 1280 720" preserveAspectRatio="none">
             <line id="flightLine" x1="0%" y1="0%" x2="0%" y2="0%" stroke="rgba(88, 166, 255, 0.75)" stroke-width="2.5" stroke-dasharray="5,4" vector-effect="non-scaling-stroke" />
+            <path id="cameraJourneyPath" d="" stroke="#d2a8ff" stroke-width="2.5" stroke-dasharray="6,4" fill="none" style="display:none;" vector-effect="non-scaling-stroke" />
+            <g id="cameraStopMarkersGroup"></g>
             <path id="flowCurvePath" d="" stroke="#00ffcc" stroke-width="2.5" stroke-dasharray="5,4" fill="none" style="display:none;" vector-effect="non-scaling-stroke" />
             <g id="multiSelectionGroup"></g>
             <g id="groupSelectionOverlay" style="display:none;">
@@ -2729,6 +2749,10 @@
                 <button type="button" class="btn-playhead-delay" id="fctx-btnNodeDelayFromPlayhead" title="Set Start Delay from current timeline playhead position">⏱</button>
               </div>
             </div>
+          </div>
+          <div class="floating-prop-row">
+            <label for="fctx-nodePinToViewportChk" title="Keep this shape stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+            <input type="checkbox" id="fctx-nodePinToViewportChk">
           </div>
         </div>
 
@@ -3108,6 +3132,10 @@
             </label>
           </div>
           <div class="floating-prop-row">
+            <label for="fctx-imagePinToViewportChk" title="Keep this image stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+            <input type="checkbox" id="fctx-imagePinToViewportChk">
+          </div>
+          <div class="floating-prop-row">
             <label for="fctx-imageOpacitySlider">Opacity</label>
             <div class="slider-row">
               <input type="range" id="fctx-imageOpacitySlider" min="0" max="1.0" step="0.05" value="1.0">
@@ -3157,6 +3185,10 @@
           <div class="floating-prop-row">
             <label for="fctx-litePlayChk" title="Start or stop this effect's animation (independent of playbackMode)">Play Animation</label>
             <input type="checkbox" id="fctx-litePlayChk" checked>
+          </div>
+          <div class="floating-prop-row">
+            <label for="fctx-litePinToViewportChk" title="Keep this effect stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+            <input type="checkbox" id="fctx-litePinToViewportChk">
           </div>
           <div id="fctx-liteDimensionsGroup">
             <div class="floating-prop-row">
@@ -3906,6 +3938,10 @@
             <input type="text" id="fctx-groupNameInput" class="text-field-input" placeholder="Group name">
           </div>
           <div class="floating-prop-row">
+            <label for="fctx-groupPinToViewportChk" title="Keep this entire group stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
+            <input type="checkbox" id="fctx-groupPinToViewportChk">
+          </div>
+          <div class="floating-prop-row">
             <label>Members</label>
             <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
               <span id="fctx-groupMemberCount" style="font-size: 0.8rem; color: #8b949e;">0 members</span>
@@ -4011,18 +4047,56 @@
           <span class="accordion-chevron">▾</span>
         </div>
         <div class="accordion-body">
+          <!-- Stage 18-M2: Editable Cinematic Camera & Optics Presets -->
+          <div style="background: rgba(163, 113, 247, 0.08); border: 1px solid rgba(163, 113, 247, 0.35); border-radius: 6px; padding: 0.45rem 0.55rem; margin-bottom: 0.55rem;">
+            <label for="camPresetSelect" style="font-size: 0.72rem; font-weight: 700; color: #d2a8ff; text-transform: uppercase; letter-spacing: 0.04em; display: block; margin-bottom: 0.28rem;">🎬 Cinematic Camera &amp; Optics Presets</label>
+            <div style="display: flex; gap: 4px;">
+              <select id="camPresetSelect" style="flex: 1; font-size: 0.75rem; padding: 3px 6px;">
+                <option value="" selected>Choose editable cinematic preset...</option>
+                <option value="slow-push-focus">Slow Push-In with Focus Shift</option>
+                <option value="tracking-reveal">Tracking Reveal</option>
+                <option value="whip-pan-blur">Whip-Pan with Motion Blur</option>
+                <option value="wide-to-detail">Wide-to-Detail Transition</option>
+                <option value="diagram-walkthrough">Focused Diagram Walkthrough</option>
+              </select>
+              <button type="button" class="mini-panel-btn" id="btnApplyCamPreset" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(163, 113, 247, 0.25); color: #d2a8ff; border-color: #a371f7; font-weight: 600;" title="Populate Camera Rig and Optical Effects controls from selected preset (undoable)">Apply</button>
+            </div>
+          </div>
+
           <div class="control-row" style="margin-top: 0;">
             <label>Camera Motion Type</label>
             <select id="cameraMotionSelect">
               <option value="static" selected>Static Locked-Off Shot (Best for Diagrams)</option>
               <option value="ken-burns">Ken Burns (Pan &amp; Zoom)</option>
-              <option value="perspective-tilt">3D Perspective Tilt</option>
+              <option value="pan">Guided Pan (Linear / Eased Translation)</option>
+              <option value="push-in">Push-In (Optical Zoom Towards Target)</option>
+              <option value="pull-back">Pull-Back (Wide Reveal Zoom Out)</option>
+              <option value="whip-pan">Whip-Pan (High-Velocity Snap Move)</option>
+              <option value="tracking">Target / Object Tracking Follow</option>
+              <option value="reveal">Stage / Overview Reveal</option>
+              <option value="camera-roll">Camera Roll / Dutch Tilt (2D Roll)</option>
+              <option value="camera-shake">Camera Shake / Impulse</option>
+              <option value="multi-stop">Multi-Stop Camera Journey (2–16 Stops)</option>
+              <option value="perspective-tilt">Simulated 2.5D Perspective Tilt</option>
               <option value="handheld-drift">Organic Handheld Drift</option>
             </select>
           </div>
 
-          <!-- Independent Camera Motion Duration & Loop (Shown for Ken Burns & Handheld) -->
+          <div class="control-row" style="margin-top: 0.35rem;">
+            <label class="toggle-switch" style="font-size: 0.75rem; margin: 0;" title="When checked, clamps camera pan to canvas bounds so background edges are never exposed. Uncheck to allow 1.0× diagram pans, <1.0× wide views, and reveal movements.">
+              <input type="checkbox" id="chkCamClampOverscan" checked> 🛡️ Prevent Overscan (Clamp to Canvas Bounds)
+            </label>
+          </div>
+
+          <!-- Independent Camera Motion Duration, Hold, Delay, Easing & Loop -->
           <div id="panel-cam-timing" style="display: none; background: rgba(163, 113, 247, 0.08); border: 1px solid rgba(163, 113, 247, 0.35); border-radius: 6px; padding: 0.55rem; margin-top: 0.5rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 0.4rem; padding-bottom: 0.35rem; border-bottom: 1px dashed rgba(163, 113, 247, 0.25);">
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <button type="button" class="mini-panel-btn" id="btnCamQuickPlay" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(163, 113, 247, 0.18); color: #d2a8ff; border-color: rgba(163, 113, 247, 0.4); font-weight: 600;" title="Play or Pause Scene Animation">▶ Preview</button>
+                <button type="button" class="mini-panel-btn" id="btnCamQuickReset" style="font-size: 0.72rem; padding: 3px 6px;" title="Reset Playhead to 00:00.000">⏮ Reset</button>
+              </div>
+              <span id="camQuickTimeBadge" style="font-family: monospace; font-size: 0.7rem; color: #d2a8ff;">00:00.000</span>
+            </div>
             <div class="control-row" style="margin-top: 0;">
               <label style="color: #d2a8ff; font-weight: 600;">Camera Move Behavior</label>
               <select id="camLoopSelect">
@@ -4032,11 +4106,46 @@
               </select>
             </div>
             <div class="control-row">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <label style="color: #d2a8ff; margin: 0;">Start Delay (s)</label>
+                <button type="button" class="btn-playhead-delay" id="btnCamDelayPlayhead" title="Set Camera Start Delay from current Timeline Playhead position">⏱</button>
+              </div>
+              <div class="slider-row">
+                <input type="range" id="camDelaySlider" min="0" max="60" step="0.1" value="0">
+                <input type="number" class="num-input" id="camDelayNum" value="0" min="0" max="300" step="0.1">
+              </div>
+            </div>
+            <div class="control-row">
               <label style="color: #d2a8ff;">Camera Move Duration (sec)</label>
               <div class="slider-row">
                 <input type="range" id="camDurationSlider" min="0.5" max="120" step="0.5" value="7">
-                <input type="number" class="num-input" id="camDurationNum" value="7" min="0.5" max="120" step="0.5">
+                <input type="number" class="num-input" id="camDurationNum" value="7" min="0.2" max="300" step="0.5">
               </div>
+            </div>
+            <div class="control-row">
+              <label style="color: #d2a8ff;">Start Hold (s)</label>
+              <div class="slider-row">
+                <input type="range" id="camHoldStartSlider" min="0" max="30" step="0.1" value="0">
+                <input type="number" class="num-input" id="camHoldStartNum" value="0" min="0" max="120" step="0.1">
+              </div>
+            </div>
+            <div class="control-row">
+              <label style="color: #d2a8ff;">End Hold (s)</label>
+              <div class="slider-row">
+                <input type="range" id="camHoldEndSlider" min="0" max="30" step="0.1" value="0">
+                <input type="number" class="num-input" id="camHoldEndNum" value="0" min="0" max="120" step="0.1">
+              </div>
+            </div>
+            <div class="control-row">
+              <label style="color: #d2a8ff;">Transition Easing</label>
+              <select id="camEasingSelect">
+                <option value="ease-in-out" selected>Ease In-Out (Smooth)</option>
+                <option value="cinematic">Cinematic Smooth</option>
+                <option value="linear">Linear</option>
+                <option value="ease-out">Ease Out (Decelerate)</option>
+                <option value="ease-in">Ease In (Accelerate)</option>
+                <option value="whip">Whip Snap Curve</option>
+              </select>
             </div>
           </div>
 
@@ -4048,6 +4157,15 @@
 
           <div id="panel-cam-kenburns" style="display:none; margin-top: 0.5rem;">
             <div class="target-mode-selector"><button class="mode-btn active-start" id="btnModeStart"><span>●</span> Start Pos</button><button class="mode-btn" id="btnModeEnd"><span>●</span> End Pos</button></div>
+            <div id="camTrackTargetRow" style="display: none; margin-bottom: 0.45rem; padding: 0.4rem; background: rgba(88, 166, 255, 0.08); border: 1px solid rgba(88, 166, 255, 0.3); border-radius: 5px;">
+              <label for="camTrackTargetSelect" style="font-size: 0.73rem; color: #79c0ff; font-weight: 600; display: block; margin-bottom: 3px;">🎯 Follow / Track Target</label>
+              <select id="camTrackTargetSelect" style="width: 100%; font-size: 0.75rem;">
+                <option value="coords:">Scene Coordinates (End X/Y)</option>
+              </select>
+              <div id="camTargetMissingBanner" style="display: none; margin-top: 4px; padding: 3px 6px; background: rgba(210, 153, 34, 0.16); border: 1px solid #d29922; border-radius: 4px; font-size: 0.69rem; color: #e3b341;">
+                ⚠️ Target missing — using saved position.
+              </div>
+            </div>
             <div class="control-row"><label>Start Zoom</label><div class="slider-row"><input type="range" id="startXZoomSlider" min="0.1" max="10.0" step="0.1" value="1.0"><input type="number" class="num-input" id="startXZoomNum"></div></div>
             <div class="control-row"><label>Start Pos X (%)</label><div class="slider-row"><input type="range" id="startXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="startXNum"></div></div>
             <div class="control-row"><label>Start Pos Y (%)</label><div class="slider-row"><input type="range" id="startYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="startYNum"></div></div>
@@ -4056,6 +4174,39 @@
               <div class="control-row"><label>End Pos X (%)</label><div class="slider-row"><input type="range" id="endXSlider" min="0" max="100" step="1" value="60"><input type="number" class="num-input" id="endXNum"></div></div>
               <div class="control-row"><label>End Pos Y (%)</label><div class="slider-row"><input type="range" id="endYSlider" min="0" max="100" step="1" value="40"><input type="number" class="num-input" id="endYNum"></div></div>
             </div>
+          </div>
+
+          <!-- Camera Roll / Dutch Tilt (2D Roll around viewport centre) -->
+          <div id="panel-cam-roll" style="display: none; margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px dashed #30363d;">
+            <div class="control-row" style="margin-top: 0;"><label>Start Roll Angle (°)</label><div class="slider-row"><input type="range" id="camStartRollSlider" min="-45" max="45" step="0.5" value="0"><input type="number" class="num-input" id="camStartRollNum" min="-180" max="180" step="0.5" value="0"></div></div>
+            <div class="control-row"><label>End Roll Angle (°)</label><div class="slider-row"><input type="range" id="camEndRollSlider" min="-45" max="45" step="0.5" value="0"><input type="number" class="num-input" id="camEndRollNum" min="-180" max="180" step="0.5" value="0"></div></div>
+          </div>
+
+          <!-- Composable Camera Shake / Impulse -->
+          <div id="panel-cam-shake" style="display: none; margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px dashed #30363d;">
+            <div class="control-row" style="margin-top: 0;"><label>Shake Amplitude (%)</label><div class="slider-row"><input type="range" id="camShakeIntensitySlider" min="0" max="5.0" step="0.1" value="0"><input type="number" class="num-input" id="camShakeIntensityNum" min="0" max="5.0" step="0.1" value="0"></div></div>
+            <div class="control-row"><label>Shake Frequency (Hz)</label><div class="slider-row"><input type="range" id="camShakeFreqSlider" min="1" max="25" step="0.5" value="8"><input type="number" class="num-input" id="camShakeFreqNum" min="1" max="25" step="0.5" value="8"></div></div>
+            <div class="control-row">
+              <label>Shake Envelope</label>
+              <select id="camShakeEnvelopeSelect">
+                <option value="continuous" selected>Continuous Jitter</option>
+                <option value="decay">Impulse Decay (Impact)</option>
+                <option value="peak">Ramp-Peak-Decay (Mid-Move)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Multi-Stop Camera Journey Authoring Panel (2..16 Stops) -->
+          <div id="panel-cam-multistop" style="display: none; margin-top: 0.5rem; padding: 0.45rem; background: rgba(163, 113, 247, 0.06); border: 1px solid rgba(163, 113, 247, 0.3); border-radius: 6px;">
+            <input type="hidden" id="camStopsJsonInput" value="[]">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 6px;">
+              <span style="font-size: 0.73rem; font-weight: 700; color: #d2a8ff;">🧭 Camera Journey Stops (<span id="camStopsCountBadge">0</span>/16)</span>
+              <div style="display: flex; gap: 4px;">
+                <button type="button" class="mini-panel-btn" id="btnAddCamStop" style="font-size: 0.68rem; padding: 2px 7px; background: rgba(163, 113, 247, 0.2); color: #d2a8ff; border-color: #a371f7; font-weight: 600;" title="Add a camera stop (2 to 16 stops)">+ Add Stop</button>
+              </div>
+            </div>
+            <div class="stage-hint" style="margin-bottom: 6px; font-size: 0.68rem;">Smooth Catmull-Rom path with zero-overshoot hold clamping. Numbered markers (①, ②, ③) appear on the editing stage.</div>
+            <div id="camStopsListContainer" style="display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto;"></div>
           </div>
 
           <div id="panel-cam-handheld" style="display:none; margin-top: 0.5rem;">
@@ -4069,12 +4220,24 @@
           </div>
 
           <div id="panel-cam-perspective" style="display:none; margin-top: 0.5rem;">
+            <div class="stage-hint" style="margin-bottom: 0.4rem; color: #79c0ff;">Simulated 2.5D CSS planar perspective tilt (`rotateX` / `rotateY`).</div>
+            <div class="control-row" style="margin-top: 0;">
+              <label>Perspective Tilt Mode</label>
+              <select id="perspModeSelect">
+                <option value="static" selected>Static Planar Tilt</option>
+                <option value="animated">Animated Tilt Sweep (Start &rarr; End)</option>
+              </select>
+            </div>
             <div class="control-row"><label>Base Zoom</label><div class="slider-row"><input type="range" id="perspZoomSlider" min="0.1" max="10.0" step="0.1" value="1.0"><input type="number" class="num-input" id="perspZoomNum"></div></div>
             <div class="control-row"><label>Centre Pos X (%)</label><div class="slider-row"><input type="range" id="perspXSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="perspXNum"></div></div>
             <div class="control-row"><label>Centre Pos Y (%)</label><div class="slider-row"><input type="range" id="perspYSlider" min="0" max="100" step="1" value="50"><input type="number" class="num-input" id="perspYNum"></div></div>
             <div style="margin-top:0.8rem; border-top:1px dashed #444; padding-top:0.5rem;">
-              <div class="control-row"><label>Pitch (Tilt X-Axis)</label><div class="slider-row"><input type="range" id="perspTiltXSlider" min="-60" max="60" step="1" value="25"><input type="number" class="num-input" id="perspTiltXNum"></div></div>
-              <div class="control-row"><label>Yaw (Tilt Y-Axis)</label><div class="slider-row"><input type="range" id="perspTiltYSlider" min="-60" max="60" step="1" value="0"><input type="number" class="num-input" id="perspTiltYNum"></div></div>
+              <div class="control-row"><label>Start Pitch (Tilt X °)</label><div class="slider-row"><input type="range" id="perspTiltXSlider" min="-60" max="60" step="1" value="25"><input type="number" class="num-input" id="perspTiltXNum"></div></div>
+              <div class="control-row"><label>Start Yaw (Tilt Y °)</label><div class="slider-row"><input type="range" id="perspTiltYSlider" min="-60" max="60" step="1" value="0"><input type="number" class="num-input" id="perspTiltYNum"></div></div>
+            </div>
+            <div id="perspEndTiltGroup" style="display: none; margin-top: 0.6rem; border-top: 1px dashed #444; padding-top: 0.5rem;">
+              <div class="control-row"><label>End Pitch (Tilt X °)</label><div class="slider-row"><input type="range" id="perspEndTiltXSlider" min="-60" max="60" step="1" value="0"><input type="number" class="num-input" id="perspEndTiltXNum" value="0"></div></div>
+              <div class="control-row"><label>End Yaw (Tilt Y °)</label><div class="slider-row"><input type="range" id="perspEndTiltYSlider" min="-60" max="60" step="1" value="0"><input type="number" class="num-input" id="perspEndTiltYNum" value="0"></div></div>
             </div>
           </div>
         </div>
@@ -4345,6 +4508,50 @@
                 </select>
               </div>
             </div>
+
+            <!-- STAGE 18-M2: CAMERA RIG & OPTICAL EFFECTS COORDINATION CARD -->
+            <div id="panel-opt-coord" style="display: none; background: rgba(163, 113, 247, 0.07); border: 1px solid rgba(163, 113, 247, 0.32); border-radius: 6px; padding: 0.5rem; margin-top: 0.55rem;">
+              <div style="font-size: 0.72rem; font-weight: 700; color: #d2a8ff; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.35rem;">🎥 Camera Rig Coordination</div>
+              <div class="control-row" style="margin-top: 0;">
+                <label style="color: #d2a8ff;">Timing Coordination</label>
+                <select id="optCoordSyncSelect">
+                  <option value="none" selected>Independent Optical Timing</option>
+                  <option value="camera-move">Match Camera Move Phase</option>
+                  <option value="camera-stops">Match Camera Journey Stops</option>
+                </select>
+              </div>
+              <div class="control-row" id="optCoordFocalSpaceRow">
+                <label style="color: #d2a8ff;">Focal Coordinate Space</label>
+                <select id="optCoordFocalSpaceSelect">
+                  <option value="viewport" selected>Viewport / Lens-Fixed (%)</option>
+                  <option value="scene">Scene World Coordinates (Tracks Camera)</option>
+                  <option value="camera-target">Track Camera Target / Object</option>
+                </select>
+              </div>
+              <div class="control-row" id="optCoordTargetRow" style="display: none;">
+                <label style="color: #d2a8ff;">Tracked Focal Object</label>
+                <select id="optCoordTargetSelect">
+                  <option value="camera-target:">Active Camera Target</option>
+                </select>
+              </div>
+              <div id="optCoordVelocityGroup" style="margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed rgba(163, 113, 247, 0.25);">
+                <label class="toggle-switch" style="font-size: 0.75rem; color: #d2a8ff; margin: 0;">
+                  <input type="checkbox" id="chkOptVelocityLink"> ⚡ Link Blur / Dispersion to Camera Velocity
+                </label>
+                <div id="optCoordVelocityFields" style="display: none; margin-top: 0.35rem;">
+                  <div class="control-row" style="margin-top: 0;">
+                    <label style="color: #d2a8ff;">Velocity Sensitivity Gain</label>
+                    <div class="slider-row">
+                      <input type="range" id="optVelocityGainSlider" min="0.1" max="5.0" step="0.1" value="1.0">
+                      <input type="number" class="num-input" id="optVelocityGainNum" min="0.1" max="10.0" step="0.1" value="1.0">
+                    </div>
+                  </div>
+                  <label class="toggle-switch" style="font-size: 0.74rem; color: #d2a8ff; margin-top: 0.25rem;">
+                    <input type="checkbox" id="chkOptAutoDirection" checked> 🧭 Auto-Align Angle to Camera Motion Vector
+                  </label>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div id="subpanelFrame" class="frame-subpanel" style="margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px dashed #30363d;">
@@ -4556,6 +4763,7 @@
             <button type="button" class="secondary" id="btnDownloadHTML" style="margin-top: 0.45rem; width: 100%;">Download Interactive HTML</button>
             <button type="button" class="primary" id="btnOpenWidgetExportModal" style="margin-top: 0.45rem; width: 100%; background: #238636;" title="Export as a single isolated widget SVG or a self-contained 7-file widget ZIP package">Export as Widget…</button>
             <button type="button" class="primary" id="btnOpenStillModal" style="margin-top: 0.45rem; width: 100%; background: #1f6feb;">🖼️ Export Still / Print Image (PNG/WebP/JPG)</button>
+            <button type="button" class="primary" id="btnOpenDraftPreviewModal" style="margin-top: 0.45rem; width: 100%; background: #d29922; color: #0d1117; font-weight: 700;" title="Fast reduced-resolution &amp; reduced-FPS animation preview export (MP4, Animated WebP, APNG)">⚡ Export Draft Preview…</button>
             <button type="button" class="primary" id="btnOpenBitmapModal" style="margin-top: 0.45rem; width: 100%; background: #8957e5;">🎬 Export Video / Animated (MP4/WebP/APNG)</button>
           </div>
         </div>
@@ -5521,6 +5729,63 @@
       <div style="display: flex; justify-content: flex-end; align-items: center; padding: 11px 18px; background: #161b22; border-top: 1px solid #30363d; gap: 8px;">
         <button type="button" class="btn btn-secondary btn-sm" id="btnWxModalCancel" style="padding: 6px 13px; font-size: 0.78rem;">Cancel</button>
         <button type="button" class="btn btn-primary btn-sm" id="btnWxExportConfirm" style="padding: 6px 16px; font-size: 0.79rem; background: #238636; border-color: #3fb950; color: #fff; font-weight: 700;">Export</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPACT EXPORT DRAFT PREVIEW DIALOG (STAGE 18-M2) -->
+  <div id="draftPreviewExportModal" class="modal-overlay" style="display: none; z-index: 2660;" role="dialog" aria-modal="true" aria-labelledby="draftExpModalTitle">
+    <div class="modal-card" style="width: 440px; max-width: 94vw; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.82);">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #161b22; border-bottom: 1px solid #30363d;">
+        <h3 id="draftExpModalTitle" style="margin: 0; font-size: 0.98rem; color: #e3b341; font-weight: 700;">⚡ Export Draft Preview</h3>
+        <button type="button" id="btnDraftExpClose" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close Export Draft Preview">&times;</button>
+      </div>
+      <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 13px;">
+        <div>
+          <label for="draftExpFilename" style="display: block; font-size: 0.76rem; font-weight: 700; color: #c9d1d9; margin-bottom: 4px;">Output Filename</label>
+          <input type="text" id="draftExpFilename" value="draft_preview" placeholder="e.g. draft_preview" style="width: 100%; padding: 7px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.82rem; font-family: ui-monospace, monospace; font-weight: 600;">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div>
+            <label for="draftExpScaleSelect" style="display: block; font-size: 0.76rem; font-weight: 700; color: #c9d1d9; margin-bottom: 4px;">Resolution Scale</label>
+            <select id="draftExpScaleSelect" style="width: 100%; padding: 7px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.80rem;">
+              <option value="0.25">25% (Fastest)</option>
+              <option value="0.5" selected>50% (Draft Default)</option>
+              <option value="0.75">75% (Medium)</option>
+              <option value="1.0">100% (Full Canvas)</option>
+            </select>
+          </div>
+          <div>
+            <label for="draftExpFpsSelect" style="display: block; font-size: 0.76rem; font-weight: 700; color: #c9d1d9; margin-bottom: 4px;">Frame Rate</label>
+            <select id="draftExpFpsSelect" style="width: 100%; padding: 7px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.80rem;">
+              <option value="12">12 FPS (Fastest)</option>
+              <option value="15" selected>15 FPS (Draft Default)</option>
+              <option value="24">24 FPS (Cinematic)</option>
+              <option value="30">30 FPS (Smooth)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="draftExpFormatSelect" style="display: block; font-size: 0.76rem; font-weight: 700; color: #c9d1d9; margin-bottom: 4px;">Output Format</label>
+          <select id="draftExpFormatSelect" style="width: 100%; padding: 7px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.80rem;">
+            <option value="mp4" selected>MP4 Video (H.264)</option>
+            <option value="webp">Animated WebP</option>
+            <option value="apng">Animated PNG (APNG)</option>
+          </select>
+        </div>
+        <div id="draftExpDimSummary" style="font-size: 0.73rem; color: #8b949e; background: #161b22; border: 1px solid #21262d; border-radius: 5px; padding: 6px 9px;">
+          Output: 640 &times; 360 px &bull; 15 FPS &bull; MP4
+        </div>
+        <div id="draftExpProgressWrap" style="display: none; flex-direction: column; gap: 5px;">
+          <div style="width: 100%; height: 6px; background: #21262d; border-radius: 3px; overflow: hidden;">
+            <div id="draftExpProgressBar" style="width: 0%; height: 100%; background: #d29922; transition: width 0.2s;"></div>
+          </div>
+          <div id="draftExpStatusText" style="font-size: 0.73rem; color: #e3b341;">Rendering draft preview...</div>
+        </div>
+      </div>
+      <div style="display: flex; justify-content: flex-end; align-items: center; padding: 11px 18px; background: #161b22; border-top: 1px solid #30363d; gap: 8px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnDraftExpCancel" style="padding: 6px 13px; font-size: 0.78rem;">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnDraftExpStart" style="padding: 6px 16px; font-size: 0.79rem; background: #d29922; border-color: #e3b341; color: #0d1117; font-weight: 700;">Export Preview</button>
       </div>
     </div>
   </div>

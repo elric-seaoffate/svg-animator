@@ -33,9 +33,29 @@
     'durationSlider',
     'durationNum',
     'cameraMotionSelect',
+    'camPresetSelect',
+    'chkCamClampOverscan',
+    'camDelaySlider',
+    'camDelayNum',
+    'camHoldStartSlider',
+    'camHoldStartNum',
+    'camHoldEndSlider',
+    'camHoldEndNum',
+    'camEasingSelect',
     'camLoopSelect',
     'camDurationSlider',
     'camDurationNum',
+    'camStartRollSlider',
+    'camStartRollNum',
+    'camEndRollSlider',
+    'camEndRollNum',
+    'camShakeIntensitySlider',
+    'camShakeIntensityNum',
+    'camShakeFreqSlider',
+    'camShakeFreqNum',
+    'camShakeEnvelopeSelect',
+    'camTrackTargetSelect',
+    'camStopsJsonInput',
     'staticZoomSlider',
     'staticZoomNum',
     'staticXSlider',
@@ -64,6 +84,7 @@
     'driftSwayNum',
     'driftBreatheSlider',
     'driftBreatheNum',
+    'perspModeSelect',
     'perspZoomSlider',
     'perspZoomNum',
     'perspXSlider',
@@ -74,6 +95,10 @@
     'perspTiltXNum',
     'perspTiltYSlider',
     'perspTiltYNum',
+    'perspEndTiltXSlider',
+    'perspEndTiltXNum',
+    'perspEndTiltYSlider',
+    'perspEndTiltYNum',
     'effectSelect',
     'optModeSelect',
     'optLoopSelect',
@@ -87,6 +112,13 @@
     'optHoldEndNum',
     'optEasingSelect',
     'optStopsJsonInput',
+    'optCoordSyncSelect',
+    'optCoordFocalSpaceSelect',
+    'optCoordTargetSelect',
+    'chkOptVelocityLink',
+    'optVelocityGainSlider',
+    'optVelocityGainNum',
+    'chkOptAutoDirection',
     'focusRegionModeSelect',
     'startBlurSlider',
     'startBlurNum',
@@ -417,18 +449,24 @@
       let pBreathe = 1.8;
       let pTiltX = 0;
       let pTiltY = 0;
+      let pEndTiltX = 0;
+      let pEndTiltY = 0;
+      let pMode = 'static';
 
       if (camMode === 'static') {
         sx = ex = this.getNumControl('staticXSlider', 50);
         sy = ey = this.getNumControl('staticYSlider', 50);
         sz = ez = this.getNumControl('staticZoomSlider', 1.0);
-      } else if (camMode === 'ken-burns') {
+      } else if (['ken-burns', 'pan', 'whip-pan', 'push-in', 'pull-back', 'tracking', 'reveal', 'camera-roll', 'camera-shake', 'multi-stop'].includes(camMode)) {
         sx = this.getNumControl('startXSlider', 50);
         sy = this.getNumControl('startYSlider', 50);
         sz = this.getNumControl('startXZoomSlider', 1.0);
         ex = this.getNumControl('endXSlider', 60);
         ey = this.getNumControl('endYSlider', 40);
         ez = this.getNumControl('endXZoomSlider', 1.3);
+        if (camMode === 'pan' || camMode === 'whip-pan') {
+          ez = sz;
+        }
       } else if (camMode === 'handheld-drift') {
         sx = ex = this.getNumControl('handXSlider', 50);
         sy = ey = this.getNumControl('handYSlider', 50);
@@ -441,6 +479,39 @@
         sz = ez = this.getNumControl('perspZoomSlider', 1.0);
         pTiltX = this.getNumControl('perspTiltXSlider', 25);
         pTiltY = this.getNumControl('perspTiltYSlider', 0);
+        pEndTiltX = this.getNumControl('perspEndTiltXSlider', 0);
+        pEndTiltY = this.getNumControl('perspEndTiltYSlider', 0);
+        pMode = this.getControl('perspModeSelect', 'static') || 'static';
+      }
+
+      let parsedCamStops = [];
+      try {
+        const rawCamStops = this.getControl('camStopsJsonInput', '[]');
+        if (Array.isArray(rawCamStops)) {
+          parsedCamStops = rawCamStops;
+        } else if (typeof rawCamStops === 'string' && rawCamStops.trim().startsWith('[')) {
+          parsedCamStops = JSON.parse(rawCamStops);
+        }
+      } catch (_) {
+        parsedCamStops = [];
+      }
+
+      const rawTrackTarget = String(this.getControl('camTrackTargetSelect', 'coords') || 'coords').trim();
+      let trackTargetType = 'coords';
+      let trackTargetId = '';
+      if (rawTrackTarget && rawTrackTarget !== 'coords' && rawTrackTarget.includes(':')) {
+        const parts = rawTrackTarget.split(':');
+        trackTargetType = parts[0];
+        trackTargetId = parts.slice(1).join(':');
+      }
+
+      const rawOptTarget = String(this.getControl('optCoordTargetSelect', 'active-camera-stop') || 'active-camera-stop').trim();
+      let optTrackTargetType = 'active-camera-stop';
+      let optTrackTargetId = '';
+      if (rawOptTarget && rawOptTarget !== 'active-camera-stop' && rawOptTarget !== 'none' && rawOptTarget.includes(':')) {
+        const parts = rawOptTarget.split(':');
+        optTrackTargetType = parts[0];
+        optTrackTargetId = parts.slice(1).join(':');
       }
 
       const state = {
@@ -451,22 +522,42 @@
           bgColor: this.getControl('canvasBgColorPicker', '#0d1117') || '#0d1117',
           bgTransparent: this.getBoolControl('canvasBgTransparent', false),
           motion: camMode,
+          mode: pMode,
+          startDelay: this.getNumControl('camDelaySlider', 0),
           camDuration: this.getNumControl('camDurationSlider', 7),
+          holdStart: this.getNumControl('camHoldStartSlider', 0),
+          holdEnd: this.getNumControl('camHoldEndSlider', 0),
           camLoop: this.getControl('camLoopSelect', 'once') || 'once',
+          easing: this.getControl('camEasingSelect', 'ease-in-out') || 'ease-in-out',
+          clampToCanvas: this.getBoolControl('chkCamClampOverscan', true),
           startX: sx,
           startY: sy,
           startZoom: sz,
           endX: ex,
           endY: ey,
           endZoom: ez,
+          startRoll: this.getNumControl('camStartRollSlider', 0),
+          endRoll: this.getNumControl('camEndRollSlider', 0),
           sway: pSway,
           breathe: pBreathe,
           tiltX: pTiltX,
-          tiltY: pTiltY
+          tiltY: pTiltY,
+          endTiltX: pEndTiltX,
+          endTiltY: pEndTiltY,
+          shakeIntensity: this.getNumControl('camShakeIntensitySlider', 0),
+          shakeFreq: this.getNumControl('camShakeFreqSlider', 8),
+          shakeEnvelope: this.getControl('camShakeEnvelopeSelect', 'continuous') || 'continuous',
+          trackTargetType: trackTargetType,
+          trackTargetId: trackTargetId,
+          stops: Array.isArray(parsedCamStops) ? parsedCamStops : []
         },
         optical: (() => {
           const effType = this.getControl('effectSelect', 'none') || 'none';
           const defaultMode = effType === 'focus-pull' ? 'animated' : 'static';
+          const rawOptMode = this.getControl('optModeSelect', defaultMode) || defaultMode;
+          const effMode = (effType === 'focus-pull' && !Object.prototype.hasOwnProperty.call(this.controls, '_optModeExplicit'))
+            ? 'animated'
+            : rawOptMode;
           let parsedStops = [];
           try {
             const rawStops = this.getControl('optStopsJsonInput', '[]');
@@ -480,7 +571,7 @@
           }
           return {
             type: effType,
-            mode: this.getControl('optModeSelect', defaultMode) || defaultMode,
+            mode: effMode,
             startDelay: this.getNumControl('optDelaySlider', 0),
             focusDur: this.getNumControl('focusDurSlider', 4),
             holdStart: this.getNumControl('optHoldStartSlider', 0),
@@ -488,6 +579,15 @@
             optLoop: this.getControl('optLoopSelect', 'inherit-camera') || 'inherit-camera',
             easing: this.getControl('optEasingSelect', 'ease-in-out') || 'ease-in-out',
             stops: Array.isArray(parsedStops) ? parsedStops : [],
+            coord: {
+              syncTiming: this.getControl('optCoordSyncSelect', 'none') || 'none',
+              focalSpace: this.getControl('optCoordFocalSpaceSelect', 'viewport') || 'viewport',
+              trackTargetType: optTrackTargetType,
+              trackTargetId: optTrackTargetId,
+              velocityLink: this.getBoolControl('chkOptVelocityLink', false),
+              velocityGain: this.getNumControl('optVelocityGainSlider', 1.0),
+              autoDirection: this.getBoolControl('chkOptAutoDirection', true)
+            },
             focusRegionMode: this.getControl('focusRegionModeSelect', 'full-scene') || 'full-scene',
             startBlur: this.getNumControl('startBlurSlider', 18),
             endBlur: this.getNumControl('endBlurSlider', 0),
@@ -611,11 +711,18 @@
         });
       });
 
-      if ((window.LayerManager && typeof window.LayerManager.getLayers === 'function') || activeGroups.length > 0 || widgetBoundTargets.size > 0) {
+      const hasAnyPinnedObject = Boolean(
+        activeGroups.some((g) => Boolean(g && g.pinToViewport)) ||
+        (window.DiagramNodes && Array.isArray(window.DiagramNodes.list) && window.DiagramNodes.list.some((n) => Boolean(n && n.pinToViewport))) ||
+        (window.LiteEffects && Array.isArray(window.LiteEffects.list) && window.LiteEffects.list.some((l) => Boolean(l && l.pinToViewport))) ||
+        (window.ImageObjects && Array.isArray(window.ImageObjects.list) && window.ImageObjects.list.some((i) => Boolean(i && i.pinToViewport)))
+      );
+
+      if ((window.LayerManager && typeof window.LayerManager.getLayers === 'function') || activeGroups.length > 0 || widgetBoundTargets.size > 0 || hasAnyPinnedObject) {
         const layers = (window.LayerManager && typeof window.LayerManager.getLayers === 'function')
           ? (window.LayerManager.getLayers() || [])
           : [];
-        if ((Array.isArray(layers) && layers.length > 0) || activeGroups.length > 0 || widgetBoundTargets.size > 0) {
+        if ((Array.isArray(layers) && layers.length > 0) || activeGroups.length > 0 || widgetBoundTargets.size > 0 || hasAnyPinnedObject) {
           const canvasW = (state && state.image && state.image.width) || 1280;
           const canvasH = (state && state.image && state.image.height) || 720;
 
@@ -636,9 +743,11 @@
             defs += window.LiteEffects.getLiteDefs() + '\n';
           }
 
-          let elements = '';
+          let worldElements = '';
+          let hudElements = '';
           const rendered = new Set();
-          let openGroupId = null;
+          let openWorldGroupStack = [];
+          let openHudGroupStack = [];
 
           const escAttr = (val) => String(val === undefined || val === null ? '' : val)
             .replace(/&/g, '&amp;')
@@ -683,7 +792,6 @@
           activeGroups.forEach((g) => {
             if (g && g.id) groupById.set(String(g.id), g);
           });
-          let openGroupStack = [];
 
           const buildGroupOpenTag = (g) => {
             const gidAttr = escAttr(String(g.id));
@@ -694,7 +802,8 @@
             }
             const compAttr = g.componentId ? ` data-component-id="${escAttr(g.componentId)}"` : '';
             const instAttr = g.instanceId ? ` data-component-instance="${escAttr(g.instanceId)}"` : '';
-            return `<g id="${gidAttr}" class="scene-group" data-group-id="${gidAttr}" data-semantic-target="${gidAttr}" data-semantic-name="${gNameAttr}"${compAttr}${instAttr}${grpHiddenAttr}>\n`;
+            const pinAttr = g.pinToViewport ? ' data-pin-to-viewport="true"' : '';
+            return `<g id="${gidAttr}" class="scene-group" data-group-id="${gidAttr}" data-semantic-target="${gidAttr}" data-semantic-name="${gNameAttr}"${compAttr}${instAttr}${pinAttr}${grpHiddenAttr}>\n`;
           };
 
           const resolveGroupChain = (grp) => {
@@ -711,28 +820,53 @@
             return chain;
           };
 
-          const appendObjectMarkup = (type, id, markup, isHiddenObj = false) => {
+          const isObjectPinnedToViewport = (type, id, obj, targetChain) => {
+            if (Array.isArray(targetChain) && targetChain.length > 0) {
+              if (targetChain.some((g) => Boolean(g && g.pinToViewport))) {
+                return true;
+              }
+              return false;
+            }
+            return Boolean(obj && obj.pinToViewport);
+          };
+
+          const appendObjectMarkup = (type, id, markup, isHiddenObj = false, obj = null) => {
             if (!markup) return;
             const finalMarkup = isHiddenObj ? markMarkupHidden(markup) : markup;
             const grp = resolveMemberGroup(type, id);
             const targetChain = resolveGroupChain(grp);
             const targetIds = targetChain.map((g) => String(g.id));
+            const isPinned = isObjectPinnedToViewport(type, id, obj, targetChain);
 
-            // Find common prefix between openGroupStack and targetIds
-            let common = 0;
-            while (common < openGroupStack.length && common < targetIds.length && openGroupStack[common] === targetIds[common]) {
-              common++;
+            if (isPinned) {
+              let common = 0;
+              while (common < openHudGroupStack.length && common < targetIds.length && openHudGroupStack[common] === targetIds[common]) {
+                common++;
+              }
+              while (openHudGroupStack.length > common) {
+                hudElements += '</g>\n';
+                openHudGroupStack.pop();
+              }
+              for (let i = common; i < targetChain.length; i++) {
+                hudElements += buildGroupOpenTag(targetChain[i]);
+                openHudGroupStack.push(String(targetChain[i].id));
+              }
+              hudElements += finalMarkup + '\n';
+            } else {
+              let common = 0;
+              while (common < openWorldGroupStack.length && common < targetIds.length && openWorldGroupStack[common] === targetIds[common]) {
+                common++;
+              }
+              while (openWorldGroupStack.length > common) {
+                worldElements += '</g>\n';
+                openWorldGroupStack.pop();
+              }
+              for (let i = common; i < targetChain.length; i++) {
+                worldElements += buildGroupOpenTag(targetChain[i]);
+                openWorldGroupStack.push(String(targetChain[i].id));
+              }
+              worldElements += finalMarkup + '\n';
             }
-            while (openGroupStack.length > common) {
-              elements += '</g>\n';
-              openGroupStack.pop();
-            }
-            for (let i = common; i < targetChain.length; i++) {
-              elements += buildGroupOpenTag(targetChain[i]);
-              openGroupStack.push(String(targetChain[i].id));
-            }
-            openGroupId = openGroupStack.length > 0 ? openGroupStack[openGroupStack.length - 1] : null;
-            elements += finalMarkup + '\n';
           };
 
           layers.forEach((l) => {
@@ -758,19 +892,19 @@
 
             if (l.type === 'node' && includeNodes && window.DiagramNodes) {
               const n = window.DiagramNodes.getNode(l.id);
-              if (n) appendObjectMarkup('node', l.id, window.DiagramNodes.renderNodeElement(n, canvasW, canvasH), isHidden);
+              if (n) appendObjectMarkup('node', l.id, window.DiagramNodes.renderNodeElement(n, canvasW, canvasH), isHidden, n);
             } else if (l.type === 'flow' && includeFlows && window.DataFlows) {
               const f = window.DataFlows.getFlow(l.id);
-              if (f) appendObjectMarkup('flow', l.id, window.DataFlows.renderFlowElement(f, canvasW, canvasH), isHidden);
+              if (f) appendObjectMarkup('flow', l.id, window.DataFlows.renderFlowElement(f, canvasW, canvasH), isHidden, f);
             } else if (l.type === 'glow' && includeGlows && window.Glows) {
               const g = window.Glows.getGlow(l.id);
-              if (g) appendObjectMarkup('glow', l.id, window.Glows.renderGlowElement(g, canvasW, canvasH), isHidden);
+              if (g) appendObjectMarkup('glow', l.id, window.Glows.renderGlowElement(g, canvasW, canvasH), isHidden, g);
             } else if (l.type === 'ripple' && includeRipples && window.Ripples) {
               const r = window.Ripples.getRipple(l.id);
-              if (r) appendObjectMarkup('ripple', l.id, window.Ripples.renderRippleElement(r, state), isHidden);
+              if (r) appendObjectMarkup('ripple', l.id, window.Ripples.renderRippleElement(r, state), isHidden, r);
             } else if (l.type === 'lite' && window.LiteEffects) {
               const le = window.LiteEffects.getLiteEffect(l.id);
-              if (le) appendObjectMarkup('lite', l.id, window.LiteEffects.renderLiteElement(le, { includeHidden: isHidden }), isHidden);
+              if (le) appendObjectMarkup('lite', l.id, window.LiteEffects.renderLiteElement(le, { includeHidden: isHidden }), isHidden, le);
             } else if (l.type === 'image' && includeImages) {
               const img = (window.ImageObjects && typeof window.ImageObjects.getImage === 'function')
                 ? window.ImageObjects.getImage(l.id)
@@ -783,7 +917,7 @@
                   : (window.ImageManager && typeof window.ImageManager.renderImageElement === 'function')
                     ? window.ImageManager.renderImageElement.bind(window.ImageManager)
                     : null;
-                if (renderer) appendObjectMarkup('image', l.id, renderer(img, canvasW, canvasH), isHidden);
+                if (renderer) appendObjectMarkup('image', l.id, renderer(img, canvasW, canvasH), isHidden, img);
               }
             }
           });
@@ -800,7 +934,7 @@
                     isHidden = true;
                   }
                 }
-                appendObjectMarkup('ripple', r.id, window.Ripples.renderRippleElement(r, state), isHidden);
+                appendObjectMarkup('ripple', r.id, window.Ripples.renderRippleElement(r, state), isHidden, r);
               }
             });
           }
@@ -815,7 +949,7 @@
                     isHidden = true;
                   }
                 }
-                appendObjectMarkup('glow', g.id, window.Glows.renderGlowElement(g, canvasW, canvasH), isHidden);
+                appendObjectMarkup('glow', g.id, window.Glows.renderGlowElement(g, canvasW, canvasH), isHidden, g);
               }
             });
           }
@@ -830,7 +964,7 @@
                     isHidden = true;
                   }
                 }
-                appendObjectMarkup('flow', f.id, window.DataFlows.renderFlowElement(f, canvasW, canvasH), isHidden);
+                appendObjectMarkup('flow', f.id, window.DataFlows.renderFlowElement(f, canvasW, canvasH), isHidden, f);
               }
             });
           }
@@ -845,7 +979,7 @@
                     isHidden = true;
                   }
                 }
-                appendObjectMarkup('image', img.id, window.ImageObjects.renderImageElement(img, canvasW, canvasH), isHidden);
+                appendObjectMarkup('image', img.id, window.ImageObjects.renderImageElement(img, canvasW, canvasH), isHidden, img);
               }
             });
           }
@@ -860,7 +994,7 @@
                     isHidden = true;
                   }
                 }
-                appendObjectMarkup('node', n.id, window.DiagramNodes.renderNodeElement(n, canvasW, canvasH), isHidden);
+                appendObjectMarkup('node', n.id, window.DiagramNodes.renderNodeElement(n, canvasW, canvasH), isHidden, n);
               }
             });
           }
@@ -873,23 +1007,30 @@
                   if (eff && !eff.visible) isHidden = true;
                 }
                 if (isHidden && !shouldEmitHiddenTarget('lite', le.id)) return;
-                appendObjectMarkup('lite', le.id, window.LiteEffects.renderLiteElement(le, { includeHidden: isHidden }), isHidden);
+                appendObjectMarkup('lite', le.id, window.LiteEffects.renderLiteElement(le, { includeHidden: isHidden }), isHidden, le);
               }
             });
           }
 
-          while (openGroupStack.length > 0) {
-            elements += '</g>\n';
-            openGroupStack.pop();
+          while (openWorldGroupStack.length > 0) {
+            worldElements += '</g>\n';
+            openWorldGroupStack.pop();
           }
-          openGroupId = null;
+          while (openHudGroupStack.length > 0) {
+            hudElements += '</g>\n';
+            openHudGroupStack.pop();
+          }
 
           let svgString = window.Effects.build(state);
           const liteBurstScript = (!omitEmbeddedBurstScript && window.LiteEffects && typeof window.LiteEffects.getLiteBurstScript === 'function')
             ? window.LiteEffects.getLiteBurstScript()
             : '';
-          const layerMarkup = '\n<defs>\n' + defs + '</defs>\n<g id="scene-layers" class="scene-layers ripples-layer glows-layer flows-layer images-layer nodes-layer">\n' + elements + '</g>' + liteBurstScript + '\n';
-          return svgString.replace('<!-- INJECT_CAMERA_RIG_ELEMENTS -->', layerMarkup + '<!-- INJECT_CAMERA_RIG_ELEMENTS -->');
+          const layerMarkup = '\n<defs>\n' + defs + '</defs>\n<g id="scene-layers" class="scene-layers ripples-layer glows-layer flows-layer images-layer nodes-layer">\n' + worldElements + '</g>' + liteBurstScript + '\n';
+          svgString = svgString.replace('<!-- INJECT_CAMERA_RIG_ELEMENTS -->', layerMarkup + '<!-- INJECT_CAMERA_RIG_ELEMENTS -->');
+          if (hudElements) {
+            svgString = svgString.replace('<!-- INJECT_HUD_ELEMENTS -->', '\n' + hudElements + '<!-- INJECT_HUD_ELEMENTS -->');
+          }
+          return svgString;
         }
       }
 
@@ -939,19 +1080,19 @@
     getDefaultControls() {
       return {
         canvasPatternSelect: 'blueprint',
-        canvasPresetSelect: 'custom',
+        canvasPresetSelect: '1280x720',
         canvasWidthInput: 1280,
         canvasHeightInput: 720,
         photoFitSelect: 'match',
-        photoCropZoomSlider: 1,
-        photoCropZoomNum: 1,
-        photoCropXSlider: 0,
-        photoCropXNum: 0,
-        photoCropYSlider: 0,
-        photoCropYNum: 0,
-        canvasBgColorPicker: '#0f172a',
+        photoCropZoomSlider: 100,
+        photoCropZoomNum: 100,
+        photoCropXSlider: 50,
+        photoCropXNum: 50,
+        photoCropYSlider: 50,
+        photoCropYNum: 50,
+        canvasBgColorPicker: '#0d1117',
         canvasBgTransparent: false,
-        canvasGridColorPicker: '#334155',
+        canvasGridColorPicker: '#1e293b',
         canvasGridSizeSlider: 40,
         canvasGridSizeNum: 40,
         chkSnapToGrid: false,
@@ -961,9 +1102,18 @@
         durationSlider: 7,
         durationNum: 7,
         cameraMotionSelect: 'static',
+        camPresetSelect: '',
         camLoopSelect: 'once',
+        camDelaySlider: 0,
+        camDelayNum: 0,
         camDurationSlider: 7,
         camDurationNum: 7,
+        camHoldStartSlider: 0,
+        camHoldStartNum: 0,
+        camHoldEndSlider: 0,
+        camHoldEndNum: 0,
+        camEasingSelect: 'ease-in-out',
+        chkCamClampOverscan: true,
         staticZoomSlider: 1,
         staticZoomNum: 1,
         staticXSlider: 50,
@@ -982,6 +1132,17 @@
         endXNum: 60,
         endYSlider: 40,
         endYNum: 40,
+        camStartRollSlider: 0,
+        camStartRollNum: 0,
+        camEndRollSlider: 0,
+        camEndRollNum: 0,
+        camShakeIntensitySlider: 0,
+        camShakeIntensityNum: 0,
+        camShakeFreqSlider: 8,
+        camShakeFreqNum: 8,
+        camShakeEnvelopeSelect: 'continuous',
+        camTrackTargetSelect: 'coords:',
+        camStopsJsonInput: '[]',
         handZoomSlider: 1.1,
         handZoomNum: 1.1,
         handXSlider: 50,
@@ -992,6 +1153,7 @@
         driftSwayNum: 1.4,
         driftBreatheSlider: 1.8,
         driftBreatheNum: 1.8,
+        perspModeSelect: 'static',
         perspZoomSlider: 1,
         perspZoomNum: 1,
         perspXSlider: 0,
@@ -1002,6 +1164,17 @@
         perspTiltXNum: 0,
         perspTiltYSlider: 0,
         perspTiltYNum: 0,
+        perspEndTiltXSlider: 0,
+        perspEndTiltXNum: 0,
+        perspEndTiltYSlider: 0,
+        perspEndTiltYNum: 0,
+        optCoordSyncSelect: 'none',
+        optCoordFocalSpaceSelect: 'viewport',
+        optCoordTargetSelect: 'camera-target:',
+        chkOptVelocityLink: false,
+        optVelocityGainSlider: 1.0,
+        optVelocityGainNum: 1.0,
+        chkOptAutoDirection: true,
         effectSelect: 'none',
         optModeSelect: 'static',
         optLoopSelect: 'inherit-camera',
@@ -1119,6 +1292,8 @@
         cgEndTintTempSlider: 0,
         cgEndTintTempNum: 0,
         caEnvelopeSelect: 'start-to-end',
+        caRampRatioSlider: 0.35,
+        caRampRatioNum: 0.35,
         caOffsetSlider: 6,
         caOffsetNum: 6,
         caAngleSlider: 0,

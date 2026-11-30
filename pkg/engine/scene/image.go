@@ -189,6 +189,7 @@ func (s *Scene) CreateImage(initial Image) (Image, error) {
 		ActiveCropVersionID: activeVerID,
 		Clip:                clipPtr,
 		Opacity:             opacity,
+		PinToViewport:       initial.PinToViewport,
 		Visible:             initial.Visible,
 		Locked:              initial.Locked,
 		Metadata:            initial.Metadata,
@@ -251,6 +252,7 @@ type ImagePatch struct {
 	ActiveCropVersionID *string              `json:"activeCropVersionId,omitempty"`
 	Clip                *ImageClip           `json:"clip,omitempty"`
 	Opacity             *float64             `json:"opacity,omitempty"`
+	PinToViewport       *bool                `json:"pinToViewport,omitempty"`
 	Visible             *bool                `json:"visible,omitempty"`
 	Locked              *bool                `json:"locked,omitempty"`
 	Metadata            map[string]any       `json:"metadata,omitempty"`
@@ -324,6 +326,9 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 	}
 	if patch.Opacity != nil {
 		candidate.Opacity = *patch.Opacity
+	}
+	if patch.PinToViewport != nil {
+		candidate.PinToViewport = *patch.PinToViewport
 	}
 	if patch.Visible != nil {
 		candidate.Visible = patch.Visible
@@ -419,6 +424,9 @@ func (s *Scene) UpdateImage(id StringID, patch Image) (Image, error) {
 	}
 	if patch.Opacity > 0 {
 		p.Opacity = &patch.Opacity
+	}
+	if patch.PinToViewport {
+		p.PinToViewport = &patch.PinToViewport
 	}
 	if patch.Visible != nil {
 		p.Visible = patch.Visible

@@ -82,6 +82,7 @@ window.DiagramNodes = {
       if (n.animDur === undefined) n.animDur = 0;
       if (n.animDelay === undefined) n.animDelay = 0;
       if (n.play === undefined) n.play = true;
+      if (n.pinToViewport === undefined) n.pinToViewport = false;
       return n;
     });
     const maxId = this.list.reduce((m, n) => Math.max(m, n.id || 0), 0);
@@ -111,7 +112,7 @@ window.DiagramNodes = {
           'shape', 'text', 'subtext', 'x', 'y',
           'width', 'height', 'fillColor', 'fillOpacity',
           'strokeColor', 'strokeWidth', 'strokeStyle',
-          'textColor', 'fontSize', 'anim', 'animDur', 'animDelay', 'play'
+          'textColor', 'fontSize', 'anim', 'animDur', 'animDelay', 'play', 'pinToViewport'
         ];
         explicitProps.forEach((prop) => {
           if (initialProps[prop] !== undefined) {
@@ -165,6 +166,9 @@ window.DiagramNodes = {
       if (patch.play !== undefined) {
         node.play = (updated.play !== undefined) ? updated.play : patch.play;
       }
+      if (patch.pinToViewport !== undefined) {
+        node.pinToViewport = (updated.pinToViewport !== undefined) ? Boolean(updated.pinToViewport) : Boolean(patch.pinToViewport);
+      }
     } else {
       Object.keys(patch).forEach((key) => {
         if (key !== 'id') {
@@ -193,9 +197,10 @@ window.DiagramNodes = {
   },
 
   deleteNode(id) {
+    const existsInJS = this.list.some((n) => String(n.id) === String(id));
     if (window.EngineBridge && typeof window.EngineBridge.deleteNode === 'function' && window.EngineBridge.isReady()) {
       const ok = window.EngineBridge.deleteNode(id);
-      if (!ok) {
+      if (!ok && !existsInJS) {
         console.error('Node.Delete failed in Go engine:', id);
         return false;
       }
@@ -368,8 +373,9 @@ window.DiagramNodes = {
 
     const nodeNameAttr = n.name ? ' data-semantic-name="' + String(n.name).replace(/"/g, '&quot;') + '"' : '';
     const nodePlayAttr = n.play === false ? ' data-play-animation="false"' : '';
+    const nodePinAttr = n.pinToViewport ? ' data-pin-to-viewport="true"' : '';
     const preEntranceOpacityAttr = (isEntrance && animDelayVal > 0 && isPlaying) ? ' opacity="0"' : '';
-    return '<g id="node-' + n.id + '" class="diagram-node-instance" data-node-id="' + n.id + '" data-semantic-target="node-' + n.id + '"' + nodeNameAttr + nodePlayAttr + preEntranceOpacityAttr + ' transform="translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')" style="cursor: move;">' + animTags + shapeSVG + textSVG + '</g>';
+    return '<g id="node-' + n.id + '" class="diagram-node-instance" data-node-id="' + n.id + '" data-semantic-target="node-' + n.id + '"' + nodeNameAttr + nodePlayAttr + nodePinAttr + preEntranceOpacityAttr + ' transform="translate(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ')" style="cursor: move;">' + animTags + shapeSVG + textSVG + '</g>';
   },
 
   injectIntoSVG(svgString, state) {
@@ -448,6 +454,15 @@ window.DiagramNodes = {
     if (nodePlayChk) {
       nodePlayChk.addEventListener('change', (e) => {
         this.updateActive('play', !!e.target.checked);
+        if (window.AppCoordinator) window.AppCoordinator.recordHistoryImmediate();
+        else if (window.HistoryManager) window.HistoryManager.recordImmediate();
+      });
+    }
+
+    const nodePinChk = document.getElementById('nodePinToViewportChk');
+    if (nodePinChk) {
+      nodePinChk.addEventListener('change', (e) => {
+        this.updateActive('pinToViewport', !!e.target.checked);
         if (window.AppCoordinator) window.AppCoordinator.recordHistoryImmediate();
         else if (window.HistoryManager) window.HistoryManager.recordImmediate();
       });
@@ -708,6 +723,8 @@ window.DiagramNodes = {
     }
     const playChk = document.getElementById('nodePlayChk');
     if (playChk) playChk.checked = node.play !== false;
+    const pinChk = document.getElementById('nodePinToViewportChk');
+    if (pinChk) pinChk.checked = Boolean(node.pinToViewport);
 
     const effDur = (node.animDur !== undefined && node.animDur !== null && Number(node.animDur) > 0)
       ? Number(node.animDur)

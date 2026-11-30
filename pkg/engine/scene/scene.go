@@ -361,6 +361,9 @@ func (s *Scene) CreateNode(initial Node, preset *PresetConfig, snapToGrid bool) 
 		if explicit.AnimDelay > 0 {
 			initial.AnimDelay = explicit.AnimDelay
 		}
+		if explicit.PinToViewport {
+			initial.PinToViewport = explicit.PinToViewport
+		}
 	}
 
 	if snapToGrid {
@@ -830,8 +833,8 @@ func (s *Scene) setFromSnapshotLocked(snap Snapshot) {
 		s.canvas.Height = MinCanvasDimension
 	}
 	s.background = DeepCopyBackground(snap.Background)
-	s.camera = snap.Camera
-	s.optical = snap.Optical
+	s.camera = DeepCopyCamera(snap.Camera)
+	s.optical = DeepCopyOptical(snap.Optical)
 
 	if snap.Frame.Style != "" || snap.Frame.Enabled {
 		s.frame = snap.Frame
@@ -1376,8 +1379,8 @@ func (s *Scene) getSnapshotLocked() Snapshot {
 		Revision:           s.revision,
 		Canvas:             s.canvas,
 		Background:         DeepCopyBackground(s.background),
-		Camera:             s.camera,
-		Optical:            s.optical,
+		Camera:             DeepCopyCamera(s.camera),
+		Optical:            DeepCopyOptical(s.optical),
 		Frame:              s.frame,
 		Overlays:           s.frame,
 		Nodes:              nodes,

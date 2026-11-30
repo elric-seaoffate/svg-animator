@@ -999,6 +999,256 @@ func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camL
 	}
 }
 
+// EvaluateCoordinatedOpticalStateAtTime evaluates the Stage 18-M1/M2 optical state at timeSec,
+// applying any explicitly enabled Stage 18-M2 Camera Rig coordination (Timing Sync, Focal Space projection,
+// Object Target tracking, and deterministic Velocity-Linked Directional Motion Blur / Chromatic Aberration).
+func EvaluateCoordinatedOpticalStateAtTime(opt OpticalConfig, cam CameraConfig, camState CameraFrameState, s *Scene, timeSec, canvasW, canvasH float64, easeFn func(p float64) float64) OpticalFrameState {
+	if canvasW <= 0 {
+		canvasW = 1280
+	}
+	if canvasH <= 0 {
+		canvasH = 720
+	}
+
+	effOpt := DeepCopyOptical(opt)
+	camDur := cam.Duration
+	if camDur <= 0 {
+		camDur = 7.0
+	}
+	camLoop := cam.Loop
+	if camLoop == "" {
+		camLoop = "once"
+	}
+
+	var coord OpticalCoordinationConfig
+	if effOpt.Coord != nil {
+		coord = *effOpt.Coord
+	}
+
+	// 1. Timing Coordination
+	syncTiming := strings.ToLower(strings.TrimSpace(coord.SyncTiming))
+	customEase := easeFn
+	switch syncTiming {
+	case "camera-move":
+		effOpt.Mode = "animated"
+		effOpt.StartDelay = cam.StartDelay
+		effOpt.FocusDur = camDur
+		effOpt.HoldStart = cam.HoldStart
+		effOpt.HoldEnd = cam.HoldEnd
+		if cam.Loop != "" {
+			effOpt.OptLoop = cam.Loop
+		}
+		if cam.Easing != "" {
+			effOpt.Easing = cam.Easing
+		} else if cam.Motion == "whip-pan" {
+			effOpt.Easing = "whip"
+		}
+	case "camera-stops":
+		effOpt.Mode = "animated"
+		effOpt.StartDelay = cam.StartDelay
+		// Drive optical transition u directly from the multi-stop camera progress
+		customEase = func(_ float64) float64 {
+			if cam.Motion == "multi-stop" {
+				return camState.RawProgress
+			}
+			return camState.Progress
+		}
+		effOpt.Easing = ""
+		if cam.Motion == "multi-stop" && len(cam.Stops) >= 2 {
+			totalFwd := math.Max(0, cam.Stops[0].HoldDuration)
+			for i := 1; i < len(cam.Stops); i++ {
+				td := cam.Stops[i].TravelDuration
+				if td <= 0 {
+					td = 1.5
+				}
+				totalFwd += td + math.Max(0, cam.Stops[i].HoldDuration)
+			}
+			if totalFwd > 0 {
+				effOpt.FocusDur = totalFwd
+			}
+		}
+	}
+
+	// 2. Focal Positioning & Object Target Tracking (applied before evaluating regional masks / vignette)
+	focalSpace := strings.ToLower(strings.TrimSpace(coord.FocalSpace))
+	if focalSpace == "scene" {
+		switch effOpt.Type {
+		case "focus-pull":
+			sx, sy := effOpt.FocusPosX, effOpt.FocusPosY
+			if sx == 0 && effOpt.FocusEndPosX == 0 {
+				sx = 50
+			}
+			if sy == 0 && effOpt.FocusEndPosY == 0 {
+				sy = 50
+			}
+			ex, ey := effOpt.FocusEndPosX, effOpt.FocusEndPosY
+			if ex == 0 && effOpt.FocusPosX == 50 {
+				ex = 50
+			}
+			if ey == 0 && effOpt.FocusPosY == 50 {
+				ey = 50
+			}
+			effOpt.FocusPosX, effOpt.FocusPosY = ProjectScenePointToViewport(sx, sy, canvasW, canvasH, camState)
+			effOpt.FocusEndPosX, effOpt.FocusEndPosY = ProjectScenePointToViewport(ex, ey, canvasW, canvasH, camState)
+			for i := range effOpt.Stops {
+				effOpt.Stops[i].PosX, effOpt.Stops[i].PosY = ProjectScenePointToViewport(effOpt.Stops[i].PosX, effOpt.Stops[i].PosY, canvasW, canvasH, camState)
+			}
+		case "tilt-shift":
+			sx, sy := effOpt.TSPosX, effOpt.TSPos
+			if sx == 0 && effOpt.TSEndPosX == 0 {
+				sx = 50
+			}
+			if sy == 0 && effOpt.TSEndPos == 0 {
+				sy = 50
+			}
+			ex, ey := effOpt.TSEndPosX, effOpt.TSEndPos
+			if ex == 0 && effOpt.TSPosX == 0 {
+				ex = sx
+			}
+			if ey == 0 && effOpt.TSPos == 0 {
+				ey = sy
+			}
+			effOpt.TSPosX, effOpt.TSPos = ProjectScenePointToViewport(sx, sy, canvasW, canvasH, camState)
+			effOpt.TSEndPosX, effOpt.TSEndPos = ProjectScenePointToViewport(ex, ey, canvasW, canvasH, camState)
+			for i := range effOpt.Stops {
+				effOpt.Stops[i].PosX, effOpt.Stops[i].PosY = ProjectScenePointToViewport(effOpt.Stops[i].PosX, effOpt.Stops[i].PosY, canvasW, canvasH, camState)
+			}
+		case "vignette":
+			sx, sy := effOpt.VigX, effOpt.VigY
+			if sx == 0 && effOpt.VigEndX == 0 {
+				sx = 50
+			}
+			if sy == 0 && effOpt.VigEndY == 0 {
+				sy = 50
+			}
+			ex, ey := effOpt.VigEndX, effOpt.VigEndY
+			if ex == 0 && effOpt.VigX == 0 {
+				ex = sx
+			}
+			if ey == 0 && effOpt.VigY == 0 {
+				ey = sy
+			}
+			effOpt.VigX, effOpt.VigY = ProjectScenePointToViewport(sx, sy, canvasW, canvasH, camState)
+			effOpt.VigEndX, effOpt.VigEndY = ProjectScenePointToViewport(ex, ey, canvasW, canvasH, camState)
+		}
+	} else if focalSpace == "camera-target" {
+		targetSceneX := camState.FocalX
+		targetSceneY := camState.FocalY
+		tType := strings.ToLower(strings.TrimSpace(coord.TrackTargetType))
+		tID := strings.TrimSpace(coord.TrackTargetID)
+		if tType != "" && tType != "none" && tType != "active-camera-stop" && tID != "" {
+			rx, ry, missing := ResolveCameraTargetPosition(s, tType, tID, targetSceneX, targetSceneY, canvasW, canvasH)
+			if !missing {
+				targetSceneX = rx
+				targetSceneY = ry
+			}
+		} else if cam.Motion == "tracking" && cam.TrackTargetType != "" && cam.TrackTargetType != "coords" {
+			rx, ry, missing := ResolveCameraTargetPosition(s, cam.TrackTargetType, cam.TrackTargetID, targetSceneX, targetSceneY, canvasW, canvasH)
+			if !missing {
+				targetSceneX = rx
+				targetSceneY = ry
+			}
+		}
+		vpX, vpY := ProjectScenePointToViewport(targetSceneX, targetSceneY, canvasW, canvasH, camState)
+		switch effOpt.Type {
+		case "focus-pull":
+			effOpt.FocusPosX, effOpt.FocusPosY = vpX, vpY
+			effOpt.FocusEndPosX, effOpt.FocusEndPosY = vpX, vpY
+			for i := range effOpt.Stops {
+				effOpt.Stops[i].PosX, effOpt.Stops[i].PosY = vpX, vpY
+			}
+		case "tilt-shift":
+			effOpt.TSPosX, effOpt.TSPos = vpX, vpY
+			effOpt.TSEndPosX, effOpt.TSEndPos = vpX, vpY
+			for i := range effOpt.Stops {
+				effOpt.Stops[i].PosX, effOpt.Stops[i].PosY = vpX, vpY
+			}
+		case "vignette":
+			effOpt.VigX, effOpt.VigY = vpX, vpY
+			effOpt.VigEndX, effOpt.VigEndY = vpX, vpY
+		}
+	}
+
+	state := EvaluateOpticalStateAtTime(effOpt, timeSec, camDur, camLoop, canvasW, canvasH, customEase)
+
+	// 3. Velocity-Linked Optical Effects (Directional Motion Blur & Chromatic Aberration)
+	if coord.VelocityLink {
+		gain := coord.VelocityGain
+		if gain <= 0 {
+			gain = 1.0
+		}
+		refDim := math.Max(320.0, math.Hypot(canvasW, canvasH))
+		normSpeed := camState.SpeedPxPerSec / refDim // canvas diagonals per second
+
+		switch effOpt.Type {
+		case "motion-blur":
+			var velBlur float64
+			if !camState.IsHolding && camState.SpeedPxPerSec >= 1.0 {
+				peakBlur := math.Max(effOpt.MBInt, effOpt.MBEndInt)
+				if peakBlur <= 0 {
+					peakBlur = 18.0
+				}
+				velBlur = math.Min(50.0, normSpeed*peakBlur*gain*1.35)
+			}
+			ang := state.MBAngle
+			if coord.AutoDirection && camState.SpeedPxPerSec >= 1.0 {
+				ang = camState.MotionAngleDeg
+			}
+			cx := canvasW * 0.5
+			cy := canvasH * 0.5
+			state.Blur = math.Round(velBlur*100) / 100
+			state.BlurX = state.Blur
+			state.BlurY = 0
+			state.MBAngle = math.Round(ang*100) / 100
+			state.Angle = state.MBAngle
+			state.MBOuterRotate = fmt.Sprintf("rotate(%.2f, %.2f, %.2f)", state.MBAngle, cx, cy)
+			state.MBInnerRotate = fmt.Sprintf("rotate(%.2f, %.2f, %.2f)", -state.MBAngle, cx, cy)
+			if state.Blur < 0.05 {
+				state.FilterBypass = true
+				state.FilterAttr = ""
+			} else {
+				state.FilterBypass = false
+				state.FilterAttr = `filter="url(#opt-mb-blur)"`
+			}
+			pad := math.Max(120, math.Max(state.Blur, math.Max(effOpt.MBInt, effOpt.MBEndInt))*3.5)
+			state.Defs = fmt.Sprintf(`<filter id="opt-mb-blur" filterUnits="userSpaceOnUse" x="%.0f" y="%.0f" width="%.0f" height="%.0f"><feGaussianBlur id="opt-mb-fe-blur" stdDeviation="%.2f 0" /></filter>`,
+				-pad, -pad, canvasW+pad*2, canvasH+pad*2, state.Blur)
+
+		case "chromatic-aberration":
+			var velOff float64
+			if !camState.IsHolding && camState.SpeedPxPerSec >= 1.0 {
+				peakOff := math.Max(effOpt.CAOffset, effOpt.CAEndOffset)
+				if peakOff <= 0 {
+					peakOff = 10.0
+				}
+				velOff = math.Min(40.0, normSpeed*peakOff*gain*1.35)
+			}
+			ang := state.CAAngle
+			if coord.AutoDirection && camState.SpeedPxPerSec >= 1.0 {
+				ang = camState.MotionAngleDeg
+			}
+			rad := ang * (math.Pi / 180.0)
+			dx := velOff * math.Cos(rad)
+			dy := velOff * math.Sin(rad)
+			state.CAOffset = math.Round(velOff*100) / 100
+			state.CAAngle = math.Round(ang*100) / 100
+			state.Angle = state.CAAngle
+			state.CADX = math.Round(dx*100) / 100
+			state.CADY = math.Round(dy*100) / 100
+			state.FilterBypass = state.CAOffset < 0.05
+			if state.FilterBypass {
+				state.FilterAttr = ""
+			} else {
+				state.FilterAttr = `filter="url(#opt-chroma)"`
+			}
+			state.Defs = fmt.Sprintf(`<filter id="opt-chroma" filterUnits="userSpaceOnUse" x="-64" y="-64" width="%.0f" height="%.0f" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0.80 0.25 0.15 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="opt-ca-r-off" in="r" dx="%.2f" dy="%.2f" result="ro"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0.12 0.82 0.12 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0.15 0.25 0.80 0 0  0 0 0 1 0" result="b"/><feOffset id="opt-ca-b-off" in="b" dx="%.2f" dy="%.2f" result="bo"/><feBlend mode="screen" in="ro" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="bo"/></filter>`,
+				canvasW+128, canvasH+128, state.CADX, state.CADY, -state.CADX, -state.CADY)
+		}
+	}
+
+	return state
+}
+
 // EvaluateOpticalAtTime preserves backward compatibility with 4-return callers while delegating to EvaluateOpticalStateAtTime.
 func EvaluateOpticalAtTime(opt OpticalConfig, timeSec, camDur float64, camLoop string, easeFn func(p float64) float64) (blur float64, filterAttr, defs string, isActive bool) {
 	st := EvaluateOpticalStateAtTime(opt, timeSec, camDur, camLoop, 1280, 720, easeFn)

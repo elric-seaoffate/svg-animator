@@ -51,23 +51,65 @@ type CanvasConfig struct {
 	BgTransparent bool    `json:"bgTransparent,omitempty"`
 }
 
-// CameraConfig defines 2D/3D viewport motion parameters.
+// CameraStop defines an ordered camera framing stop for a multi-stop camera journey (`motion: "multi-stop"`).
+type CameraStop struct {
+	ID             string  `json:"id,omitempty"`
+	Name           string  `json:"name,omitempty"`
+	TargetType     string  `json:"targetType,omitempty"` // "coords" (default), "node", "group", "lite", "image"
+	TargetID       string  `json:"targetId,omitempty"`
+	X              float64 `json:"x"`
+	Y              float64 `json:"y"`
+	OffsetX        float64 `json:"offsetX,omitempty"`
+	OffsetY        float64 `json:"offsetY,omitempty"`
+	Zoom           float64 `json:"zoom"`
+	Roll           float64 `json:"roll,omitempty"`
+	TravelDuration float64 `json:"travelDur"`
+	HoldDuration   float64 `json:"holdDur"`
+	Easing         string  `json:"easing,omitempty"`
+	TargetMissing  bool    `json:"targetMissing,omitempty"`
+}
+
+// CameraConfig defines 2D/3D viewport motion parameters (Stage 18-M2 Extended Camera Rig).
 type CameraConfig struct {
-	Motion        string  `json:"motion"` // "static", "ken-burns", "handheld-drift", "perspective-tilt"
-	Duration      float64 `json:"camDuration"`
-	Loop          string  `json:"camLoop"` // "loop", "pingpong", "once"
-	StartX        float64 `json:"startX"`
-	StartY        float64 `json:"startY"`
-	StartZoom     float64 `json:"startZoom"`
-	EndX          float64 `json:"endX"`
-	EndY          float64 `json:"endY"`
-	EndZoom       float64 `json:"endZoom"`
-	Sway          float64 `json:"sway"`
-	Breathe       float64 `json:"breathe"`
-	TiltX         float64 `json:"tiltX"`
-	TiltY         float64 `json:"tiltY"`
-	BgColor       string  `json:"bgColor,omitempty"`
-	BgTransparent bool    `json:"bgTransparent,omitempty"`
+	Motion        string       `json:"motion"` // "static", "ken-burns", "pan", "whip-pan", "push-in", "pull-back", "tracking", "reveal", "camera-roll", "camera-shake", "handheld-drift", "perspective-tilt", "multi-stop"
+	Mode          string       `json:"mode,omitempty"` // "static" | "animated" (used by perspective-tilt)
+	StartDelay    float64      `json:"startDelay,omitempty"`
+	Duration      float64      `json:"camDuration"`
+	HoldStart     float64      `json:"holdStart,omitempty"`
+	HoldEnd       float64      `json:"holdEnd,omitempty"`
+	Loop          string       `json:"camLoop"` // "loop", "pingpong", "once"
+	Easing        string       `json:"easing,omitempty"`
+	ClampToCanvas *bool        `json:"clampToCanvas,omitempty"` // Prevent Overscan (default true for photo/legacy modes unless explicitly false)
+	StartX        float64      `json:"startX"`
+	StartY        float64      `json:"startY"`
+	StartZoom     float64      `json:"startZoom"`
+	EndX          float64      `json:"endX"`
+	EndY          float64      `json:"endY"`
+	EndZoom       float64      `json:"endZoom"`
+	StartRoll     float64      `json:"startRoll,omitempty"`
+	EndRoll       float64      `json:"endRoll,omitempty"`
+	Sway          float64      `json:"sway"`
+	Breathe       float64      `json:"breathe"`
+	TiltX         float64      `json:"tiltX"`
+	TiltY         float64      `json:"tiltY"`
+	EndTiltX      float64      `json:"endTiltX,omitempty"`
+	EndTiltY      float64      `json:"endTiltY,omitempty"`
+	ShakeIntensity float64     `json:"shakeIntensity,omitempty"` // 0 .. 5%
+	ShakeFreq     float64      `json:"shakeFreq,omitempty"`      // 1 .. 25 Hz
+	ShakeEnvelope string       `json:"shakeEnvelope,omitempty"`  // "continuous", "decay", "peak"
+	TrackTargetType string     `json:"trackTargetType,omitempty"` // "coords", "node", "group", "lite", "image"
+	TrackTargetID string       `json:"trackTargetId,omitempty"`
+	Stops         []CameraStop `json:"stops,omitempty"` // 2..16 ordered camera stops for multi-stop journeys
+	BgColor       string       `json:"bgColor,omitempty"`
+	BgTransparent bool         `json:"bgTransparent,omitempty"`
+}
+
+// EffectiveClampToCanvas returns whether Prevent Overscan clamping is active.
+func (c CameraConfig) EffectiveClampToCanvas() bool {
+	if c.ClampToCanvas != nil {
+		return *c.ClampToCanvas
+	}
+	return true
 }
 
 // UnmarshalJSON supports both camDuration/duration and camLoop/loop aliases.
@@ -272,11 +314,12 @@ type Node struct {
 	Opacity     float64  `json:"opacity"`
 	Animation   string   `json:"animation,omitempty"` // "none", "pulse-border", "float", "fade-in", "scale-in", "slide-up"
 	Anim        string   `json:"anim,omitempty"`      // Legacy JS alias
-	AnimDur     float64  `json:"animDur,omitempty"`   // Duration in seconds for node animation (0 = family default)
-	AnimDelay   float64  `json:"animDelay,omitempty"` // Start delay in seconds for node animation (0..60)
-	Play        *bool    `json:"play,omitempty"`      // Start or stop animation playback (default true)
-	Visible     *bool    `json:"visible,omitempty"`
-	Locked      bool     `json:"locked"`
+	AnimDur       float64  `json:"animDur,omitempty"`       // Duration in seconds for node animation (0 = family default)
+	AnimDelay     float64  `json:"animDelay,omitempty"`     // Start delay in seconds for node animation (0..60)
+	Play          *bool    `json:"play,omitempty"`          // Start or stop animation playback (default true)
+	PinToViewport bool     `json:"pinToViewport,omitempty"` // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
+	Visible       *bool    `json:"visible,omitempty"`
+	Locked        bool     `json:"locked"`
 }
 
 func (n Node) IsPlaying() bool {
@@ -503,6 +546,7 @@ type Image struct {
 	ActiveCropVersionID string         `json:"activeCropVersionId,omitempty"` // ID of currently active crop version
 	Clip                *ImageClip     `json:"clip,omitempty"` // Non-destructive object-local clipping boundary
 	Opacity             float64        `json:"opacity"`
+	PinToViewport       bool           `json:"pinToViewport,omitempty"` // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
 	Visible             *bool          `json:"visible,omitempty"`
 	Locked              bool           `json:"locked"`
 	Metadata            map[string]any `json:"metadata,omitempty"` // Extension metadata
@@ -692,6 +736,7 @@ type LiteEffect struct {
 	TypeMode            string               `json:"typeMode,omitempty"`            // text-lite typewriter sequence ("once", "hold", "delete", "delete-forward")
 	TypeRepeat          *bool                `json:"typeRepeat,omitempty"`          // text-lite repeat complete typewriter sequence
 	Play                *bool                `json:"play,omitempty"`                // start or stop animation playback independent of playbackMode (default true)
+	PinToViewport       bool                 `json:"pinToViewport,omitempty"`       // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
 	Visible             *bool                `json:"visible,omitempty"`
 	Locked              bool                 `json:"locked"`
 }

@@ -51,6 +51,7 @@ type Group struct {
 	ParentGroupID    StringID               `json:"parentGroupId,omitempty"`    // Optional parent group/component ID for nested composition
 	Members          []GroupMember          `json:"members"`
 	Mappings         []GroupPropertyMapping `json:"mappings,omitempty"`
+	PinToViewport    bool                   `json:"pinToViewport,omitempty"` // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
 	Visible          *bool                  `json:"visible,omitempty"`
 	Locked           bool                   `json:"locked,omitempty"`
 	Metadata         map[string]any         `json:"metadata,omitempty"` // Forward-compatible extension metadata
@@ -323,6 +324,47 @@ func (s *Scene) RemoveGroupMembers(groupID StringID, membersToRemove []GroupMemb
 	s.revision++
 
 	return grp, false, nil
+}
+
+// SetGroupPinToViewport sets or clears PinToViewport on a group and synchronizes its members
+// so the entire group renders cohesively inside #scene-hud-layer when pinned.
+func (s *Scene) SetGroupPinToViewport(groupID StringID, pinned bool) (Group, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	grp, exists := s.groups[groupID]
+	if !exists {
+		return Group{}, fmt.Errorf("group not found: %s", groupID)
+	}
+	if grp.IsLocked() {
+		return Group{}, fmt.Errorf("cannot modify locked group: %s", groupID)
+	}
+
+	grp.PinToViewport = pinned
+	s.groups[groupID] = grp
+
+	for _, m := range grp.Members {
+		switch m.Type {
+		case SelectionNode:
+			if n, ok := s.nodes[m.ID]; ok {
+				n.PinToViewport = pinned
+				s.nodes[m.ID] = n
+			}
+		case SelectionImage:
+			if img, ok := s.images[m.ID]; ok {
+				img.PinToViewport = pinned
+				s.images[m.ID] = img
+			}
+		case SelectionLite:
+			if le, ok := s.liteEffects[m.ID]; ok {
+				le.PinToViewport = pinned
+				s.liteEffects[m.ID] = le
+			}
+		}
+	}
+
+	s.revision++
+	return DeepCopyGroup(grp), nil
 }
 
 // RenameGroup updates the display name of a group.

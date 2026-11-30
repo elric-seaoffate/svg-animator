@@ -1509,6 +1509,9 @@ func (s *Scene) UpdateLiteEffect(id StringID, patch map[string]any) (LiteEffect,
 	if v, ok := patch["play"].(bool); ok {
 		existing.Play = &v
 	}
+	if v, ok := patch["pinToViewport"].(bool); ok {
+		existing.PinToViewport = v
+	}
 	if existing.Kind == "gauge-lite" || existing.Kind == "oscilloscope-lite" || existing.Kind == "text-lite" {
 		applyLiteEffectDefaults(&existing)
 	}

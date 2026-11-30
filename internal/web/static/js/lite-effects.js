@@ -422,6 +422,7 @@ window.LiteEffects = {
       lockOnOff: isText ? false : undefined,
       typeMode: isText ? 'hold' : undefined,
       typeRepeat: isText ? false : undefined,
+      pinToViewport: false,
       visible: true
     }, initialProps);
 
@@ -1029,12 +1030,13 @@ window.LiteEffects = {
     const { cx, cy, x, y, w, h, rx, ry, cr, rot } = this._resolveGeometry(le);
     const nameAttr = le.name ? ` data-semantic-name="${this.escapeXML(le.name)}"` : '';
     const playAttr = le.play === false ? ' data-lite-play="false" data-play-animation="false"' : '';
+    const pinAttr = le.pinToViewport ? ' data-pin-to-viewport="true"' : '';
     const visAttr = isHidden ? ' visibility="hidden" data-lite-visible="false"' : '';
     const visStyle = isHidden ? 'visibility:hidden;' : '';
     const rotAttr = (rot && Math.abs(rot) > 0.001) ? ` transform="rotate(${Number(rot.toFixed(2))}, ${cx.toFixed(2)}, ${cy.toFixed(2)})"` : '';
     const startDelay = Math.max(0, Math.min(60, Number(le.delay) || 0));
     const delayAttr = startDelay > 0 ? ` data-lite-delay="${Number(startDelay.toFixed(3))}"` : '';
-    const baseAttrs = `id="lite-${le.id}" class="diagram-lite-instance" data-lite-id="${le.id}" data-lite-kind="${this.escapeXML(le.kind)}" data-semantic-target="lite-${le.id}"${nameAttr}${playAttr}${delayAttr}${visAttr}${rotAttr}`;
+    const baseAttrs = `id="lite-${le.id}" class="diagram-lite-instance" data-lite-id="${le.id}" data-lite-kind="${this.escapeXML(le.kind)}" data-semantic-target="lite-${le.id}"${nameAttr}${playAttr}${pinAttr}${delayAttr}${visAttr}${rotAttr}`;
 
     if (le.kind === 'perimeter-tracer') {
       const segs = Math.max(1, Math.min(16, Number(le.segments) || 2));
@@ -2408,6 +2410,7 @@ window.LiteEffects = {
     bindField('liteRepeatChk', 'repeat', false, true);
     bindPair('liteFlashRepeatInterval', 'repeatInterval');
     bindField('liteVisibleChk', 'visible', false, true);
+    bindField('litePinToViewportChk', 'pinToViewport', false, true);
 
     // Flow Lite inspector bindings
     const bindFlowActivePt = (srcId, dstId) => {
@@ -3110,6 +3113,7 @@ window.LiteEffects = {
     setChk('liteRepeatChk', le.repeat);
     setPair('liteFlashRepeatInterval', le.repeatInterval || 2.0);
     setChk('liteVisibleChk', le.visible !== false);
+    setChk('litePinToViewportChk', Boolean(le.pinToViewport));
     setChk('litePlayChk', le.play !== false);
     setPair('liteDelay', le.delay || 0);
 

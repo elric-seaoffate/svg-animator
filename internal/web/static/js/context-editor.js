@@ -383,6 +383,7 @@ window.FloatingPropertiesEditor = {
           timingGrp.style.display = animVal !== 'none' ? 'block' : 'none';
         }
         this._setChk('fctx-nodePlayChk', node.play !== false);
+        this._setChk('fctx-nodePinToViewportChk', Boolean(node.pinToViewport));
         const defDur = (window.DiagramNodes && typeof window.DiagramNodes.getDefaultAnimDuration === 'function')
           ? window.DiagramNodes.getDefaultAnimDuration(animVal)
           : (animVal === 'pulse-border' ? 2.6 : (animVal === 'float' ? 3.2 : 1.2));
@@ -532,6 +533,7 @@ window.FloatingPropertiesEditor = {
         this._setVal('fctx-liteColorPicker', le.color || '#38bdf8');
         this._setPair('fctx-liteOpacity', le.opacity !== undefined ? le.opacity : 0.9);
         this._setChk('fctx-litePlayChk', le.play !== false);
+        this._setChk('fctx-litePinToViewportChk', Boolean(le.pinToViewport));
         this._setPair('fctx-liteDelay', le.delay || 0);
         const fctxStartDelayRow = document.getElementById('fctx-liteStartDelayRow');
         if (fctxStartDelayRow) {
@@ -822,6 +824,7 @@ window.FloatingPropertiesEditor = {
         this._setPair('fctx-imageWidth', img.width || 200);
         this._setPair('fctx-imageHeight', img.height || 150);
         this._setChk('fctx-imageLockAspect', img.maintainAspectRatio !== false);
+        this._setChk('fctx-imagePinToViewportChk', Boolean(img.pinToViewport));
         this._setPair('fctx-imageOpacity', img.opacity !== undefined ? img.opacity : 1.0);
         const fctxResetCrop = document.getElementById('fctx-btnResetCrop');
         if (fctxResetCrop) {
@@ -837,6 +840,7 @@ window.FloatingPropertiesEditor = {
           titleEl.textContent = 'Group: ' + (grp.name || grp.id);
         }
         this._setVal('fctx-groupNameInput', grp.name || '');
+        this._setChk('fctx-groupPinToViewportChk', Boolean(grp.pinToViewport));
         const memberCountEl = document.getElementById('fctx-groupMemberCount');
         const members = Array.isArray(grp.members) ? grp.members : [];
         if (memberCountEl) {
@@ -1002,6 +1006,7 @@ window.FloatingPropertiesEditor = {
         anim: ['nodeAnimSelect'],
         animation: ['nodeAnimSelect'],
         play: ['nodePlayChk'],
+        pinToViewport: ['nodePinToViewportChk'],
         animDur: ['nodeAnimDurSlider', 'nodeAnimDurNum'],
         animDelay: ['nodeAnimDelaySlider', 'nodeAnimDelayNum']
       },
@@ -1240,6 +1245,18 @@ window.FloatingPropertiesEditor = {
         if (window.DiagramNodes && typeof window.DiagramNodes.updateActive === 'function') {
           window.DiagramNodes.updateActive('play', !!e.target.checked);
           this._syncSidebar('node', 'play', !!e.target.checked);
+        }
+        if (window.AppCoordinator) window.AppCoordinator.recordHistoryImmediate();
+      });
+    }
+
+    const fctxNodePinChk = document.getElementById('fctx-nodePinToViewportChk');
+    if (fctxNodePinChk) {
+      fctxNodePinChk.addEventListener('change', (e) => {
+        if (this._isSyncing || this.activeType !== 'node') return;
+        if (window.DiagramNodes && typeof window.DiagramNodes.updateActive === 'function') {
+          window.DiagramNodes.updateActive('pinToViewport', !!e.target.checked);
+          this._syncSidebar('node', 'pinToViewport', !!e.target.checked);
         }
         if (window.AppCoordinator) window.AppCoordinator.recordHistoryImmediate();
       });
@@ -1757,6 +1774,7 @@ window.FloatingPropertiesEditor = {
     bindLiteSimple('fctx-liteVariantSelect', 'variant', 'change');
     bindLiteSimple('fctx-liteColorPicker', 'color', 'input');
     bindLiteSimple('fctx-litePlayChk', 'play', 'change', true);
+    bindLiteSimple('fctx-litePinToViewportChk', 'pinToViewport', 'change', true);
     bindLiteSimple('fctx-liteLockAspectChk', 'maintainAspectRatio', 'change', true);
     bindLiteSimple('fctx-liteShowGuideChk', 'showGuide', 'change', true);
     const fctxRatioPreset = document.getElementById('fctx-liteRatioPresetSelect');
@@ -1929,6 +1947,25 @@ window.FloatingPropertiesEditor = {
       grpNameInput.addEventListener('input', (e) => {
         if (this.activeType === 'group' && this.activeId && window.AppCoordinator) {
           window.AppCoordinator.renameSelectedGroup(e.target.value);
+        }
+      });
+    }
+
+    const fctxGroupPinChk = document.getElementById('fctx-groupPinToViewportChk');
+    if (fctxGroupPinChk) {
+      fctxGroupPinChk.addEventListener('change', (e) => {
+        if (this._isSyncing || this.activeType !== 'group' || !this.activeId) return;
+        const pinned = Boolean(e.target.checked);
+        if (window.EngineBridge && typeof window.EngineBridge.setGroupPinToViewport === 'function') {
+          window.EngineBridge.setGroupPinToViewport(this.activeId, pinned);
+        } else if (window.ObjectGroups && typeof window.ObjectGroups.setPinToViewport === 'function') {
+          window.ObjectGroups.setPinToViewport(this.activeId, pinned);
+        }
+        const sideGrpPin = document.getElementById('groupPinToViewportChk');
+        if (sideGrpPin) sideGrpPin.checked = pinned;
+        if (window.AppCoordinator) {
+          window.AppCoordinator.requestRender();
+          window.AppCoordinator.recordHistoryImmediate();
         }
       });
     }
@@ -2175,6 +2212,25 @@ window.FloatingPropertiesEditor = {
           window.ImageObjects.updateImage(this.activeId, { maintainAspectRatio: e.target.checked });
         } else if (window.EngineBridge && typeof window.EngineBridge.updateImage === 'function' && window.EngineBridge.isReady()) {
           window.EngineBridge.updateImage(this.activeId, { maintainAspectRatio: e.target.checked });
+        }
+      });
+    }
+
+    const imgPinChk = document.getElementById('fctx-imagePinToViewportChk');
+    if (imgPinChk) {
+      imgPinChk.addEventListener('change', (e) => {
+        if (this._isSyncing || this.activeType !== 'image') return;
+        const pinned = Boolean(e.target.checked);
+        if (window.ImageObjects && typeof window.ImageObjects.updateImage === 'function') {
+          window.ImageObjects.updateImage(this.activeId, { pinToViewport: pinned });
+        } else if (window.EngineBridge && typeof window.EngineBridge.updateImage === 'function' && window.EngineBridge.isReady()) {
+          window.EngineBridge.updateImage(this.activeId, { pinToViewport: pinned });
+        }
+        const sideImgPin = document.getElementById('imagePinToViewportChk');
+        if (sideImgPin) sideImgPin.checked = pinned;
+        if (window.AppCoordinator) {
+          window.AppCoordinator.requestRender();
+          window.AppCoordinator.recordHistoryImmediate();
         }
       });
     }

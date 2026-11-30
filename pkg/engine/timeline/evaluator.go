@@ -48,16 +48,30 @@ type RippleFrameUpdate struct {
 	Waves   []RippleWaveUpdate `json:"waves,omitempty"`
 }
 
-// CameraFrameUpdate holds the animated viewport transform at time T.
+// CameraFrameUpdate holds the animated viewport transform and evaluated Stage 18-M2 camera rig state at time T.
 type CameraFrameUpdate struct {
-	Motion     string  `json:"motion"`
-	Scale      float64 `json:"scale"`
-	TranslateX float64 `json:"translateX"`
-	TranslateY float64 `json:"translateY"`
-	RotateX    float64 `json:"rotateX"`
-	RotateY    float64 `json:"rotateY"`
-	Transform  string  `json:"transform"`
-	Stage3D    string  `json:"stage3d,omitempty"`
+	Motion          string             `json:"motion"`
+	Mode            string             `json:"mode,omitempty"`
+	Progress        float64            `json:"progress"`
+	RawProgress     float64            `json:"rawProgress"`
+	FocalX          float64            `json:"focalX"`
+	FocalY          float64            `json:"focalY"`
+	Scale           float64            `json:"scale"`
+	Roll            float64            `json:"roll"`
+	TranslateX      float64            `json:"translateX"`
+	TranslateY      float64            `json:"translateY"`
+	RotateX         float64            `json:"rotateX"`
+	RotateY         float64            `json:"rotateY"`
+	Transform       string             `json:"transform"`
+	Stage3D         string             `json:"stage3d,omitempty"`
+	VelocityX       float64            `json:"velocityX"`
+	VelocityY       float64            `json:"velocityY"`
+	SpeedPxPerSec   float64            `json:"speedPxPerSec"`
+	MotionAngleDeg  float64            `json:"motionAngleDeg"`
+	ActiveStopIndex int                `json:"activeStopIndex"`
+	IsHolding       bool               `json:"isHolding"`
+	TargetMissing   bool               `json:"targetMissing"`
+	ResolvedStops   []scene.CameraStop `json:"resolvedStops,omitempty"`
 }
 
 // OpticalFrameUpdate holds the animated optical state across all 7 Stage 18-M1 optical shaders at time T.
@@ -323,38 +337,51 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 
 	// 4. Evaluate Camera Rig
 	cam := snap.Camera
-	cDur := cam.Duration
-	if cDur <= 0 {
-		cDur = dur
+	if cam.Duration <= 0 {
+		cam.Duration = dur
+	}
+	if cam.Loop == "" {
+		cam.Loop = "once"
 	}
 	cLoop := cam.Loop
-	if cLoop == "" {
-		cLoop = "once"
-	}
 	easeCam := func(p float64) float64 {
 		if cLoop == "pingpong" {
 			return SolveCubicBezier(0.42, 0, 0.58, 1, p)
 		}
 		return SolveCubicBezier(0.37, 0, 0.63, 1, p)
 	}
-	camTx, camTy, camScale, _, camTStr, stage3d := scene.EvaluateCameraAtTime(cam, timeSec, width, height, easeCam)
+	camState := scene.EvaluateCameraStateAtTime(cam, s, timeSec, width, height, easeCam)
 	res.Camera = CameraFrameUpdate{
-		Motion:     cam.Motion,
-		Scale:      math.Round(camScale*1000) / 1000,
-		TranslateX: math.Round(camTx*100) / 100,
-		TranslateY: math.Round(camTy*100) / 100,
-		RotateX:    cam.TiltX,
-		RotateY:    cam.TiltY,
-		Transform:  camTStr,
-		Stage3D:    stage3d,
+		Motion:          camState.Motion,
+		Mode:            camState.Mode,
+		Progress:        camState.Progress,
+		RawProgress:     camState.RawProgress,
+		FocalX:          camState.FocalX,
+		FocalY:          camState.FocalY,
+		Scale:           math.Round(camState.Scale*1000) / 1000,
+		Roll:            camState.Roll,
+		TranslateX:      math.Round(camState.TranslateX*100) / 100,
+		TranslateY:      math.Round(camState.TranslateY*100) / 100,
+		RotateX:         camState.RotateX,
+		RotateY:         camState.RotateY,
+		Transform:       camState.Transform,
+		Stage3D:         camState.Stage3D,
+		VelocityX:       camState.VelocityX,
+		VelocityY:       camState.VelocityY,
+		SpeedPxPerSec:   camState.SpeedPxPerSec,
+		MotionAngleDeg:  camState.MotionAngleDeg,
+		ActiveStopIndex: camState.ActiveStopIndex,
+		IsHolding:       camState.IsHolding,
+		TargetMissing:   camState.TargetMissing,
+		ResolvedStops:   camState.ResolvedStops,
 	}
 
-	// 5. Evaluate Optics
+	// 5. Evaluate Optics (with Stage 18-M2 Camera Rig coordination when enabled)
 	opt := snap.Optical
 	easeOpt := func(p float64) float64 {
 		return SolveCubicBezier(0.42, 0, 0.58, 1, p)
 	}
-	res.Optical = scene.EvaluateOpticalStateAtTime(opt, timeSec, cDur, cLoop, width, height, easeOpt)
+	res.Optical = scene.EvaluateCoordinatedOpticalStateAtTime(opt, cam, camState, s, timeSec, width, height, easeOpt)
 
 	// 6. Evaluate Frame
 	frm := snap.Frame

@@ -6044,9 +6044,18 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (typeof placement === 'string' && placement.startsWith('cam-stop:')) {
+      const stopIdx = parseInt(placement.split(':')[1], 10);
+      if (!isNaN(stopIdx) && typeof updateCamStopCoordinateFromStage === 'function') {
+        updateCamStopCoordinateFromStage(stopIdx, x, y);
+        return;
+      }
+    }
+
     const camSel = document.getElementById('cameraMotionSelect');
     const mode = camSel ? camSel.value : 'static';
-    if (mode === 'ken-burns') {
+    const twoPointModes = ['ken-burns', 'pan', 'push-in', 'pull-back', 'whip-pan', 'tracking', 'reveal', 'camera-roll', 'camera-shake'];
+    if (twoPointModes.includes(mode)) {
       if (placement === 'start') {
         syncVal('startX', x);
         syncVal('startY', y);
@@ -6295,25 +6304,801 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  function syncCameraPanelVisibility(v) {
-    document.getElementById('panel-cam-static').style.display = v === 'static' ? 'block' : 'none';
-    document.getElementById('panel-cam-kenburns').style.display = v === 'ken-burns' ? 'block' : 'none';
-    document.getElementById('panel-cam-handheld').style.display = v === 'handheld-drift' ? 'block' : 'none';
-    document.getElementById('panel-cam-perspective').style.display = v === 'perspective-tilt' ? 'block' : 'none';
-    const timingBox = document.getElementById('panel-cam-timing');
-    if (timingBox) {
-      timingBox.style.display = (v === 'ken-burns' || v === 'handheld-drift') ? 'block' : 'none';
+  function getCamStopsArray() {
+    const inp = document.getElementById('camStopsJsonInput');
+    if (!inp || !inp.value) return [];
+    try {
+      const parsed = JSON.parse(inp.value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
     }
   }
+
+  function setCamStopsArray(stopsArr, shouldRecord = true) {
+    const clean = Array.isArray(stopsArr) ? stopsArr.slice(0, 16) : [];
+    const jsonStr = JSON.stringify(clean);
+    const inp = document.getElementById('camStopsJsonInput');
+    if (inp) inp.value = jsonStr;
+    if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+      window.SceneState.setControl('camStopsJsonInput', jsonStr);
+    }
+    renderCamStopsUI();
+    render();
+    if (shouldRecord) recordDebounced();
+  }
+
+  function updateCamStopCoordinateFromStage(stopIdx, xPct, yPct) {
+    const stops = getCamStopsArray();
+    if (!stops[stopIdx]) return;
+    stops[stopIdx].targetType = 'coords';
+    stops[stopIdx].targetId = '';
+    stops[stopIdx].x = Math.round(xPct * 10) / 10;
+    stops[stopIdx].y = Math.round(yPct * 10) / 10;
+    stops[stopIdx].offsetX = 0;
+    stops[stopIdx].offsetY = 0;
+    setCamStopsArray(stops, false);
+  }
+
+  function collectSceneTargetOptions() {
+    const opts = [{ value: 'coords:', label: 'Scene Coordinates (X / Y %)' }];
+    const nodes = window.DiagramNodes && typeof window.DiagramNodes.getAllNodes === 'function' ? window.DiagramNodes.getAllNodes() : [];
+    nodes.forEach((n) => {
+      opts.push({
+        value: `node:${n.id}`,
+        label: `Node #${n.id}${n.name ? ' — ' + n.name : (n.text ? ' — ' + n.text : '')}`,
+        x: Number(n.x) || 50,
+        y: Number(n.y) || 50
+      });
+    });
+    const groups = (window.ObjectGroups && typeof window.ObjectGroups.getAll === 'function')
+      ? window.ObjectGroups.getAll()
+      : (window.EngineBridge && typeof window.EngineBridge.listGroups === 'function' ? (window.EngineBridge.listGroups() || []) : []);
+    (groups || []).forEach((g) => {
+      opts.push({
+        value: `group:${g.id}`,
+        label: `Group ${g.id}${g.name && g.name !== g.id ? ' — ' + g.name : ''}`
+      });
+    });
+    const lites = window.LiteEffects && Array.isArray(window.LiteEffects.list) ? window.LiteEffects.list : [];
+    lites.forEach((le) => {
+      opts.push({
+        value: `lite:${le.id}`,
+        label: `Lite ${le.id}${le.name ? ' — ' + le.name : ' (' + le.kind + ')'}`
+      });
+    });
+    const images = window.ImageObjects && typeof window.ImageObjects.getAll === 'function' ? window.ImageObjects.getAll() : [];
+    images.forEach((im) => {
+      opts.push({
+        value: `image:${im.id}`,
+        label: `Image ${im.id}${im.name ? ' — ' + im.name : ''}`,
+        x: Number(im.x) || 50,
+        y: Number(im.y) || 50
+      });
+    });
+    const glows = window.Glows && typeof window.Glows.getAllGlows === 'function' ? window.Glows.getAllGlows() : [];
+    glows.forEach((gl) => {
+      opts.push({
+        value: `glow:${gl.id}`,
+        label: `Glow #${gl.id}${gl.name ? ' — ' + gl.name : ''}`,
+        x: Number(gl.x) || 50,
+        y: Number(gl.y) || 50
+      });
+    });
+    const ripples = window.Ripples && typeof window.Ripples.getAllRipples === 'function' ? window.Ripples.getAllRipples() : [];
+    ripples.forEach((rp) => {
+      opts.push({
+        value: `ripple:${rp.id}`,
+        label: `Ripple #${rp.id}${rp.name ? ' — ' + rp.name : ''}`,
+        x: Number(rp.x) || 50,
+        y: Number(rp.y) || 50
+      });
+    });
+    return opts;
+  }
+
+  function populateCameraAndOpticalTargetSelects() {
+    const targetOpts = collectSceneTargetOptions();
+    const camSel = document.getElementById('camTrackTargetSelect');
+    const missingBanner = document.getElementById('camTargetMissingBanner');
+    if (camSel) {
+      const curVal = (window.SceneState && window.SceneState.controls && window.SceneState.controls.camTrackTargetSelect) || camSel.value || 'coords:';
+      camSel.innerHTML = '';
+      let found = false;
+      targetOpts.forEach((o) => {
+        const optEl = document.createElement('option');
+        optEl.value = o.value;
+        optEl.textContent = o.label;
+        if (o.value === curVal) {
+          optEl.selected = true;
+          found = true;
+        }
+        camSel.appendChild(optEl);
+      });
+      if (!found && curVal && curVal !== 'coords:') {
+        const missingOpt = document.createElement('option');
+        missingOpt.value = curVal;
+        missingOpt.textContent = `⚠️ Missing Target (${curVal}) — Using Saved Position`;
+        missingOpt.selected = true;
+        camSel.appendChild(missingOpt);
+        if (missingBanner) missingBanner.style.display = 'block';
+      } else {
+        if (missingBanner) missingBanner.style.display = 'none';
+      }
+    }
+
+    const optTargetSel = document.getElementById('optCoordTargetSelect');
+    if (optTargetSel) {
+      const curVal = (window.SceneState && window.SceneState.controls && window.SceneState.controls.optCoordTargetSelect) || optTargetSel.value || 'camera-target:';
+      optTargetSel.innerHTML = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = 'camera-target:';
+      defOpt.textContent = 'Active Camera Target';
+      optTargetSel.appendChild(defOpt);
+      targetOpts.slice(1).forEach((o) => {
+        const optEl = document.createElement('option');
+        optEl.value = o.value;
+        optEl.textContent = o.label;
+        if (o.value === curVal) optEl.selected = true;
+        optTargetSel.appendChild(optEl);
+      });
+    }
+  }
+
+  function ensureDefaultCamStops() {
+    const cur = getCamStopsArray();
+    if (cur.length >= 2) return cur;
+    const defStops = [
+      {
+        id: 'stop-1',
+        name: 'Overview',
+        targetType: 'coords',
+        targetId: '',
+        x: parseFloat(document.getElementById('startXSlider')?.value) || 30,
+        y: parseFloat(document.getElementById('startYSlider')?.value) || 40,
+        offsetX: 0,
+        offsetY: 0,
+        zoom: parseFloat(document.getElementById('startXZoomSlider')?.value) || 1.0,
+        roll: 0,
+        travelDur: 0,
+        holdDur: 0.6,
+        easing: 'ease-in-out'
+      },
+      {
+        id: 'stop-2',
+        name: 'Detail A',
+        targetType: 'coords',
+        targetId: '',
+        x: parseFloat(document.getElementById('endXSlider')?.value) || 68,
+        y: parseFloat(document.getElementById('endYSlider')?.value) || 55,
+        offsetX: 0,
+        offsetY: 0,
+        zoom: parseFloat(document.getElementById('endXZoomSlider')?.value) || 1.5,
+        roll: 0,
+        travelDur: 1.8,
+        holdDur: 0.8,
+        easing: 'ease-in-out'
+      }
+    ];
+    const jsonStr = JSON.stringify(defStops);
+    const inp = document.getElementById('camStopsJsonInput');
+    if (inp) inp.value = jsonStr;
+    if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+      window.SceneState.setControl('camStopsJsonInput', jsonStr);
+    }
+    return defStops;
+  }
+
+  function renderCamStopsUI() {
+    const listEl = document.getElementById('camStopsListContainer');
+    const badgeEl = document.getElementById('camStopsCountBadge');
+    const addBtn = document.getElementById('btnAddCamStop');
+    if (!listEl) return;
+    const stops = getCamStopsArray();
+    if (badgeEl) badgeEl.textContent = String(stops.length);
+    if (addBtn) addBtn.disabled = stops.length >= 16;
+    listEl.innerHTML = '';
+
+    const targetOpts = collectSceneTargetOptions();
+    const circledDigits = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯'];
+
+    stops.forEach((st, idx) => {
+      const card = document.createElement('div');
+      card.className = 'cam-stop-card';
+      card.style.cssText = 'background: #161b22; border: 1px solid rgba(163, 113, 247, 0.35); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;';
+
+      // Header row: Badge + Editable Name + Reorder Up/Down + Delete
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 5px;';
+
+      const leftHdr = document.createElement('div');
+      leftHdr.style.cssText = 'display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0;';
+      const numBadge = document.createElement('span');
+      numBadge.style.cssText = 'font-size: 0.78rem; font-weight: 700; color: #d2a8ff;';
+      numBadge.textContent = circledDigits[idx] || `#${idx + 1}`;
+      const nameInp = document.createElement('input');
+      nameInp.type = 'text';
+      nameInp.className = 'cam-stop-name-input';
+      nameInp.value = st.name || `Stop ${idx + 1}`;
+      nameInp.placeholder = `Stop ${idx + 1}`;
+      nameInp.style.cssText = 'flex: 1; min-width: 0; font-size: 0.72rem; padding: 2px 5px; background: #0d1117; border: 1px solid #30363d; border-radius: 4px; color: #e6edf3; font-weight: 600;';
+      nameInp.addEventListener('change', () => {
+        const next = getCamStopsArray();
+        if (next[idx]) {
+          next[idx].name = nameInp.value.trim() || `Stop ${idx + 1}`;
+          setCamStopsArray(next, true);
+        }
+      });
+      leftHdr.appendChild(numBadge);
+      leftHdr.appendChild(nameInp);
+
+      const actHdr = document.createElement('div');
+      actHdr.style.cssText = 'display: flex; gap: 3px; align-items: center;';
+      const mkActBtn = (txt, title, disabled, onClick, color = '#c9d1d9') => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mini-panel-btn';
+        b.style.cssText = `font-size: 0.65rem; padding: 1px 5px; color: ${color};`;
+        b.textContent = txt;
+        b.title = title;
+        b.disabled = disabled;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      actHdr.appendChild(mkActBtn('↑', 'Move stop earlier', idx === 0, () => {
+        const next = getCamStopsArray();
+        if (idx > 0) {
+          const tmp = next[idx - 1];
+          next[idx - 1] = next[idx];
+          next[idx] = tmp;
+          if ((next[0].travelDur || 0) > 0) next[0].travelDur = 0;
+          if ((next[1].travelDur || 0) <= 0) next[1].travelDur = 1.5;
+          setCamStopsArray(next, true);
+        }
+      }));
+      actHdr.appendChild(mkActBtn('↓', 'Move stop later', idx === stops.length - 1, () => {
+        const next = getCamStopsArray();
+        if (idx < next.length - 1) {
+          const tmp = next[idx + 1];
+          next[idx + 1] = next[idx];
+          next[idx] = tmp;
+          if ((next[0].travelDur || 0) > 0) next[0].travelDur = 0;
+          if ((next[1].travelDur || 0) <= 0) next[1].travelDur = 1.5;
+          setCamStopsArray(next, true);
+        }
+      }));
+      if (stops.length > 2) {
+        actHdr.appendChild(mkActBtn('✕', 'Remove stop', false, () => {
+          const next = getCamStopsArray();
+          next.splice(idx, 1);
+          if (next.length > 0) next[0].travelDur = 0;
+          setCamStopsArray(next, true);
+        }, '#f85149'));
+      }
+
+      hdr.appendChild(leftHdr);
+      hdr.appendChild(actHdr);
+      card.appendChild(hdr);
+
+      // Target Selector Row
+      const targetRow = document.createElement('div');
+      targetRow.style.cssText = 'display: flex; align-items: center; gap: 5px;';
+      const tLbl = document.createElement('span');
+      tLbl.style.cssText = 'font-size: 0.68rem; color: #8b949e; width: 44px; flex-shrink: 0;';
+      tLbl.textContent = 'Target:';
+      const tSel = document.createElement('select');
+      tSel.className = 'cam-stop-target-select';
+      tSel.style.cssText = 'flex: 1; font-size: 0.71rem; padding: 2px 4px; background: #0d1117; border: 1px solid #30363d; color: #e6edf3; border-radius: 4px;';
+      const curTargetKey = (st.targetType && st.targetType !== 'coords' && st.targetId) ? `${st.targetType}:${st.targetId}` : 'coords:';
+      let targetExists = (curTargetKey === 'coords:');
+      targetOpts.forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.label;
+        if (o.value === curTargetKey) {
+          opt.selected = true;
+          targetExists = true;
+        }
+        tSel.appendChild(opt);
+      });
+      if (!targetExists) {
+        const missOpt = document.createElement('option');
+        missOpt.value = curTargetKey;
+        missOpt.textContent = `⚠️ Missing (${curTargetKey})`;
+        missOpt.selected = true;
+        tSel.appendChild(missOpt);
+      }
+      tSel.addEventListener('change', () => {
+        const next = getCamStopsArray();
+        if (!next[idx]) return;
+        const [tp, tid] = (tSel.value || 'coords:').split(':');
+        next[idx].targetType = tp || 'coords';
+        next[idx].targetId = tid || '';
+        if (tp && tp !== 'coords' && tid && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
+          const res = window.EffectsEngine.resolveCameraTargetPosition(tp, tid, next[idx].x ?? 50, next[idx].y ?? 50);
+          next[idx].x = Math.round(res.x * 10) / 10;
+          next[idx].y = Math.round(res.y * 10) / 10;
+          next[idx].targetMissing = Boolean(res.missing);
+        } else {
+          next[idx].targetMissing = false;
+        }
+        setCamStopsArray(next, true);
+      });
+      targetRow.appendChild(tLbl);
+      targetRow.appendChild(tSel);
+      card.appendChild(targetRow);
+
+      // Check live target missing status
+      let isMissing = !targetExists;
+      if (st.targetType && st.targetType !== 'coords' && st.targetId && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
+        const res = window.EffectsEngine.resolveCameraTargetPosition(st.targetType, st.targetId, st.x ?? 50, st.y ?? 50);
+        if (res.missing) isMissing = true;
+      }
+      if (isMissing) {
+        const warn = document.createElement('div');
+        warn.className = 'cam-stop-missing-warning';
+        warn.style.cssText = 'padding: 3px 6px; background: rgba(210, 153, 34, 0.16); border: 1px solid #d29922; border-radius: 4px; font-size: 0.68rem; color: #e3b341;';
+        warn.textContent = '⚠️ Target missing — using saved position.';
+        card.appendChild(warn);
+      }
+
+      // Numeric Grid: X, Y, OffsetX, OffsetY, Zoom, Roll, Travel (s), Hold (s)
+      const grid = document.createElement('div');
+      grid.className = 'opt-stop-grid';
+      const mkField = (lblText, prop, min, max, step, fallback) => {
+        const lbl = document.createElement('label');
+        lbl.textContent = lblText;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.step = String(step);
+        inp.value = String(st[prop] != null ? st[prop] : fallback);
+        inp.addEventListener('input', () => {
+          const next = getCamStopsArray();
+          if (next[idx]) {
+            next[idx][prop] = parseFloat(inp.value) || 0;
+            const jsonStr = JSON.stringify(next);
+            const hidden = document.getElementById('camStopsJsonInput');
+            if (hidden) hidden.value = jsonStr;
+            if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+              window.SceneState.setControl('camStopsJsonInput', jsonStr);
+            }
+            render();
+            recordDebounced();
+          }
+        });
+        lbl.appendChild(inp);
+        return lbl;
+      };
+
+      grid.appendChild(mkField('Pos X (%)', 'x', -50, 150, 1, 50));
+      grid.appendChild(mkField('Pos Y (%)', 'y', -50, 150, 1, 50));
+      grid.appendChild(mkField('Zoom (×)', 'zoom', 0.25, 10, 0.1, 1.0));
+      grid.appendChild(mkField('Roll (°)', 'roll', -180, 180, 1, 0));
+      if (st.targetType && st.targetType !== 'coords') {
+        grid.appendChild(mkField('Offset X%', 'offsetX', -50, 50, 1, 0));
+        grid.appendChild(mkField('Offset Y%', 'offsetY', -50, 50, 1, 0));
+      }
+      if (idx > 0) {
+        grid.appendChild(mkField('Move (s)', 'travelDur', 0.1, 120, 0.1, 1.5));
+      }
+      grid.appendChild(mkField('Hold (s)', 'holdDur', 0, 120, 0.1, 0.5));
+      card.appendChild(grid);
+
+      // Easing Row (for stops after Stop 1)
+      if (idx > 0) {
+        const easeRow = document.createElement('div');
+        easeRow.style.cssText = 'display: flex; align-items: center; gap: 5px; margin-top: 2px;';
+        const eLbl = document.createElement('span');
+        eLbl.style.cssText = 'font-size: 0.67rem; color: #8b949e; width: 44px;';
+        eLbl.textContent = 'Easing:';
+        const eSel = document.createElement('select');
+        eSel.style.cssText = 'flex: 1; font-size: 0.69rem; padding: 1px 4px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; border-radius: 3px;';
+        [
+          ['ease-in-out', 'Ease In-Out (Smooth)'],
+          ['cinematic', 'Cinematic Smooth'],
+          ['linear', 'Linear'],
+          ['ease-out', 'Ease Out'],
+          ['ease-in', 'Ease In'],
+          ['whip', 'Whip Snap']
+        ].forEach(([val, txt]) => {
+          const o = document.createElement('option');
+          o.value = val;
+          o.textContent = txt;
+          if ((st.easing || 'ease-in-out') === val) o.selected = true;
+          eSel.appendChild(o);
+        });
+        eSel.addEventListener('change', () => {
+          const next = getCamStopsArray();
+          if (next[idx]) {
+            next[idx].easing = eSel.value;
+            setCamStopsArray(next, true);
+          }
+        });
+        easeRow.appendChild(eLbl);
+        easeRow.appendChild(eSel);
+        card.appendChild(easeRow);
+      }
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function syncCameraPanelVisibility(v) {
+    const mode = v || document.getElementById('cameraMotionSelect')?.value || 'static';
+    const perspMode = document.getElementById('perspModeSelect')?.value || 'static';
+    const twoPointModes = ['ken-burns', 'pan', 'push-in', 'pull-back', 'whip-pan', 'tracking', 'reveal', 'camera-roll', 'camera-shake'];
+    const targetModes = ['tracking', 'push-in', 'pull-back', 'reveal', 'ken-burns', 'pan'];
+    const isAnimatedCam = mode !== 'static' && !(mode === 'perspective-tilt' && perspMode === 'static');
+
+    const setDisp = (id, show, disp = 'block') => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = show ? disp : 'none';
+    };
+
+    setDisp('panel-cam-static', mode === 'static');
+    setDisp('panel-cam-kenburns', twoPointModes.includes(mode));
+    setDisp('camTrackTargetRow', targetModes.includes(mode));
+    setDisp('panel-cam-roll', mode === 'camera-roll' || twoPointModes.includes(mode));
+    setDisp('panel-cam-shake', mode === 'camera-shake' || twoPointModes.includes(mode) || mode === 'multi-stop');
+    setDisp('panel-cam-multistop', mode === 'multi-stop');
+    setDisp('panel-cam-handheld', mode === 'handheld-drift');
+    setDisp('panel-cam-perspective', mode === 'perspective-tilt');
+    setDisp('perspEndTiltGroup', mode === 'perspective-tilt' && perspMode === 'animated');
+    setDisp('panel-cam-timing', isAnimatedCam);
+
+    if (mode === 'multi-stop') {
+      ensureDefaultCamStops();
+      renderCamStopsUI();
+    }
+    populateCameraAndOpticalTargetSelects();
+  }
+  window.syncCameraPanelVisibility = syncCameraPanelVisibility;
 
   const camMotionSel = document.getElementById('cameraMotionSelect');
   if (camMotionSel) {
     camMotionSel.addEventListener('change', (e) => {
-      syncCameraPanelVisibility(e.target.value);
+      const v = e.target.value;
+      if (v === 'whip-pan') {
+        const easeEl = document.getElementById('camEasingSelect');
+        if (easeEl) {
+          easeEl.value = 'whip';
+          if (window.SceneState) window.SceneState.setControl('camEasingSelect', 'whip');
+        }
+      } else if (v === 'camera-roll') {
+        const endRollNum = parseFloat(document.getElementById('camEndRollSlider')?.value) || 0;
+        if (Math.abs(endRollNum) < 0.1) {
+          syncVal('camEndRoll', 12);
+        }
+      } else if (v === 'camera-shake') {
+        const shkNum = parseFloat(document.getElementById('camShakeIntensitySlider')?.value) || 0;
+        if (shkNum < 0.05) {
+          syncVal('camShakeIntensity', 1.2);
+        }
+      }
+      syncCameraPanelVisibility(v);
       render();
       recordImmediate();
     });
   }
+
+  document.getElementById('perspModeSelect')?.addEventListener('change', () => {
+    syncCameraPanelVisibility(document.getElementById('cameraMotionSelect')?.value || 'perspective-tilt');
+    render();
+    recordImmediate();
+  });
+
+  document.getElementById('camTrackTargetSelect')?.addEventListener('change', (e) => {
+    const val = e.target.value || 'coords:';
+    const [tp, tid] = val.split(':');
+    if (tp && tp !== 'coords' && tid && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
+      const res = window.EffectsEngine.resolveCameraTargetPosition(tp, tid, 50, 50);
+      if (!res.missing) {
+        syncVal('endX', Math.round(res.x));
+        syncVal('endY', Math.round(res.y));
+      }
+    }
+    populateCameraAndOpticalTargetSelects();
+    render();
+    recordImmediate();
+  });
+
+  document.getElementById('btnCamQuickPlay')?.addEventListener('click', () => {
+    if (window.TimelinePlayer && typeof window.TimelinePlayer.toggle === 'function') {
+      window.TimelinePlayer.toggle();
+    }
+  });
+
+  document.getElementById('btnCamQuickReset')?.addEventListener('click', () => {
+    if (window.TimelinePlayer && typeof window.TimelinePlayer.stop === 'function') {
+      window.TimelinePlayer.stop();
+    }
+  });
+
+  document.getElementById('btnCamDelayPlayhead')?.addEventListener('click', () => {
+    const rawT = (window.TimelinePlayer && typeof window.TimelinePlayer.getDisplayTime === 'function')
+      ? window.TimelinePlayer.getDisplayTime()
+      : (window.TimelinePlayer ? window.TimelinePlayer.currentTime : 0);
+    const val = Math.max(0, Math.round((Number(rawT) || 0) * 100) / 100);
+    syncVal('camDelay', val);
+    render();
+    recordImmediate();
+  });
+
+  document.getElementById('btnAddCamStop')?.addEventListener('click', () => {
+    const cur = ensureDefaultCamStops();
+    if (cur.length >= 16) return;
+    const last = cur[cur.length - 1] || { x: 50, y: 50, zoom: 1.2 };
+    const nextIdx = cur.length + 1;
+    cur.push({
+      id: `stop-${nextIdx}`,
+      name: `Stop ${nextIdx}`,
+      targetType: 'coords',
+      targetId: '',
+      x: Math.min(90, Math.max(10, Math.round((Number(last.x) || 50) + (nextIdx % 2 === 0 ? 18 : -18)))),
+      y: Math.min(90, Math.max(10, Math.round((Number(last.y) || 50) + 12))),
+      offsetX: 0,
+      offsetY: 0,
+      zoom: Number(((Number(last.zoom) || 1.0) >= 1.6 ? 1.0 : (Number(last.zoom) || 1.0) + 0.3).toFixed(2)),
+      roll: 0,
+      travelDur: 1.6,
+      holdDur: 0.6,
+      easing: 'ease-in-out'
+    });
+    setCamStopsArray(cur, true);
+  });
+
+  // =========================================================================
+  // Stage 18-M2: Five Editable Cinematic Camera & Optical Presets
+  // =========================================================================
+  function applyCinematicCameraPreset(presetId) {
+    if (!presetId) return false;
+    const setCtrl = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) {
+        if (el.type === 'checkbox') el.checked = Boolean(val);
+        else el.value = String(val);
+      }
+      if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+        window.SceneState.setControl(id, el && el.type === 'checkbox' ? Boolean(val) : val);
+      }
+    };
+    const setPair = (baseId, val) => {
+      syncVal(baseId, val);
+      if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+        window.SceneState.setControl(baseId + 'Slider', val);
+        window.SceneState.setControl(baseId + 'Num', val);
+      }
+    };
+
+    const nodes = window.DiagramNodes && typeof window.DiagramNodes.getAllNodes === 'function' ? window.DiagramNodes.getAllNodes() : [];
+    const firstNode = nodes.length > 0 ? nodes[0] : null;
+
+    if (presetId === 'slow-push-focus') {
+      // 1. Slow Push-In with Focus Shift
+      setCtrl('cameraMotionSelect', 'push-in');
+      setCtrl('chkCamClampOverscan', true);
+      setCtrl('camLoopSelect', 'once');
+      setPair('camDelay', 0);
+      setPair('camDuration', 5.0);
+      setPair('camHoldStart', 0.4);
+      setPair('camHoldEnd', 0.8);
+      setCtrl('camEasingSelect', 'cinematic');
+      setPair('startXZoom', 1.0);
+      setPair('startX', 50);
+      setPair('startY', 50);
+      setPair('endXZoom', 1.65);
+      setPair('endX', firstNode ? Math.round(firstNode.x) : 58);
+      setPair('endY', firstNode ? Math.round(firstNode.y) : 45);
+      setPair('camStartRoll', 0);
+      setPair('camEndRoll', 0);
+      setPair('camShakeIntensity', 0);
+
+      setCtrl('effectSelect', 'focus-pull');
+      setCtrl('optModeSelect', 'animated');
+      setCtrl('focusRegionModeSelect', 'radial-spot');
+      setPair('startBlur', 16);
+      setPair('endBlur', 0);
+      setPair('focusPosX', firstNode ? Math.round(firstNode.x) : 58);
+      setPair('focusPosY', firstNode ? Math.round(firstNode.y) : 45);
+      setPair('focusEndPosX', firstNode ? Math.round(firstNode.x) : 58);
+      setPair('focusEndPosY', firstNode ? Math.round(firstNode.y) : 45);
+      setPair('focusRadius', 28);
+      setPair('focusEndRadius', 42);
+      setCtrl('optCoordSyncSelect', 'camera-move');
+      setCtrl('optCoordFocalSpaceSelect', 'scene');
+      setCtrl('chkOptVelocityLink', false);
+    } else if (presetId === 'tracking-reveal') {
+      // 2. Tracking Reveal
+      setCtrl('cameraMotionSelect', 'tracking');
+      setCtrl('chkCamClampOverscan', false);
+      setCtrl('camLoopSelect', 'once');
+      setPair('camDelay', 0);
+      setPair('camDuration', 4.5);
+      setPair('camHoldStart', 0.3);
+      setPair('camHoldEnd', 0.7);
+      setCtrl('camEasingSelect', 'ease-in-out');
+      setPair('startXZoom', 1.35);
+      setPair('startX', 25);
+      setPair('startY', 55);
+      setPair('endXZoom', 1.15);
+      if (firstNode) {
+        setCtrl('camTrackTargetSelect', `node:${firstNode.id}`);
+        setPair('endX', Math.round(firstNode.x));
+        setPair('endY', Math.round(firstNode.y));
+      } else {
+        setCtrl('camTrackTargetSelect', 'coords:');
+        setPair('endX', 72);
+        setPair('endY', 42);
+      }
+      setPair('camStartRoll', 0);
+      setPair('camEndRoll', 0);
+      setPair('camShakeIntensity', 0);
+
+      setCtrl('effectSelect', 'vignette');
+      setCtrl('optModeSelect', 'animated');
+      setPair('vigIntensity', 0.8);
+      setPair('vigEndIntensity', 0.3);
+      setPair('vigRadius', 42);
+      setPair('vigEndRadius', 78);
+      setCtrl('optCoordSyncSelect', 'camera-move');
+      setCtrl('optCoordFocalSpaceSelect', 'camera-target');
+      setCtrl('chkOptVelocityLink', false);
+    } else if (presetId === 'whip-pan-blur') {
+      // 3. Whip-Pan with Motion Blur
+      setCtrl('cameraMotionSelect', 'whip-pan');
+      setCtrl('chkCamClampOverscan', false);
+      setCtrl('camLoopSelect', 'once');
+      setPair('camDelay', 0);
+      setPair('camDuration', 1.4);
+      setPair('camHoldStart', 0.6);
+      setPair('camHoldEnd', 0.8);
+      setCtrl('camEasingSelect', 'whip');
+      setPair('startXZoom', 1.25);
+      setPair('startX', 22);
+      setPair('startY', 50);
+      setPair('endXZoom', 1.25);
+      setPair('endX', 78);
+      setPair('endY', 50);
+      setPair('camStartRoll', 0);
+      setPair('camEndRoll', 0);
+      setPair('camShakeIntensity', 0);
+
+      setCtrl('effectSelect', 'motion-blur');
+      setCtrl('optModeSelect', 'animated');
+      setCtrl('mbEnvelopeSelect', 'ramp-peak-ramp');
+      setPair('mbInt', 24);
+      setPair('mbEndInt', 0);
+      setCtrl('optCoordSyncSelect', 'camera-move');
+      setCtrl('chkOptVelocityLink', true);
+      setPair('optVelocityGain', 1.25);
+      setCtrl('chkOptAutoDirection', true);
+    } else if (presetId === 'wide-to-detail') {
+      // 4. Wide-to-Detail Transition
+      setCtrl('cameraMotionSelect', 'reveal');
+      setCtrl('chkCamClampOverscan', false);
+      setCtrl('camLoopSelect', 'once');
+      setPair('camDelay', 0);
+      setPair('camDuration', 4.8);
+      setPair('camHoldStart', 0.5);
+      setPair('camHoldEnd', 0.8);
+      setCtrl('camEasingSelect', 'cinematic');
+      setPair('startXZoom', 0.88);
+      setPair('startX', 50);
+      setPair('startY', 50);
+      setPair('endXZoom', 1.75);
+      setPair('endX', firstNode ? Math.round(firstNode.x) : 65);
+      setPair('endY', firstNode ? Math.round(firstNode.y) : 38);
+      setPair('camStartRoll', 0);
+      setPair('camEndRoll', 0);
+      setPair('camShakeIntensity', 0);
+
+      setCtrl('effectSelect', 'tilt-shift');
+      setCtrl('optModeSelect', 'animated');
+      setCtrl('tsShapeSelect', 'radial');
+      setPair('tsBlur', 4);
+      setPair('tsEndBlur', 14);
+      setPair('tsPosX', 50);
+      setPair('tsPos', 50);
+      setPair('tsEndPosX', firstNode ? Math.round(firstNode.x) : 65);
+      setPair('tsEndPos', firstNode ? Math.round(firstNode.y) : 38);
+      setPair('tsWidth', 60);
+      setPair('tsEndWidth', 26);
+      setCtrl('optCoordSyncSelect', 'camera-move');
+      setCtrl('optCoordFocalSpaceSelect', 'scene');
+      setCtrl('chkOptVelocityLink', false);
+    } else if (presetId === 'diagram-walkthrough') {
+      // 5. Focused Diagram Walkthrough (3-Stop Journey)
+      setCtrl('cameraMotionSelect', 'multi-stop');
+      setCtrl('chkCamClampOverscan', false);
+      setCtrl('camLoopSelect', 'once');
+      setPair('camDelay', 0);
+      setCtrl('camEasingSelect', 'ease-in-out');
+      const n0 = nodes[0] || null;
+      const n1 = nodes[1] || null;
+      const walkthroughStops = [
+        {
+          id: 'stop-1',
+          name: 'Full Diagram',
+          targetType: 'coords',
+          targetId: '',
+          x: 50,
+          y: 50,
+          offsetX: 0,
+          offsetY: 0,
+          zoom: 1.0,
+          roll: 0,
+          travelDur: 0,
+          holdDur: 0.7,
+          easing: 'ease-in-out'
+        },
+        {
+          id: 'stop-2',
+          name: n0 ? (n0.name || n0.text || `Node #${n0.id}`) : 'Ingress Node',
+          targetType: n0 ? 'node' : 'coords',
+          targetId: n0 ? String(n0.id) : '',
+          x: n0 ? Math.round(n0.x) : 28,
+          y: n0 ? Math.round(n0.y) : 42,
+          offsetX: 0,
+          offsetY: 0,
+          zoom: 1.55,
+          roll: 0,
+          travelDur: 1.6,
+          holdDur: 0.8,
+          easing: 'cinematic'
+        },
+        {
+          id: 'stop-3',
+          name: n1 ? (n1.name || n1.text || `Node #${n1.id}`) : 'Core Service',
+          targetType: n1 ? 'node' : 'coords',
+          targetId: n1 ? String(n1.id) : '',
+          x: n1 ? Math.round(n1.x) : 72,
+          y: n1 ? Math.round(n1.y) : 56,
+          offsetX: 0,
+          offsetY: 0,
+          zoom: 1.6,
+          roll: 0,
+          travelDur: 1.8,
+          holdDur: 0.9,
+          easing: 'cinematic'
+        }
+      ];
+      setCamStopsArray(walkthroughStops, false);
+
+      setCtrl('effectSelect', 'focus-pull');
+      setCtrl('optModeSelect', 'animated');
+      setCtrl('focusRegionModeSelect', 'radial-spot');
+      setPair('startBlur', 10);
+      setPair('endBlur', 12);
+      setPair('focusRadius', 32);
+      setPair('focusEndRadius', 28);
+      setCtrl('optCoordSyncSelect', 'camera-stops');
+      setCtrl('optCoordFocalSpaceSelect', 'camera-target');
+      setCtrl('chkOptVelocityLink', false);
+    } else {
+      return false;
+    }
+
+    syncCameraPanelVisibility();
+    syncOpticalPanelVisibility();
+    render();
+    recordImmediate();
+    if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+      const selEl = document.getElementById('camPresetSelect');
+      const label = selEl && selEl.selectedOptions && selEl.selectedOptions[0] ? selEl.selectedOptions[0].textContent : presetId;
+      window.AppCoordinator.showNotification(`Applied cinematic preset: ${label}`, 'success', 2600);
+    }
+    return true;
+  }
+  window.applyCinematicCameraPreset = applyCinematicCameraPreset;
+
+  document.getElementById('btnApplyCamPreset')?.addEventListener('click', () => {
+    const sel = document.getElementById('camPresetSelect');
+    if (sel && sel.value) {
+      applyCinematicCameraPreset(sel.value);
+    }
+  });
 
   let activeOptStateTab = 'start'; // 'start' | 'end'
 
@@ -6473,6 +7258,15 @@ document.addEventListener('DOMContentLoaded', () => {
     setDisp('optCaEnvelopeWrap', isAnim && v === 'chromatic-aberration');
     setDisp('optCaRampRatioRow', isAnim && v === 'chromatic-aberration' && caEnv === 'ramp-peak-ramp');
 
+    setDisp('panel-opt-coord', v !== 'none');
+    const focalSpace = document.getElementById('optCoordFocalSpaceSelect')?.value || 'viewport';
+    const hasSpatialFocal = (v === 'focus-pull' && fReg !== 'full-scene') || v === 'tilt-shift' || v === 'vignette';
+    setDisp('optCoordFocalSpaceRow', v !== 'none' && hasSpatialFocal);
+    setDisp('optCoordTargetRow', v !== 'none' && hasSpatialFocal && focalSpace === 'camera-target');
+    const velLink = Boolean(document.getElementById('chkOptVelocityLink')?.checked);
+    setDisp('optCoordVelocityFields', v !== 'none' && velLink);
+    populateCameraAndOpticalTargetSelects();
+
     renderOptStopsUI();
   }
   window.syncOpticalPanelVisibility = syncOpticalPanelVisibility;
@@ -6497,6 +7291,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.getElementById('optModeSelect')?.addEventListener('change', (e) => {
+    if (window.SceneState) {
+      window.SceneState.setControl('_optModeExplicit', true);
+    }
     activeOptStateTab = 'start';
     syncOpticalPanelVisibility();
     if (e && e.isTrusted && e.target && e.target.value === 'animated' && window.TimelinePlayer && (window.TimelinePlayer.status === 'stopped' || window.TimelinePlayer.status === 'ended')) {
@@ -6536,9 +7333,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  ['focusRegionModeSelect', 'tsShapeSelect', 'mbEnvelopeSelect', 'caEnvelopeSelect'].forEach((id) => {
+  ['focusRegionModeSelect', 'tsShapeSelect', 'mbEnvelopeSelect', 'caEnvelopeSelect', 'optCoordSyncSelect', 'optCoordFocalSpaceSelect', 'optCoordTargetSelect', 'chkOptVelocityLink', 'chkOptAutoDirection'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
       syncOpticalPanelVisibility();
+      render();
+      recordImmediate();
     });
   });
 
@@ -6738,6 +7537,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const camMode = state.camera.motion;
+    const twoPointModes = ['ken-burns', 'pan', 'push-in', 'pull-back', 'whip-pan', 'tracking', 'reveal', 'camera-roll', 'camera-shake'];
+    const isTwoPoint = twoPointModes.includes(camMode);
     const sx = state.camera.startX;
     const sy = state.camera.startY;
     const ex = state.camera.endX;
@@ -6746,11 +7547,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const rStart = document.getElementById('reticleStart');
     const rEnd = document.getElementById('reticleEnd');
     const rCenter = document.getElementById('reticleCenter');
+    const fLine = document.getElementById('flightLine');
 
-    if (rStart) rStart.style.display = (camMode === 'ken-burns') ? 'flex' : 'none';
-    if (rEnd) rEnd.style.display = (camMode === 'ken-burns') ? 'flex' : 'none';
+    if (rStart) rStart.style.display = isTwoPoint ? 'flex' : 'none';
+    if (rEnd) rEnd.style.display = isTwoPoint ? 'flex' : 'none';
+    if (fLine) fLine.style.display = isTwoPoint ? 'block' : 'none';
     if (rCenter) {
-      rCenter.style.display = (camMode !== 'ken-burns') ? 'flex' : 'none';
+      rCenter.style.display = (!isTwoPoint && camMode !== 'multi-stop') ? 'flex' : 'none';
       rCenter.style.left = sx + '%';
       rCenter.style.top = sy + '%';
     }
@@ -6762,6 +7565,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!editingNode && !editingFlow && !editingGlow && !editingRipple && window.Stage) {
       window.Stage.updateReticles(sx, sy, ex, ey);
+    }
+    if (window.Stage && typeof window.Stage.updateCameraJourneyOverlay === 'function') {
+      window.Stage.updateCameraJourneyOverlay(state.camera);
     }
     if (window.AppCoordinator && typeof window.AppCoordinator.updateActiveOverlays === 'function') {
       window.AppCoordinator.updateActiveOverlays();

@@ -969,13 +969,245 @@
     }
   }
 
+  // =========================================================================
+  // Stage 18-M2: General-Purpose Draft Preview Exporter (`window.DraftPreviewExporter`)
+  // =========================================================================
+
+  let draftAbortController = null;
+  let draftActiveJobId = null;
+  let draftPollTimer = null;
+  let draftModalEventsBound = false;
+
+  function computeDraftDimensions(baseW, baseH, scaleRatio) {
+    const s = Math.max(0.1, Math.min(1.0, parseFloat(scaleRatio) || 0.5));
+    const w = Math.max(20, Math.round((baseW * s) / 2) * 2);
+    const h = Math.max(20, Math.round((baseH * s) / 2) * 2);
+    return { width: w, height: h, scale: s };
+  }
+
+  function updateDraftSummaryUI() {
+    const sumEl = document.getElementById('draftExpDimSummary');
+    if (!sumEl) return;
+    const st = window.currentRenderState || (window.SceneState && typeof window.SceneState.buildRenderState === 'function' ? window.SceneState.buildRenderState() : null);
+    const baseW = (st && st.image && st.image.width) ? st.image.width : 1280;
+    const baseH = (st && st.image && st.image.height) ? st.image.height : 720;
+    const scaleVal = document.getElementById('draftExpScaleSelect')?.value || '0.5';
+    const fpsVal = parseInt(document.getElementById('draftExpFpsSelect')?.value || '15', 10) || 15;
+    const fmtVal = (document.getElementById('draftExpFormatSelect')?.value || 'mp4').toUpperCase();
+    const dims = computeDraftDimensions(baseW, baseH, scaleVal);
+    const dur = (st && st.duration) ? st.duration : 7;
+    const totalFrames = Math.max(1, Math.round(dur * fpsVal * (st && st.loop === 'pingpong' ? 2 : 1)));
+    sumEl.innerHTML = `Output: <strong>${dims.width} &times; ${dims.height} px</strong> (${Math.round(dims.scale * 100)}%) &bull; <strong>${fpsVal} FPS</strong> (${totalFrames} frames) &bull; <strong>${fmtVal}</strong>`;
+  }
+
+  function openDraftPreviewModal() {
+    if (!window.currentRenderState && typeof window.triggerAppRender === 'function') {
+      window.triggerAppRender();
+    }
+    const st = window.currentRenderState;
+    if (!st || !st.image) {
+      if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+        window.AppCoordinator.showNotification('Please initialize a canvas or load an image first.', 'warning');
+      }
+      return;
+    }
+
+    const baseName = (typeof window.getCleanBaseName === 'function' ? window.getCleanBaseName() : (st.image.filename || 'draft')).replace(/\.(webp|png|apng|mp4|svg|zip|sva)$/i, '');
+    const fnIn = document.getElementById('draftExpFilename');
+    if (fnIn && (!fnIn.value || fnIn.value === 'draft_preview' || fnIn.dataset.autoFilled === 'true')) {
+      fnIn.value = (baseName || 'scene') + '_draft';
+      fnIn.dataset.autoFilled = 'true';
+    }
+
+    const progWrap = document.getElementById('draftExpProgressWrap');
+    if (progWrap) progWrap.style.display = 'none';
+    const startBtn = document.getElementById('btnDraftExpStart');
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.textContent = 'Export Preview';
+    }
+
+    updateDraftSummaryUI();
+    const modal = document.getElementById('draftPreviewExportModal');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  async function closeDraftPreviewModal() {
+    if (draftAbortController) {
+      draftAbortController.abort();
+      draftAbortController = null;
+    }
+    if (draftPollTimer) {
+      clearInterval(draftPollTimer);
+      draftPollTimer = null;
+    }
+    if (draftActiveJobId) {
+      const jid = draftActiveJobId;
+      draftActiveJobId = null;
+      try {
+        await fetch('/api/export/cancel?jobId=' + encodeURIComponent(jid), { method: 'POST' });
+      } catch (_) {}
+    }
+    const progWrap = document.getElementById('draftExpProgressWrap');
+    if (progWrap) progWrap.style.display = 'none';
+    const startBtn = document.getElementById('btnDraftExpStart');
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.textContent = 'Export Preview';
+    }
+    const modal = document.getElementById('draftPreviewExportModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  function buildDraftPreviewPayload(jobId = '') {
+    if (!window.currentRenderState && typeof window.triggerAppRender === 'function') {
+      window.triggerAppRender();
+    }
+    const st = window.currentRenderState;
+    const baseW = (st && st.image && st.image.width) ? st.image.width : 1280;
+    const baseH = (st && st.image && st.image.height) ? st.image.height : 720;
+    const scaleVal = document.getElementById('draftExpScaleSelect')?.value || '0.5';
+    const fpsVal = parseInt(document.getElementById('draftExpFpsSelect')?.value || '15', 10) || 15;
+    const fmtVal = document.getElementById('draftExpFormatSelect')?.value || 'mp4';
+    const dims = computeDraftDimensions(baseW, baseH, scaleVal);
+
+    return constructExportJobPayload(st, {
+      jobId: jobId,
+      forPreview: false,
+      width: dims.width,
+      height: dims.height,
+      duration: st.duration || 7,
+      camDuration: (st.camera && st.camera.camDuration) ? st.camera.camDuration : (st.duration || 7),
+      camLoop: (st.camera && st.camera.camLoop) ? st.camera.camLoop : 'once',
+      loop: st.loop || 'once',
+      format: fmtVal,
+      fps: fpsVal,
+      enableNodes: true,
+      enableFlows: true,
+      enableGlows: true,
+      enableRipples: true,
+      enableCamera: true,
+      enableOptical: true,
+      enableFrame: Boolean(st.overlays && st.overlays.frame),
+      audioB64: '',
+      audioName: ''
+    });
+  }
+
+  async function runDraftPreviewExport() {
+    const startBtn = document.getElementById('btnDraftExpStart');
+    const progWrap = document.getElementById('draftExpProgressWrap');
+    const progBar = document.getElementById('draftExpProgressBar');
+    const statusTxt = document.getElementById('draftExpStatusText');
+    const rawName = (document.getElementById('draftExpFilename')?.value || 'draft_preview').trim().replace(/\.(webp|png|apng|mp4)$/i, '') || 'draft_preview';
+
+    draftActiveJobId = 'draft-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+    draftAbortController = new AbortController();
+
+    const payload = buildDraftPreviewPayload(draftActiveJobId);
+    const totalFrames = Math.max(1, Math.round(payload.duration * payload.fps * (payload.state.loop === 'pingpong' ? 2 : 1)));
+
+    if (startBtn) {
+      startBtn.disabled = true;
+      startBtn.textContent = 'Rendering...';
+    }
+    if (progWrap) progWrap.style.display = 'flex';
+    if (progBar) progBar.style.width = '5%';
+    if (statusTxt) statusTxt.textContent = `Rendering ${payload.width}×${payload.height} @ ${payload.fps} FPS (${totalFrames} frames)...`;
+
+    if (draftPollTimer) clearInterval(draftPollTimer);
+    draftPollTimer = setInterval(async () => {
+      try {
+        const res = await fetch('/api/export/progress?jobId=' + encodeURIComponent(draftActiveJobId));
+        if (!res.ok) return;
+        const data = await res.json();
+        const pct = data.percent || 0;
+        const cur = data.currentFrame || 0;
+        const tot = data.totalFrames || totalFrames;
+        if (progBar) progBar.style.width = pct + '%';
+        if (statusTxt) statusTxt.textContent = `${data.phase || 'Rendering'} — Frame ${cur} / ${tot} (${pct}%)`;
+      } catch (_) {}
+    }, 200);
+
+    try {
+      const t0 = performance.now();
+      const result = await requestBitmapRender(payload, draftAbortController.signal);
+      if (draftPollTimer) {
+        clearInterval(draftPollTimer);
+        draftPollTimer = null;
+      }
+      const blob = result.blob;
+      const url = URL.createObjectURL(blob);
+      const ext = payload.format === 'mp4' ? '.mp4' : (payload.format === 'webp' ? '.webp' : '.png');
+      triggerFileDownload(url, rawName + ext);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+      const sizeKB = (blob.size / 1024).toFixed(1);
+      if (progBar) progBar.style.width = '100%';
+      if (statusTxt) statusTxt.textContent = `✓ Exported ${rawName + ext} (${payload.width}×${payload.height}, ${payload.fps} FPS, ${sizeKB} KB in ${elapsed}s)`;
+      if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+        window.AppCoordinator.showNotification(`Draft Preview exported: ${rawName + ext} (${sizeKB} KB in ${elapsed}s)`, 'success', 3200);
+      }
+    } catch (err) {
+      if (draftPollTimer) {
+        clearInterval(draftPollTimer);
+        draftPollTimer = null;
+      }
+      if (err && err.name === 'AbortError') {
+        if (statusTxt) statusTxt.textContent = 'Draft preview export canceled.';
+      } else {
+        if (statusTxt) statusTxt.textContent = 'Error: ' + (err ? err.message : 'Export failed');
+        if (window.AppCoordinator && typeof window.AppCoordinator.showNotification === 'function') {
+          window.AppCoordinator.showNotification('Draft Preview failed: ' + (err ? err.message : 'Export failed'), 'error');
+        }
+      }
+    } finally {
+      draftAbortController = null;
+      draftActiveJobId = null;
+      if (startBtn) {
+        startBtn.disabled = false;
+        startBtn.textContent = 'Export Preview';
+      }
+    }
+  }
+
+  function bindDraftModalEvents() {
+    if (draftModalEventsBound) return;
+    if (!document.getElementById('draftPreviewExportModal')) return;
+    draftModalEventsBound = true;
+
+    document.getElementById('btnOpenDraftPreviewModal')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      openDraftPreviewModal();
+    });
+    document.getElementById('btnDraftExpClose')?.addEventListener('click', () => closeDraftPreviewModal());
+    document.getElementById('btnDraftExpCancel')?.addEventListener('click', () => closeDraftPreviewModal());
+    document.getElementById('btnDraftExpStart')?.addEventListener('click', () => runDraftPreviewExport());
+    document.getElementById('draftExpFilename')?.addEventListener('input', (e) => {
+      if (e.target) e.target.dataset.autoFilled = 'false';
+    });
+    ['draftExpScaleSelect', 'draftExpFpsSelect', 'draftExpFormatSelect'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', updateDraftSummaryUI);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     bindModalEvents();
+    bindDraftModalEvents();
     document.getElementById('btnOpenBitmapModal')?.addEventListener('click', (e) => {
       e.preventDefault();
       openExportModal();
     });
   });
+
+  window.DraftPreviewExporter = {
+    computeDraftDimensions,
+    buildDraftPreviewPayload,
+    open: openDraftPreviewModal,
+    close: closeDraftPreviewModal,
+    exportPreview: runDraftPreviewExport
+  };
 
   window.AnimatedExportStudio = {
     constructExportJobPayload,

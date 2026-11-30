@@ -132,12 +132,13 @@ type NodeUpdatePayload struct {
 	Opacity     *float64       `json:"opacity,omitempty"`
 	Animation   *string        `json:"animation,omitempty"`
 	Anim        *string        `json:"anim,omitempty"`
-	AnimDur     *float64       `json:"animDur,omitempty"`
-	AnimDelay   *float64       `json:"animDelay,omitempty"`
-	Delay       *float64       `json:"delay,omitempty"`
-	Play        *bool          `json:"play,omitempty"`
-	Visible     *bool          `json:"visible,omitempty"`
-	Locked      *bool          `json:"locked,omitempty"`
+	AnimDur       *float64       `json:"animDur,omitempty"`
+	AnimDelay     *float64       `json:"animDelay,omitempty"`
+	Delay         *float64       `json:"delay,omitempty"`
+	Play          *bool          `json:"play,omitempty"`
+	PinToViewport *bool          `json:"pinToViewport,omitempty"`
+	Visible       *bool          `json:"visible,omitempty"`
+	Locked        *bool          `json:"locked,omitempty"`
 }
 
 // NodeUpdateRequest is the payload for "Node.Update".
@@ -449,23 +450,39 @@ func (c *CanvasUpdateRequest) UnmarshalJSON(b []byte) error {
 
 // CameraUpdatePayload defines typed pointer fields for safe partial updates to a Camera.
 type CameraUpdatePayload struct {
-	Motion        *string  `json:"motion,omitempty"`
-	Duration      *float64 `json:"camDuration,omitempty"`
-	AltDuration   *float64 `json:"duration,omitempty"`
-	Loop          *string  `json:"camLoop,omitempty"`
-	AltLoop       *string  `json:"loop,omitempty"`
-	StartX        *float64 `json:"startX,omitempty"`
-	StartY        *float64 `json:"startY,omitempty"`
-	StartZoom     *float64 `json:"startZoom,omitempty"`
-	EndX          *float64 `json:"endX,omitempty"`
-	EndY          *float64 `json:"endY,omitempty"`
-	EndZoom       *float64 `json:"endZoom,omitempty"`
-	Sway          *float64 `json:"sway,omitempty"`
-	Breathe       *float64 `json:"breathe,omitempty"`
-	TiltX         *float64 `json:"tiltX,omitempty"`
-	TiltY         *float64 `json:"tiltY,omitempty"`
-	BgColor       *string  `json:"bgColor,omitempty"`
-	BgTransparent *bool    `json:"bgTransparent,omitempty"`
+	Motion          *string             `json:"motion,omitempty"`
+	Mode            *string             `json:"mode,omitempty"`
+	StartDelay      *float64            `json:"startDelay,omitempty"`
+	Duration        *float64            `json:"camDuration,omitempty"`
+	AltDuration     *float64            `json:"duration,omitempty"`
+	HoldStart       *float64            `json:"holdStart,omitempty"`
+	HoldEnd         *float64            `json:"holdEnd,omitempty"`
+	Loop            *string             `json:"camLoop,omitempty"`
+	AltLoop         *string             `json:"loop,omitempty"`
+	Easing          *string             `json:"easing,omitempty"`
+	ClampToCanvas   *bool               `json:"clampToCanvas,omitempty"`
+	StartX          *float64            `json:"startX,omitempty"`
+	StartY          *float64            `json:"startY,omitempty"`
+	StartZoom       *float64            `json:"startZoom,omitempty"`
+	EndX            *float64            `json:"endX,omitempty"`
+	EndY            *float64            `json:"endY,omitempty"`
+	EndZoom         *float64            `json:"endZoom,omitempty"`
+	StartRoll       *float64            `json:"startRoll,omitempty"`
+	EndRoll         *float64            `json:"endRoll,omitempty"`
+	Sway            *float64            `json:"sway,omitempty"`
+	Breathe         *float64            `json:"breathe,omitempty"`
+	TiltX           *float64            `json:"tiltX,omitempty"`
+	TiltY           *float64            `json:"tiltY,omitempty"`
+	EndTiltX        *float64            `json:"endTiltX,omitempty"`
+	EndTiltY        *float64            `json:"endTiltY,omitempty"`
+	ShakeIntensity  *float64            `json:"shakeIntensity,omitempty"`
+	ShakeFreq       *float64            `json:"shakeFreq,omitempty"`
+	ShakeEnvelope   *string             `json:"shakeEnvelope,omitempty"`
+	TrackTargetType *string             `json:"trackTargetType,omitempty"`
+	TrackTargetID   *string             `json:"trackTargetId,omitempty"`
+	Stops           *[]scene.CameraStop `json:"stops,omitempty"`
+	BgColor         *string             `json:"bgColor,omitempty"`
+	BgTransparent   *bool               `json:"bgTransparent,omitempty"`
 }
 
 // CameraUpdateRequest is the payload for "Camera.Update".
@@ -1799,6 +1816,9 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		if p.Play != nil {
 			candidate.Play = p.Play
 		}
+		if p.PinToViewport != nil {
+			candidate.PinToViewport = *p.PinToViewport
+		}
 		if p.Visible != nil {
 			candidate.Visible = p.Visible
 		}
@@ -2610,15 +2630,34 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			if p.Motion != nil {
 				cam.Motion = *p.Motion
 			}
+			if p.Mode != nil {
+				cam.Mode = *p.Mode
+			}
+			if p.StartDelay != nil {
+				cam.StartDelay = *p.StartDelay
+			}
 			if p.Duration != nil {
 				cam.Duration = *p.Duration
 			} else if p.AltDuration != nil {
 				cam.Duration = *p.AltDuration
 			}
+			if p.HoldStart != nil {
+				cam.HoldStart = *p.HoldStart
+			}
+			if p.HoldEnd != nil {
+				cam.HoldEnd = *p.HoldEnd
+			}
 			if p.Loop != nil {
 				cam.Loop = *p.Loop
 			} else if p.AltLoop != nil {
 				cam.Loop = *p.AltLoop
+			}
+			if p.Easing != nil {
+				cam.Easing = *p.Easing
+			}
+			if p.ClampToCanvas != nil {
+				v := *p.ClampToCanvas
+				cam.ClampToCanvas = &v
 			}
 			if p.StartX != nil {
 				cam.StartX = *p.StartX
@@ -2638,6 +2677,12 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			if p.EndZoom != nil {
 				cam.EndZoom = *p.EndZoom
 			}
+			if p.StartRoll != nil {
+				cam.StartRoll = *p.StartRoll
+			}
+			if p.EndRoll != nil {
+				cam.EndRoll = *p.EndRoll
+			}
 			if p.Sway != nil {
 				cam.Sway = *p.Sway
 			}
@@ -2649,6 +2694,31 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			}
 			if p.TiltY != nil {
 				cam.TiltY = *p.TiltY
+			}
+			if p.EndTiltX != nil {
+				cam.EndTiltX = *p.EndTiltX
+			}
+			if p.EndTiltY != nil {
+				cam.EndTiltY = *p.EndTiltY
+			}
+			if p.ShakeIntensity != nil {
+				cam.ShakeIntensity = *p.ShakeIntensity
+			}
+			if p.ShakeFreq != nil {
+				cam.ShakeFreq = *p.ShakeFreq
+			}
+			if p.ShakeEnvelope != nil {
+				cam.ShakeEnvelope = *p.ShakeEnvelope
+			}
+			if p.TrackTargetType != nil {
+				cam.TrackTargetType = *p.TrackTargetType
+			}
+			if p.TrackTargetID != nil {
+				cam.TrackTargetID = *p.TrackTargetID
+			}
+			if p.Stops != nil {
+				cam.Stops = make([]scene.CameraStop, len(*p.Stops))
+				copy(cam.Stops, *p.Stops)
 			}
 			if p.BgColor != nil {
 				cam.BgColor = *p.BgColor
@@ -2675,14 +2745,41 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		if req.Camera != nil {
 			cam = *req.Camera
 		}
-		tx, ty, scale, roll, transformStr, stage3dTransform := scene.EvaluateCameraAtTime(cam, req.Time, req.CanvasW, req.CanvasH, nil)
+		cw := req.CanvasW
+		ch := req.CanvasH
+		if cw <= 0 || ch <= 0 {
+			c := activeScene.Canvas()
+			if cw <= 0 {
+				cw = c.Width
+			}
+			if ch <= 0 {
+				ch = c.Height
+			}
+		}
+		st := scene.EvaluateCameraStateAtTime(cam, activeScene, req.Time, cw, ch, nil)
 		return json.Marshal(map[string]any{
-			"translateX":       tx,
-			"translateY":       ty,
-			"scale":            scale,
-			"roll":             roll,
-			"transform":        transformStr,
-			"stage3dTransform": stage3dTransform,
+			"motion":          st.Motion,
+			"mode":            st.Mode,
+			"progress":        st.Progress,
+			"rawProgress":     st.RawProgress,
+			"focalX":          st.FocalX,
+			"focalY":          st.FocalY,
+			"translateX":      st.TranslateX,
+			"translateY":      st.TranslateY,
+			"scale":           st.Scale,
+			"roll":            st.Roll,
+			"rotateX":         st.RotateX,
+			"rotateY":         st.RotateY,
+			"transform":       st.Transform,
+			"stage3dTransform": st.Stage3D,
+			"velocityX":       st.VelocityX,
+			"velocityY":       st.VelocityY,
+			"speedPxPerSec":   st.SpeedPxPerSec,
+			"motionAngleDeg":  st.MotionAngleDeg,
+			"activeStopIndex": st.ActiveStopIndex,
+			"isHolding":       st.IsHolding,
+			"targetMissing":   st.TargetMissing,
+			"resolvedStops":   st.ResolvedStops,
 		})
 
 	case "Optics.Get":
@@ -2958,7 +3055,15 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 				ch = c.Height
 			}
 		}
-		st := scene.EvaluateOpticalStateAtTime(opt, req.Time, req.CamDuration, req.CamLoop, cw, ch, nil)
+		cam := activeScene.GetCamera()
+		if req.CamDuration > 0 {
+			cam.Duration = req.CamDuration
+		}
+		if req.CamLoop != "" {
+			cam.Loop = req.CamLoop
+		}
+		camState := scene.EvaluateCameraStateAtTime(cam, activeScene, req.Time, cw, ch, nil)
+		st := scene.EvaluateCoordinatedOpticalStateAtTime(opt, cam, camState, activeScene, req.Time, cw, ch, nil)
 		return json.Marshal(st)
 
 	case "Frame.Get":
@@ -3419,6 +3524,21 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			return json.Marshal(GroupRenameResponse{Success: false, Error: err.Error()})
 		}
 		return json.Marshal(GroupRenameResponse{Success: true, Group: grp})
+
+	case "Group.SetPinToViewport":
+		var req struct {
+			GroupID       scene.StringID `json:"groupId"`
+			PinToViewport bool           `json:"pinToViewport"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Group.SetPinToViewport: %w", err)
+		}
+		grp, err := activeScene.SetGroupPinToViewport(req.GroupID, req.PinToViewport)
+		if err != nil {
+			return json.Marshal(map[string]any{"success": false, "error": err.Error()})
+		}
+		snap := activeScene.GetSnapshot()
+		return json.Marshal(map[string]any{"success": true, "group": grp, "snapshot": snap})
 
 	case "Group.Get":
 		var req GroupGetRequest

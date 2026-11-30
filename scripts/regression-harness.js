@@ -867,8 +867,8 @@ async function runHarness() {
   loadProductionScript('context-editor.js');
   loadProductionScript('app.js');
 
-  // 3.1 ControlStateAdaptor synchronization across 95 tracked controls + chkAutoApplyPreset
-  assert.strictEqual(window.HistoryManager.trackedControlIds.length, 95);
+  // 3.1 ControlStateAdaptor synchronization across 246 tracked controls + chkAutoApplyPreset
+  assert.strictEqual(window.HistoryManager.trackedControlIds.length, 246);
   document.getElementById('canvasWidthInput').value = '1600';
   document.getElementById('canvasHeightInput').value = '900';
   document.getElementById('chkSnapToGrid').checked = true;
@@ -1159,7 +1159,7 @@ async function runHarness() {
   assert.strictEqual(typeof snap1.controls, 'object');
   assert.strictEqual(typeof snap1.autoApplyPreset, 'boolean');
   assert.strictEqual(snap1.autoApplyPreset, true);
-  assert.strictEqual(Object.keys(snap1.controls).length, 95);
+  assert.strictEqual(Object.keys(snap1.controls).length, 246);
 
   // Partial legacy controls restoration does not throw
   const partialSnap = {
@@ -2214,8 +2214,8 @@ async function runHarness() {
   window.Glows.deleteGlow(testGlow1.id);
   window.Ripples.deleteRipple(testRipple1.id);
 
-  // 11. Preservation of all 95 tracked control IDs
-  assert.strictEqual(window.HistoryManager.trackedControlIds.length, 95);
+  // 11. Preservation of all 246 tracked control IDs
+  assert.strictEqual(window.HistoryManager.trackedControlIds.length, 246);
   window.HistoryManager.trackedControlIds.forEach((id) => {
     assert.ok(htmlSource.includes(`id="${id}"`), `Tracked control ID '${id}' must exist in index.html`);
   });
@@ -8215,9 +8215,9 @@ async function runHarness() {
   assert.strictEqual(window.HistoryManager.canUndo(), false, 'Test G: Undo disabled on fresh project');
   assert.strictEqual(window.HistoryManager.canRedo(), false, 'Test G: Redo disabled on fresh project');
 
-  // Verify all 95 tracked controls (+ chkAutoApplyPreset) are at default values
+  // Verify all 246 tracked controls (+ chkAutoApplyPreset) are at default values
   const defaultControls = window.SceneState.getDefaultControls();
-  assert.strictEqual(Object.keys(defaultControls).length, 96, 'Test G: 96 controls have defaults');
+  assert.strictEqual(Object.keys(defaultControls).length, 247, 'Test G: 247 controls have defaults');
   const liveControls = window.ControlStateAdaptor.syncFromDOM(window.SceneState.trackedControlIds);
   for (const [key, defVal] of Object.entries(defaultControls)) {
     if (key === 'chkAutoApplyPreset') continue;
@@ -13615,7 +13615,7 @@ async function runHarness() {
     const burstMatches = builtSvg.match(/data-flow-start-delay="0\.400"/g) || [];
     assert.ok(burstMatches.length >= 2, `S17-06: All ${burstMatches.length} segments of multi-segment flow-lite receive data-flow-start-delay="0.400" and burst attributes`);
 
-    assert.ok(builtSvg.includes('id="opt-ts-blur"') && builtSvg.includes('id="ts-mask"'), 'S17-07: Optical tilt-shift filter & mask render on blank/diagram canvas');
+    assert.ok(builtSvg.includes('id="opt-ts-blur"') && builtSvg.includes('id="opt-ts-fe-mask"'), 'S17-07: Optical tilt-shift filter & mask render on blank/diagram canvas');
 
     // Reset optical effect
     window.SceneState.setControl('effectSelect', 'none');
@@ -14181,6 +14181,104 @@ async function runHarness() {
     window.TimelinePlayer.stop();
   }
   console.log('[HARNESS] Scenario 103 PASS: Stage 17-M3 Creative Animation Sequencing, Timing & Multi-Object Stagger verified.');
+
+  // =========================================================================
+  // SCENARIO 104: Stage 18-M2 Extended Camera Rig, Multi-Stop Journeys,
+  // Pin to Viewport (#scene-hud-layer), Coordinated Optics, Presets & Draft Preview
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 104: Stage 18-M2 Extended Camera Rig, Multi-Stop Journeys, Pin to Viewport & Draft Preview...');
+  {
+    window.ProjectManager.resetToNewProject();
+    window.SceneState.setControl('canvasWidthInput', '1280');
+    window.SceneState.setControl('canvasHeightInput', '720');
+
+    // 1. Verify all 13 Camera Rig movements evaluate deterministically in EffectsEngine & Go WASM
+    const modes13 = ['static', 'ken-burns', 'pan', 'push-in', 'pull-back', 'whip-pan', 'tracking', 'reveal', 'camera-roll', 'camera-shake', 'multi-stop', 'perspective-tilt', 'handheld-drift'];
+    modes13.forEach((m) => {
+      const cfg = {
+        motion: m,
+        mode: m === 'perspective-tilt' ? 'animated' : 'animated',
+        camDuration: 4.0,
+        startX: 25,
+        startY: 35,
+        startZoom: 1.0,
+        endX: 75,
+        endY: 65,
+        endZoom: 1.8,
+        startRoll: -10,
+        endRoll: 10,
+        tiltX: 20,
+        tiltY: -10,
+        endTiltX: -15,
+        endTiltY: 12,
+        shakeIntensity: 1.5,
+        shakeFreq: 10,
+        shakeEnvelope: 'peak',
+        clampToCanvas: false,
+        stops: [
+          { id: 's1', name: 'Stop 1', targetType: 'coords', x: 25, y: 35, zoom: 1.0, holdDur: 0.5 },
+          { id: 's2', name: 'Stop 2', targetType: 'coords', x: 75, y: 65, zoom: 1.6, travelDur: 2.0, holdDur: 0.5 }
+        ]
+      };
+      const st0 = window.Effects.evaluateCameraStateAtTime(cfg, 0.0, 1280, 720);
+      const st2 = window.Effects.evaluateCameraStateAtTime(cfg, 2.0, 1280, 720);
+      assert.ok(st0 && typeof st0.transform === 'string' && st0.transform.length > 0, `S18M2-01a: Camera mode '${m}' evaluates valid transform at t=0s`);
+      if (m !== 'static') {
+        assert.notStrictEqual(st0.transform + '|' + (st0.stage3d || ''), st2.transform + '|' + (st2.stage3d || ''), `S18M2-01b: Animated camera mode '${m}' changes transform between t=0s and t=2s`);
+      }
+    });
+
+    // 2. Verify Pin to Viewport (#scene-hud-layer) on Node, LiteEffect, Image, and Group
+    const worldNode = window.DiagramNodes.createNode({ shape: 'rounded', text: 'World Node', x: 30, y: 40, pinToViewport: false });
+    const hudNode = window.DiagramNodes.createNode({ shape: 'pill', text: 'HUD Badge', x: 85, y: 12, pinToViewport: true });
+    const hudLite = window.LiteEffects.createLiteEffect({ kind: 'text-lite', text: 'LIVE REC', x: 120, y: 60, pinToViewport: true });
+    const gM1 = window.DiagramNodes.createNode({ shape: 'rect', text: 'Grp Member 1', x: 15, y: 85 });
+    const gM2 = window.LiteEffects.createLiteEffect({ kind: 'pulse', x: 200, y: 600 });
+    window.AppCoordinator.setMultiSelection([{ type: 'node', id: gM1.id }, { type: 'lite', id: gM2.id }], gM1.id);
+    const hudGrp = window.AppCoordinator.createGroupFromSelection('Pinned Legend Group');
+    assert.ok(hudGrp && hudGrp.id, 'S18M2-02a: Created group for Pin to Viewport test');
+    window.EngineBridge.setGroupPinToViewport(hudGrp.id, true);
+
+    const svgWithHud = window.buildFullSVG(window.SceneState.buildRenderState());
+    const hudIdx = svgWithHud.indexOf('id="scene-hud-layer"');
+    const worldIdx = svgWithHud.indexOf('id="scene-world"');
+    const frameIdx = svgWithHud.indexOf('id="frameAssembly"');
+    assert.ok(hudIdx > worldIdx, 'S18M2-02b: #scene-hud-layer is emitted after #scene-world / #opt-filter-root');
+    const hudSlice = svgWithHud.slice(hudIdx, frameIdx > hudIdx ? frameIdx : svgWithHud.length);
+    const worldSlice = svgWithHud.slice(worldIdx, hudIdx);
+    assert.ok(worldSlice.includes(`data-node-id="${worldNode.id}"`), 'S18M2-02c: Unpinned world node renders inside #scene-world');
+    assert.ok(hudSlice.includes(`data-node-id="${hudNode.id}"`) && hudSlice.includes('data-pin-to-viewport="true"'), 'S18M2-02d: Pinned node renders inside #scene-hud-layer');
+    assert.ok(hudSlice.includes(`data-lite-id="${hudLite.id}"`), 'S18M2-02e: Pinned LiteEffect renders inside #scene-hud-layer');
+    assert.ok(hudSlice.includes(`data-group-id="${hudGrp.id}"`) && hudSlice.includes(`data-node-id="${gM1.id}"`), 'S18M2-02f: Pinned Group and all its members render inside #scene-hud-layer');
+
+    // 3. Verify 5 Editable Cinematic Presets & Single-Step Undo/Redo
+    if (typeof window.applyCinematicCameraPreset === 'function') {
+      const presets = ['slow-push-focus', 'tracking-reveal', 'whip-pan-blur', 'wide-to-detail', 'diagram-walkthrough'];
+      presets.forEach((pid) => {
+        const ok = window.applyCinematicCameraPreset(pid);
+        assert.strictEqual(ok, true, `S18M2-03a: Cinematic preset '${pid}' applied cleanly`);
+      });
+      const stWalk = window.SceneState.buildRenderState();
+      assert.strictEqual(stWalk.camera.motion, 'multi-stop', 'S18M2-03b: diagram-walkthrough preset configures multi-stop camera');
+      assert.ok(Array.isArray(stWalk.camera.stops) && stWalk.camera.stops.length >= 3, 'S18M2-03c: diagram-walkthrough preset configures 3 stops');
+      assert.strictEqual(stWalk.optical.coord.syncTiming, 'camera-stops', 'S18M2-03d: diagram-walkthrough preset links optics to camera-stops');
+    }
+
+    // 4. Verify DraftPreviewExporter payload construction without mutating authored scene state
+    if (!window.DraftPreviewExporter) {
+      loadProductionScript('export-modal.js');
+    }
+    assert.ok(window.DraftPreviewExporter && typeof window.DraftPreviewExporter.computeDraftDimensions === 'function', 'S18M2-04a: window.DraftPreviewExporter is available');
+    const dims25 = window.DraftPreviewExporter.computeDraftDimensions(1280, 720, 0.25);
+    assert.strictEqual(dims25.width, 320, 'S18M2-04b: 25% of 1280 is 320px');
+    assert.strictEqual(dims25.height, 180, 'S18M2-04c: 25% of 720 is 180px');
+    const dims50 = window.DraftPreviewExporter.computeDraftDimensions(1280, 1280, 0.5);
+    assert.strictEqual(dims50.width, 640, 'S18M2-04d: 50% of 1280 is 640px');
+    assert.strictEqual(dims50.height, 640, 'S18M2-04e: 50% of 1280 is 640px');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 104 PASS: Stage 18-M2 Extended Camera Rig, Multi-Stop Journeys, Pin to Viewport & Draft Preview verified.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

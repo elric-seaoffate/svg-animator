@@ -874,15 +874,20 @@
       return null;
     },
 
-    evaluateOptics(timeSec, camDuration = 7.0, camLoop = 'once', optConfig = null) {
+    evaluateOptics(timeSec, camDuration = 7.0, camLoop = 'once', optConfig = null, canvasW = 1280, canvasH = 720, camConfig = null) {
       if (this.isReady()) {
         const payload = {
           time: Number(timeSec) || 0,
           camDuration: Number(camDuration) || 7.0,
-          camLoop: String(camLoop || 'once')
+          camLoop: String(camLoop || 'once'),
+          canvasW: Number(canvasW) || 1280,
+          canvasH: Number(canvasH) || 720
         };
         if (optConfig && typeof optConfig === 'object') {
           payload.optical = optConfig;
+        }
+        if (camConfig && typeof camConfig === 'object') {
+          payload.camera = camConfig;
         }
         const res = this.dispatch('Optics.Evaluate', payload);
         if (res && res.filterAttr !== undefined) return res;
@@ -1280,6 +1285,30 @@
           return res;
         }
         return { success: false, error: (res && res.error) || this.getLastError() || 'Failed to rename group in Go engine' };
+      }
+      return { success: false, error: 'Go/WASM engine is unavailable' };
+    },
+
+    setGroupPinToViewport(groupId, pinToViewport) {
+      const pinned = Boolean(pinToViewport);
+      if (this.isReady() && groupId) {
+        const res = this.dispatch('Group.SetPinToViewport', {
+          groupId: String(groupId),
+          pinToViewport: pinned
+        });
+        if (res && res.success) {
+          if (res.snapshot) {
+            this.syncFromEngineSnapshot(res.snapshot);
+          } else if (res.group && window.ObjectGroups) {
+            const idx = window.ObjectGroups.list.findIndex((g) => String(g.id) === String(groupId));
+            if (idx >= 0) window.ObjectGroups.list[idx] = JSON.parse(JSON.stringify(res.group));
+          }
+          return res;
+        }
+        return { success: false, error: (res && res.error) || this.getLastError() || 'Failed to update group Pin to Viewport' };
+      }
+      if (window.ObjectGroups && typeof window.ObjectGroups.setPinToViewport === 'function') {
+        return window.ObjectGroups.setPinToViewport(groupId, pinned);
       }
       return { success: false, error: 'Go/WASM engine is unavailable' };
     },
@@ -2759,18 +2788,34 @@
       const transparent = !!(canvasRaw.transparent || canvasRaw.bgTransparent);
 
       const motion = String(cameraRaw.motion || 'static');
+      const camMode = String(cameraRaw.mode || (motion === 'perspective-tilt' ? 'static' : 'animated'));
       const camDuration = Number(cameraRaw.camDuration || cameraRaw.duration) || duration;
       const camLoop = String(cameraRaw.camLoop || cameraRaw.loop || loop);
-      const startX = Number(cameraRaw.startX) || 50;
-      const startY = Number(cameraRaw.startY) || 50;
-      const startZoom = Number(cameraRaw.startZoom) || 1.0;
-      const endX = Number(cameraRaw.endX) || 60;
-      const endY = Number(cameraRaw.endY) || 40;
-      const endZoom = Number(cameraRaw.endZoom) || 1.3;
+      const camStartDelay = (cameraRaw.startDelay !== undefined && cameraRaw.startDelay !== null && !isNaN(Number(cameraRaw.startDelay))) ? Number(cameraRaw.startDelay) : 0;
+      const camHoldStart = (cameraRaw.holdStart !== undefined && cameraRaw.holdStart !== null && !isNaN(Number(cameraRaw.holdStart))) ? Number(cameraRaw.holdStart) : 0;
+      const camHoldEnd = (cameraRaw.holdEnd !== undefined && cameraRaw.holdEnd !== null && !isNaN(Number(cameraRaw.holdEnd))) ? Number(cameraRaw.holdEnd) : 0;
+      const camEasing = String(cameraRaw.easing || 'ease-in-out');
+      const clampToCanvas = cameraRaw.clampToCanvas !== undefined ? Boolean(cameraRaw.clampToCanvas) : true;
+      const startX = (cameraRaw.startX !== undefined && cameraRaw.startX !== null && !isNaN(Number(cameraRaw.startX))) ? Number(cameraRaw.startX) : 50;
+      const startY = (cameraRaw.startY !== undefined && cameraRaw.startY !== null && !isNaN(Number(cameraRaw.startY))) ? Number(cameraRaw.startY) : 50;
+      const startZoom = Number(cameraRaw.startZoom) > 0 ? Number(cameraRaw.startZoom) : 1.0;
+      const endX = (cameraRaw.endX !== undefined && cameraRaw.endX !== null && !isNaN(Number(cameraRaw.endX))) ? Number(cameraRaw.endX) : 60;
+      const endY = (cameraRaw.endY !== undefined && cameraRaw.endY !== null && !isNaN(Number(cameraRaw.endY))) ? Number(cameraRaw.endY) : 40;
+      const endZoom = Number(cameraRaw.endZoom) > 0 ? Number(cameraRaw.endZoom) : 1.3;
+      const startRoll = Number(cameraRaw.startRoll) || 0;
+      const endRoll = Number(cameraRaw.endRoll) || 0;
       const sway = Number(cameraRaw.sway) || 1.4;
       const breathe = Number(cameraRaw.breathe) || 1.8;
       const tiltX = Number(cameraRaw.tiltX) || 0;
       const tiltY = Number(cameraRaw.tiltY) || 0;
+      const endTiltX = (cameraRaw.endTiltX !== undefined && cameraRaw.endTiltX !== null && !isNaN(Number(cameraRaw.endTiltX))) ? Number(cameraRaw.endTiltX) : tiltX;
+      const endTiltY = (cameraRaw.endTiltY !== undefined && cameraRaw.endTiltY !== null && !isNaN(Number(cameraRaw.endTiltY))) ? Number(cameraRaw.endTiltY) : tiltY;
+      const shakeIntensity = Number(cameraRaw.shakeIntensity) || 0;
+      const shakeFreq = Number(cameraRaw.shakeFreq) > 0 ? Number(cameraRaw.shakeFreq) : 8.0;
+      const shakeEnvelope = String(cameraRaw.shakeEnvelope || 'continuous');
+      const trackTargetType = String(cameraRaw.trackTargetType || 'coords');
+      const trackTargetId = String(cameraRaw.trackTargetId || '');
+      const camStops = Array.isArray(cameraRaw.stops) ? cameraRaw.stops : [];
 
       let background = null;
       const rawBg = raw.background || raw.loadedPhoto || null;
@@ -2835,6 +2880,10 @@
         fontSize: Number(n.fontSize) || 15,
         animation: String(n.animation || n.anim || 'none'),
         anim: String(n.anim || n.animation || 'none'),
+        animDur: Number(n.animDur) || 0,
+        animDelay: Number(n.animDelay) || 0,
+        play: n.play !== false,
+        pinToViewport: Boolean(n.pinToViewport),
         visible: n.visible !== undefined ? n.visible : true,
         locked: !!n.locked
       })) : [];
@@ -2999,7 +3048,16 @@
         bloomRadius: numOr(opticalRaw.bloomRadius, 10),
         bloomEndThreshold: numOr(opticalRaw.bloomEndThreshold, numOr(opticalRaw.bloomThreshold, 0.65)),
         bloomEndIntensity: numOr(opticalRaw.bloomEndIntensity, numOr(opticalRaw.bloomIntensity, 0.85)),
-        bloomEndRadius: numOr(opticalRaw.bloomEndRadius, numOr(opticalRaw.bloomRadius, 10))
+        bloomEndRadius: numOr(opticalRaw.bloomEndRadius, numOr(opticalRaw.bloomRadius, 10)),
+        coord: (opticalRaw.coord && typeof opticalRaw.coord === 'object') ? {
+          syncTiming: String(opticalRaw.coord.syncTiming || 'none'),
+          focalSpace: String(opticalRaw.coord.focalSpace || 'viewport'),
+          targetType: String(opticalRaw.coord.targetType || ''),
+          targetId: String(opticalRaw.coord.targetId || ''),
+          velocityLink: Boolean(opticalRaw.coord.velocityLink),
+          velocityGain: numOr(opticalRaw.coord.velocityGain, 1.0),
+          autoDirection: opticalRaw.coord.autoDirection !== undefined ? Boolean(opticalRaw.coord.autoDirection) : true
+        } : undefined
       });
 
       const frameRaw = raw.frame || raw.overlays || {};
@@ -3019,12 +3077,16 @@
         id: String(g.id || ''),
         name: String(g.name || ''),
         compositeId: g.compositeId ? String(g.compositeId) : undefined,
+        componentId: g.componentId ? String(g.componentId) : undefined,
+        instanceId: g.instanceId ? String(g.instanceId) : undefined,
+        parentGroupId: g.parentGroupId ? String(g.parentGroupId) : undefined,
         members: Array.isArray(g.members)
           ? g.members.map((m) => ({ type: String(m.type || ''), id: String(m.id || '') }))
           : [],
         mappings: Array.isArray(g.mappings) ? g.mappings : undefined,
         visible: g.visible !== undefined ? g.visible : undefined,
         locked: g.locked !== undefined ? !!g.locked : undefined,
+        pinToViewport: Boolean(g.pinToViewport),
         metadata: (g.metadata && typeof g.metadata === 'object') ? g.metadata : undefined
       }));
       let groupsCounter = Number(raw.groupsCounter) || 0;
@@ -3069,6 +3131,7 @@
         opacity: typeof img.opacity === 'number' ? img.opacity : 1.0,
         visible: img.visible !== undefined ? img.visible : true,
         locked: !!img.locked,
+        pinToViewport: Boolean(img.pinToViewport),
         crop: (img.crop && typeof img.crop === 'object') ? {
           enabled: !!img.crop.enabled,
           sourceX: Number(img.crop.sourceX) || 0,
@@ -3168,18 +3231,34 @@
         background: background,
         camera: {
           motion: motion,
+          mode: camMode,
           camDuration: camDuration,
           camLoop: camLoop,
+          startDelay: camStartDelay,
+          holdStart: camHoldStart,
+          holdEnd: camHoldEnd,
+          easing: camEasing,
+          clampToCanvas: clampToCanvas,
           startX: startX,
           startY: startY,
           startZoom: startZoom,
           endX: endX,
           endY: endY,
           endZoom: endZoom,
+          startRoll: startRoll,
+          endRoll: endRoll,
           sway: sway,
           breathe: breathe,
           tiltX: tiltX,
-          tiltY: tiltY
+          tiltY: tiltY,
+          endTiltX: endTiltX,
+          endTiltY: endTiltY,
+          shakeIntensity: shakeIntensity,
+          shakeFreq: shakeFreq,
+          shakeEnvelope: shakeEnvelope,
+          trackTargetType: trackTargetType,
+          trackTargetId: trackTargetId,
+          stops: camStops
         },
         optical: optical,
         frame: frame,
@@ -3673,7 +3752,9 @@
       const cNorm = this._evaluateTimelineProgressJS(timeSec, cDur, cam.camLoop || loop);
 
       let camUpdate = { motion: 'static', scale: 1.0, translateX: 0, translateY: 0, transform: 'translate(0, 0) scale(1)' };
-      if (cam.motion === 'ken-burns') {
+      if (typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateCameraStateAtTime === 'function') {
+        camUpdate = window.Effects.evaluateCameraStateAtTime(cam, timeSec, width, height);
+      } else if (cam.motion === 'ken-burns') {
         const eProg = this._solveCubicBezierJS(0.42, 0, 0.58, 1, cNorm.progress);
         const sz = cam.startZoom || 1.0;
         const ez = cam.endZoom || 1.3;
@@ -3721,7 +3802,9 @@
 
       const optical = snap.optical || {};
       let optUpdate = { type: optical.type || 'none', active: false, isActive: false, blur: 0, filterAttr: '' };
-      if (typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
+      if (typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateCoordinatedOpticalAtTime === 'function') {
+        optUpdate = window.Effects.evaluateCoordinatedOpticalAtTime(optical, cam, camUpdate, timeSec, cDur, cam.camLoop || loop, width, height);
+      } else if (typeof window !== 'undefined' && window.Effects && typeof window.Effects.evaluateOpticalAtTime === 'function') {
         optUpdate = window.Effects.evaluateOpticalAtTime(optical, timeSec, cDur, cam.camLoop || loop, width, height);
       } else if (optical.type === 'focus-pull') {
         const fDur = optical.focusDur > 0 ? optical.focusDur : dur;
@@ -3881,6 +3964,29 @@
         return window.EngineBridge.removeGroupMapping(groupId, alias);
       }
       return { success: false, error: 'Go/WASM engine is unavailable' };
+    },
+
+    setPinToViewport(groupId, pinToViewport) {
+      const pinned = Boolean(pinToViewport);
+      if (typeof window !== 'undefined' && window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady()) {
+        return window.EngineBridge.setGroupPinToViewport(groupId, pinned);
+      }
+      const grp = this.getGroup(groupId);
+      if (!grp) return { success: false, error: 'Group not found' };
+      grp.pinToViewport = pinned;
+      (grp.members || []).forEach((m) => {
+        if (m.type === 'node' && window.DiagramNodes) {
+          const n = window.DiagramNodes.getNode(m.id);
+          if (n) n.pinToViewport = pinned;
+        } else if (m.type === 'image' && window.ImageObjects) {
+          const img = window.ImageObjects.getImage(m.id);
+          if (img) img.pinToViewport = pinned;
+        } else if (m.type === 'lite' && window.LiteEffects) {
+          const le = window.LiteEffects.getLiteEffect(m.id);
+          if (le) le.pinToViewport = pinned;
+        }
+      });
+      return { success: true, group: grp };
     },
 
     pruneMember(type, id) {
@@ -4828,22 +4934,23 @@
       const href = img.src || img.data || img.assetRef || '';
 
       let innerSvg = '';
+      const pinAttr = img.pinToViewport ? ' data-pin-to-viewport="true"' : '';
       if (img.crop && img.crop.enabled && img.crop.sourceWidth > 0 && img.crop.sourceHeight > 0) {
         const crop = img.crop;
         const natW = Number(img.naturalWidth) || Number(crop.origWidth) || w;
         const natH = Number(img.naturalHeight) || Number(crop.origHeight) || h;
         const vb = `${crop.sourceX.toFixed(2)} ${crop.sourceY.toFixed(2)} ${crop.sourceWidth.toFixed(2)} ${crop.sourceHeight.toFixed(2)}`;
         const imgNameAttr = img.name ? ` data-semantic-name="${String(img.name).replace(/"/g, '&quot;')}"` : '';
-        innerSvg = `<svg id="img-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${imgNameAttr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" viewBox="${vb}" preserveAspectRatio="${par}" opacity="${parseFloat(op.toFixed(4))}" style="overflow: hidden;"><image href="${href}" x="0" y="0" width="${natW}" height="${natH}" preserveAspectRatio="none" /></svg>`;
+        innerSvg = `<svg id="img-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${imgNameAttr}${pinAttr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" viewBox="${vb}" preserveAspectRatio="${par}" opacity="${parseFloat(op.toFixed(4))}" style="overflow: hidden;"><image href="${href}" x="0" y="0" width="${natW}" height="${natH}" preserveAspectRatio="none" /></svg>`;
       } else {
         const imgNameAttr = img.name ? ` data-semantic-name="${String(img.name).replace(/"/g, '&quot;')}"` : '';
-        innerSvg = `<image id="img-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${imgNameAttr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" href="${href}" preserveAspectRatio="${par}" opacity="${parseFloat(op.toFixed(4))}" />`;
+        innerSvg = `<image id="img-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${imgNameAttr}${pinAttr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" href="${href}" preserveAspectRatio="${par}" opacity="${parseFloat(op.toFixed(4))}" />`;
       }
 
       if (img.clip && img.clip.enabled && img.clip.width > 0 && img.clip.height > 0) {
         const clip = img.clip;
         const clipId = `clip-${img.id}`;
-        return `<g id="clip-group-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"><defs><clipPath id="${clipId}"><rect x="${(x + clip.x).toFixed(2)}" y="${(y + clip.y).toFixed(2)}" width="${clip.width.toFixed(2)}" height="${clip.height.toFixed(2)}" /></clipPath></defs><g clip-path="url(#${clipId})">${innerSvg}</g></g>`;
+        return `<g id="clip-group-${img.id}" data-image-id="${img.id}" data-semantic-target="image-${img.id}"${pinAttr}><defs><clipPath id="${clipId}"><rect x="${(x + clip.x).toFixed(2)}" y="${(y + clip.y).toFixed(2)}" width="${clip.width.toFixed(2)}" height="${clip.height.toFixed(2)}" /></clipPath></defs><g clip-path="url(#${clipId})">${innerSvg}</g></g>`;
       }
 
       return innerSvg;
