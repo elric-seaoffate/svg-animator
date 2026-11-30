@@ -4,9 +4,26 @@ import json
 
 BOOKSTACK_URL = "https://notes.seaoffate.net"
 BOOK_ID = 353
-TOKEN_ID = "dLfxypy15tqUfmnNy2Y36MXBdKK5RXEB"
-TOKEN_SECRET = "56fltcsySDv73M68XMGuvXr9xbLoUuiz"
+import os
 
+def _load_bookstack_env():
+    env_path = os.environ.get("BOOKSTACK_ENV_FILE", "/root/.config/svg-animator/bookstack.env")
+    vals = {}
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as ef:
+            for line in ef:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                vals[k.strip()] = v.strip().strip('"').strip("'")
+    return vals
+
+_bs_env = _load_bookstack_env()
+TOKEN_ID = os.environ.get("BOOKSTACK_TOKEN_ID") or _bs_env.get("BOOKSTACK_TOKEN_ID", "")
+TOKEN_SECRET = os.environ.get("BOOKSTACK_TOKEN_SECRET") or _bs_env.get("BOOKSTACK_TOKEN_SECRET", "")
+if not TOKEN_ID or not TOKEN_SECRET:
+    raise RuntimeError("Missing BOOKSTACK_TOKEN_ID or BOOKSTACK_TOKEN_SECRET (set env vars or /root/.config/svg-animator/bookstack.env)")
 PAGE_TITLE = "Stage 16D-A — Foundation, Visibility-Aware Animation & Low-Load Effects"
 
 with open("docs/architecture/stage16d-a-foundation-and-lite-effects.md", "r", encoding="utf-8") as f:

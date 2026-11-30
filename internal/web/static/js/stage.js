@@ -474,10 +474,39 @@ window.Stage = {
           return;
         }
 
+        // Helper: check if a direct DOM hit is unlocked and visible (so locked overlays don't block clicks to unlocked shapes beneath)
+        const isUnlockedDomHit = (el) => {
+          if (!el) return false;
+          let type = null, id = null;
+          if (el.hasAttribute('data-image-id') || (el.id && el.id.startsWith('img-image-'))) {
+            type = 'image';
+            id = el.getAttribute('data-image-id') || el.id.replace(/^img-/, '');
+          } else if (el.hasAttribute('data-lite-id')) {
+            type = 'lite';
+            id = el.getAttribute('data-lite-id');
+          } else if (el.hasAttribute('data-glow-id')) {
+            type = 'glow';
+            id = el.getAttribute('data-glow-id');
+          } else if (el.hasAttribute('data-ripple-id')) {
+            type = 'ripple';
+            id = el.getAttribute('data-ripple-id');
+          } else if (el.hasAttribute('data-flow-id')) {
+            type = 'flow';
+            id = el.getAttribute('data-flow-id');
+          }
+          if (!type || !id) return true;
+          if (window.LayerManager && typeof window.LayerManager.getEffective === 'function') {
+            const eff = window.LayerManager.getEffective(type, id);
+            if (eff && (eff.locked || !eff.visible)) return false;
+          }
+          return true;
+        };
+
         // 3. Node hit testing (Stage 19-M1: respect direct DOM stacking order before geometric fallbacks)
-        const directNonNodeHit = e.target.closest
+        const rawNonNodeHit = e.target.closest
           ? e.target.closest('[data-image-id], [id^="img-image-"], [data-lite-id], [data-glow-id], [data-ripple-id], [data-flow-id]')
           : null;
+        const directNonNodeHit = isUnlockedDomHit(rawNonNodeHit) ? rawNonNodeHit : null;
         let clickedNode = null;
         const nodeGroup = e.target.closest ? e.target.closest('[data-node-id]') : null;
         if (nodeGroup) {
@@ -555,9 +584,10 @@ window.Stage = {
         }
 
         // 3b. Image hit testing (respect direct DOM stacking order before geometric fallback)
-        const directNonImageHit = e.target.closest
+        const rawNonImageHit = e.target.closest
           ? e.target.closest('[data-lite-id], [data-glow-id], [data-ripple-id], [data-flow-id]')
           : null;
+        const directNonImageHit = isUnlockedDomHit(rawNonImageHit) ? rawNonImageHit : null;
         let clickedImage = null;
         const imgEl = e.target.closest ? e.target.closest('[data-image-id], [id^="img-image-"]') : null;
         if (imgEl && window.ImageObjects) {
@@ -2757,11 +2787,14 @@ window.Stage = {
     if (!grp) return;
 
     const target = this._getTransformTarget();
+    const selBox = document.getElementById('nodeSelectionBox');
     if (!target) {
       grp.style.display = 'none';
       grp.innerHTML = '';
       return;
     }
+    // Hide unrotated #nodeSelectionBox while rotated #transformHandlesGroup renders the active outline
+    if (selBox) selBox.style.display = 'none';
 
     const minDim = Math.min(this.canvasWidth || 1280, this.canvasHeight || 720);
     const r = minDim < 120 ? Math.max(2, minDim * 0.03) : 6;
@@ -2917,8 +2950,8 @@ window.Stage = {
         window.LiteEffects.updateLiteEffect(targetId, lePatch);
       }
     }
-    if (window.ContextEditor && typeof window.ContextEditor.syncFromActive === 'function') {
-      try { window.ContextEditor.syncFromActive(); } catch (_) {}
+    if (window.ContextEditor && typeof window.ContextEditor.syncFromActiveObject === 'function') {
+      try { window.ContextEditor.syncFromActiveObject(); } catch (_) {}
     }
     if (window.AppCoordinator) {
       window.AppCoordinator.requestRender();

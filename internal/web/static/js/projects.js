@@ -462,7 +462,10 @@ window.ProjectManager = {
     }
 
     if (window.HistoryManager) {
-      window.HistoryManager.undoStack = ['loaded-baseline'];
+      const baseSidecar = typeof window.HistoryManager._captureUISidecar === 'function'
+        ? window.HistoryManager._captureUISidecar()
+        : 'loaded-baseline';
+      window.HistoryManager.undoStack = [baseSidecar];
       window.HistoryManager.redoStack = [];
       window.HistoryManager.notifyStackChange({
         canUndo: false,
@@ -1170,7 +1173,10 @@ window.ProjectManager = {
 
     // 6. Reset HistoryManager to clean initial baseline
     if (window.HistoryManager) {
-      window.HistoryManager.undoStack = ['blank-baseline'];
+      const blankSidecar = typeof window.HistoryManager._captureUISidecar === 'function'
+        ? window.HistoryManager._captureUISidecar()
+        : 'blank-baseline';
+      window.HistoryManager.undoStack = [blankSidecar];
       window.HistoryManager.redoStack = [];
       window.HistoryManager.notifyStackChange({
         canUndo: false,

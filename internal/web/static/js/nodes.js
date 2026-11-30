@@ -1103,8 +1103,11 @@ window.DiagramNodes = {
       }
     }
 
-    // 3. Update multi-selection toolbar
+    // 3. Update multi-selection toolbar & on-canvas transform handles
     this.updateMultiSelectToolbar();
+    if (window.Stage && typeof window.Stage.updateTransformHandles === 'function') {
+      window.Stage.updateTransformHandles();
+    }
   },
 
   updateMultiSelectToolbar() {

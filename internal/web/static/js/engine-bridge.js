@@ -1468,7 +1468,7 @@
         if (snap.canvas.playbackMode) setDomVal('loopSelect', snap.canvas.playbackMode);
         if (snap.canvas.gridSize > 0) setDomVal('canvasGridSizeSlider', snap.canvas.gridSize);
         if (snap.canvas.bgColor) setDomVal('canvasBgColorPicker', snap.canvas.bgColor);
-        if (typeof snap.canvas.bgTransparent === 'boolean') setDomVal('chkCanvasBgTransparent', snap.canvas.bgTransparent);
+        if (typeof snap.canvas.bgTransparent === 'boolean') setDomVal('canvasBgTransparent', snap.canvas.bgTransparent);
       }
 
       if (snap.camera) {
@@ -1491,10 +1491,8 @@
         if (c.shakeIntensity !== undefined) setDomVal('camShakeIntensitySlider', c.shakeIntensity);
         if (c.shakeFreq !== undefined) setDomVal('camShakeFreqSlider', c.shakeFreq);
         if (c.shakeEnvelope) setDomVal('camShakeEnvelopeSelect', c.shakeEnvelope);
-        if (c.trackTargetType) setDomVal('camTrackTargetTypeSelect', c.trackTargetType);
-        if (c.trackTargetId !== undefined) setDomVal('camTrackTargetIdSelect', c.trackTargetId);
-        if (c.trackZoom > 0) setDomVal('camTrackZoomSlider', c.trackZoom);
-        if (typeof c.clampToCanvas === 'boolean') setDomVal('chkCamClampToCanvas', c.clampToCanvas);
+        if (c.trackTargetId !== undefined) setDomVal('camTrackTargetSelect', c.trackTargetId);
+        if (typeof c.clampToCanvas === 'boolean') setDomVal('chkCamClampOverscan', c.clampToCanvas);
         if (Array.isArray(c.stops)) {
           window._cameraJourneyStops = JSON.parse(JSON.stringify(c.stops));
           if (typeof window.renderCameraStopsList === 'function') {
@@ -1506,9 +1504,13 @@
       if (snap.optical) {
         const o = snap.optical;
         setDomVal('effectSelect', o.type || 'none');
+        if (o.mode) setDomVal('optModeSelect', o.mode);
         if (o.startBlur !== undefined) setDomVal('startBlurSlider', o.startBlur);
         if (o.endBlur !== undefined) setDomVal('endBlurSlider', o.endBlur);
         if (o.focusDur !== undefined) setDomVal('focusDurSlider', o.focusDur);
+        if (o.focusPosX !== undefined) setDomVal('focusPosXSlider', o.focusPosX);
+        if (o.focusPosY !== undefined) setDomVal('focusPosYSlider', o.focusPosY);
+        if (o.focusRadius !== undefined) setDomVal('focusRadiusSlider', o.focusRadius);
         if (o.tsShape) setDomVal('tsShapeSelect', o.tsShape);
         if (o.tsPosX !== undefined) setDomVal('tsPosXSlider', o.tsPosX);
         if (o.tsPos !== undefined) setDomVal('tsPosSlider', o.tsPos);
@@ -1516,29 +1518,18 @@
         if (o.tsBlur !== undefined) setDomVal('tsBlurSlider', o.tsBlur);
         if (o.mbInt !== undefined) setDomVal('mbIntSlider', o.mbInt);
         if (o.mbAng !== undefined) setDomVal('mbAngSlider', o.mbAng);
-        if (o.fpStyle) setDomVal('fpStyleSelect', o.fpStyle);
-        if (o.fpFocalX !== undefined) setDomVal('fpFocalXSlider', o.fpFocalX);
-        if (o.fpFocalY !== undefined) setDomVal('fpFocalYSlider', o.fpFocalY);
-        if (o.fpFocalRadius !== undefined) setDomVal('fpFocalRadiusSlider', o.fpFocalRadius);
-        if (o.fpAnimMode) setDomVal('fpAnimModeSelect', o.fpAnimMode);
-        if (o.fpFocalSpace) setDomVal('fpFocalSpaceSelect', o.fpFocalSpace);
         if (o.vigIntensity !== undefined) setDomVal('vigIntensitySlider', o.vigIntensity);
-        if (o.vigSpread !== undefined) setDomVal('vigSpreadSlider', o.vigSpread);
         if (o.vigColor) setDomVal('vigColorPicker', o.vigColor);
-        if (o.vigAnimMode) setDomVal('vigAnimModeSelect', o.vigAnimMode);
-        if (o.cgPreset) setDomVal('cgPresetSelect', o.cgPreset);
-        if (o.cgIntensity !== undefined) setDomVal('cgIntensitySlider', o.cgIntensity);
-        if (o.cgAnimMode) setDomVal('cgAnimModeSelect', o.cgAnimMode);
-        if (o.caIntensity !== undefined) setDomVal('caIntensitySlider', o.caIntensity);
-        if (o.caAngle !== undefined) setDomVal('caAngleSlider', o.caAngle);
-        if (o.caAnimMode) setDomVal('caAnimModeSelect', o.caAnimMode);
+        if (o.cgBrightness !== undefined) setDomVal('cgBrightnessSlider', o.cgBrightness);
+        if (o.cgContrast !== undefined) setDomVal('cgContrastSlider', o.cgContrast);
+        if (o.cgSaturation !== undefined) setDomVal('cgSaturationSlider', o.cgSaturation);
         if (o.bloomIntensity !== undefined) setDomVal('bloomIntensitySlider', o.bloomIntensity);
         if (o.bloomRadius !== undefined) setDomVal('bloomRadiusSlider', o.bloomRadius);
-        if (o.bloomAnimMode) setDomVal('bloomAnimModeSelect', o.bloomAnimMode);
+        if (o.bloomThreshold !== undefined) setDomVal('bloomThresholdSlider', o.bloomThreshold);
         if (o.coord) {
-          if (o.coord.syncTiming) setDomVal('optCoordSyncTimingSelect', o.coord.syncTiming);
-          if (o.coord.linkMode) setDomVal('optCoordLinkModeSelect', o.coord.linkMode);
-          if (o.coord.targetId !== undefined) setDomVal('optCoordTargetSelect', o.coord.targetId);
+          if (o.coord.syncTiming) setDomVal('optCoordSyncSelect', o.coord.syncTiming);
+          if (o.coord.focalSpace) setDomVal('optCoordFocalSpaceSelect', o.coord.focalSpace);
+          if (o.coord.trackTargetId !== undefined) setDomVal('optCoordTargetSelect', o.coord.trackTargetId);
         }
         if (Array.isArray(o.stops)) {
           window._opticalStops = JSON.parse(JSON.stringify(o.stops));

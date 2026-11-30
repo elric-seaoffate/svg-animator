@@ -2416,8 +2416,8 @@ window.FloatingPropertiesEditor = {
       }
     }
 
-    // Selection box resolution
-    if (target.closest('#nodeSelectionBox')) {
+    // Selection box & on-canvas transform handles resolution
+    if (target.closest('#nodeSelectionBox') || target.closest('#transformHandlesGroup')) {
       if (window.AppCoordinator && window.AppCoordinator.activeSelection) {
         const sel = window.AppCoordinator.activeSelection;
         if (sel.type === 'image' && sel.id !== null) {
