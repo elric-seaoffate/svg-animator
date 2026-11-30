@@ -1285,7 +1285,7 @@ window.Stage = {
         }
 
         if (this.isTransformDragging && this._transformDragState) {
-          this._handleTransformHandleMove(e);
+          this._finishTransformHandleDrag(e);
           return;
         }
 
@@ -1422,11 +1422,6 @@ window.Stage = {
             }
           }
           try { this.previewBox.releasePointerCapture(e.pointerId); } catch (_) {}
-          return;
-        }
-
-        if (this.isTransformDragging && this._transformDragState) {
-          this._finishTransformHandleDrag(e);
           return;
         }
 

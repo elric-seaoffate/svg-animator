@@ -306,6 +306,32 @@ func main() {
 			const handleCountNode = grp ? grp.querySelectorAll('[data-transform-handle]').length : 0;
 			const hasRotateNode = !!(grp && grp.querySelector('[data-transform-handle="rotate"]'));
 
+			// Test live handle drag (resize 'e' handle) + pointerup + blank-canvas click deselect
+			const eHandle = grp ? grp.querySelector('[data-transform-handle="e"]') : null;
+			let dragCleared = false;
+			let widthChanged = false;
+			let deselectedOnBlank = false;
+			if (eHandle) {
+				const initW = nH.width;
+				const hRect = eHandle.getBoundingClientRect();
+				const hx = hRect.left + hRect.width / 2;
+				const hy = hRect.top + hRect.height / 2;
+				eHandle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: hx, clientY: hy, button: 0, pointerId: 2 }));
+				window.Stage.previewBox.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: hx + 40, clientY: hy, button: 0, pointerId: 2 }));
+				window.Stage.previewBox.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: hx + 40, clientY: hy, button: 0, pointerId: 2 }));
+				dragCleared = !window.Stage.isTransformDragging;
+				widthChanged = (window.DiagramNodes.getNode(nH.id).width > initW);
+
+				// Click blank canvas (top-left corner far from centered node) to deselect
+				const pRect = window.Stage.previewBox.getBoundingClientRect();
+				const bx = pRect.left + 15;
+				const by = pRect.top + 15;
+				window.Stage.previewBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: bx, clientY: by, button: 0, pointerId: 3 }));
+				window.Stage.previewBox.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: bx, clientY: by, button: 0, pointerId: 3 }));
+				const selAfterBlank = window.AppCoordinator.getActiveSelection();
+				deselectedOnBlank = (!selAfterBlank || selAfterBlank.id === null) && (!grp || grp.style.display === 'none');
+			}
+
 			// Verify Image shows handles
 			const imgH = window.ImageObjects.createImage({
 				name: 'Handle Img',
@@ -321,8 +347,8 @@ func main() {
 			window.AppCoordinator.selectObject('glow', gl.id);
 			const glowHidden = !grp || grp.style.display === 'none';
 
-			const ok = (handleCountNode === 9 && hasRotateNode && handleCountImg === 9 && glowHidden);
-			push('M1-6', 'On-Canvas Resize/Rotate Handles (Node & Image) + Glow Preservation', ok, 'nodeHandles=' + handleCountNode + ' imgHandles=' + handleCountImg + ' glowHidden=' + glowHidden);
+			const ok = (handleCountNode === 9 && hasRotateNode && dragCleared && widthChanged && deselectedOnBlank && handleCountImg === 9 && glowHidden);
+			push('M1-6', 'On-Canvas Resize/Rotate Handles (Node & Image) + Deselect + Glow Preservation', ok, 'nodeHandles=' + handleCountNode + ' dragCleared=' + dragCleared + ' widthChanged=' + widthChanged + ' deselectedOnBlank=' + deselectedOnBlank + ' imgHandles=' + handleCountImg + ' glowHidden=' + glowHidden);
 		} catch (e) {
 			push('M1-6', 'On-Canvas Resize/Rotate Handles', false, e.message);
 		}
