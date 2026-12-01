@@ -1,0 +1,156 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBuildFileURLAndMatching(t *testing.T) {
+	cases := []struct {
+		name     string
+		inPath   string
+		expected string
+	}{
+		{
+			name:     "unix simple",
+			inPath:   "/tmp/render/scene.html",
+			expected: "file:///tmp/render/scene.html",
+		},
+		{
+			name:     "unix spaces and unicode",
+			inPath:   "/tmp/My Projects/café #1/scene.html",
+			expected: "file:///tmp/My%20Projects/caf%C3%A9%20%231/scene.html",
+		},
+		{
+			name:     "windows drive with spaces and unicode",
+			inPath:   `C:\Users\Alice Smith\AppData\Local\SVG Animator Studio\café.html`,
+			expected: "file:///C:/Users/Alice%20Smith/AppData/Local/SVG%20Animator%20Studio/caf%C3%A9.html",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := BuildFileURL(tc.inPath)
+			if got != tc.expected {
+				t.Fatalf("BuildFileURL(%q) = %q, want %q", tc.inPath, got, tc.expected)
+			}
+			if !MatchesFileURL(got, tc.expected) {
+				t.Fatalf("MatchesFileURL(%q, %q) = false, want true", got, tc.expected)
+			}
+			if MatchesFileURL("https://example.com/evil", tc.expected) {
+				t.Fatalf("MatchesFileURL must reject non-file URLs")
+			}
+		})
+	}
+}
+
+func TestBuildSQLiteDSN(t *testing.T) {
+	p := filepath.Join("/tmp", "My Projects #1", "café?test", "studio_library.db")
+	dsn := BuildSQLiteDSN(p)
+	if !strings.HasPrefix(dsn, "file:") {
+		t.Fatalf("expected file: prefix, got %q", dsn)
+	}
+	if !strings.Contains(dsn, "%231") || !strings.Contains(dsn, "%3Ftest") {
+		t.Fatalf("expected # and ? to be percent-encoded in path, got %q", dsn)
+	}
+	if !strings.Contains(dsn, "journal_mode") || !strings.Contains(dsn, "busy_timeout") {
+		t.Fatalf("expected pragmas in DSN, got %q", dsn)
+	}
+}
+
+func TestResolvePathsLegacyServerAndDesktop(t *testing.T) {
+	tmp := t.TempDir()
+	// Create legacy studio_library.db in tmp
+	if err := os.WriteFile(filepath.Join(tmp, "studio_library.db"), []byte{}, 0644); err != nil {
+		t.Fatal(err)
+	}
+	origWD, _ := os.Getwd()
+	defer os.Chdir(origWD)
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+
+	srvPaths := ResolvePaths("server", "", "")
+	if !srvPaths.LegacyCWD || srvPaths.DataDir != tmp {
+		t.Fatalf("expected legacy CWD preservation in server mode, got %+v", srvPaths)
+	}
+
+	// Desktop mode should use XDG/platform dirs, not CWD
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "xdg_cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "xdg_data"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "xdg_cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "xdg_state"))
+
+	deskPaths := ResolvePaths("desktop", "", "")
+	if deskPaths.LegacyCWD {
+		t.Fatalf("desktop mode should not use legacy CWD")
+	}
+	if !strings.HasPrefix(deskPaths.DataDir, filepath.Join(tmp, "xdg_data")) {
+		t.Fatalf("expected XDG_DATA_HOME in desktop mode, got %q", deskPaths.DataDir)
+	}
+	if !strings.HasPrefix(deskPaths.ConfigDir, filepath.Join(tmp, "xdg_cfg")) {
+		t.Fatalf("expected XDG_CONFIG_HOME in desktop mode, got %q", deskPaths.ConfigDir)
+	}
+}
+
+func TestInstanceLockAndStaleRecovery(t *testing.T) {
+	tmp := t.TempDir()
+	lockPath := filepath.Join(tmp, "instance.lock")
+
+	// 1. Stale lock pointing to an unused port must be cleaned up safely
+	if err := WriteInstanceLock(lockPath, 1, "desktop"); err != nil {
+		t.Fatal(err)
+	}
+	if lock, alive := CheckExistingInstance(lockPath); alive || lock != nil {
+		t.Fatalf("expected stale lock to be recovered, got alive=%v lock=%+v", alive, lock)
+	}
+	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
+		t.Fatalf("expected stale lock file to be deleted")
+	}
+
+	// 2. Live health endpoint must be detected as active
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "app": AppSlug})
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	if err := WriteInstanceLock(lockPath, port, "desktop"); err != nil {
+		t.Fatal(err)
+	}
+	lock, alive := CheckExistingInstance(lockPath)
+	if !alive || lock == nil || lock.Port != port {
+		t.Fatalf("expected active instance on port %d, got alive=%v lock=%+v", port, alive, lock)
+	}
+
+	RemoveInstanceLock(lockPath)
+	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
+		t.Fatalf("expected RemoveInstanceLock to delete own PID lock")
+	}
+}
+
+func TestDiscoverDependenciesDoesNotFailWhenMissing(t *testing.T) {
+	ConfigureDependencies("", "")
+	t.Setenv("SVG_ANIMATOR_BROWSER", "")
+	t.Setenv("SVG_ANIMATOR_FFMPEG", "")
+	diag := DiscoverDependencies(context.Background())
+	// Regardless of host tools, DiscoverDependencies must return structured diagnostics safely
+	if !diag.MediaReady && diag.InstallHint == "" {
+		t.Fatalf("expected install hint when media dependencies are absent")
+	}
+}

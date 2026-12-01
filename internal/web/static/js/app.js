@@ -8084,4 +8084,52 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof window.renderWidgetParametersOverview === 'function') {
     window.renderWidgetParametersOverview();
   }
+
+  // Stage 20-M1: Desktop mode Quit control & Export dependency diagnostics
+  if (typeof fetch === 'function') {
+    fetch('/api/system/diagnostics', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((diag) => {
+        if (!diag || typeof diag !== 'object') return;
+        window.__svaSystemDiagnostics = diag;
+
+        const quitBtn = document.getElementById('btnDesktopQuit');
+        if (quitBtn && diag.mode === 'desktop') {
+          quitBtn.style.display = 'inline-flex';
+          quitBtn.addEventListener('click', async () => {
+            if (window.ProjectManager && window.ProjectManager.isDirty && !window.__svaSkipUnsavedPrompt) {
+              if (typeof confirm === 'function' && !confirm('You have unsaved changes. Quit SVG Animator Studio anyway?')) {
+                return;
+              }
+            }
+            window.__svaSkipUnsavedPrompt = true;
+            try {
+              const resp = await fetch('/api/system/shutdown', { method: 'POST', credentials: 'same-origin' });
+              if (resp.ok) {
+                document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;text-align:center;padding:24px;"><div><h2 style="margin-bottom:8px;">SVG Animator Studio Stopped Cleanly</h2><p style="color:#8b949e;">Your local Studio server has shut down. You may safely close this browser tab.</p></div></div>';
+              }
+            } catch (_) {}
+          });
+        }
+
+        const noticeEl = document.getElementById('expDepsNotice');
+        if (noticeEl) {
+          const msgs = [];
+          if (!diag.mediaReady) {
+            const missing = [];
+            if (!diag.browser || !diag.browser.found) missing.push('Chromium / Google Chrome');
+            if (!diag.ffmpeg || !diag.ffmpeg.found) missing.push('FFmpeg');
+            msgs.push(`<strong>Optional media export tools missing (${missing.join(' &amp; ')}):</strong> SVG, Standalone HTML, Interactive Presentation HTML, and Still Canvas exports continue working normally. For MP4/WebP/APNG video exports: ${diag.installHint || 'install Chromium and FFmpeg.'}`);
+          }
+          if (diag.browser && diag.browser.warning) {
+            msgs.push(`<strong>Browser Notice:</strong> ${diag.browser.warning}`);
+          }
+          if (msgs.length > 0) {
+            noticeEl.innerHTML = msgs.join('<br>');
+            noticeEl.style.display = 'block';
+          }
+        }
+      })
+      .catch(() => {});
+  }
 });

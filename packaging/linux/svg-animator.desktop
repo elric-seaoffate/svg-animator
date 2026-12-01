@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SVG Animator Studio
+GenericName=SVG Animation and Presentation Studio
+Comment=Create animated SVG diagrams, Low-Load widgets, and interactive presentations
+Exec=/usr/bin/svg-animator --mode desktop %u
+Icon=svg-animator
+Terminal=false
+Categories=Graphics;VectorGraphics;AudioVideo;Development;
+MimeType=application/x-svg-animator-sva;
+StartupNotify=false
+Keywords=SVG;Animation;Diagram;Presentation;Vector;

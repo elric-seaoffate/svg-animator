@@ -19,7 +19,14 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 )
+
+func ffmpegBin() string {
+	p, _, _ := appruntime.ResolveFFmpegPath()
+	return p
+}
 
 // ProgressFunc reports the current frame index, total frame count, and active pipeline stage.
 type ProgressFunc func(currentFrame, totalFrames int, phase string)
@@ -47,7 +54,7 @@ func parseHMS(hStr, mStr, sStr string) float64 {
 func ProbeAudioFile(ctx context.Context, audioPath string) (AudioInspectResult, error) {
 	var res AudioInspectResult
 
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-protocol_whitelist", "file", "-i", audioPath, "-f", "null", "-")
+	cmd := exec.CommandContext(ctx, ffmpegBin(), "-hide_banner", "-protocol_whitelist", "file", "-i", audioPath, "-f", "null", "-")
 	outBytes, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("audio probe cancelled or timed out: %w", ctx.Err())
@@ -98,7 +105,7 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 	}
 	args = append(args, outPath)
 
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ffmpeg audio fix failed: %v\nOutput: %s", err, string(out))
 	}
@@ -107,7 +114,7 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 
 // normalizeAudioToWAV pre-decodes any uploaded audio into a clean 48kHz stereo PCM WAV so corrupt VBR headers never affect muxing.
 func normalizeAudioToWAV(ctx context.Context, rawAudioPath, cleanWavPath string) error {
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-y", "-protocol_whitelist", "file", "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", cleanWavPath)
+	cmd := exec.CommandContext(ctx, ffmpegBin(), "-y", "-protocol_whitelist", "file", "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", cleanWavPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("audio normalization failed: %v\nOutput: %s", err, string(out))
 	}
@@ -122,7 +129,7 @@ type ffmpegPipeEncoder struct {
 }
 
 func startFFmpegPipe(ctx context.Context, name string, args []string) (*ffmpegPipeEncoder, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("failed to open ffmpeg stdin pipe for %s: %w", name, err)
@@ -1949,10 +1956,15 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", true),
 		chromedp.Flag("disable-gpu", true),
-		chromedp.Flag("no-sandbox", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("window-size", fmt.Sprintf("%d,%d", width, height)),
 	)
+	if strings.TrimSpace(os.Getenv("SVG_ANIMATOR_SANDBOX")) != "1" {
+		opts = append(opts, chromedp.Flag("no-sandbox", true))
+	}
+	if bPath, _ := appruntime.ResolveBrowserPath(); bPath != "" {
+		opts = append(opts, chromedp.ExecPath(bPath))
+	}
 
 	allocCtx, cancelAlloc := chromedp.NewExecAllocator(parentCtx, opts...)
 	defer cancelAlloc()
@@ -1963,7 +1975,7 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 	ctx, cancelTimeout := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancelTimeout()
 
-	fileURL := "file://" + filepath.ToSlash(absPath)
+	fileURL := appruntime.BuildFileURL(absPath)
 
 	// Intercept and strictly block external network requests and unauthorized file reads
 	events := chromedp.Events(ctx, fetch.RequestPaused)
@@ -1974,7 +1986,7 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 			}
 			reqURL := ev.Request.URL
 			// Allow main document navigation to fileURL and inline data URIs; block all SSRF / external URLs
-			if reqURL == fileURL || strings.HasPrefix(reqURL, "data:") {
+			if appruntime.MatchesFileURL(reqURL, fileURL) || strings.HasPrefix(reqURL, "data:") {
 				_, _ = chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{
 					RequestID: ev.RequestID,
 				})

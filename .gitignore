@@ -5,6 +5,8 @@ bin/
 *.dll
 *.so
 *.dylib
+*.deb
+release/v1.3.0/
 
 # Test and coverage artifacts
 *.test

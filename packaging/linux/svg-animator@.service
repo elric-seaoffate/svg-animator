@@ -1,0 +1,15 @@
+[Unit]
+Description=SVG Animator Studio Web Server (Port %i)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/svg-animator
+ExecStart=/usr/bin/svg-animator --mode server -serve ${SVG_ANIMATOR_HOST:-0.0.0.0}:%i -datadir ${SVG_ANIMATOR_DATA_DIR:-/var/lib/svg-animator}
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+StateDirectory=svg-animator
+
+[Install]
+WantedBy=multi-user.target

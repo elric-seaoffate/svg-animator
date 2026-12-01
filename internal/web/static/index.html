@@ -21,6 +21,7 @@
         <button type="button" class="history-btn" id="btnRedo" disabled title="Redo change (Ctrl+Y / Ctrl+Shift+Z)">&#x21B7; Redo</button>
         <button type="button" class="history-btn" id="btnLaunchPresenter" style="border-color: rgba(56,189,248,0.55); color: #58a6ff;" title="Launch Fullscreen Presentation Mode (F5)">&#x25B6; Present</button>
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
+        <button type="button" class="history-btn" id="btnDesktopQuit" style="display: none; border-color: rgba(248,81,73,0.55); color: #ff7b72;" title="Stop the local SVG Animator Studio desktop server cleanly">⏻ Quit</button>
       </div>
       <label class="solo-toggle-label" title="When enabled, opening a panel automatically collapses other panels in the same sidebar">
         <input type="checkbox" id="chkSoloPanels" checked> 🎯 Solo Focus Mode
@@ -5172,6 +5173,7 @@
       </div>
 
       <div class="modal-body">
+        <div id="expDepsNotice" style="display: none; margin: 0 0 10px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.78rem; line-height: 1.4;"></div>
         <div class="export-settings">
           <div class="setting-row">
             <div class="setting-group" style="flex: 1.6;">

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"embed"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,6 +30,7 @@ import (
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/db"
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/generator"
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/rasterizer"
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
 )
@@ -41,9 +44,18 @@ func init() {
 
 // ServerConfig holds runtime configuration for the HTTP studio server.
 type ServerConfig struct {
-	BindAddr   string
-	DataDir    string
-	ConfigPath string
+	BindAddr    string
+	DataDir     string
+	CacheDir    string
+	ConfigPath  string
+	Mode        string // "server" or "desktop"
+	Version     string
+	GitCommit   string
+	BuildDate   string
+	GoVersion   string
+	LockFile    string
+	OpenBrowser bool
+	AppWindow   bool
 }
 
 type renderJobStatus struct {
@@ -227,8 +239,43 @@ func StartServer(bindAddr string) error {
 	})
 }
 
+func isLoopbackRemote(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+func isLoopbackBindAddr(bindAddr string) bool {
+	host, _, err := net.SplitHostPort(bindAddr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
 // StartServerWithConfig initializes SQLite, cleans stale workspaces, and runs the HTTP server with graceful shutdown.
 func StartServerWithConfig(cfg ServerConfig) error {
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode != "desktop" {
+		mode = "server"
+	}
+
+	if mode == "desktop" {
+		if strings.TrimSpace(cfg.BindAddr) == "" {
+			cfg.BindAddr = "127.0.0.1:0"
+		}
+		if !isLoopbackBindAddr(cfg.BindAddr) {
+			return fmt.Errorf("desktop mode must bind to loopback (127.0.0.1 or ::1), got %q", cfg.BindAddr)
+		}
+	}
+
 	if strings.TrimSpace(cfg.DataDir) == "" {
 		cfg.DataDir = "."
 	}
@@ -236,7 +283,11 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		return fmt.Errorf("creating data directory %s: %w", cfg.DataDir, err)
 	}
 
-	renderWorkspace = filepath.Join(cfg.DataDir, "render_workspace")
+	if strings.TrimSpace(cfg.CacheDir) != "" {
+		renderWorkspace = filepath.Join(cfg.CacheDir, "render_workspace")
+	} else {
+		renderWorkspace = filepath.Join(cfg.DataDir, "render_workspace")
+	}
 	if err := os.MkdirAll(renderWorkspace, 0755); err != nil {
 		return fmt.Errorf("creating render workspace %s: %w", renderWorkspace, err)
 	}
@@ -252,8 +303,97 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		return fmt.Errorf("mounting static embedded files: %w", err)
 	}
 
+	// Generate in-memory per-session token for desktop-mode privileged operations (never logged or placed in URLs/files)
+	var desktopToken string
+	if mode == "desktop" {
+		tokBytes := make([]byte, 32)
+		if _, err := rand.Read(tokBytes); err != nil {
+			return fmt.Errorf("generating desktop session token: %w", err)
+		}
+		desktopToken = hex.EncodeToString(tokBytes)
+	}
+
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	runCtx, requestShutdown := context.WithCancel(sigCtx)
+	defer requestShutdown()
+
+	fileServer := http.FileServer(http.FS(subFS))
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(subFS)))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if mode == "desktop" && (r.URL.Path == "/" || r.URL.Path == "/index.html") {
+			http.SetCookie(w, &http.Cookie{
+				Name:     "sva_desktop_session",
+				Value:    desktopToken,
+				Path:     "/",
+				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
+			})
+		}
+		fileServer.ServeHTTP(w, r)
+	})
+
+	// System Health, Diagnostics & Desktop Lifecycle Endpoints
+	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "ok",
+			"app":     appruntime.AppSlug,
+			"mode":    mode,
+			"version": cfg.Version,
+			"pid":     os.Getpid(),
+		})
+	})
+
+	mux.HandleFunc("/api/system/diagnostics", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		diag := appruntime.DiscoverDependencies(r.Context())
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"version":     cfg.Version,
+			"gitCommit":   cfg.GitCommit,
+			"buildDate":   cfg.BuildDate,
+			"goVersion":   cfg.GoVersion,
+			"mode":        mode,
+			"browser":     diag.Browser,
+			"ffmpeg":      diag.FFmpeg,
+			"mediaReady":  diag.MediaReady,
+			"installHint": diag.InstallHint,
+		})
+	})
+
+	mux.HandleFunc("/api/system/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		if mode != "desktop" {
+			http.Error(w, "Shutdown endpoint is only available in desktop mode", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) || !isLoopbackRemote(r.RemoteAddr) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		cookie, err := r.Cookie("sva_desktop_session")
+		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(desktopToken)) != 1 {
+			http.Error(w, "Unauthorized desktop session", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "shutting_down"})
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			requestShutdown()
+		}()
+	})
 
 	// Export, Audio Inspector & Rasterizer Endpoints
 	mux.HandleFunc("/api/export", handleExport)
@@ -289,13 +429,32 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	mux.HandleFunc("/api/components/revisions", handleComponentRevisions)
 	mux.HandleFunc("/api/components/usage", handleComponentUsage)
 
-	displayAddr := cfg.BindAddr
-	if strings.HasPrefix(displayAddr, ":") {
-		displayAddr = "0.0.0.0" + displayAddr
+	ln, err := net.Listen("tcp", cfg.BindAddr)
+	if err != nil {
+		_ = db.CloseDB()
+		return fmt.Errorf("listening on %s: %w", cfg.BindAddr, err)
+	}
+
+	actualPort := 0
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
+		actualPort = tcpAddr.Port
+	}
+
+	if mode == "desktop" && cfg.LockFile != "" && actualPort > 0 {
+		if err := appruntime.WriteInstanceLock(cfg.LockFile, actualPort, mode); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not write instance lock %s: %v\n", cfg.LockFile, err)
+		} else {
+			defer appruntime.RemoveInstanceLock(cfg.LockFile)
+		}
+	}
+
+	displayAddr := ln.Addr().String()
+	if strings.HasPrefix(cfg.BindAddr, ":") {
+		displayAddr = fmt.Sprintf("0.0.0.0:%d", actualPort)
 	}
 
 	fmt.Println("========================================================")
-	fmt.Printf(" SVG Animator Web Studio listening on http://%s\n", displayAddr)
+	fmt.Printf(" SVG Animator Web Studio (%s mode) listening on http://%s\n", mode, displayAddr)
 	if cfg.ConfigPath != "" {
 		fmt.Printf(" Config File : %s\n", cfg.ConfigPath)
 	}
@@ -304,28 +463,34 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	fmt.Println("========================================================")
 
 	srv := &http.Server{
-		Addr:              cfg.BindAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
 
-	// Listen for SIGINT / SIGTERM for clean systemd service shutdown
-	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stopSignals()
-
 	errCh := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 		close(errCh)
 	}()
 
+	if mode == "desktop" && cfg.OpenBrowser && actualPort > 0 {
+		launchURL := fmt.Sprintf("http://127.0.0.1:%d/", actualPort)
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			if err := appruntime.OpenBrowser(launchURL, cfg.AppWindow); err != nil {
+				fmt.Fprintf(os.Stderr, "Browser launch note: %v\n", err)
+			}
+		}()
+	}
+
 	select {
 	case err := <-errCh:
+		_ = db.CloseDB()
 		return err
-	case <-sigCtx.Done():
+	case <-runCtx.Done():
 		fmt.Println("\n>> Shutdown signal received. Canceling active renders and stopping HTTP server...")
 		cancelAllActiveJobs()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

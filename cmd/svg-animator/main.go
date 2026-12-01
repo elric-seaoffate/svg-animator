@@ -7,43 +7,53 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/generator"
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/web"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/protocol"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
 )
 
 var (
-	// Version is the application release version.
-	Version = "1.2.0"
+	// Version is the application release version (overridden via -ldflags).
+	Version = "1.3.0-dev"
 	// GitCommit is populated at build time via -ldflags "-X main.GitCommit=...".
-	GitCommit = "63b4c91"
+	GitCommit = "dev"
 	// BuildDate is populated at build time via -ldflags "-X main.BuildDate=...".
-	BuildDate = "2026-11-10"
+	BuildDate = "unknown"
+	// GoVersion is populated at build time or defaults to runtime.Version().
+	GoVersion = goruntime.Version()
 )
 
 // AppConfig defines the JSON configuration file schema.
 type AppConfig struct {
-	Host    string `json:"host"`
-	Port    int    `json:"port"`
-	DataDir string `json:"data_dir"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	DataDir     string `json:"data_dir"`
+	BrowserPath string `json:"browser_path,omitempty"`
+	FFmpegPath  string `json:"ffmpeg_path,omitempty"`
+	AppWindow   bool   `json:"app_window,omitempty"`
 }
 
-func defaultAppConfig() AppConfig {
+func defaultAppConfig(defaultDataDir string) AppConfig {
+	if strings.TrimSpace(defaultDataDir) == "" {
+		defaultDataDir = "."
+	}
 	return AppConfig{
 		Host:    "127.0.0.1",
 		Port:    8088,
-		DataDir: ".",
+		DataDir: defaultDataDir,
 	}
 }
 
 // loadOrCreateConfig loads the JSON config file. If the default config.json does not
-// exist yet, it writes a clean default config.json so the user can edit it later.
-func loadOrCreateConfig(configPath string, explicitConfigFlag bool) (AppConfig, error) {
-	cfg := defaultAppConfig()
+// exist yet, it writes a clean default config.json inside the writable config directory.
+func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfigFlag bool) (AppConfig, error) {
+	cfg := defaultAppConfig(defaultDataDir)
 
 	if envCfg := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_CONFIG")); envCfg != "" && !explicitConfigFlag {
 		configPath = envCfg
@@ -55,9 +65,11 @@ func loadOrCreateConfig(configPath string, explicitConfigFlag bool) (AppConfig, 
 			if explicitConfigFlag {
 				return cfg, fmt.Errorf("specified config file not found at %s", configPath)
 			}
-			// Auto-create default config.json in working directory if possible
-			if outBytes, mErr := json.MarshalIndent(cfg, "", "  "); mErr == nil {
-				_ = os.WriteFile(configPath, append(outBytes, '\n'), 0644)
+			// Auto-create default config.json in writable config directory if possible
+			if err := os.MkdirAll(filepath.Dir(configPath), 0755); err == nil {
+				if outBytes, mErr := json.MarshalIndent(cfg, "", "  "); mErr == nil {
+					_ = os.WriteFile(configPath, append(outBytes, '\n'), 0644)
+				}
 			}
 			return cfg, nil
 		}
@@ -75,7 +87,7 @@ func loadOrCreateConfig(configPath string, explicitConfigFlag bool) (AppConfig, 
 		cfg.Port = 8088
 	}
 	if strings.TrimSpace(cfg.DataDir) == "" {
-		cfg.DataDir = "."
+		cfg.DataDir = defaultDataDir
 	}
 
 	return cfg, nil
@@ -133,12 +145,17 @@ func resolveListenAddr(cfg AppConfig, explicitFlags map[string]bool, hostFlag st
 }
 
 func main() {
-	// Server & Config Flags
-	configPath := flag.String("config", "config.json", "Path to JSON configuration file")
+	// Server, Desktop & Config Flags
+	modeFlag := flag.String("mode", "auto", "Runtime mode: auto, desktop, or server")
+	openBrowserFlag := flag.Bool("open-browser", true, "Automatically open the Studio in the browser in desktop mode")
+	appWindowFlag := flag.Bool("app-window", false, "Launch Chromium/Edge in --app= window mode when available (desktop mode)")
+	browserPathFlag := flag.String("browser", "", "Explicit path to Chromium/Chrome/Edge executable (overrides config.json)")
+	ffmpegPathFlag := flag.String("ffmpeg", "", "Explicit path to FFmpeg executable (overrides config.json)")
+	configPath := flag.String("config", "", "Path to JSON configuration file")
 	hostFlag := flag.String("host", "0.0.0.0", "HTTP listen host/IP (overrides config.json)")
 	portFlag := flag.Int("port", 8088, "HTTP listen port (overrides config.json)")
-	serveAddr := flag.String("serve", ":8088", "HTTP listen address [host]:port for the interactive web studio")
-	dataDirFlag := flag.String("datadir", ".", "Directory for studio_library.db and render_workspace (overrides config.json)")
+	serveAddr := flag.String("serve", ":8088", "HTTP listen address [host]:port for server mode")
+	dataDirFlag := flag.String("datadir", "", "Directory for studio_library.db and user data (overrides config.json)")
 
 	// CLI Processing Flags
 	input := flag.String("in", "", "Path to source image for headless CLI processing (optional)")
@@ -200,7 +217,7 @@ func main() {
 	flag.Parse()
 
 	if *versionFlag {
-		fmt.Printf("SVG Animator Studio v%s (commit: %s, built: %s)\n", Version, GitCommit, BuildDate)
+		fmt.Printf("SVG Animator Studio v%s (commit: %s, built: %s, go: %s)\n", Version, GitCommit, BuildDate, GoVersion)
 		fmt.Printf("  Protocol Version:   %s\n", protocol.ProtocolVersion)
 		fmt.Printf("  SVA Format Version: %s\n", sva.CurrentFormatVersion)
 		fmt.Printf("  Project Schema:     1.2.0\n")
@@ -214,29 +231,96 @@ func main() {
 	})
 
 	if *input == "" {
-		cfg, err := loadOrCreateConfig(*configPath, explicitFlags["config"])
+		// Determine effective mode: desktop vs server
+		mode := strings.ToLower(strings.TrimSpace(*modeFlag))
+		if mode == "" || mode == "auto" {
+			if envMode := strings.ToLower(strings.TrimSpace(os.Getenv("SVG_ANIMATOR_MODE"))); envMode == "desktop" || envMode == "server" {
+				mode = envMode
+			} else if explicitFlags["serve"] || explicitFlags["host"] || explicitFlags["port"] {
+				mode = "server"
+			} else {
+				mode = "desktop"
+			}
+		}
+		if mode != "desktop" && mode != "server" {
+			fmt.Fprintf(os.Stderr, "Invalid -mode %q: expected auto, desktop, or server\n", *modeFlag)
+			os.Exit(1)
+		}
+
+		explicitDataDir := ""
+		if envDataDir := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_DATA_DIR")); envDataDir != "" {
+			explicitDataDir = envDataDir
+		}
+		if explicitFlags["datadir"] && strings.TrimSpace(*dataDirFlag) != "" {
+			explicitDataDir = strings.TrimSpace(*dataDirFlag)
+		}
+
+		paths := appruntime.ResolvePaths(mode, explicitDataDir, *configPath)
+
+		cfg, err := loadOrCreateConfig(paths.ConfigFile, paths.DataDir, explicitFlags["config"])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
 			os.Exit(1)
 		}
 
-		bindAddr := resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
+		// Apply browser/FFmpeg dependency overrides (CLI flags > config.json > env > discovery)
+		effBrowser := cfg.BrowserPath
+		if explicitFlags["browser"] {
+			effBrowser = *browserPathFlag
+		}
+		effFFmpeg := cfg.FFmpegPath
+		if explicitFlags["ffmpeg"] {
+			effFFmpeg = *ffmpegPathFlag
+		}
+		appruntime.ConfigureDependencies(effBrowser, effFFmpeg)
+
+		appWindow := cfg.AppWindow
+		if explicitFlags["app-window"] {
+			appWindow = *appWindowFlag
+		}
+
+		// Desktop mode: single-instance reuse check before binding
+		if mode == "desktop" {
+			if existing, alive := appruntime.CheckExistingInstance(paths.LockFile); alive && existing != nil {
+				launchURL := fmt.Sprintf("http://127.0.0.1:%d/", existing.Port)
+				fmt.Printf("SVG Animator Studio is already running at %s (PID %d). Opening browser...\n", launchURL, existing.PID)
+				if *openBrowserFlag {
+					if err := appruntime.OpenBrowser(launchURL, appWindow); err != nil {
+						fmt.Fprintf(os.Stderr, "Browser launch note: %v\n", err)
+					}
+				}
+				return
+			}
+		}
+
+		bindAddr := "127.0.0.1:0"
+		if mode == "server" {
+			bindAddr = resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
+		}
 
 		dataDir := cfg.DataDir
-		if envDataDir := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_DATA_DIR")); envDataDir != "" {
-			dataDir = envDataDir
-		}
-		if explicitFlags["datadir"] && strings.TrimSpace(*dataDirFlag) != "" {
-			dataDir = strings.TrimSpace(*dataDirFlag)
+		if explicitDataDir != "" {
+			dataDir = explicitDataDir
+		} else if paths.LegacyCWD && (dataDir == "" || dataDir == ".") {
+			dataDir = paths.DataDir
 		}
 		if absDir, err := filepath.Abs(dataDir); err == nil {
 			dataDir = absDir
 		}
 
 		srvCfg := web.ServerConfig{
-			BindAddr:   bindAddr,
-			DataDir:    dataDir,
-			ConfigPath: *configPath,
+			BindAddr:    bindAddr,
+			DataDir:     dataDir,
+			CacheDir:    paths.CacheDir,
+			ConfigPath:  paths.ConfigFile,
+			Mode:        mode,
+			Version:     Version,
+			GitCommit:   GitCommit,
+			BuildDate:   BuildDate,
+			GoVersion:   GoVersion,
+			LockFile:    paths.LockFile,
+			OpenBrowser: mode == "desktop" && *openBrowserFlag,
+			AppWindow:   appWindow,
 		}
 
 		if err := web.StartServerWithConfig(srvCfg); err != nil {

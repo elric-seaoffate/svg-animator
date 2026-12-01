@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	_ "modernc.org/sqlite"
 )
 
@@ -45,7 +46,7 @@ func InitDB(dbPath string) error {
 	mu.Lock()
 	defer mu.Unlock()
 
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)", dbPath)
+	dsn := appruntime.BuildSQLiteDSN(dbPath)
 	database, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return fmt.Errorf("opening sqlite db: %w", err)
