@@ -3240,4 +3240,206 @@ body.editing-flow #flightLine {
   color: #e6edf3;
 }
 
+/* =========================================================================
+   Stage 19-M2: Presentation Storyboard & Fullscreen Presenter Mode
+   ========================================================================= */
+
+.pres-slides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+}
+
+.pres-slide-card {
+  background: rgba(22, 27, 34, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pres-slide-card.active {
+  border-color: #58a6ff;
+  background: rgba(31, 111, 235, 0.14);
+}
+
+.pres-slide-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.pres-slide-num {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #79c0ff;
+  background: rgba(56, 189, 248, 0.16);
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.pres-slide-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e6edf3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pres-slide-meta {
+  font-size: 0.68rem;
+  color: #8b949e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pres-slide-actions {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+.btn-pres-act {
+  background: #21262d;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.btn-pres-act:hover:not(:disabled) {
+  border-color: #58a6ff;
+  color: #ffffff;
+}
+
+.btn-pres-act:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pres-vis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-height: 130px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.35rem;
+  background: #0d1117;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.pres-vis-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.73rem;
+  color: #c9d1d9;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.presentation-mode-active header,
+body.presentation-mode-active #leftRail,
+body.presentation-mode-active #leftDrawer,
+body.presentation-mode-active #rightRail,
+body.presentation-mode-active #rightDrawer,
+body.presentation-mode-active #autoRecoveryBanner,
+body.presentation-mode-active #floatingContextEditor,
+body.presentation-mode-active #trajectorySvg,
+body.presentation-mode-active .stage-toolbar,
+body.presentation-mode-active .timeline-transport-bar {
+  display: none !important;
+}
+
+body.presentation-mode-active .studio-layout {
+  height: 100vh !important;
+}
+
+body.presentation-mode-active .stage-column,
+body.presentation-mode-active .canvas-stage-wrapper {
+  width: 100vw !important;
+  height: 100vh !important;
+  padding-bottom: 64px !important;
+  background: #070b12 !important;
+}
+
+.pres-caption-overlay {
+  position: fixed;
+  left: 24px;
+  bottom: 72px;
+  max-width: 680px;
+  background: rgba(13, 17, 23, 0.86);
+  border: 1px solid rgba(88, 166, 255, 0.45);
+  border-radius: 10px;
+  padding: 10px 16px;
+  z-index: 9500;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.pres-caption-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f0f6fc;
+}
+
+.pres-caption-notes {
+  font-size: 0.82rem;
+  color: #c9d1d9;
+  margin-top: 3px;
+}
+
+.pres-stage-hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 54px;
+  background: rgba(13, 17, 23, 0.94);
+  border-top: 1px solid #30363d;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  gap: 12px;
+  z-index: 9600;
+}
+
+.pres-hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pres-hud-center {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pres-hud-meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.76rem;
+  color: #8b949e;
+}
+
 

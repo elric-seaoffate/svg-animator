@@ -323,6 +323,7 @@ func DeepCopySnapshot(snap Snapshot) Snapshot {
 	cp.Background = DeepCopyBackground(snap.Background)
 	cp.Camera = DeepCopyCamera(snap.Camera)
 	cp.Optical = DeepCopyOptical(snap.Optical)
+	cp.Presentation = DeepCopyPresentation(snap.Presentation)
 
 	if snap.Nodes != nil {
 		cp.Nodes = make([]Node, len(snap.Nodes))

@@ -4632,6 +4632,181 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			"gapLen":  gapLen,
 		})
 
+	case "Presentation.Get":
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.Update":
+		var req struct {
+			Presentation scene.PresentationConfig `json:"presentation"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.Update: %w", err)
+		}
+		updated, err := activeScene.UpdatePresentation(req.Presentation)
+		if err != nil {
+			return nil, err
+		}
+		sched, totalDur := scene.CompilePresentationTimeline(updated)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"presentation":  updated,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.AddSlide":
+		var req struct {
+			Slide scene.PresentationSlide `json:"slide"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.AddSlide: %w", err)
+		}
+		sl, err := activeScene.AddPresentationSlide(req.Slide)
+		if err != nil {
+			return nil, err
+		}
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"slide":         sl,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.UpdateSlide":
+		var req struct {
+			ID    string                  `json:"id"`
+			Slide scene.PresentationSlide `json:"slide"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.UpdateSlide: %w", err)
+		}
+		sl, err := activeScene.UpdatePresentationSlide(req.ID, req.Slide)
+		if err != nil {
+			return nil, err
+		}
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"slide":         sl,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.DeleteSlide":
+		var req struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.DeleteSlide: %w", err)
+		}
+		if err := activeScene.DeletePresentationSlide(req.ID); err != nil {
+			return nil, err
+		}
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.DuplicateSlide":
+		var req struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.DuplicateSlide: %w", err)
+		}
+		dup, err := activeScene.DuplicatePresentationSlide(req.ID)
+		if err != nil {
+			return nil, err
+		}
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"slide":         dup,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.ReorderSlides":
+		var req struct {
+			OrderedIDs []string `json:"orderedIds"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.ReorderSlides: %w", err)
+		}
+		_, err := activeScene.ReorderPresentationSlides(req.OrderedIDs)
+		if err != nil {
+			return nil, err
+		}
+		pres := activeScene.GetPresentation()
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.GenerateFromCameraStops":
+		pres, err := activeScene.GeneratePresentationFromCameraStops()
+		if err != nil {
+			return nil, err
+		}
+		sched, totalDur := scene.CompilePresentationTimeline(pres)
+		return json.Marshal(map[string]any{
+			"success":       true,
+			"presentation":  pres,
+			"schedule":      sched,
+			"totalDuration": totalDur,
+			"revision":      activeScene.Revision(),
+		})
+
+	case "Presentation.SyncToCameraJourney":
+		cam, err := activeScene.SyncPresentationToCameraJourney()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"success":  true,
+			"camera":   cam,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Presentation.Evaluate":
+		var req struct {
+			Time    float64 `json:"time"`
+			CanvasW float64 `json:"canvasW"`
+			CanvasH float64 `json:"canvasH"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Presentation.Evaluate: %w", err)
+		}
+		eval := activeScene.EvaluatePresentationAtTime(req.Time, req.CanvasW, req.CanvasH)
+		return json.Marshal(eval)
+
 	default:
 		return nil, errors.New("unknown engine command: " + command)
 	}

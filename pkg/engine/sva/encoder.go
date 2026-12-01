@@ -205,9 +205,10 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 		CompositesCounter  int                     `json:"compositesCounter"`
 		Images             []scene.Image           `json:"images"`
 		ImagesCounter      int                     `json:"imagesCounter"`
-		Layers             []scene.LayerEntry      `json:"layers"`
-		Parameters         []scene.WidgetParameter `json:"parameters"`
-		Metadata           map[string]any          `json:"metadata"`
+		Layers             []scene.LayerEntry       `json:"layers"`
+		Parameters         []scene.WidgetParameter  `json:"parameters"`
+		Presentation       scene.PresentationConfig `json:"presentation"`
+		Metadata           map[string]any           `json:"metadata"`
 	}
 
 	if err := json.Unmarshal(schemaJson, &raw); err != nil {
@@ -469,6 +470,7 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 			ImagesCounter:      raw.ImagesCounter,
 			Layers:             raw.Layers,
 			Parameters:         raw.Parameters,
+			Presentation:       scene.DeepCopyPresentation(raw.Presentation),
 			Metadata:           raw.Metadata,
 		},
 		Assets: assets,

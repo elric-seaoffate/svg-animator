@@ -782,6 +782,51 @@ type Snapshot struct {
 	CompositesCounter  int64             `json:"compositesCounter,omitempty"`
 	Images             []Image           `json:"images"`
 	ImagesCounter      int64             `json:"imagesCounter,omitempty"`
-	Layers             []LayerEntry      `json:"layers,omitempty"`
-	Parameters         []WidgetParameter `json:"parameters,omitempty"`
+	Layers             []LayerEntry       `json:"layers,omitempty"`
+	Parameters         []WidgetParameter  `json:"parameters,omitempty"`
+	Presentation       PresentationConfig `json:"presentation,omitempty"`
+}
+
+// PresentationCameraView defines a slide's non-destructive camera framing or target binding.
+type PresentationCameraView struct {
+	Mode       string  `json:"mode,omitempty"`       // "inherit" | "custom" | "target" | "overview"
+	TargetType string  `json:"targetType,omitempty"` // "coords" | "node" | "group" | "lite" | "image"
+	TargetID   string  `json:"targetId,omitempty"`
+	X          float64 `json:"x"`
+	Y          float64 `json:"y"`
+	Zoom       float64 `json:"zoom"`
+	Roll       float64 `json:"roll,omitempty"`
+	TiltX      float64 `json:"tiltX,omitempty"`
+	TiltY      float64 `json:"tiltY,omitempty"`
+}
+
+// PresentationSlide represents a stateful storyboard slide referencing the shared scene.
+type PresentationSlide struct {
+	ID               string                 `json:"id"`
+	Title            string                 `json:"title"`
+	Notes            string                 `json:"notes,omitempty"`            // Optional caption / presenter notes
+	TransitionType   string                 `json:"transitionType,omitempty"`   // "camera-fly" (default), "crossfade", "slide-left", "slide-up", "zoom-fade", "cut"
+	TransitionDur    float64                `json:"transitionDur"`              // 0.1 .. 10.0s (default 1.2s)
+	TransitionEasing string                 `json:"transitionEasing,omitempty"` // "ease-in-out", "cinematic", "linear", "whip"
+	HoldDuration     float64                `json:"holdDur"`                    // 0 = manual advance (uses DefaultHoldDur in timed export); >0 = auto-advance seconds
+	TimelineMode     string                 `json:"timelineMode,omitempty"`     // "continuous" (default), "range", "timestamp"
+	StartTime        float64                `json:"startTime,omitempty"`
+	EndTime          float64                `json:"endTime,omitempty"`
+	Camera           PresentationCameraView `json:"camera"`
+	OpticalPreset    string                 `json:"opticalPreset,omitempty"`   // "" (inherit), "none", "spotlight-target", "tilt-shift", "vignette", "bloom"
+	SpotlightTarget  string                 `json:"spotlightTarget,omitempty"` // Optional canonical target ID (e.g. "node-2", "group-1")
+	HiddenTargets    []string               `json:"hiddenTargets,omitempty"`   // Canonical IDs hidden on this slide
+	RevealedTargets  []string               `json:"revealedTargets,omitempty"` // Canonical IDs explicitly shown on this slide
+}
+
+// PresentationConfig owns the ordered storyboard slide deck for a project.
+type PresentationConfig struct {
+	Enabled        bool                `json:"enabled"`
+	Title          string              `json:"title,omitempty"`
+	AutoPlay       bool                `json:"autoPlay,omitempty"`
+	LoopDeck       bool                `json:"loopDeck,omitempty"`
+	ShowCaptions   bool                `json:"showCaptions,omitempty"`
+	DefaultHoldDur float64             `json:"defaultHoldDur,omitempty"` // Default hold duration for timed playback/export (default 3.0s)
+	ActiveSlideID  string              `json:"activeSlideId,omitempty"`
+	Slides         []PresentationSlide `json:"slides,omitempty"`
 }

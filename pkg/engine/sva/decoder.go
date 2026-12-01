@@ -476,6 +476,7 @@ func ExtractStudioState(proj *Project) ([]byte, error) {
 		"imagesCounter":      s.ImagesCounter,
 		"layers":             s.Layers,
 		"parameters":         s.Parameters,
+		"presentation":       s.Presentation,
 		"metadata":           s.Metadata,
 	}
 

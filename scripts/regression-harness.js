@@ -1428,6 +1428,7 @@ async function runHarness() {
   loadProductionScript('widget-export-modal.js');
   loadProductionScript('still-export-modal.js');
   loadProductionScript('export-modal.js');
+  loadProductionScript('presentation.js');
 
   const stillCfg = window.StillExportStudio.buildStillRenderConfig(fullState, {
     width: 1920,
@@ -2242,7 +2243,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 29, 'index.html must contain exactly 29 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 30, 'index.html must contain exactly 30 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2272,9 +2273,10 @@ async function runHarness() {
     'js/component-builder.js',
     'js/widget-export-modal.js',
     'js/still-export-modal.js',
-    'js/export-modal.js'
+    'js/export-modal.js',
+    'js/presentation.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '29 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '30 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9174,8 +9176,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 29, 'Test 1: index.html must declare exactly 29 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 29, 'Test 1: Harness must load exactly 29 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 30, 'Test 1: index.html must declare exactly 30 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 30, 'Test 1: Harness must load exactly 30 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -14356,6 +14358,85 @@ async function runHarness() {
     window.ProjectManager.resetToNewProject();
   }
   console.log('[HARNESS] Scenario 105 PASS: Stage 19-M1 Studio Workflow and Project Reliability verified.');
+
+  // =========================================================================
+  // Scenario 106: Stage 19-M2 Presentation Storyboard & Production Workflow
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 106: Stage 19-M2 Presentation Storyboard & Production Workflow...');
+  {
+    if (!window.PresentationManager) {
+      loadProductionScript('presentation.js');
+    }
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+
+    const pNode1 = window.DiagramNodes.createNode({ shape: 'rounded', x: 25, y: 35, text: 'Ingress', width: 150, height: 70 });
+    const pNode2 = window.DiagramNodes.createNode({ shape: 'rounded', x: 75, y: 65, text: 'Core DB', width: 150, height: 70 });
+    assert.ok(pNode1 && pNode2, 'S19M2-01a: Shared scene nodes created');
+
+    const s1 = window.PresentationManager.addSlide({
+      title: 'Overview',
+      notes: 'Full topology',
+      transitionType: 'cut',
+      holdDur: 2.0,
+      camera: { mode: 'overview' }
+    });
+    const s2 = window.PresentationManager.addSlide({
+      title: 'Core DB Focus',
+      notes: 'Zoom into database',
+      transitionType: 'camera-fly',
+      transitionDur: 1.0,
+      transitionEasing: 'cinematic',
+      holdDur: 3.0,
+      camera: { mode: 'target', targetType: 'node', targetId: String(pNode2.id), zoom: 2.0, roll: 5 },
+      opticalPreset: 'spotlight-target',
+      spotlightTarget: `node-${pNode2.id}`,
+      hiddenTargets: [`node-${pNode1.id}`]
+    });
+    assert.ok(s1 && s2 && s1.id !== s2.id, 'S19M2-01b: Slides created with distinct stable IDs');
+    assert.strictEqual(window.PresentationManager.getTotalDuration(), 6.0, 'S19M2-01c: Deterministic timeline duration = 2.0 + 1.0 + 3.0 = 6.0s (no double-counting)');
+
+    // Duplicate & Reorder & Delete (preserving shared scene objects)
+    const s2Dup = window.PresentationManager.duplicateSlide(s2.id);
+    assert.ok(s2Dup && s2Dup.id !== s2.id, 'S19M2-02a: Duplicated slide gets distinct ID');
+    assert.strictEqual(window.DiagramNodes.list.length, 2, 'S19M2-02b: Duplicating slide does not duplicate shared scene nodes');
+
+    assert.strictEqual(window.PresentationManager.reorderSlides([s2.id, s1.id, s2Dup.id]), true, 'S19M2-02c: Reorder slides succeeds');
+    assert.strictEqual(window.PresentationManager.getState().slides[0].id, s2.id, 'S19M2-02d: Reordered first slide matches');
+
+    assert.strictEqual(window.PresentationManager.deleteSlide(s2Dup.id), true, 'S19M2-02e: Delete slide succeeds');
+    assert.strictEqual(window.DiagramNodes.list.length, 2, 'S19M2-02f: Deleting slide preserves all shared scene nodes');
+    window.PresentationManager.reorderSlides([s1.id, s2.id]);
+
+    // Deterministic timestamp evaluation (t=0.5s hold, t=2.5s mid-transition, t=4.0s slide 2 hold)
+    const ev0 = window.PresentationManager.evaluateAtTime(0.5);
+    const evMid = window.PresentationManager.evaluateAtTime(2.5);
+    const ev2 = window.PresentationManager.evaluateAtTime(4.0);
+    assert.strictEqual(ev0.activeSlideIndex, 0, 'S19M2-03a: t=0.5s is Slide 1');
+    assert.strictEqual(evMid.inTransition, true, 'S19M2-03b: t=2.5s is mid-transition');
+    assert.strictEqual(ev2.activeSlideIndex, 1, 'S19M2-03c: t=4.0s is Slide 2');
+    assert.ok(Math.abs(ev2.camX - 75) < 0.2 && Math.abs(ev2.camY - 65) < 0.2, 'S19M2-03d: Slide 2 resolves target node-2 coordinates');
+
+    // Sync to Camera Journey & .sva Round-Trip
+    const syncedCam = window.PresentationManager.syncToCameraJourney();
+    assert.ok(syncedCam && syncedCam.motion === 'multi-stop' && syncedCam.stops.length === 2, 'S19M2-04a: Sync to multi-stop Camera Rig succeeds');
+
+    const serialized = window.ProjectManager.serializeStudioState();
+    const enc = window.EngineBridge.encodeSVA('PresDeck', 'Stage 19-M2', JSON.parse(serialized));
+    assert.ok(enc && enc.success && enc.dataB64, 'S19M2-04b: SVA encode with presentation succeeds');
+    const dec = window.EngineBridge.decodeSVA(enc.dataB64);
+    const decObj = typeof dec.state === 'string' ? JSON.parse(dec.state) : dec.state;
+    assert.ok(decObj.presentation && Array.isArray(decObj.presentation.slides) && decObj.presentation.slides.length === 2, 'S19M2-04c: Presentation slides survive .sva round-trip');
+
+    // Standalone Interactive HTML & Deck SVG injection
+    const htmlOut = window.PresentationManager.buildInteractiveHTML();
+    assert.ok(htmlOut.includes('sva-presentation-deck') && htmlOut.includes('__svaPresentationPlayer') && htmlOut.includes('Core DB Focus'), 'S19M2-05a: Interactive HTML presentation embeds deck and offline player');
+    const injectedSvg = window.PresentationManager.injectDeckIntoSVG('<svg viewBox="0 0 1280 720"></svg>');
+    assert.ok(injectedSvg.includes('id="sva-presentation-deck"'), 'S19M2-05b: Deck SVG injector embeds deterministic schedule');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 106 PASS: Stage 19-M2 Presentation Storyboard & Production Workflow verified.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

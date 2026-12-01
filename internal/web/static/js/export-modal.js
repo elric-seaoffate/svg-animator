@@ -102,7 +102,15 @@
     };
 
     const rawSvg = window.buildFullSVG(payloadState, overrides);
-    const svgMarkup = window.serializeSVGForExport(rawSvg);
+    let svgMarkup = window.serializeSVGForExport(rawSvg);
+
+    if (config.renderPresentationDeck && window.PresentationManager && typeof window.PresentationManager.hasDeck === 'function' && window.PresentationManager.hasDeck()) {
+      svgMarkup = window.PresentationManager.injectDeckIntoSVG(svgMarkup);
+      const deckDur = window.PresentationManager.getTotalDuration();
+      if (deckDur > 0) {
+        totalVideoDuration = deckDur;
+      }
+    }
 
     const backendState = JSON.parse(JSON.stringify(payloadState));
     backendState.duration = totalVideoDuration;
@@ -618,6 +626,7 @@
       enableCamera: getElChecked('expEnableCamera', true),
       enableOptical: getElChecked('expEnableOptical', true),
       enableFrame: getElChecked('expEnableFrame', true),
+      renderPresentationDeck: getElChecked('expRenderPresentationChk', false),
       audioB64: loadedAudioB64,
       audioName: loadedAudioName
     };
@@ -1089,6 +1098,7 @@
       enableCamera: true,
       enableOptical: true,
       enableFrame: Boolean(st.overlays && st.overlays.frame),
+      renderPresentationDeck: getElChecked('draftRenderPresentationChk', false),
       audioB64: '',
       audioName: ''
     });

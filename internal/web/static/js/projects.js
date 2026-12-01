@@ -261,6 +261,16 @@ window.ProjectManager = {
       layers: layerState
     };
     if (parameterState && parameterState.length > 0) payload.parameters = parameterState;
+    let presState = null;
+    if (window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady() && typeof window.EngineBridge.getPresentation === 'function') {
+      const presRes = window.EngineBridge.getPresentation();
+      if (presRes && presRes.presentation) presState = presRes.presentation;
+    } else if (window.PresentationManager && typeof window.PresentationManager.getState === 'function') {
+      presState = window.PresentationManager.getState();
+    }
+    if (presState && Array.isArray(presState.slides) && presState.slides.length > 0) {
+      payload.presentation = presState;
+    }
     if (engineCanvas) payload.canvas = engineCanvas;
     if (engineCamera) payload.camera = engineCamera;
     if (engineOptical) payload.optical = engineOptical;
@@ -453,11 +463,15 @@ window.ProjectManager = {
         imagesCounter: Number(data.imagesCounter) || 0,
         layers: Array.isArray(data.layers) ? data.layers : [],
         parameters: Array.isArray(data.parameters) ? data.parameters : [],
+        presentation: (data.presentation && typeof data.presentation === 'object') ? data.presentation : { enabled: false, defaultHoldDur: 3.0, showCaptions: true, slides: [] },
         background: data.loadedPhoto || null
       };
       window.EngineBridge.syncScene(projectSnapshot);
       if (Array.isArray(data.parameters) && typeof window.EngineBridge.setWidgetParameters === 'function') {
         window.EngineBridge.setWidgetParameters(data.parameters);
+      }
+      if (window.PresentationManager && typeof window.PresentationManager.syncFromEngine === 'function') {
+        window.PresentationManager.syncFromEngine(projectSnapshot.presentation);
       }
     }
 
@@ -1172,6 +1186,9 @@ window.ProjectManager = {
     }
 
     // 6. Reset HistoryManager to clean initial baseline
+    if (window.PresentationManager && typeof window.PresentationManager.reset === 'function') {
+      window.PresentationManager.reset();
+    }
     if (window.HistoryManager) {
       const blankSidecar = typeof window.HistoryManager._captureUISidecar === 'function'
         ? window.HistoryManager._captureUISidecar()

@@ -1639,6 +1639,131 @@ const scrubberJS = `
 			}
 		}
 
+		function evaluatePresentationAtTime(sec) {
+			const deckScript = document.getElementById('sva-presentation-deck');
+			if (!deckScript) return;
+			let deck = null;
+			try { deck = JSON.parse(deckScript.textContent || '{}'); } catch (_) { return; }
+			if (!deck || !Array.isArray(deck.slides) || deck.slides.length === 0) return;
+
+			const svg = document.querySelector('svg');
+			if (!svg) return;
+			const vb = (svg.getAttribute('viewBox') || '0 0 1280 720').trim().split(/[\s,]+/).map(Number);
+			const cw = vb[2] || 1280;
+			const ch = vb[3] || 720;
+
+			const defHold = Number(deck.defaultHoldDur) > 0 ? Number(deck.defaultHoldDur) : 3.0;
+			const sched = [];
+			let cursor = 0;
+			for (let i = 0; i < deck.slides.length; i++) {
+				const sl = deck.slides[i];
+				const tr = (i === 0 || sl.transitionType === 'cut') ? 0 : Math.max(0.1, Number(sl.transitionDur) || 1.2);
+				const hd = Number(sl.holdDur) > 0 ? Number(sl.holdDur) : defHold;
+				sched.push({ t0: cursor, t1: cursor + tr, h0: cursor + tr, h1: cursor + tr + hd, tr, hd });
+				cursor += tr + hd;
+			}
+			let t = Math.max(0, sec);
+			if (cursor > 0) {
+				t = deck.loopDeck ? (t % cursor) : Math.min(t, cursor);
+			}
+
+			let activeIdx = sched.length - 1;
+			for (let i = 0; i < sched.length; i++) {
+				if (t < sched[i].h1 || i === sched.length - 1) { activeIdx = i; break; }
+			}
+			const prevIdx = activeIdx > 0 ? activeIdx - 1 : 0;
+			const win = sched[activeIdx];
+			const sl = deck.slides[activeIdx];
+			const inTrans = activeIdx > 0 && win.tr > 0 && t < win.t1;
+			const rawP = inTrans ? Math.max(0, Math.min(1, (t - win.t0) / win.tr)) : 1.0;
+
+			const ease = (name, p) => {
+				if (p <= 0) return 0;
+				if (p >= 1) return 1;
+				if (name === 'linear') return p;
+				if (name === 'cinematic') return p < 0.5 ? 16*p*p*p*p*p : 1 - Math.pow(-2*p+2, 5)/2;
+				if (name === 'whip') return p < 0.5 ? 4*p*p*p : 1 - Math.pow(-2*p+2, 3)/2;
+				return p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2;
+			};
+			const ep = ease(sl.transitionEasing || 'ease-in-out', rawP);
+
+			const resolveSlideCam = (idx) => {
+				const s = deck.slides[idx] || {};
+				const c = s.resolvedCam || s.camera || {};
+				return {
+					x: Number(c.x !== undefined ? c.x : 50),
+					y: Number(c.y !== undefined ? c.y : 50),
+					zoom: Math.max(0.25, Number(c.zoom) || 1.0),
+					roll: Number(c.roll) || 0
+				};
+			};
+			const fromC = resolveSlideCam(prevIdx);
+			const toC = resolveSlideCam(activeIdx);
+			const cx = fromC.x + (toC.x - fromC.x) * ep;
+			const cy = fromC.y + (toC.y - fromC.y) * ep;
+			const cz = fromC.zoom + (toC.zoom - fromC.zoom) * ep;
+			const cr = fromC.roll + (toC.roll - fromC.roll) * ep;
+
+			const rig = svg.querySelector('.camera-rig') || svg.querySelector('#scene-world');
+			if (rig) {
+				let tx = (cw / 2) - ((cx / 100) * cw) * cz;
+				let ty = (ch / 2) - ((cy / 100) * ch) * cz;
+				let op = 1.0;
+				if (inTrans) {
+					if (sl.transitionType === 'crossfade') {
+						op = rawP < 0.5 ? (1 - rawP * 1.4) : (0.3 + (rawP - 0.5) * 1.4);
+					} else if (sl.transitionType === 'slide-left') {
+						tx += (1 - ep) * cw * 0.35;
+					} else if (sl.transitionType === 'slide-up') {
+						ty += (1 - ep) * ch * 0.35;
+					} else if (sl.transitionType === 'zoom-fade') {
+						op = Math.max(0.25, rawP);
+					}
+				}
+				const rotPart = Math.abs(cr) > 0.01 ? (' rotate(' + cr.toFixed(2) + ' ' + (cw/2).toFixed(1) + ' ' + (ch/2).toFixed(1) + ')') : '';
+				rig.setAttribute('transform', 'translate(' + tx.toFixed(2) + ' ' + ty.toFixed(2) + ')' + rotPart + ' scale(' + cz.toFixed(4) + ')');
+				rig.style.opacity = String(Math.max(0, Math.min(1, op)));
+			}
+
+			// Restore baseline visibility before applying active slide overrides
+			if (!window.__svaPresBaseVis) {
+				window.__svaPresBaseVis = new Map();
+				svg.querySelectorAll('[data-semantic-target],[data-group-id],[data-node-id],[data-lite-id],[data-image-id],[data-flow-id],[data-glow-id],[data-ripple-id]').forEach(el => {
+					window.__svaPresBaseVis.set(el, el.style.display || '');
+				});
+			}
+			window.__svaPresBaseVis.forEach((origDisp, el) => { el.style.display = origDisp; });
+
+			const findTargets = (canonId) => {
+				if (!canonId) return [];
+				const found = [];
+				const esc = String(canonId).replace(/"/g, '');
+				svg.querySelectorAll('[data-semantic-target="' + esc + '"], [data-group-id="' + esc + '"], [id="' + esc + '"]').forEach(e => found.push(e));
+				return found;
+			};
+			(sl.hiddenTargets || []).forEach(tid => {
+				findTargets(tid).forEach(el => { el.style.display = 'none'; });
+			});
+			(sl.revealedTargets || []).forEach(tid => {
+				findTargets(tid).forEach(el => { el.style.display = ''; });
+			});
+
+			// Optional lower-third caption overlay in export
+			let cap = document.getElementById('sva-pres-export-caption');
+			if (deck.showCaptions && (sl.title || sl.notes)) {
+				if (!cap) {
+					cap = document.createElement('div');
+					cap.id = 'sva-pres-export-caption';
+					cap.style.cssText = 'position:fixed;left:24px;bottom:20px;max-width:72%;background:rgba(13,17,23,0.82);color:#f0f6fc;padding:10px 16px;border-radius:10px;border:1px solid rgba(88,166,255,0.45);font-family:system-ui,-apple-system,sans-serif;pointer-events:none;z-index:9999;';
+					document.body.appendChild(cap);
+				}
+				cap.style.display = 'block';
+				cap.textContent = (sl.title || '') + (sl.notes ? (' — ' + sl.notes) : '');
+			} else if (cap) {
+				cap.style.display = 'none';
+			}
+		}
+
 		function setAnimTime(ms) {
 			initDeterministicScene();
 			const sec = ms / 1000.0;
@@ -1674,6 +1799,7 @@ const scrubberJS = `
 
 			const camEval = evaluateCameraSceneAtTime(sec);
 			evaluateOpticalSceneAtTime(sec, camEval);
+			evaluatePresentationAtTime(sec);
 
 			document.querySelectorAll('filter animate, filter animateTransform, mask animate, mask animateTransform, linearGradient animate, linearGradient animateTransform, radialGradient animate, radialGradient animateTransform').forEach(anim => {
 				const parent = anim.parentElement;

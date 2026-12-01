@@ -77,9 +77,10 @@ type SceneData struct {
 	CompositesCounter  int                     `json:"compositesCounter,omitempty"`
 	Images             []scene.Image           `json:"images,omitempty"`
 	ImagesCounter      int                     `json:"imagesCounter,omitempty"`
-	Layers             []scene.LayerEntry      `json:"layers,omitempty"`
-	Parameters         []scene.WidgetParameter `json:"parameters,omitempty"`
-	Metadata           map[string]any          `json:"metadata,omitempty"`
+	Layers             []scene.LayerEntry       `json:"layers,omitempty"`
+	Parameters         []scene.WidgetParameter  `json:"parameters,omitempty"`
+	Presentation       scene.PresentationConfig `json:"presentation,omitempty"`
+	Metadata           map[string]any           `json:"metadata,omitempty"`
 }
 
 // Project represents an uncompressed in-memory SVA project ready for encoding or consumption.
@@ -125,6 +126,7 @@ func (s *SceneData) ToSnapshot() scene.Snapshot {
 		ImagesCounter:      int64(s.ImagesCounter),
 		Layers:             s.Layers,
 		Parameters:         s.Parameters,
+		Presentation:       scene.DeepCopyPresentation(s.Presentation),
 	}
 
 	if s.Background != nil {

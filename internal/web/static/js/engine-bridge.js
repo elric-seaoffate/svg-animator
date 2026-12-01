@@ -1449,6 +1449,10 @@
         }
       }
 
+      if (window.PresentationManager && snap.presentation && typeof window.PresentationManager.syncFromEngine === 'function') {
+        window.PresentationManager.syncFromEngine(snap.presentation);
+      }
+
       const setDomVal = (id, val) => {
         if (val === undefined || val === null) return;
         const el = document.getElementById(id);
@@ -1661,6 +1665,85 @@
         return res;
       }
       return { success: false, error: 'Engine not ready' };
+    },
+
+    // =========================================================================
+    // Stage 19-M2: Presentation Storyboard & Slide Deck Operations
+    // =========================================================================
+
+    getPresentation() {
+      if (this.isReady()) {
+        const res = this.dispatch('Presentation.Get', {});
+        if (res && res.presentation) return res;
+      }
+      return null;
+    },
+
+    updatePresentation(presentation) {
+      if (this.isReady() && presentation && typeof presentation === 'object') {
+        return this.dispatch('Presentation.Update', { presentation });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    addPresentationSlide(slide) {
+      if (this.isReady() && slide && typeof slide === 'object') {
+        return this.dispatch('Presentation.AddSlide', { slide });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    updatePresentationSlide(id, slide) {
+      if (this.isReady() && id && slide && typeof slide === 'object') {
+        return this.dispatch('Presentation.UpdateSlide', { id: String(id), slide });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    deletePresentationSlide(id) {
+      if (this.isReady() && id) {
+        return this.dispatch('Presentation.DeleteSlide', { id: String(id) });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    duplicatePresentationSlide(id) {
+      if (this.isReady() && id) {
+        return this.dispatch('Presentation.DuplicateSlide', { id: String(id) });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    reorderPresentationSlides(orderedIds) {
+      if (this.isReady() && Array.isArray(orderedIds) && orderedIds.length > 0) {
+        return this.dispatch('Presentation.ReorderSlides', { orderedIds: orderedIds.map(String) });
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    generatePresentationFromCameraStops() {
+      if (this.isReady()) {
+        return this.dispatch('Presentation.GenerateFromCameraStops', {});
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    syncPresentationToCameraJourney() {
+      if (this.isReady()) {
+        return this.dispatch('Presentation.SyncToCameraJourney', {});
+      }
+      return { success: false, error: 'Engine not ready' };
+    },
+
+    evaluatePresentationAtTime(timeSec, canvasW = 1280, canvasH = 720) {
+      if (this.isReady()) {
+        return this.dispatch('Presentation.Evaluate', {
+          time: Number(timeSec) || 0,
+          canvasW: Number(canvasW) || 1280,
+          canvasH: Number(canvasH) || 720
+        });
+      }
+      return null;
     },
 
     moveGroup(groupId, dx, dy) {

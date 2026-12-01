@@ -60,6 +60,9 @@ type Scene struct {
 
 	parameters []WidgetParameter
 
+	presentation             PresentationConfig
+	presentationSlideCounter int64
+
 	selection SelectionState
 	history   *HistoryManager
 }
@@ -986,6 +989,16 @@ func (s *Scene) setFromSnapshotLocked(snap Snapshot) {
 		s.parameters = nil
 	}
 
+	s.presentation = DeepCopyPresentation(snap.Presentation)
+	s.presentationSlideCounter = 0
+	for _, sl := range s.presentation.Slides {
+		if strings.HasPrefix(sl.ID, "slide-") {
+			if n, err := strconv.ParseInt(strings.TrimPrefix(sl.ID, "slide-"), 10, 64); err == nil && n > s.presentationSlideCounter {
+				s.presentationSlideCounter = n
+			}
+		}
+	}
+
 	if snap.Revision > 0 {
 		s.revision = snap.Revision
 	} else {
@@ -1069,6 +1082,8 @@ func (s *Scene) Reset() {
 
 	s.layers = make([]LayerEntry, 0)
 	s.parameters = nil
+	s.presentation = DefaultPresentationConfig()
+	s.presentationSlideCounter = 0
 	s.selection = SelectionState{Type: SelectionNone, ID: ""}
 
 	s.history.Clear()
@@ -1397,6 +1412,7 @@ func (s *Scene) getSnapshotLocked() Snapshot {
 		ImagesCounter:      s.imagesCounter,
 		Layers:             layers,
 		Parameters:         params,
+		Presentation:       DeepCopyPresentation(s.presentation),
 	}
 }
 
