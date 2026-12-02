@@ -53,14 +53,23 @@ func TestBuildFileURLAndMatching(t *testing.T) {
 func TestBuildSQLiteDSN(t *testing.T) {
 	p := filepath.Join("/tmp", "My Projects #1", "café?test", "studio_library.db")
 	dsn := BuildSQLiteDSN(p)
-	if !strings.HasPrefix(dsn, "file:") {
-		t.Fatalf("expected file: prefix, got %q", dsn)
+	if !strings.HasPrefix(dsn, "file:///") {
+		t.Fatalf("expected file:/// prefix for Unix path, got %q", dsn)
 	}
 	if !strings.Contains(dsn, "%231") || !strings.Contains(dsn, "%3Ftest") {
 		t.Fatalf("expected # and ? to be percent-encoded in path, got %q", dsn)
 	}
 	if !strings.Contains(dsn, "journal_mode") || !strings.Contains(dsn, "busy_timeout") {
 		t.Fatalf("expected pragmas in DSN, got %q", dsn)
+	}
+
+	winPath := `C:\Users\Elric\AppData\Local\Local Data (2026) #1 café\SVG Animator Studio\studio_library.db`
+	winDSN := BuildSQLiteDSN(winPath)
+	if !strings.HasPrefix(winDSN, "file:///C:/Users/Elric/") {
+		t.Fatalf("expected RFC 8089 file:///C:/ prefix for Windows drive path, got %q", winDSN)
+	}
+	if !strings.Contains(winDSN, "%231") {
+		t.Fatalf("expected # to be percent-encoded in Windows DSN, got %q", winDSN)
 	}
 }
 

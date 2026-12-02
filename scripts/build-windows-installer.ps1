@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Reproducible Windows AMD64 build script for SVG Animator Studio (Stage 20-M2).
   Builds embedded WASM, GUI executable (svg-animator.exe), diagnostic console
@@ -29,7 +29,7 @@ $BuildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 $GoVer = ((go version) -split "\s+")[2]
 
 Write-Host "============================================================"
-Write-Host " SVG Animator Studio — Windows AMD64 Release Builder"
+Write-Host " SVG Animator Studio -- Windows AMD64 Release Builder"
 Write-Host "   Version    : $Version"
 Write-Host "   Git Commit : $GitCommit"
 Write-Host "   Build Date : $BuildDate"
@@ -63,7 +63,7 @@ Copy-Item "packaging\windows\svg-animator.ico" $StageDir
 Copy-Item "packaging\windows\README-FFMPEG.txt" (Join-Path $StageDir "bin")
 Copy-Item "LICENSE", "THIRD_PARTY_NOTICES.md", "Windows_Binary_Deployment_Guide.md" $StageDir
 
-# 3. Create Portable ZIP (explicit allowlist — zero .db, config.json, .env, or render_workspace)
+# 3. Create Portable ZIP (explicit allowlist -- zero .db, config.json, .env, or render_workspace)
 $ZipPath = Join-Path $OutDir "svg-animator_${Version}_windows_amd64.zip"
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 Compress-Archive -Path (Join-Path $StageDir "*") -DestinationPath $ZipPath -CompressionLevel Optimal

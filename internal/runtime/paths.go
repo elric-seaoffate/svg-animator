@@ -199,9 +199,13 @@ func MatchesFileURL(reqURL, expectedFileURL string) bool {
 }
 
 // BuildSQLiteDSN constructs a properly URI-encoded SQLite DSN that handles
-// spaces, Unicode, '#', '?', and Windows backslashes safely.
+// spaces, Unicode, '#', '?', and Windows drive letters/backslashes safely
+// per SQLite's RFC 8089 file:/// URI specification.
 func BuildSQLiteDSN(dbPath string) string {
 	slashPath := strings.ReplaceAll(dbPath, "\\", "/")
+	if !strings.HasPrefix(slashPath, "/") {
+		slashPath = "/" + slashPath
+	}
 	u := &url.URL{
 		Scheme: "file",
 		Path:   slashPath,

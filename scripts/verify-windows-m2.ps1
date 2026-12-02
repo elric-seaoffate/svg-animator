@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Automated real-Windows verification harness for Stage 20-M2.
   Run on Windows 10/11 (x64) against an installed or portable svg-animator.exe.
@@ -24,8 +24,9 @@ if (-not (Test-Path $ExePath)) {
 $TestRoot = Join-Path $env:TEMP ("sva_win_m2_verify_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $OrigLocal = $env:LOCALAPPDATA
 $OrigApp = $env:APPDATA
-$env:LOCALAPPDATA = Join-Path $TestRoot "Local Data (2026) #1 café"
-$env:APPDATA = Join-Path $TestRoot "Roaming Config (2026) #1 café"
+$Cafe = "caf" + [char]0x00E9
+$env:LOCALAPPDATA = Join-Path $TestRoot "Local Data (2026) #1 $Cafe"
+$env:APPDATA = Join-Path $TestRoot "Roaming Config (2026) #1 $Cafe"
 New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA, $env:APPDATA | Out-Null
 
 $Proc = $null
@@ -67,10 +68,11 @@ try {
   Write-Host "=== 5. SQLite Save & Reopen in Spaces/Unicode/Parens/# Directory ==="
   $Session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
   Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -WebSession $Session -UseBasicParsing | Out-Null
-  $Body = @{ name = "Windows Café (2026) #1"; description = "Stage 20-M2"; schemaJson = '{"version":"1.2.0","nodes":[]}' } | ConvertTo-Json
+  $ProjName = "Windows Caf" + [char]0x00E9 + " (2026) #1"
+  $Body = @{ name = $ProjName; description = "Stage 20-M2"; schemaJson = '{"version":"1.2.0","nodes":[]}' } | ConvertTo-Json
   $Saved = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/save" -Method Post -ContentType "application/json" -Body $Body -WebSession $Session
   $Loaded = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/get?id=$($Saved.id)" -WebSession $Session
-  if ($Loaded.name -ne "Windows Café (2026) #1") { throw "Loaded project name mismatch: $($Loaded.name)" }
+  if ($Loaded.name -ne $ProjName) { throw "Loaded project name mismatch: $($Loaded.name)" }
   $DbPath = Join-Path $env:LOCALAPPDATA "SVG Animator Studio\studio_library.db"
   if (-not (Test-Path $DbPath)) { throw "SQLite DB missing at $DbPath" }
   Write-Host "[PASS] Saved & reloaded project ID $($Saved.id) in $DbPath"
