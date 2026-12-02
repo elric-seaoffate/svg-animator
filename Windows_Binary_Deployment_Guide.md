@@ -1,116 +1,106 @@
-# Deployment Guide: SVG Animator Studio (Windows)
+# Installation & Deployment Guide: SVG Animator Studio (Windows 10/11 x64)
 
-This guide covers installing runtime dependencies (FFmpeg and native Google Chrome), running `svg-animator.exe` from your user home folder (`%USERPROFILE%\svg-animator`), configuring `config.json`, and setting up `svg-animator.exe` as a persistent Windows Service via NSSM with a configurable port[cite: 3].
+SVG Animator Studio runs on 64-bit Windows 10 and Windows 11 as a native desktop application built from a single pure-Go executable with embedded web assets, Go/WASM engine, and pure-Go SQLite storage.
 
----
-
-## 1. Prerequisites & Dependencies
-
-The rasterization pipeline requires native **Google Chrome** and **FFmpeg** accessible on the system `PATH`[cite: 3].
-
-### Install Native Google Chrome
-Open PowerShell and run:
-```powershell
-Invoke-WebRequest -Uri "[https://dl.google.com/chrome/install/latest/chrome_installer.exe](https://dl.google.com/chrome/install/latest/chrome_installer.exe)" -OutFile "$env:TEMP\chrome_installer.exe"
-Start-Process -FilePath "$env:TEMP\chrome_installer.exe" -ArgumentList "/silent /install" -Wait
-Remove-Item "$env:TEMP\chrome_installer.exe"
-```
-
-Verify headless execution:
-```powershell
-& "C:\Program Files\Google\Chrome\Application\chrome.exe" --version
-```
-
-### Install FFmpeg
-Open an Administrator PowerShell prompt and run:
-```powershell
-winget install "Gyan.FFmpeg"
-```
-
-Restart your PowerShell window and verify FFmpeg is on your `PATH`:
-```powershell
-ffmpeg -version
-```
+No Go toolchain, Node.js, Git, or permanent Windows service is required.
 
 ---
 
-## 2. Option A: Running from Your Home Directory (`%USERPROFILE%\svg-animator`)
+## 1. Installation Options
 
-1. Create the folder in your user home directory and copy the executable:
-   ```powershell
-   New-Item -ItemType Directory -Path "$HOME\svg-animator" -Force
-   Copy-Item -Path ".\bin\svg-animator-windows.exe" -Destination "$HOME\svg-animator\svg-animator.exe" -Force
-   ```
+### Option A: Per-User Windows Installer (Recommended)
 
-2. Create `$HOME\svg-animator\config.json` (if omitted, `svg-animator.exe` automatically generates this file on first launch):
-   ```powershell
-   @"
-   {
-     "host": "0.0.0.0",
-     "port": 8088,
-     "data_dir": "."
-   }
-   "@ | Set-Content -Path "$HOME\svg-animator\config.json" -Encoding UTF8
-   ```
+Run `SVG-Animator-Studio-1.3.0-setup-x64.exe` (compiled on Windows via Inno Setup 6 using `packaging\windows\svg-animator.iss` and `scripts\build-windows-installer.ps1`):
 
-3. Run the application from `$HOME\svg-animator`:
-   ```powershell
-   cd "$HOME\svg-animator"
-   .\svg-animator.exe
-   ```
+- Installs by default into `%LOCALAPPDATA%\Programs\SVG Animator Studio` (**no Administrator / UAC elevation required**).
+- Creates a Start Menu shortcut (**SVG Animator Studio** and **SVG Animator Studio (Diagnostic Console)**) and an optional Desktop shortcut.
+- Associates `.sva` project files with SVG Animator Studio so double-clicking a `.sva` file opens it directly in Studio.
+- Includes `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.
 
-4. Override the port on the command line at startup:
+### Option B: Portable Windows Archive (`.zip`)
+
+1. Verify the checksum against `SHA256SUMS.txt`:
    ```powershell
-   cd "$HOME\svg-animator"
-   .\svg-animator.exe -port 8090
+   Get-FileHash -Algorithm SHA256 svg-animator_1.3.0_windows_amd64.zip
    ```
+2. Extract `svg-animator_1.3.0_windows_amd64.zip` to any writable folder (for example `%USERPROFILE%\Apps\SVG Animator Studio`).
+3. Double-click `svg-animator.exe` to launch in Desktop Mode (no console window), or run `svg-animator-console.exe` from PowerShell to view live diagnostic logs.
+
+**Portable vs Installed differences:** Both use the same `%LOCALAPPDATA%\SVG Animator Studio` data directory and `%APPDATA%\SVG Animator Studio\config.json` by default (unless overridden with `-datadir`). The installer additionally manages Start Menu shortcuts, `.sva` file associations, and Windows Add/Remove Programs entries.
 
 ---
 
-## 3. Option B: Running as a Persistent Windows Service (via NSSM)
+## 2. Windows Defender SmartScreen Notice (Unsigned Initial Releases)
 
-1. Install NSSM from an Administrator PowerShell prompt[cite: 3]:
-   ```powershell
-   winget install "NSSM.NSSM"
-   ```
+Initial v1.3.0 Windows test builds are **unsigned** (no Authenticode code-signing certificate is currently provisioned). When launching the installer or executable for the first time, Windows Defender SmartScreen may display *"Windows protected your PC"*.
 
-2. Deploy the binary and `config.json` to either `C:\svg-animator` or `$HOME\svg-animator` (below uses `C:\svg-animator`):
-   ```powershell
-   New-Item -ItemType Directory -Path "C:\svg-animator" -Force
-   Copy-Item -Path ".\bin\svg-animator-windows.exe" -Destination "C:\svg-animator\svg-animator.exe" -Force
-   ```
-
-3. Register the Windows Service with `-config`, `-datadir`, and `-port` specified at service start:
-   ```powershell
-   nssm install SVGAnimator "C:\svg-animator\svg-animator.exe"
-   nssm set SVGAnimator AppParameters "-config C:\svg-animator\config.json -datadir C:\svg-animator -port 8088"
-   nssm set SVGAnimator AppDirectory "C:\svg-animator"
-   nssm set SVGAnimator DisplayName "SVG Animator Studio Web Service"
-   nssm set SVGAnimator Description "Persistent web IDE and rasterization pipeline for SVG Animator Studio."
-   nssm set SVGAnimator Start SERVICE_AUTO_START
-   nssm set SVGAnimator AppStdout "C:\svg-animator\service.log"
-   nssm set SVGAnimator AppStderr "C:\svg-animator\service_error.log"
-   ```
-   *(Note: If you want the service to use the port inside `C:\svg-animator\config.json` instead of forcing `-port 8088` on the command line, omit `-port 8088` from `AppParameters`.)*
-
-4. Start and verify the service[cite: 3]:
-   ```powershell
-   Start-Service -Name "SVGAnimator"
-   Get-Service -Name "SVGAnimator"
-   ```
-
-5. Change the service port at any time via PowerShell:
-   ```powershell
-   Stop-Service -Name "SVGAnimator"
-   nssm set SVGAnimator AppParameters "-config C:\svg-animator\config.json -datadir C:\svg-animator -port 8090"
-   Start-Service -Name "SVGAnimator"
-   ```
+- Verify the file SHA-256 against the official `SHA256SUMS.txt` first.
+- Click **More info** → **Run anyway** to proceed.
+- **Do not disable** Windows Defender or SmartScreen system-wide. Future public Windows releases can eliminate this prompt once an Authenticode / Azure Trusted Signing certificate is added to the release pipeline.
 
 ---
 
-## 4. Logs & Troubleshooting
+## 3. Startup, Shutdown & Single-Instance Behaviour
 
-Tail the live service logs in PowerShell[cite: 3]:
+- Launching **SVG Animator Studio** binds strictly to **`127.0.0.1` on an ephemeral local port** (never exposed to your local network).
+- Your default browser (or Edge/Chrome in `--app=` window mode when `"app_window": true` is set in `config.json`) opens automatically.
+- Launching a second time (or double-clicking another `.sva` file) reuses the active local instance rather than starting duplicate servers, and stale `instance.lock` files left by an unexpected crash are recovered automatically.
+- Click **⏻ Quit** in the Studio header to stop the local server cleanly. On Windows, SVG Animator Studio uses a **Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`)** so any application-owned headless browser or FFmpeg subprocesses are automatically cleaned up if the app exits unexpectedly, without affecting your personal browser windows.
+
+---
+
+## 4. Optional Media Export Dependencies (Browser & FFmpeg)
+
+Ordinary SVG drawing, Low-Load animations, Still Canvas exports (**PNG, JPEG, Still WebP**), **SVG**, **Standalone HTML**, **Interactive Presentation HTML**, **Widget Packages**, and **`.sva`** projects work **without FFmpeg**.
+
+For rasterized video and animated bitmap exports (**MP4**, **Animated WebP**, **APNG**, **Draft Preview**, and audio inspection):
+
+### Headless Browser (Edge or Chrome)
+SVG Animator Studio automatically discovers installed **Google Chrome** or Windows 10/11's pre-installed **Microsoft Edge (`msedge.exe`)**. You can override the path via `SVG_ANIMATOR_BROWSER`, `-browser`, or `"browser_path"` in `config.json`.
+
+### FFmpeg Setup (Not Bundled)
+Choose any one of these supported options:
+
+1. **Install via WinGet (Recommended):**
+   ```powershell
+   winget install Gyan.FFmpeg
+   ```
+   Restart SVG Animator Studio after installation.
+2. **Side-by-Side Portable Drop-In:**
+   Place `ffmpeg.exe` inside `<install-dir>\bin\ffmpeg.exe`.
+3. **Explicit Path:**
+   Set `SVG_ANIMATOR_FFMPEG` or `"ffmpeg_path"` in `%APPDATA%\SVG Animator Studio\config.json`.
+
+If FFmpeg or a Chromium browser is missing, Studio still starts normally and displays actionable diagnostics in the Export modal and at `GET /api/system/diagnostics`.
+
+---
+
+## 5. User Data, Upgrading & Uninstalling
+
+- **Project Database & Auto-Recovery Drafts:** `%LOCALAPPDATA%\SVG Animator Studio\studio_library.db`
+- **Configuration:** `%APPDATA%\SVG Animator Studio\config.json`
+- **Temporary Render Workspace & Lock:** `%LOCALAPPDATA%\SVG Animator Studio\cache\`
+- **Portable `.sva` Projects:** 100% compatible across Windows, Linux Desktop, and Kiwiberry.
+
+### Upgrading
+Run the newer installer (or replace the binaries in your portable folder). Your database, saved projects, recovery drafts, and `config.json` are preserved untouched.
+
+### Uninstalling
+Uninstall via **Windows Settings → Apps → Installed apps → SVG Animator Studio**. Program files, shortcuts, and `.sva` registry keys are removed; your project data in `%LOCALAPPDATA%\SVG Animator Studio` and `%APPDATA%\SVG Animator Studio` is **preserved by default** unless you explicitly confirm **Yes** on the opt-in prompt.
+
+---
+
+## 6. Real-Windows Verification Checklist (Before Final Release Sign-Off)
+
+On a Windows 10/11 x64 machine, run:
+
 ```powershell
-Get-Content -Path "C:\svg-animator\service.log" -Tail 50 -Wait
+powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version 1.3.0
+powershell -ExecutionPolicy Bypass -File scripts\verify-windows-m2.ps1 -ExePath "$env:LOCALAPPDATA\Programs\SVG Animator Studio\svg-animator.exe"
 ```
+
+And visually verify:
+1. Fresh per-user Inno Setup install (no UAC prompt) + Start Menu launch with no flashing console window.
+2. Create scene, animate, save, close via **⏻ Quit**, reopen, and double-click an associated `.sva` file.
+3. Export SVG, PNG, JPEG, Still WebP, Standalone HTML, Interactive Presentation HTML, MP4, Animated WebP, APNG, Draft Preview, and Complete Presentation Export (confirming decoded frames change over time and `tasklist` shows zero orphan `chrome.exe`/`msedge.exe`/`ffmpeg.exe` processes).
+4. Upgrade over existing version and uninstall (confirming user DB is preserved when selecting **No**).

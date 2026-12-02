@@ -55,6 +55,7 @@ func ProbeAudioFile(ctx context.Context, audioPath string) (AudioInspectResult, 
 	var res AudioInspectResult
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), "-hide_banner", "-protocol_whitelist", "file", "-i", audioPath, "-f", "null", "-")
+	appruntime.ConfigureSubprocess(cmd)
 	outBytes, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("audio probe cancelled or timed out: %w", ctx.Err())
@@ -106,6 +107,7 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 	args = append(args, outPath)
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
+	appruntime.ConfigureSubprocess(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ffmpeg audio fix failed: %v\nOutput: %s", err, string(out))
 	}
@@ -115,6 +117,7 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 // normalizeAudioToWAV pre-decodes any uploaded audio into a clean 48kHz stereo PCM WAV so corrupt VBR headers never affect muxing.
 func normalizeAudioToWAV(ctx context.Context, rawAudioPath, cleanWavPath string) error {
 	cmd := exec.CommandContext(ctx, ffmpegBin(), "-y", "-protocol_whitelist", "file", "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", cleanWavPath)
+	appruntime.ConfigureSubprocess(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("audio normalization failed: %v\nOutput: %s", err, string(out))
 	}
@@ -130,6 +133,7 @@ type ffmpegPipeEncoder struct {
 
 func startFFmpegPipe(ctx context.Context, name string, args []string) (*ffmpegPipeEncoder, error) {
 	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
+	appruntime.ConfigureSubprocess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("failed to open ffmpeg stdin pipe for %s: %w", name, err)

@@ -395,6 +395,42 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		}()
 	})
 
+	mux.HandleFunc("/api/system/pending-open", func(w http.ResponseWriter, r *http.Request) {
+		if mode != "desktop" {
+			http.Error(w, "Not available in server mode", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) || !isLoopbackRemote(r.RemoteAddr) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		cookie, err := r.Cookie("sva_desktop_session")
+		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(desktopToken)) != 1 {
+			http.Error(w, "Unauthorized desktop session", http.StatusUnauthorized)
+			return
+		}
+		svaPath, err := appruntime.ConsumePendingOpen(cfg.CacheDir)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil || svaPath == "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"found": false})
+			return
+		}
+		raw, readErr := os.ReadFile(svaPath)
+		if readErr != nil || len(raw) > 50*1024*1024 {
+			_ = json.NewEncoder(w).Encode(map[string]any{"found": false, "error": "could not read queued .sva file"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"found":    true,
+			"filename": filepath.Base(svaPath),
+			"dataB64":  base64.StdEncoding.EncodeToString(raw),
+		})
+	})
+
 	// Export, Audio Inspector & Rasterizer Endpoints
 	mux.HandleFunc("/api/export", handleExport)
 	mux.HandleFunc("/api/export/progress", handleExportProgress)

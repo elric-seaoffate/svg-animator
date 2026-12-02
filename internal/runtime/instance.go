@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -97,4 +98,69 @@ func RemoveInstanceLock(lockPath string) {
 	if err := json.Unmarshal(raw, &lock); err == nil && lock.PID == os.Getpid() {
 		_ = os.Remove(lockPath)
 	}
+}
+
+type pendingOpenPayload struct {
+	Path      string `json:"path"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// QueuePendingOpen records a validated .sva project file path in the user-private
+// cache directory so a newly launched or already-running desktop instance can open it safely.
+func QueuePendingOpen(cacheDir, svaPath string) error {
+	clean := strings.TrimSpace(svaPath)
+	if clean == "" {
+		return nil
+	}
+	if !strings.EqualFold(filepath.Ext(clean), ".sva") {
+		return fmt.Errorf("only .sva project files can be queued for opening")
+	}
+	abs, err := filepath.Abs(clean)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		return fmt.Errorf("project file not found: %s", abs)
+	}
+	if err := os.MkdirAll(cacheDir, 0755); err != nil {
+		return err
+	}
+	target := filepath.Join(cacheDir, "pending-open.json")
+	data, err := json.Marshal(pendingOpenPayload{
+		Path:      abs,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return err
+	}
+	tmp := fmt.Sprintf("%s.tmp.%d", target, os.Getpid())
+	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, target)
+}
+
+// ConsumePendingOpen reads and removes any queued .sva file path from cacheDir.
+func ConsumePendingOpen(cacheDir string) (string, error) {
+	if strings.TrimSpace(cacheDir) == "" {
+		return "", nil
+	}
+	target := filepath.Join(cacheDir, "pending-open.json")
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	_ = os.Remove(target)
+	var payload pendingOpenPayload
+	if err := json.Unmarshal(raw, &payload); err != nil || strings.TrimSpace(payload.Path) == "" {
+		return "", nil
+	}
+	if !strings.EqualFold(filepath.Ext(payload.Path), ".sva") {
+		return "", nil
+	}
+	return payload.Path, nil
 }

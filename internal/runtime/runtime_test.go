@@ -154,3 +154,36 @@ func TestDiscoverDependenciesDoesNotFailWhenMissing(t *testing.T) {
 		t.Fatalf("expected install hint when media dependencies are absent")
 	}
 }
+
+func TestPendingOpenSVAQueueAndRejectNonSVA(t *testing.T) {
+	tmp := t.TempDir()
+	cacheDir := filepath.Join(tmp, "cache dir (1) café")
+	projDir := filepath.Join(tmp, "Projects (2026) #1 café")
+	if err := os.MkdirAll(projDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	svaFile := filepath.Join(projDir, "demo diagram.sva")
+	if err := os.WriteFile(svaFile, []byte("PK\x03\x04dummy"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	txtFile := filepath.Join(projDir, "secret.txt")
+	if err := os.WriteFile(txtFile, []byte("nope"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := QueuePendingOpen(cacheDir, txtFile); err == nil {
+		t.Fatalf("expected QueuePendingOpen to reject non-.sva files")
+	}
+	if err := QueuePendingOpen(cacheDir, svaFile); err != nil {
+		t.Fatalf("QueuePendingOpen failed: %v", err)
+	}
+	got, err := ConsumePendingOpen(cacheDir)
+	if err != nil || got != svaFile {
+		t.Fatalf("ConsumePendingOpen = (%q, %v), want (%q, nil)", got, err, svaFile)
+	}
+	// Second consume must be empty
+	got2, err2 := ConsumePendingOpen(cacheDir)
+	if err2 != nil || got2 != "" {
+		t.Fatalf("expected second ConsumePendingOpen to return empty, got (%q, %v)", got2, err2)
+	}
+}

@@ -140,6 +140,40 @@ EOF
 build_arch amd64 amd64
 build_arch arm64 arm64
 
+build_windows_amd64() {
+  local win_stage="${STAGE_TMP}/win-amd64/svg-animator-${VERSION}-windows-amd64"
+  mkdir -p "${win_stage}/bin"
+
+  echo ">> Cross-compiling windows/amd64 GUI binary (svg-animator.exe)..."
+  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+    go build -trimpath -ldflags="${LDFLAGS} -H=windowsgui" -o "${win_stage}/svg-animator.exe" ./cmd/svg-animator
+
+  echo ">> Cross-compiling windows/amd64 diagnostic console binary (svg-animator-console.exe)..."
+  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+    go build -trimpath -ldflags="${LDFLAGS}" -o "${win_stage}/svg-animator-console.exe" ./cmd/svg-animator
+
+  cp packaging/windows/svg-animator.ico "${win_stage}/"
+  cp packaging/windows/README-FFMPEG.txt "${win_stage}/bin/"
+  cp LICENSE THIRD_PARTY_NOTICES.md Windows_Binary_Deployment_Guide.md "${win_stage}/"
+
+  local zip_out="${OUT_DIR}/svg-animator_${VERSION}_windows_amd64.zip"
+  python3 - "${STAGE_TMP}/win-amd64" "${zip_out}" <<'PYEOF'
+import os, sys, zipfile
+src_root, zip_path = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    for root, dirs, files in os.walk(src_root):
+        dirs.sort()
+        files.sort()
+        for fn in files:
+            full = os.path.join(root, fn)
+            rel = os.path.relpath(full, src_root)
+            zf.write(full, rel)
+PYEOF
+  echo ">> Created Windows portable archive: ${zip_out}"
+}
+
+build_windows_amd64
+
 cat > "${OUT_DIR}/BUILD_MANIFEST.txt" <<EOF
 SVG Animator Studio Release Manifest
 Version:      ${VERSION}
@@ -148,11 +182,40 @@ BuildDate:    ${BUILD_DATE}
 GoVersion:    ${GO_VER}
 WasmSHA256:   ${WASM_SHA256}
 License:      MIT (see LICENSE and THIRD_PARTY_NOTICES.md)
+WindowsNote:  Windows Inno Setup installer (SVG-Animator-Studio-${VERSION}-setup-x64.exe) is compiled on Windows via scripts/build-windows-installer.ps1 using packaging/windows/svg-animator.iss.
+EOF
+
+cat > "${OUT_DIR}/RELEASE_NOTES.md" <<EOF
+# SVG Animator Studio v${VERSION}
+
+- **Commit:** \`${GIT_COMMIT}\`
+- **Build Date:** \`${BUILD_DATE}\`
+- **Go Toolchain:** \`${GO_VER}\`
+- **Embedded WASM SHA-256:** \`${WASM_SHA256}\`
+
+## Included Artefacts
+
+- \`svg-animator_${VERSION}_amd64.deb\` — Debian/Ubuntu x86_64 package (Desktop + optional systemd Server Mode)
+- \`svg-animator_${VERSION}_arm64.deb\` — Debian/Ubuntu ARM64 package
+- \`svg-animator_${VERSION}_linux_amd64.tar.gz\` — Portable Linux x86_64 archive
+- \`svg-animator_${VERSION}_linux_arm64.tar.gz\` — Portable Linux ARM64 archive
+- \`svg-animator_${VERSION}_windows_amd64.zip\` — Portable Windows 10/11 x64 archive (GUI + Diagnostic Console binaries)
+- \`SHA256SUMS.txt\` — SHA-256 verification checksums
+
+## Windows Installer Note
+
+Build the per-user Inno Setup installer (\`SVG-Animator-Studio-${VERSION}-setup-x64.exe\`) on Windows 10/11 with Inno Setup 6 via:
+
+\`\`\`powershell
+powershell -ExecutionPolicy Bypass -File scripts\\build-windows-installer.ps1 -Version ${VERSION}
+\`\`\`
+
+Initial Windows test builds are unsigned and will display a standard Windows Defender SmartScreen notice; see \`Windows_Binary_Deployment_Guide.md\`.
 EOF
 
 (
   cd "${OUT_DIR}"
-  sha256sum svg-animator_* BUILD_MANIFEST.txt > SHA256SUMS.txt
+  sha256sum svg-animator_* BUILD_MANIFEST.txt RELEASE_NOTES.md > SHA256SUMS.txt
 )
 
 echo ">> Release artefacts generated in ${OUT_DIR}:"

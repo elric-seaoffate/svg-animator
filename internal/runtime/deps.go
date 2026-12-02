@@ -239,6 +239,7 @@ func probeFirstLine(parent context.Context, bin string, arg string) string {
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, arg)
+	ConfigureSubprocess(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return ""
@@ -259,6 +260,7 @@ func probeFFmpegEncoders(parent context.Context, ffmpegBin string) map[string]bo
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, ffmpegBin, "-hide_banner", "-encoders")
+	ConfigureSubprocess(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return res

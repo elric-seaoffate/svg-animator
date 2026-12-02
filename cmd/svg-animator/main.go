@@ -231,6 +231,9 @@ func main() {
 	})
 
 	if *input == "" {
+		// Initialize OS process cleanup protections (Windows Job Object KILL_ON_JOB_CLOSE)
+		_ = appruntime.InitProcessJobObject()
+
 		// Determine effective mode: desktop vs server
 		mode := strings.ToLower(strings.TrimSpace(*modeFlag))
 		if mode == "" || mode == "auto" {
@@ -279,8 +282,17 @@ func main() {
 			appWindow = *appWindowFlag
 		}
 
-		// Desktop mode: single-instance reuse check before binding
+		// Desktop mode: queue any positional .sva file argument and check single-instance reuse
 		if mode == "desktop" {
+			for _, arg := range flag.Args() {
+				if strings.EqualFold(filepath.Ext(strings.TrimSpace(arg)), ".sva") {
+					if qErr := appruntime.QueuePendingOpen(paths.CacheDir, arg); qErr != nil {
+						fmt.Fprintf(os.Stderr, "Note: could not queue .sva file %q: %v\n", arg, qErr)
+					}
+					break
+				}
+			}
+
 			if existing, alive := appruntime.CheckExistingInstance(paths.LockFile); alive && existing != nil {
 				launchURL := fmt.Sprintf("http://127.0.0.1:%d/", existing.Port)
 				fmt.Printf("SVG Animator Studio is already running at %s (PID %d). Opening browser...\n", launchURL, existing.PID)

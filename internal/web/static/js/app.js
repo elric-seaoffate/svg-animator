@@ -8110,6 +8110,28 @@ document.addEventListener('DOMContentLoaded', () => {
               }
             } catch (_) {}
           });
+
+          // Stage 20-M2: Auto-open queued .sva file from OS file association (cold start or focus)
+          const checkPendingSVA = async () => {
+            try {
+              if (!window.EngineBridge || !window.EngineBridge.isReady()) return;
+              const r = await fetch('/api/system/pending-open', { cache: 'no-store', credentials: 'same-origin' });
+              if (!r.ok) return;
+              const info = await r.json();
+              if (!info || !info.found || !info.dataB64) return;
+              const dec = window.EngineBridge.decodeSVA(info.dataB64);
+              if (dec && dec.success && dec.state && window.ProjectManager && typeof window.ProjectManager.applyStudioState === 'function') {
+                window.ProjectManager.currentProjectId = 0;
+                window.ProjectManager.currentProjectName = (dec.manifest && dec.manifest.name) || info.filename.replace(/\.sva$/i, '') || 'Imported Project';
+                window.ProjectManager.applyStudioState(dec.state);
+                if (typeof window.showStudioToast === 'function') {
+                  window.showStudioToast(`Opened ${info.filename}`, 'success');
+                }
+              }
+            } catch (_) {}
+          };
+          setTimeout(checkPendingSVA, 600);
+          window.addEventListener('focus', () => { checkPendingSVA(); });
         }
 
         const noticeEl = document.getElementById('expDepsNotice');
