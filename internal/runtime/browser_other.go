@@ -1,3 +1,5 @@
+//go:build !windows
+
 package runtime
 
 import (
@@ -21,7 +23,6 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 	if appWindow {
 		if bPath, _ := ResolveBrowserPath(); bPath != "" {
 			cmd := exec.Command(bPath, "--app="+cleanURL)
-			ConfigureSubprocess(cmd)
 			if err := cmd.Start(); err == nil {
 				return nil
 			}
@@ -30,8 +31,6 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", cleanURL)
 	case "darwin":
 		cmd = exec.Command("open", cleanURL)
 	default:
@@ -43,6 +42,5 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 			return fmt.Errorf("no browser launcher (xdg-open or Chromium) found; open %s manually", cleanURL)
 		}
 	}
-	ConfigureSubprocess(cmd)
 	return cmd.Start()
 }
