@@ -70,7 +70,8 @@ try {
   Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -WebSession $Session -UseBasicParsing | Out-Null
   $ProjName = "Windows Caf" + [char]0x00E9 + " (2026) #1"
   $Body = @{ name = $ProjName; description = "Stage 20-M2"; schemaJson = '{"version":"1.2.0","nodes":[]}' } | ConvertTo-Json
-  $Saved = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/save" -Method Post -ContentType "application/json" -Body $Body -WebSession $Session
+  $BodyBytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
+  $Saved = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/save" -Method Post -ContentType "application/json; charset=utf-8" -Body $BodyBytes -WebSession $Session
   $Loaded = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/get?id=$($Saved.id)" -WebSession $Session
   if ($Loaded.name -ne $ProjName) { throw "Loaded project name mismatch: $($Loaded.name)" }
   $DbPath = Join-Path $env:LOCALAPPDATA "SVG Animator Studio\studio_library.db"
