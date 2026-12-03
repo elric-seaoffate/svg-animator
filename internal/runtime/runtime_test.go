@@ -196,3 +196,32 @@ func TestPendingOpenSVAQueueAndRejectNonSVA(t *testing.T) {
 		t.Fatalf("expected second ConsumePendingOpen to return empty, got (%q, %v)", got2, err2)
 	}
 }
+
+func TestFindWinGetFFmpegDiscovery(t *testing.T) {
+	// 1. Package-tree discovery (works immediately after WinGet install without PATH refresh/reboot)
+	localApp1 := t.TempDir()
+	pkgBin := filepath.Join(localApp1, "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe", "ffmpeg-7.1-full_build", "bin")
+	if err := os.MkdirAll(pkgBin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	pkgFFmpeg := filepath.Join(pkgBin, "ffmpeg.exe")
+	if err := os.WriteFile(pkgFFmpeg, []byte("stub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findWinGetFFmpeg(localApp1); got != pkgFFmpeg {
+		t.Fatalf("findWinGetFFmpeg(pkg tree) = %q, want %q", got, pkgFFmpeg)
+	}
+
+	// 2. WinGet\Links shim discovery takes priority when present
+	linksDir := filepath.Join(localApp1, "Microsoft", "WinGet", "Links")
+	if err := os.MkdirAll(linksDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	linkFFmpeg := filepath.Join(linksDir, "ffmpeg.exe")
+	if err := os.WriteFile(linkFFmpeg, []byte("stub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findWinGetFFmpeg(localApp1); got != linkFFmpeg {
+		t.Fatalf("findWinGetFFmpeg(links) = %q, want %q", got, linkFFmpeg)
+	}
+}

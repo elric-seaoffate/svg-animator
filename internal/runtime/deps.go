@@ -166,11 +166,19 @@ func ResolveFFmpegPath() (path string, source string, found bool) {
 	}
 
 	if runtime.GOOS == "windows" {
-		localApp := os.Getenv("LOCALAPPDATA")
-		for _, candidate := range []string{
-			filepath.Join(localApp, "Microsoft", "WinGet", "Links", "ffmpeg.exe"),
-			`C:\ffmpeg\bin\ffmpeg.exe`,
-		} {
+		localApp := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+		if wingetPath := findWinGetFFmpeg(localApp); wingetPath != "" {
+			return wingetPath, "winget", true
+		}
+		var winFallbacks []string
+		winFallbacks = append(winFallbacks, `C:\ffmpeg\bin\ffmpeg.exe`)
+		if pf := strings.TrimSpace(os.Getenv("ProgramFiles")); pf != "" {
+			winFallbacks = append(winFallbacks, filepath.Join(pf, "ffmpeg", "bin", "ffmpeg.exe"))
+		}
+		if pd := strings.TrimSpace(os.Getenv("ProgramData")); pd != "" {
+			winFallbacks = append(winFallbacks, filepath.Join(pd, "chocolatey", "bin", "ffmpeg.exe"))
+		}
+		for _, candidate := range winFallbacks {
 			if resolved := checkExecutable(candidate); resolved != "" {
 				return resolved, "standard", true
 			}
@@ -178,6 +186,36 @@ func ResolveFFmpegPath() (path string, source string, found bool) {
 	}
 
 	return "ffmpeg", "", false
+}
+
+// findWinGetFFmpeg locates ffmpeg.exe installed by WinGet (Gyan.FFmpeg) even before
+// the current process's PATH environment variable has been refreshed or rebooted.
+func findWinGetFFmpeg(localAppData string) string {
+	if strings.TrimSpace(localAppData) == "" {
+		return ""
+	}
+	linkPath := filepath.Join(localAppData, "Microsoft", "WinGet", "Links", "ffmpeg.exe")
+	if resolved := checkExecutable(linkPath); resolved != "" {
+		return resolved
+	}
+	pkgRoot := filepath.Join(localAppData, "Microsoft", "WinGet", "Packages")
+	patterns := []string{
+		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "*", "bin", "ffmpeg.exe"),
+		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "bin", "ffmpeg.exe"),
+		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "ffmpeg.exe"),
+	}
+	for _, pat := range patterns {
+		matches, err := filepath.Glob(pat)
+		if err != nil {
+			continue
+		}
+		for _, m := range matches {
+			if resolved := checkExecutable(m); resolved != "" {
+				return resolved
+			}
+		}
+	}
+	return ""
 }
 
 // DiscoverDependencies probes Chromium/Edge and FFmpeg availability and versions.
@@ -200,12 +238,21 @@ func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
 
 	fPath, fSource, fFound := ResolveFFmpegPath()
 	if fFound {
-		diag.FFmpeg = FFmpegStatus{
-			Found:    true,
-			Path:     fPath,
-			Source:   fSource,
-			Version:  probeFirstLine(ctx, fPath, "-version"),
-			Encoders: probeFFmpegEncoders(ctx, fPath),
+		verLine := probeFirstLine(ctx, fPath, "-version")
+		if verLine != "" {
+			diag.FFmpeg = FFmpegStatus{
+				Found:    true,
+				Path:     fPath,
+				Source:   fSource,
+				Version:  verLine,
+				Encoders: probeFFmpegEncoders(ctx, fPath),
+			}
+		} else {
+			diag.FFmpeg = FFmpegStatus{
+				Found:       false,
+				Path:        fPath,
+				InstallHint: ffmpegInstallHint(),
+			}
 		}
 	} else {
 		diag.FFmpeg = FFmpegStatus{

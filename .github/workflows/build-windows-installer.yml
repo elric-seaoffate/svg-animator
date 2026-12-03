@@ -1,0 +1,104 @@
+name: Build Windows Installer (Stage 20-M2)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.3.0)"
+        required: true
+        default: "1.3.0"
+  push:
+    branches:
+      - main
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "pkg/**"
+      - "packaging/windows/**"
+      - "scripts/build-windows-installer.ps1"
+      - "scripts/verify-windows-m2.ps1"
+      - ".github/workflows/build-windows-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-amd64:
+    runs-on: windows-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '1.3.0' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Verify or install Inno Setup 6 (ISCC.exe)
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            foreach ($c in $candidates) {
+              if (Test-Path $c) { $iscc = $c; break }
+            }
+          }
+          if (-not $iscc) {
+            Write-Host "Inno Setup 6 not pre-installed; installing via Chocolatey..."
+            choco install innosetup -y --no-progress
+            foreach ($c in $candidates) {
+              if (Test-Path $c) { $iscc = $c; break }
+            }
+          }
+          if (-not $iscc) {
+            throw "Failed to locate ISCC.exe after installation."
+          }
+          Write-Host "Verified Inno Setup compiler: $iscc"
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
+
+      - name: Run Windows Go unit tests
+        shell: pwsh
+        run: |
+          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator
+          go test -v ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/rasterizer/...
+
+      - name: Build Windows portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version $env:RELEASE_VERSION
+          $outDir = "release\v$($env:RELEASE_VERSION)"
+          $setupExe = Join-Path $outDir "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe"
+          $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
+          if (-not (Test-Path $setupExe)) { throw "Expected installer missing: $setupExe" }
+          if (-not (Test-Path $zipFile)) { throw "Expected portable ZIP missing: $zipFile" }
+          Get-ChildItem $outDir | Format-Table Name, Length, LastWriteTime
+
+      - name: Run Windows Desktop Mode runtime verification
+        shell: pwsh
+        run: |
+          $outDir = "release\v$($env:RELEASE_VERSION)"
+          $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
+          $testDir = Join-Path $env:RUNNER_TEMP "sva-win-smoke"
+          Expand-Archive -Path $zipFile -DestinationPath $testDir -Force
+          $exePath = Get-ChildItem -Path $testDir -Recurse -Filter "svg-animator.exe" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exePath) { throw "svg-animator.exe not found inside portable ZIP" }
+          powershell -ExecutionPolicy Bypass -File scripts\verify-windows-m2.ps1 -ExePath $exePath
+
+      - name: Upload Windows release artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: svg-animator-v${{ env.RELEASE_VERSION }}-windows-amd64
+          path: |
+            release/v${{ env.RELEASE_VERSION }}/SVG-Animator-Studio-${{ env.RELEASE_VERSION }}-setup-x64.exe
+            release/v${{ env.RELEASE_VERSION }}/svg-animator_${{ env.RELEASE_VERSION }}_windows_amd64.zip
+            release/v${{ env.RELEASE_VERSION }}/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

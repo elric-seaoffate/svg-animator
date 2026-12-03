@@ -1,5 +1,5 @@
-; SVG Animator Studio — Inno Setup 6 Per-User Windows Installer
-; Stage 20-M2: Desktop Distribution and Deployment
+; SVG Animator Studio -- Inno Setup 6 Per-User Windows Installer
+; Stage 20-M2: Desktop Distribution and Deployment (Option A: Optional FFmpeg via WinGet)
 ;
 ; Build on Windows via:
 ;   ISCC.exe /DAppVersion=1.3.0 /DSourceDir=..\..\release\v1.3.0\win-stage packaging\windows\svg-animator.iss
@@ -90,6 +90,261 @@ Root: HKA; Subkey: "Software\Classes\{#AppAssocKey}\shell\open\command"; ValueTy
 Filename: "{app}\{#AppExeName}"; Parameters: "--mode desktop"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  FFmpegPage: TWizardPage;
+  FFmpegCheckBox: TNewCheckBox;
+  FFmpegAlreadyFound: Boolean;
+  FFmpegDetectedPath: string;
+
+function VerifyFFmpegExecutable(const ExePath: string): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  if (ExePath = '') or (not FileExists(ExePath)) then
+    Exit;
+  if Exec(ExePath, '-version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := (ResultCode = 0);
+end;
+
+function SearchWinGetFFmpegPackages(const LocalAppData: string): string;
+var
+  PkgRoot: string;
+  FindPkg: TFindRec;
+  FindSub: TFindRec;
+  Candidate: string;
+begin
+  Result := '';
+  PkgRoot := AddBackslash(LocalAppData) + 'Microsoft\WinGet\Packages';
+  if not DirExists(PkgRoot) then
+    Exit;
+  if FindFirst(PkgRoot + '\Gyan.FFmpeg_*', FindPkg) then
+  begin
+    try
+      repeat
+        if (FindPkg.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Candidate := PkgRoot + '\' + FindPkg.Name + '\bin\ffmpeg.exe';
+          if FileExists(Candidate) then begin Result := Candidate; Exit; end;
+          if FindFirst(PkgRoot + '\' + FindPkg.Name + '\*', FindSub) then
+          begin
+            try
+              repeat
+                if ((FindSub.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+                   (FindSub.Name <> '.') and (FindSub.Name <> '..') then
+                begin
+                  Candidate := PkgRoot + '\' + FindPkg.Name + '\' + FindSub.Name + '\bin\ffmpeg.exe';
+                  if FileExists(Candidate) then begin Result := Candidate; Exit; end;
+                end;
+              until not FindNext(FindSub);
+            finally
+              FindClose(FindSub);
+            end;
+          end;
+        end;
+      until not FindNext(FindPkg);
+    finally
+      FindClose(FindPkg);
+    end;
+  end;
+end;
+
+function FindInstalledFFmpeg(): string;
+var
+  LocalAppData: string;
+  Candidate: string;
+  ResultCode: Integer;
+begin
+  Result := '';
+  LocalAppData := ExpandConstant('{localappdata}');
+
+  // 1. Side-by-side install folder bin\ffmpeg.exe
+  Candidate := ExpandConstant('{app}\bin\ffmpeg.exe');
+  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+
+  // 2. WinGet Links shim
+  Candidate := AddBackslash(LocalAppData) + 'Microsoft\WinGet\Links\ffmpeg.exe';
+  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+
+  // 3. WinGet Packages tree (works immediately after WinGet install without PATH refresh/reboot)
+  Candidate := SearchWinGetFFmpegPackages(LocalAppData);
+  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+
+  // 4. Common system paths
+  Candidate := 'C:\ffmpeg\bin\ffmpeg.exe';
+  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+
+  Candidate := ExpandConstant('{commonpf}\ffmpeg\bin\ffmpeg.exe');
+  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+
+  // 5. System PATH probe
+  if Exec(ExpandConstant('{cmd}'), '/C where ffmpeg.exe >nul 2>&1 && ffmpeg.exe -version >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    if ResultCode = 0 then
+    begin
+      Result := 'ffmpeg.exe (PATH)';
+      Exit;
+    end;
+  end;
+end;
+
+function FindWinGetExecutable(): string;
+var
+  Candidate: string;
+  ResultCode: Integer;
+begin
+  Result := '';
+  Candidate := ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe');
+  if FileExists(Candidate) then begin Result := Candidate; Exit; end;
+  if Exec(ExpandConstant('{cmd}'), '/C where winget.exe >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    if ResultCode = 0 then
+      Result := 'winget.exe';
+  end;
+end;
+
+procedure OpenFFmpegLicenseLink(Sender: TObject);
+var
+  ErrorCode: Integer;
+begin
+  ShellExec('open', 'https://ffmpeg.org/legal.html', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
+
+procedure OpenGyanBuildsLink(Sender: TObject);
+var
+  ErrorCode: Integer;
+begin
+  ShellExec('open', 'https://www.gyan.dev/ffmpeg/builds/', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
+
+procedure InitializeWizard();
+var
+  InfoLabel: TNewStaticText;
+  LicenseLink: TNewStaticText;
+  GyanLink: TNewStaticText;
+begin
+  FFmpegDetectedPath := FindInstalledFFmpeg();
+  FFmpegAlreadyFound := (FFmpegDetectedPath <> '');
+
+  FFmpegPage := CreateCustomPage(
+    wpSelectTasks,
+    'Optional Media Export Dependency (FFmpeg)',
+    'Choose whether to install third-party FFmpeg for video and animated image exports.'
+  );
+
+  InfoLabel := TNewStaticText.Create(FFmpegPage);
+  InfoLabel.Parent := FFmpegPage.Surface;
+  InfoLabel.Left := 0;
+  InfoLabel.Top := 0;
+  InfoLabel.Width := FFmpegPage.SurfaceWidth;
+  InfoLabel.WordWrap := True;
+  InfoLabel.AutoSize := True;
+  InfoLabel.Caption :=
+    'FFmpeg is independent, third-party open-source software (not bundled with SVG Animator Studio).' + #13#10 + #13#10 +
+    '  - Enables MP4, Animated WebP, APNG, Draft Preview, and audio exports.' + #13#10 +
+    '  - SVG Animator Studio works without FFmpeg for drawing, SVG, Still PNG/JPEG/WebP, Standalone HTML, Interactive Presentations, and .sva projects.' + #13#10 +
+    '  - Installation requires an active internet connection and uses Windows Package Manager (WinGet) to install package "Gyan.FFmpeg" (GPL v3.0 build).' + #13#10 +
+    '  - FFmpeg is governed by its own open-source license terms.';
+
+  LicenseLink := TNewStaticText.Create(FFmpegPage);
+  LicenseLink.Parent := FFmpegPage.Surface;
+  LicenseLink.Left := 0;
+  LicenseLink.Top := InfoLabel.Top + InfoLabel.Height + 10;
+  LicenseLink.Caption := 'FFmpeg Licensing Information: https://ffmpeg.org/legal.html';
+  LicenseLink.Font.Color := clBlue;
+  LicenseLink.Font.Style := [fsUnderline];
+  LicenseLink.Cursor := crHand;
+  LicenseLink.OnClick := @OpenFFmpegLicenseLink;
+
+  GyanLink := TNewStaticText.Create(FFmpegPage);
+  GyanLink.Parent := FFmpegPage.Surface;
+  GyanLink.Left := 0;
+  GyanLink.Top := LicenseLink.Top + LicenseLink.Height + 4;
+  GyanLink.Caption := 'WinGet Package Gyan.FFmpeg (GPL v3.0): https://www.gyan.dev/ffmpeg/builds/';
+  GyanLink.Font.Color := clBlue;
+  GyanLink.Font.Style := [fsUnderline];
+  GyanLink.Cursor := crHand;
+  GyanLink.OnClick := @OpenGyanBuildsLink;
+
+  FFmpegCheckBox := TNewCheckBox.Create(FFmpegPage);
+  FFmpegCheckBox.Parent := FFmpegPage.Surface;
+  FFmpegCheckBox.Left := 0;
+  FFmpegCheckBox.Top := GyanLink.Top + GyanLink.Height + 16;
+  FFmpegCheckBox.Width := FFmpegPage.SurfaceWidth;
+  FFmpegCheckBox.Caption := 'Install FFmpeg for video and animated image exports';
+  // Require an affirmative user choice (unchecked by default)
+  FFmpegCheckBox.Checked := False;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  // Skip the optional FFmpeg prompt when a usable FFmpeg is already installed
+  if (PageID = FFmpegPage.ID) and FFmpegAlreadyFound then
+    Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  WinGetExe: string;
+  ResultCode: Integer;
+  VerifiedFFmpeg: string;
+begin
+  if (CurStep = ssPostInstall) and (not FFmpegAlreadyFound) and Assigned(FFmpegCheckBox) and FFmpegCheckBox.Checked then
+  begin
+    WinGetExe := FindWinGetExecutable();
+    if WinGetExe = '' then
+    begin
+      if not WizardSilent then
+        MsgBox(
+          'Windows Package Manager (winget) was not found on this system.' + #13#10 + #13#10 +
+          'SVG Animator Studio has been installed and is ready to use for SVG, HTML, Still, and Presentation workflows.' + #13#10 + #13#10 +
+          'To enable MP4/WebP/APNG exports later, install App Installer (winget) from Microsoft Store or place ffmpeg.exe in:' + #13#10 +
+          '  ' + ExpandConstant('{app}\bin\ffmpeg.exe'),
+          mbInformation, MB_OK);
+      Exit;
+    end;
+
+    WizardForm.StatusLabel.Caption := 'Installing optional FFmpeg (Gyan.FFmpeg) via Windows Package Manager...';
+    WizardForm.FilenameLabel.Caption := 'Follow any WinGet prompts in the progress window.';
+    WizardForm.Update;
+
+    // Run WinGet visibly so progress and any license/source prompts are transparent to the user.
+    // Do not blindly auto-accept third-party agreements silently.
+    if Exec(WinGetExe, 'install --exact --id Gyan.FFmpeg --scope user', '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
+    begin
+      VerifiedFFmpeg := FindInstalledFFmpeg();
+      if VerifiedFFmpeg <> '' then
+      begin
+        if not WizardSilent then
+          MsgBox(
+            'FFmpeg was installed and verified successfully:' + #13#10 +
+            '  ' + VerifiedFFmpeg + #13#10 + #13#10 +
+            'MP4, Animated WebP, APNG, and Draft Preview exports are ready to use immediately (no reboot required).',
+            mbInformation, MB_OK);
+      end
+      else
+      begin
+        if not WizardSilent then
+          MsgBox(
+            'WinGet finished (exit code ' + IntToStr(ResultCode) + '), but ffmpeg.exe could not be verified yet.' + #13#10 + #13#10 +
+            'SVG Animator Studio is installed and ready to use. If FFmpeg installation was cancelled or failed, you can install it later via PowerShell:' + #13#10 +
+            '  winget install --exact --id Gyan.FFmpeg' + #13#10 +
+            'or place ffmpeg.exe in ' + ExpandConstant('{app}\bin\ffmpeg.exe') + '.',
+            mbInformation, MB_OK);
+      end;
+    end
+    else
+    begin
+      if not WizardSilent then
+        MsgBox(
+          'Could not launch Windows Package Manager (winget) to install FFmpeg.' + #13#10 + #13#10 +
+          'SVG Animator Studio installation completed normally. See Windows_Binary_Deployment_Guide.md for manual FFmpeg setup.',
+          mbInformation, MB_OK);
+    end;
+  end;
+end;
+
 // Preserve user project database (%LOCALAPPDATA%\SVG Animator Studio) and configuration
 // (%APPDATA%\SVG Animator Studio) by default on uninstall. Only remove them if the user
 // explicitly confirms an interactive opt-in prompt (default: No).
