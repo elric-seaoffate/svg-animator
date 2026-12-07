@@ -108,6 +108,7 @@ func TestProjectRESTEndpoints(t *testing.T) {
 	if err := db.InitDB(filepath.Join(tmpDir, "test_web_projects.db")); err != nil {
 		t.Fatalf("db.InitDB failed: %v", err)
 	}
+	defer db.CloseDB()
 
 	// 1. POST /api/projects/save
 	savePayload := map[string]interface{}{
@@ -178,6 +179,7 @@ func TestSVARESTEndpoints(t *testing.T) {
 	if err := db.InitDB(filepath.Join(tmpDir, "test_sva_endpoints.db")); err != nil {
 		t.Fatalf("db.InitDB failed: %v", err)
 	}
+	defer db.CloseDB()
 
 	// 1. Save a project to SQLite
 	savePayload := map[string]interface{}{

@@ -13,6 +13,7 @@ func TestSQLiteProjectPersistence(t *testing.T) {
 	if err := InitDB(dbPath); err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
+	defer CloseDB()
 
 	// Verify initial list is empty
 	initialList, err := ListProjects()

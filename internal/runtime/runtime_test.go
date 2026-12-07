@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 )
@@ -90,21 +91,39 @@ func TestResolvePathsLegacyServerAndDesktop(t *testing.T) {
 		t.Fatalf("expected legacy CWD preservation in server mode, got %+v", srvPaths)
 	}
 
-	// Desktop mode should use XDG/platform dirs, not CWD
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "xdg_cfg"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "xdg_data"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "xdg_cache"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "xdg_state"))
+	// Desktop mode should use platform dirs (APPDATA/LOCALAPPDATA on Windows, XDG on Linux), not CWD
+	if goruntime.GOOS == "windows" {
+		winLocal := filepath.Join(tmp, "win_local")
+		winRoam := filepath.Join(tmp, "win_roam")
+		t.Setenv("LOCALAPPDATA", winLocal)
+		t.Setenv("APPDATA", winRoam)
 
-	deskPaths := ResolvePaths("desktop", "", "")
-	if deskPaths.LegacyCWD {
-		t.Fatalf("desktop mode should not use legacy CWD")
-	}
-	if !strings.HasPrefix(deskPaths.DataDir, filepath.Join(tmp, "xdg_data")) {
-		t.Fatalf("expected XDG_DATA_HOME in desktop mode, got %q", deskPaths.DataDir)
-	}
-	if !strings.HasPrefix(deskPaths.ConfigDir, filepath.Join(tmp, "xdg_cfg")) {
-		t.Fatalf("expected XDG_CONFIG_HOME in desktop mode, got %q", deskPaths.ConfigDir)
+		deskPaths := ResolvePaths("desktop", "", "")
+		if deskPaths.LegacyCWD {
+			t.Fatalf("desktop mode should not use legacy CWD")
+		}
+		if !strings.HasPrefix(deskPaths.DataDir, winLocal) {
+			t.Fatalf("expected LOCALAPPDATA in desktop mode on Windows, got %q", deskPaths.DataDir)
+		}
+		if !strings.HasPrefix(deskPaths.ConfigDir, winRoam) {
+			t.Fatalf("expected APPDATA in desktop mode on Windows, got %q", deskPaths.ConfigDir)
+		}
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "xdg_cfg"))
+		t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "xdg_data"))
+		t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "xdg_cache"))
+		t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "xdg_state"))
+
+		deskPaths := ResolvePaths("desktop", "", "")
+		if deskPaths.LegacyCWD {
+			t.Fatalf("desktop mode should not use legacy CWD")
+		}
+		if !strings.HasPrefix(deskPaths.DataDir, filepath.Join(tmp, "xdg_data")) {
+			t.Fatalf("expected XDG_DATA_HOME in desktop mode, got %q", deskPaths.DataDir)
+		}
+		if !strings.HasPrefix(deskPaths.ConfigDir, filepath.Join(tmp, "xdg_cfg")) {
+			t.Fatalf("expected XDG_CONFIG_HOME in desktop mode, got %q", deskPaths.ConfigDir)
+		}
 	}
 }
 
