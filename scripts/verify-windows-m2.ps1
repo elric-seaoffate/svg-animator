@@ -72,7 +72,9 @@ try {
   $Body = @{ name = $ProjName; description = "Stage 20-M2"; schemaJson = '{"version":"1.2.0","nodes":[]}' } | ConvertTo-Json
   $BodyBytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
   $Saved = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/save" -Method Post -ContentType "application/json; charset=utf-8" -Body $BodyBytes -WebSession $Session
-  $Loaded = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/projects/get?id=$($Saved.id)" -WebSession $Session
+  $LoadedRaw = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/projects/get?id=$($Saved.id)" -WebSession $Session -UseBasicParsing
+  $LoadedJson = [System.Text.Encoding]::UTF8.GetString($LoadedRaw.RawContentStream.ToArray())
+  $Loaded = $LoadedJson | ConvertFrom-Json
   if ($Loaded.name -ne $ProjName) { throw "Loaded project name mismatch: $($Loaded.name)" }
   $DbPath = Join-Path $env:LOCALAPPDATA "SVG Animator Studio\studio_library.db"
   if (-not (Test-Path $DbPath)) { throw "SQLite DB missing at $DbPath" }
