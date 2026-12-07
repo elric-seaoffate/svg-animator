@@ -198,9 +198,9 @@ func TestPendingOpenSVAQueueAndRejectNonSVA(t *testing.T) {
 }
 
 func TestFindWinGetFFmpegDiscovery(t *testing.T) {
-	// 1. Package-tree discovery (works immediately after WinGet install without PATH refresh/reboot)
+	// 1. Per-user package-tree discovery (works immediately after WinGet install without PATH refresh/reboot)
 	localApp1 := t.TempDir()
-	pkgBin := filepath.Join(localApp1, "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe", "ffmpeg-7.1-full_build", "bin")
+	pkgBin := filepath.Join(localApp1, "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe", "ffmpeg-9.1-full_build", "bin")
 	if err := os.MkdirAll(pkgBin, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestFindWinGetFFmpegDiscovery(t *testing.T) {
 	if err := os.WriteFile(pkgFFmpeg, []byte("stub"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if got := findWinGetFFmpeg(localApp1); got != pkgFFmpeg {
+	if got := findWinGetFFmpeg(localApp1, ""); got != pkgFFmpeg {
 		t.Fatalf("findWinGetFFmpeg(pkg tree) = %q, want %q", got, pkgFFmpeg)
 	}
 
@@ -221,7 +221,21 @@ func TestFindWinGetFFmpegDiscovery(t *testing.T) {
 	if err := os.WriteFile(linkFFmpeg, []byte("stub"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if got := findWinGetFFmpeg(localApp1); got != linkFFmpeg {
+	if got := findWinGetFFmpeg(localApp1, ""); got != linkFFmpeg {
 		t.Fatalf("findWinGetFFmpeg(links) = %q, want %q", got, linkFFmpeg)
+	}
+
+	// 3. Machine-scope ProgramFiles\WinGet fallback when per-user tree is absent
+	pfDir := t.TempDir()
+	machineBin := filepath.Join(pfDir, "WinGet", "Packages", "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe", "ffmpeg-9.1-full_build", "bin")
+	if err := os.MkdirAll(machineBin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	machineFFmpeg := filepath.Join(machineBin, "ffmpeg.exe")
+	if err := os.WriteFile(machineFFmpeg, []byte("stub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findWinGetFFmpeg(t.TempDir(), pfDir); got != machineFFmpeg {
+		t.Fatalf("findWinGetFFmpeg(machine scope) = %q, want %q", got, machineFFmpeg)
 	}
 }

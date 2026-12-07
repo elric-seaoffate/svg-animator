@@ -15,7 +15,7 @@ Run `SVG-Animator-Studio-1.3.0-setup-x64.exe` (built automatically via GitHub Ac
 - Installs by default into `%LOCALAPPDATA%\Programs\SVG Animator Studio` (**no Administrator / UAC elevation required**).
 - Creates Start Menu shortcuts (**SVG Animator Studio** and **SVG Animator Studio (Diagnostic Console)**) and an optional Desktop shortcut.
 - Associates `.sva` project files with SVG Animator Studio so double-clicking a `.sva` file opens it directly in Studio.
-- **Optional FFmpeg Setup (Option A — Informed Consent):** During installation, Setup checks whether a working `ffmpeg.exe` is already installed. If FFmpeg is absent, Setup displays an optional page explaining that FFmpeg is independent third-party software (WinGet package **`Gyan.FFmpeg`**, GPL v3.0 build; see `https://ffmpeg.org/legal.html` and `https://www.gyan.dev/ffmpeg/builds/`), requires an internet connection, and is not required for ordinary SVG/HTML/Still/Presentation authoring. If you affirmatively check **"Install FFmpeg for video and animated image exports"**, Setup invokes `winget install --exact --id Gyan.FFmpeg --scope user` transparently and verifies `ffmpeg.exe -version` before reporting readiness (no reboot required). If `winget` is unavailable, cancelled, or fails, SVG Animator Studio still installs cleanly.
+- **Optional FFmpeg Setup (Option A — Informed Consent):** During installation, Setup checks whether a working `ffmpeg.exe` is already installed. If FFmpeg is absent, Setup displays an optional page explaining that FFmpeg is independent third-party software (WinGet package **`Gyan.FFmpeg`**, GPL-3.0 build; see `https://ffmpeg.org/legal.html` and `https://www.gyan.dev/ffmpeg/builds/`), requires an internet connection, and is not required for ordinary SVG/HTML/Still/Presentation authoring. If you affirmatively check **"Install FFmpeg for video and animated image exports"**, Setup invokes `winget install --exact --id Gyan.FFmpeg --source winget` visibly and verifies `ffmpeg.exe -version` before reporting readiness (no reboot required). If `winget` is unavailable, cancelled, or fails, SVG Animator Studio still installs cleanly.
 - Includes `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`. FFmpeg is **not** bundled with the installer or portable ZIP.
 
 ### Option B: Portable Windows Archive (`.zip`)
@@ -60,12 +60,12 @@ For rasterized video and animated bitmap exports (**MP4**, **Animated WebP**, **
 SVG Animator Studio automatically discovers installed **Google Chrome** or Windows 10/11's pre-installed **Microsoft Edge (`msedge.exe`)**. You can override the path via `SVG_ANIMATOR_BROWSER`, `-browser`, or `"browser_path"` in `config.json`.
 
 ### FFmpeg Setup (Not Bundled — Third-Party Software)
-FFmpeg is independent third-party open-source software (licensing information: `https://ffmpeg.org/legal.html`; WinGet `Gyan.FFmpeg` GPL v3.0 builds: `https://www.gyan.dev/ffmpeg/builds/`). Choose any one of these supported options:
+FFmpeg is independent third-party open-source software (licensing information: `https://ffmpeg.org/legal.html`; WinGet `Gyan.FFmpeg` GPL-3.0 builds: `https://www.gyan.dev/ffmpeg/builds/`). Choose any one of these supported options:
 
-1. **Installer Checkbox (Recommended):** Tick **"Install FFmpeg for video and animated image exports"** during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately without requiring a reboot.
+1. **Installer Checkbox (Recommended):** Tick **"Install FFmpeg for video and animated image exports"** during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately (both per-user and machine-scope WinGet locations) without requiring a reboot.
 2. **Manual WinGet Install:**
    ```powershell
-   winget install --exact --id Gyan.FFmpeg --scope user
+   winget install --exact --id Gyan.FFmpeg
    ```
 3. **Side-by-Side Portable Drop-In:**
    Place `ffmpeg.exe` inside `<install-dir>\bin\ffmpeg.exe`.

@@ -167,12 +167,13 @@ func ResolveFFmpegPath() (path string, source string, found bool) {
 
 	if runtime.GOOS == "windows" {
 		localApp := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-		if wingetPath := findWinGetFFmpeg(localApp); wingetPath != "" {
+		pf := strings.TrimSpace(os.Getenv("ProgramFiles"))
+		if wingetPath := findWinGetFFmpeg(localApp, pf); wingetPath != "" {
 			return wingetPath, "winget", true
 		}
 		var winFallbacks []string
 		winFallbacks = append(winFallbacks, `C:\ffmpeg\bin\ffmpeg.exe`)
-		if pf := strings.TrimSpace(os.Getenv("ProgramFiles")); pf != "" {
+		if pf != "" {
 			winFallbacks = append(winFallbacks, filepath.Join(pf, "ffmpeg", "bin", "ffmpeg.exe"))
 		}
 		if pd := strings.TrimSpace(os.Getenv("ProgramData")); pd != "" {
@@ -188,30 +189,37 @@ func ResolveFFmpegPath() (path string, source string, found bool) {
 	return "ffmpeg", "", false
 }
 
-// findWinGetFFmpeg locates ffmpeg.exe installed by WinGet (Gyan.FFmpeg) even before
-// the current process's PATH environment variable has been refreshed or rebooted.
-func findWinGetFFmpeg(localAppData string) string {
-	if strings.TrimSpace(localAppData) == "" {
-		return ""
+// findWinGetFFmpeg locates ffmpeg.exe installed by WinGet (Gyan.FFmpeg) in either
+// per-user (%LOCALAPPDATA%\Microsoft\WinGet) or machine-scope (%ProgramFiles%\WinGet)
+// locations, even before the current process's PATH has been refreshed or rebooted.
+func findWinGetFFmpeg(localAppData, programFiles string) string {
+	var roots []string
+	if strings.TrimSpace(localAppData) != "" {
+		roots = append(roots, filepath.Join(localAppData, "Microsoft", "WinGet"))
 	}
-	linkPath := filepath.Join(localAppData, "Microsoft", "WinGet", "Links", "ffmpeg.exe")
-	if resolved := checkExecutable(linkPath); resolved != "" {
-		return resolved
+	if strings.TrimSpace(programFiles) != "" {
+		roots = append(roots, filepath.Join(programFiles, "WinGet"))
 	}
-	pkgRoot := filepath.Join(localAppData, "Microsoft", "WinGet", "Packages")
-	patterns := []string{
-		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "*", "bin", "ffmpeg.exe"),
-		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "bin", "ffmpeg.exe"),
-		filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "ffmpeg.exe"),
-	}
-	for _, pat := range patterns {
-		matches, err := filepath.Glob(pat)
-		if err != nil {
-			continue
+	for _, root := range roots {
+		linkPath := filepath.Join(root, "Links", "ffmpeg.exe")
+		if resolved := checkExecutable(linkPath); resolved != "" {
+			return resolved
 		}
-		for _, m := range matches {
-			if resolved := checkExecutable(m); resolved != "" {
-				return resolved
+		pkgRoot := filepath.Join(root, "Packages")
+		patterns := []string{
+			filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "*", "bin", "ffmpeg.exe"),
+			filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "bin", "ffmpeg.exe"),
+			filepath.Join(pkgRoot, "Gyan.FFmpeg_*", "ffmpeg.exe"),
+		}
+		for _, pat := range patterns {
+			matches, err := filepath.Glob(pat)
+			if err != nil {
+				continue
+			}
+			for _, m := range matches {
+				if resolved := checkExecutable(m); resolved != "" {
+					return resolved
+				}
 			}
 		}
 	}
@@ -324,7 +332,7 @@ func probeFFmpegEncoders(parent context.Context, ffmpegBin string) map[string]bo
 func ffmpegInstallHint() string {
 	switch runtime.GOOS {
 	case "windows":
-		return "Install FFmpeg via: winget install Gyan.FFmpeg (or place ffmpeg.exe in the application's bin\\ folder)"
+		return "Install FFmpeg via: winget install --exact --id Gyan.FFmpeg (or place ffmpeg.exe in the application's bin\\ folder)"
 	case "darwin":
 		return "Install FFmpeg via Homebrew: brew install ffmpeg"
 	default:
