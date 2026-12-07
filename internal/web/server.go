@@ -355,18 +355,33 @@ func StartServerWithConfig(cfg ServerConfig) error {
 			return
 		}
 		diag := appruntime.DiscoverDependencies(r.Context())
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"version":     cfg.Version,
-			"gitCommit":   cfg.GitCommit,
-			"buildDate":   cfg.BuildDate,
-			"goVersion":   cfg.GoVersion,
-			"mode":        mode,
-			"browser":     diag.Browser,
-			"ffmpeg":      diag.FFmpeg,
-			"mediaReady":  diag.MediaReady,
-			"installHint": diag.InstallHint,
+			"version":      cfg.Version,
+			"gitCommit":    cfg.GitCommit,
+			"buildDate":    cfg.BuildDate,
+			"goVersion":    cfg.GoVersion,
+			"mode":         mode,
+			"browser":      diag.Browser,
+			"ffmpeg":       diag.FFmpeg,
+			"mediaReady":   diag.MediaReady,
+			"capabilities": diag.Capabilities,
+			"installHint":  diag.InstallHint,
 		})
+	})
+
+	mux.HandleFunc("/api/system/notices", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		data, err := staticFS.ReadFile("static/third-party-notices.md")
+		if err != nil {
+			http.Error(w, "Third-party notices not available", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(data)
 	})
 
 	mux.HandleFunc("/api/system/shutdown", func(w http.ResponseWriter, r *http.Request) {
@@ -1197,6 +1212,20 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 	totalFrames := int(captureDuration * float64(req.FPS))
 	if totalFrames > 18000 {
 		http.Error(w, "Total export frame count exceeds 18000 frames limit", http.StatusBadRequest)
+		return
+	}
+
+	// Stage 20-M3: Verify actual runtime dependencies before creating any render job or output file
+	depDiag := appruntime.DiscoverDependencies(r.Context())
+	if canRun, reason := depDiag.CanExport(req.Format); !canRun {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error":          reason,
+			"missingBrowser": !depDiag.Browser.Found,
+			"missingFFmpeg":  !depDiag.FFmpeg.Found,
+			"installHint":    depDiag.InstallHint,
+		})
 		return
 	}
 

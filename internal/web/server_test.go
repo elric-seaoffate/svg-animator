@@ -237,3 +237,25 @@ func TestSVARESTEndpoints(t *testing.T) {
 		t.Errorf("imported schema missing node name: %s", importRes.SchemaJSON)
 	}
 }
+
+func TestHandleExportRejectsMissingDependenciesWith422(t *testing.T) {
+	t.Setenv("SVG_ANIMATOR_BROWSER", "none")
+	t.Setenv("SVG_ANIMATOR_FFMPEG", "none")
+
+	payload := `{"jobId":"test-missing","format":"mp4","width":320,"height":240,"fps":10,"duration":1,"svgMarkup":"<svg xmlns='http://www.w3.org/2000/svg'></svg>"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/export", bytes.NewBufferString(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handleExport(rec, req)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected HTTP 422 when dependencies are missing, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("expected JSON error body, got %q: %v", rec.Body.String(), err)
+	}
+	if resp["missingBrowser"] != true || resp["missingFFmpeg"] != true {
+		t.Fatalf("expected missingBrowser=true and missingFFmpeg=true, got %+v", resp)
+	}
+}

@@ -92,20 +92,57 @@ Filename: "{app}\{#AppExeName}"; Parameters: "--mode desktop"; Description: "{cm
 [Code]
 var
   FFmpegPage: TWizardPage;
+  FFmpegStatusLabel: TNewStaticText;
   FFmpegCheckBox: TNewCheckBox;
   FFmpegChecked: Boolean;
-  FFmpegAlreadyFound: Boolean;
   FFmpegDetectedPath: string;
+  FFmpegDetectedVersion: string;
 
-function VerifyFFmpegExecutable(const ExePath: string): Boolean;
+  BrowserPage: TWizardPage;
+  BrowserStatusLabel: TNewStaticText;
+  BrowserCheckBox: TNewCheckBox;
+  BrowserChecked: Boolean;
+  BrowserDetectedName: string;
+  BrowserDetectedPath: string;
+  BrowserDetectedVersion: string;
+
+function HasCmdLineSwitch(const SwitchName: string): Boolean;
 var
-  ResultCode: Integer;
+  I: Integer;
 begin
   Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), SwitchName) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function BoolToJson(const V: Boolean): string;
+begin
+  if V then Result := 'true' else Result := 'false';
+end;
+
+function ProbeFFmpegVersion(const ExePath: string): string;
+var
+  TmpFile: string;
+  ResultCode: Integer;
+  Lines: TArrayOfString;
+begin
+  Result := '';
   if (ExePath = '') or (not FileExists(ExePath)) then
     Exit;
-  if Exec(ExePath, '-version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Result := (ResultCode = 0);
+  TmpFile := ExpandConstant('{tmp}\sva_ffver.txt');
+  DeleteFile(TmpFile);
+  if Exec(ExpandConstant('{cmd}'), '/C ""' + ExePath + '" -version > "' + TmpFile + '" 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    if (ResultCode = 0) and LoadStringsFromFile(TmpFile, Lines) and (GetArrayLength(Lines) > 0) then
+      Result := Trim(Lines[0]);
+  end;
+  DeleteFile(TmpFile);
 end;
 
 function SearchWinGetPackagesDir(const PkgRoot: string): string;
@@ -148,14 +185,18 @@ begin
   end;
 end;
 
-function FindInstalledFFmpeg(const CheckAppDir: Boolean): string;
+function FindInstalledFFmpeg(const CheckAppDir: Boolean; var OutVersion: string): string;
 var
   LocalAppData: string;
   CommonPF: string;
   Candidate: string;
+  Ver: string;
+  TmpFile: string;
   ResultCode: Integer;
+  Lines: TArrayOfString;
 begin
   Result := '';
+  OutVersion := '';
   LocalAppData := ExpandConstant('{localappdata}');
   CommonPF := ExpandConstant('{commonpf}');
 
@@ -163,42 +204,94 @@ begin
   if CheckAppDir then
   begin
     Candidate := ExpandConstant('{app}\bin\ffmpeg.exe');
-    if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+    Ver := ProbeFFmpegVersion(Candidate);
+    if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
   end;
 
   // 2. WinGet per-user Links shim & Packages tree (no PATH refresh or reboot needed)
   Candidate := AddBackslash(LocalAppData) + 'Microsoft\WinGet\Links\ffmpeg.exe';
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   Candidate := SearchWinGetPackagesDir(AddBackslash(LocalAppData) + 'Microsoft\WinGet\Packages');
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   // 3. WinGet machine-scope Links shim & Packages tree
   Candidate := AddBackslash(CommonPF) + 'WinGet\Links\ffmpeg.exe';
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   Candidate := SearchWinGetPackagesDir(AddBackslash(CommonPF) + 'WinGet\Packages');
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   // 4. Common system paths
   Candidate := 'C:\ffmpeg\bin\ffmpeg.exe';
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   Candidate := AddBackslash(CommonPF) + 'ffmpeg\bin\ffmpeg.exe';
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   Candidate := ExpandConstant('{commonappdata}\chocolatey\bin\ffmpeg.exe');
-  if VerifyFFmpegExecutable(Candidate) then begin Result := Candidate; Exit; end;
+  Ver := ProbeFFmpegVersion(Candidate);
+  if Ver <> '' then begin Result := Candidate; OutVersion := Ver; Exit; end;
 
   // 5. System PATH probe
-  if Exec(ExpandConstant('{cmd}'), '/C where ffmpeg.exe >nul 2>&1 && ffmpeg.exe -version >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  TmpFile := ExpandConstant('{tmp}\sva_where_ff.txt');
+  DeleteFile(TmpFile);
+  if Exec(ExpandConstant('{cmd}'), '/C where ffmpeg.exe > "' + TmpFile + '" 2>nul', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
-    if ResultCode = 0 then
+    if (ResultCode = 0) and LoadStringsFromFile(TmpFile, Lines) and (GetArrayLength(Lines) > 0) then
     begin
-      Result := 'ffmpeg.exe (PATH)';
-      Exit;
+      Candidate := Trim(Lines[0]);
+      Ver := ProbeFFmpegVersion(Candidate);
+      if Ver <> '' then begin Result := Candidate; OutVersion := Ver; DeleteFile(TmpFile); Exit; end;
     end;
   end;
+  DeleteFile(TmpFile);
+end;
+
+function CheckBrowserCandidate(const DisplayName, ExePath: string; var OutName, OutPath, OutVersion: string): Boolean;
+var
+  Ver: string;
+begin
+  Result := False;
+  if (ExePath <> '') and FileExists(ExePath) then
+  begin
+    OutName := DisplayName;
+    OutPath := ExePath;
+    if GetVersionNumbersString(ExePath, Ver) then
+      OutVersion := Ver
+    else
+      OutVersion := 'detected';
+    Result := True;
+  end;
+end;
+
+function FindInstalledBrowser(var OutName, OutPath, OutVersion: string): Boolean;
+var
+  LocalApp: string;
+  PF64: string;
+  PF32: string;
+begin
+  Result := False;
+  OutName := '';
+  OutPath := '';
+  OutVersion := '';
+  LocalApp := ExpandConstant('{localappdata}');
+  PF64 := ExpandConstant('{commonpf64}');
+  PF32 := ExpandConstant('{commonpf32}');
+
+  if CheckBrowserCandidate('Google Chrome', AddBackslash(PF64) + 'Google\Chrome\Application\chrome.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Google Chrome', AddBackslash(PF32) + 'Google\Chrome\Application\chrome.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Google Chrome (Per-User)', AddBackslash(LocalApp) + 'Google\Chrome\Application\chrome.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Microsoft Edge', AddBackslash(PF32) + 'Microsoft\Edge\Application\msedge.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Microsoft Edge', AddBackslash(PF64) + 'Microsoft\Edge\Application\msedge.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Brave Browser', AddBackslash(PF64) + 'BraveSoftware\Brave-Browser\Application\brave.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
+  if CheckBrowserCandidate('Brave Browser', AddBackslash(LocalApp) + 'BraveSoftware\Brave-Browser\Application\brave.exe', OutName, OutPath, OutVersion) then begin Result := True; Exit; end;
 end;
 
 function FindWinGetExecutable(): string;
@@ -216,138 +309,352 @@ begin
   end;
 end;
 
-procedure OpenFFmpegLicenseLink(Sender: TObject);
+procedure OpenURL(const URL: string);
 var
   ErrorCode: Integer;
 begin
-  ShellExec('open', 'https://ffmpeg.org/legal.html', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+  ShellExec('open', URL, '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
+
+procedure OpenFFmpegLicenseLink(Sender: TObject);
+begin
+  OpenURL('https://ffmpeg.org/legal.html');
+end;
+
+procedure OpenFFmpegHomeLink(Sender: TObject);
+begin
+  OpenURL('https://ffmpeg.org/');
 end;
 
 procedure OpenGyanBuildsLink(Sender: TObject);
-var
-  ErrorCode: Integer;
 begin
-  ShellExec('open', 'https://www.gyan.dev/ffmpeg/builds/', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+  OpenURL('https://www.gyan.dev/ffmpeg/builds/');
+end;
+
+procedure OpenChromeTermsLink(Sender: TObject);
+begin
+  OpenURL('https://www.google.com/chrome/terms');
+end;
+
+procedure OpenChromiumLink(Sender: TObject);
+begin
+  OpenURL('https://www.chromium.org/');
+end;
+
+procedure OpenCfTLink(Sender: TObject);
+begin
+  OpenURL('https://developer.chrome.com/docs/automation-and-testing/chrome-for-testing');
 end;
 
 procedure InitializeWizard();
 var
-  InfoLabel: TNewStaticText;
-  LicenseLink: TNewStaticText;
-  GyanLink: TNewStaticText;
+  FFInfo: TNewStaticText;
+  FFWarn: TNewStaticText;
+  FFLink1, FFLink2, FFLink3: TNewStaticText;
+  BrInfo: TNewStaticText;
+  BrWarn: TNewStaticText;
+  BrLink1, BrLink2, BrLink3: TNewStaticText;
 begin
   FFmpegChecked := False;
-  FFmpegAlreadyFound := False;
   FFmpegDetectedPath := '';
+  FFmpegDetectedVersion := '';
+  BrowserChecked := False;
+  BrowserDetectedName := '';
+  BrowserDetectedPath := '';
+  BrowserDetectedVersion := '';
 
+  // =========================================================================
+  // Page A -- Optional Component: FFmpeg (always shown during interactive setup)
+  // =========================================================================
   FFmpegPage := CreateCustomPage(
     wpSelectTasks,
-    'Optional Media Export Dependency (FFmpeg)',
-    'Choose whether to install third-party FFmpeg for video and animated image exports.'
+    'Optional Component: FFmpeg',
+    'Video and animated image encoding (independent third-party software).'
   );
 
-  InfoLabel := TNewStaticText.Create(FFmpegPage);
-  InfoLabel.Parent := FFmpegPage.Surface;
-  InfoLabel.Left := 0;
-  InfoLabel.Top := 0;
-  InfoLabel.Width := FFmpegPage.SurfaceWidth;
-  InfoLabel.WordWrap := True;
-  InfoLabel.AutoSize := True;
-  InfoLabel.Caption :=
-    'FFmpeg is independent, third-party open-source software (not bundled with SVG Animator Studio).' + #13#10 + #13#10 +
-    '  - Enables MP4, Animated WebP, APNG, Draft Preview, and audio exports.' + #13#10 +
-    '  - SVG Animator Studio works without FFmpeg for drawing, SVG, Still PNG/JPEG/WebP, Standalone HTML, Interactive Presentations, and .sva projects.' + #13#10 +
-    '  - Installation requires an active internet connection and uses Windows Package Manager (WinGet) to install package "Gyan.FFmpeg" (GPL-3.0 build).' + #13#10 +
-    '  - FFmpeg is subject to its own open-source licensing terms.';
+  FFInfo := TNewStaticText.Create(FFmpegPage);
+  FFInfo.Parent := FFmpegPage.Surface;
+  FFInfo.Left := 0;
+  FFInfo.Top := 0;
+  FFInfo.Width := FFmpegPage.SurfaceWidth;
+  FFInfo.WordWrap := True;
+  FFInfo.AutoSize := True;
+  FFInfo.Caption :=
+    'FFmpeg provides media encoding capabilities used by SVG Animator Studio for MP4/MPEG, Animated WebP, and APNG exports.' + #13#10 +
+    'Package: WinGet "Gyan.FFmpeg" (Publisher: Gyan Doshi) | License: GNU GPL v3.0 (full build including libx264; NOT LGPL-only).';
 
-  LicenseLink := TNewStaticText.Create(FFmpegPage);
-  LicenseLink.Parent := FFmpegPage.Surface;
-  LicenseLink.Left := 0;
-  LicenseLink.Top := InfoLabel.Top + InfoLabel.Height + 10;
-  LicenseLink.Caption := 'FFmpeg Licensing Information: https://ffmpeg.org/legal.html';
-  LicenseLink.Font.Color := clBlue;
-  LicenseLink.Font.Style := [fsUnderline];
-  LicenseLink.Cursor := crHand;
-  LicenseLink.OnClick := @OpenFFmpegLicenseLink;
+  FFmpegStatusLabel := TNewStaticText.Create(FFmpegPage);
+  FFmpegStatusLabel.Parent := FFmpegPage.Surface;
+  FFmpegStatusLabel.Left := 0;
+  FFmpegStatusLabel.Top := FFInfo.Top + FFInfo.Height + 8;
+  FFmpegStatusLabel.Width := FFmpegPage.SurfaceWidth;
+  FFmpegStatusLabel.Height := 34;
+  FFmpegStatusLabel.WordWrap := True;
+  FFmpegStatusLabel.AutoSize := False;
+  FFmpegStatusLabel.Font.Style := [fsBold];
+  FFmpegStatusLabel.Caption := 'Detected FFmpeg: Checking...';
 
-  GyanLink := TNewStaticText.Create(FFmpegPage);
-  GyanLink.Parent := FFmpegPage.Surface;
-  GyanLink.Left := 0;
-  GyanLink.Top := LicenseLink.Top + LicenseLink.Height + 4;
-  GyanLink.Caption := 'WinGet Package Gyan.FFmpeg (GPL-3.0): https://www.gyan.dev/ffmpeg/builds/';
-  GyanLink.Font.Color := clBlue;
-  GyanLink.Font.Style := [fsUnderline];
-  GyanLink.Cursor := crHand;
-  GyanLink.OnClick := @OpenGyanBuildsLink;
+  FFWarn := TNewStaticText.Create(FFmpegPage);
+  FFWarn.Parent := FFmpegPage.Surface;
+  FFWarn.Left := 0;
+  FFWarn.Top := FFmpegStatusLabel.Top + FFmpegStatusLabel.Height + 6;
+  FFWarn.Width := FFmpegPage.SurfaceWidth;
+  FFWarn.WordWrap := True;
+  FFWarn.AutoSize := True;
+  FFWarn.Caption :=
+    'If FFmpeg is not installed or cannot be detected, MP4/MPEG video export, Animated WebP export and APNG export will be disabled. ' +
+    'You can continue using SVG Animator Studio without these export features.';
+
+  FFLink1 := TNewStaticText.Create(FFmpegPage);
+  FFLink1.Parent := FFmpegPage.Surface;
+  FFLink1.Left := 0;
+  FFLink1.Top := FFWarn.Top + FFWarn.Height + 8;
+  FFLink1.Caption := 'FFmpeg Legal & License Terms: https://ffmpeg.org/legal.html';
+  FFLink1.Font.Color := clBlue;
+  FFLink1.Font.Style := [fsUnderline];
+  FFLink1.Cursor := crHand;
+  FFLink1.OnClick := @OpenFFmpegLicenseLink;
+
+  FFLink2 := TNewStaticText.Create(FFmpegPage);
+  FFLink2.Parent := FFmpegPage.Surface;
+  FFLink2.Left := 0;
+  FFLink2.Top := FFLink1.Top + FFLink1.Height + 3;
+  FFLink2.Caption := 'FFmpeg Project & Source Code: https://ffmpeg.org/';
+  FFLink2.Font.Color := clBlue;
+  FFLink2.Font.Style := [fsUnderline];
+  FFLink2.Cursor := crHand;
+  FFLink2.OnClick := @OpenFFmpegHomeLink;
+
+  FFLink3 := TNewStaticText.Create(FFmpegPage);
+  FFLink3.Parent := FFmpegPage.Surface;
+  FFLink3.Left := 0;
+  FFLink3.Top := FFLink2.Top + FFLink2.Height + 3;
+  FFLink3.Caption := 'Gyan.FFmpeg Build & Source Info (GPL-3.0): https://www.gyan.dev/ffmpeg/builds/';
+  FFLink3.Font.Color := clBlue;
+  FFLink3.Font.Style := [fsUnderline];
+  FFLink3.Cursor := crHand;
+  FFLink3.OnClick := @OpenGyanBuildsLink;
 
   FFmpegCheckBox := TNewCheckBox.Create(FFmpegPage);
   FFmpegCheckBox.Parent := FFmpegPage.Surface;
   FFmpegCheckBox.Left := 0;
-  FFmpegCheckBox.Top := GyanLink.Top + GyanLink.Height + 16;
+  FFmpegCheckBox.Top := FFLink3.Top + FFLink3.Height + 12;
   FFmpegCheckBox.Width := FFmpegPage.SurfaceWidth;
-  FFmpegCheckBox.Caption := 'Install FFmpeg for video and animated image exports';
-  // Require an affirmative user choice (unchecked by default)
+  FFmpegCheckBox.Caption := 'Download and install FFmpeg';
+  // Never preselected; requires explicit user opt-in
   FFmpegCheckBox.Checked := False;
+
+  // =========================================================================
+  // Page B -- Optional Component: Headless Browser (always shown during setup)
+  // =========================================================================
+  BrowserPage := CreateCustomPage(
+    FFmpegPage.ID,
+    'Optional Component: Headless Browser',
+    'Chrome/Chromium-based animation frame rendering (independent third-party software).'
+  );
+
+  BrInfo := TNewStaticText.Create(BrowserPage);
+  BrInfo.Parent := BrowserPage.Surface;
+  BrInfo.Left := 0;
+  BrInfo.Top := 0;
+  BrInfo.Width := BrowserPage.SurfaceWidth;
+  BrInfo.WordWrap := True;
+  BrInfo.AutoSize := True;
+  BrInfo.Caption :=
+    'A supported Chrome/Chromium-based browser is used to render animations for preview and media export. Existing compatible browsers (Edge, Chrome, Brave, Chromium) are reused automatically.' + #13#10 +
+    'Optional Download: WinGet "Google.Chrome.EXE" (per-user, Publisher: Google LLC) | Governed by Google Chrome Terms of Service (proprietary build; NOT Chromium BSD-only or Apache-2.0).';
+
+  BrowserStatusLabel := TNewStaticText.Create(BrowserPage);
+  BrowserStatusLabel.Parent := BrowserPage.Surface;
+  BrowserStatusLabel.Left := 0;
+  BrowserStatusLabel.Top := BrInfo.Top + BrInfo.Height + 8;
+  BrowserStatusLabel.Width := BrowserPage.SurfaceWidth;
+  BrowserStatusLabel.Height := 34;
+  BrowserStatusLabel.WordWrap := True;
+  BrowserStatusLabel.AutoSize := False;
+  BrowserStatusLabel.Font.Style := [fsBold];
+  BrowserStatusLabel.Caption := 'Detected Compatible Browser: Checking...';
+
+  BrWarn := TNewStaticText.Create(BrowserPage);
+  BrWarn.Parent := BrowserPage.Surface;
+  BrWarn.Left := 0;
+  BrWarn.Top := BrowserStatusLabel.Top + BrowserStatusLabel.Height + 6;
+  BrWarn.Width := BrowserPage.SurfaceWidth;
+  BrWarn.WordWrap := True;
+  BrWarn.AutoSize := True;
+  BrWarn.Caption :=
+    'If a compatible rendering browser is unavailable, browser-dependent rendering and exports will be disabled. ' +
+    'You may install or configure a compatible browser later.';
+
+  BrLink1 := TNewStaticText.Create(BrowserPage);
+  BrLink1.Parent := BrowserPage.Surface;
+  BrLink1.Left := 0;
+  BrLink1.Top := BrWarn.Top + BrWarn.Height + 8;
+  BrLink1.Caption := 'Google Chrome Terms of Service: https://www.google.com/chrome/terms';
+  BrLink1.Font.Color := clBlue;
+  BrLink1.Font.Style := [fsUnderline];
+  BrLink1.Cursor := crHand;
+  BrLink1.OnClick := @OpenChromeTermsLink;
+
+  BrLink2 := TNewStaticText.Create(BrowserPage);
+  BrLink2.Parent := BrowserPage.Surface;
+  BrLink2.Left := 0;
+  BrLink2.Top := BrLink1.Top + BrLink1.Height + 3;
+  BrLink2.Caption := 'Chromium Open-Source Project: https://www.chromium.org/';
+  BrLink2.Font.Color := clBlue;
+  BrLink2.Font.Style := [fsUnderline];
+  BrLink2.Cursor := crHand;
+  BrLink2.OnClick := @OpenChromiumLink;
+
+  BrLink3 := TNewStaticText.Create(BrowserPage);
+  BrLink3.Parent := BrowserPage.Surface;
+  BrLink3.Left := 0;
+  BrLink3.Top := BrLink2.Top + BrLink2.Height + 3;
+  BrLink3.Caption := 'Chrome for Testing Info: https://developer.chrome.com/docs/automation-and-testing/chrome-for-testing';
+  BrLink3.Font.Color := clBlue;
+  BrLink3.Font.Style := [fsUnderline];
+  BrLink3.Cursor := crHand;
+  BrLink3.OnClick := @OpenCfTLink;
+
+  BrowserCheckBox := TNewCheckBox.Create(BrowserPage);
+  BrowserCheckBox.Parent := BrowserPage.Surface;
+  BrowserCheckBox.Left := 0;
+  BrowserCheckBox.Top := BrLink3.Top + BrLink3.Height + 12;
+  BrowserCheckBox.Width := BrowserPage.SurfaceWidth;
+  BrowserCheckBox.Caption := 'Download and install the required headless browser';
+  // Never preselected; requires explicit user opt-in
+  BrowserCheckBox.Checked := False;
 end;
 
-function ShouldSkipPage(PageID: Integer): Boolean;
+procedure CurPageChanged(CurPageID: Integer);
 begin
-  Result := False;
-  // Probe FFmpeg once after wpSelectDir so {app} is initialized, and skip the page if already usable
-  if PageID = FFmpegPage.ID then
+  // Probe FFmpeg when Page A opens (after wpSelectDir so {app} is initialized).
+  // Page A is ALWAYS displayed during interactive installation.
+  if CurPageID = FFmpegPage.ID then
   begin
     if not FFmpegChecked then
     begin
-      FFmpegDetectedPath := FindInstalledFFmpeg(True);
-      FFmpegAlreadyFound := (FFmpegDetectedPath <> '');
+      FFmpegDetectedPath := FindInstalledFFmpeg(True, FFmpegDetectedVersion);
       FFmpegChecked := True;
     end;
-    Result := FFmpegAlreadyFound;
+    if FFmpegDetectedPath <> '' then
+      FFmpegStatusLabel.Caption := 'Detected FFmpeg (will be reused if unchecked): ' + FFmpegDetectedVersion + #13#10 + 'Location: ' + FFmpegDetectedPath
+    else
+      FFmpegStatusLabel.Caption := 'Detected FFmpeg: Not detected on this system.';
   end;
+
+  // Probe compatible browser when Page B opens.
+  // Page B is ALWAYS displayed during interactive installation.
+  if CurPageID = BrowserPage.ID then
+  begin
+    if not BrowserChecked then
+    begin
+      FindInstalledBrowser(BrowserDetectedName, BrowserDetectedPath, BrowserDetectedVersion);
+      BrowserChecked := True;
+    end;
+    if BrowserDetectedPath <> '' then
+      BrowserStatusLabel.Caption := 'Detected Browser (will be reused if unchecked): ' + BrowserDetectedName + ' (' + BrowserDetectedVersion + ')' + #13#10 + 'Location: ' + BrowserDetectedPath
+    else
+      BrowserStatusLabel.Caption := 'Detected Compatible Browser: Not detected on this system.';
+  end;
+end;
+
+procedure RecordInstallChoices(const WantFFmpeg, WantBrowser: Boolean);
+var
+  DataDir: string;
+  ChoicesFile: string;
+  Json: string;
+begin
+  DataDir := ExpandConstant('{localappdata}\SVG Animator Studio');
+  ForceDirectories(DataDir);
+  ChoicesFile := AddBackslash(DataDir) + 'install-choices.json';
+  Json :=
+    '{' + #13#10 +
+    '  "appVersion": "{#AppVersion}",' + #13#10 +
+    '  "ffmpegDetected": ' + BoolToJson(FFmpegDetectedPath <> '') + ',' + #13#10 +
+    '  "ffmpegDownloadRequested": ' + BoolToJson(WantFFmpeg) + ',' + #13#10 +
+    '  "browserDetected": ' + BoolToJson(BrowserDetectedPath <> '') + ',' + #13#10 +
+    '  "browserDownloadRequested": ' + BoolToJson(WantBrowser) + #13#10 +
+    '}' + #13#10;
+  SaveStringToFile(ChoicesFile, Json, False);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
+  WantFFmpeg: Boolean;
+  WantBrowser: Boolean;
   WinGetExe: string;
   ResultCode: Integer;
   VerifiedFFmpeg: string;
+  VerifiedVer: string;
+  VerifiedBrName, VerifiedBrPath, VerifiedBrVer: string;
+  WinGetArgs: string;
 begin
-  if (CurStep = ssPostInstall) and (not FFmpegAlreadyFound) and Assigned(FFmpegCheckBox) and FFmpegCheckBox.Checked then
-  begin
-    WinGetExe := FindWinGetExecutable();
-    if WinGetExe = '' then
-    begin
-      if not WizardSilent then
-        MsgBox(
-          'Windows Package Manager (winget) was not found on this system.' + #13#10 + #13#10 +
-          'SVG Animator Studio has been installed and is ready to use for SVG, HTML, Still, and Presentation workflows.' + #13#10 + #13#10 +
-          'To enable MP4/WebP/APNG exports later, install App Installer (winget) from Microsoft Store or place ffmpeg.exe in:' + #13#10 +
-          '  ' + ExpandConstant('{app}\bin\ffmpeg.exe'),
-          mbInformation, MB_OK);
-      Exit;
-    end;
+  if CurStep <> ssPostInstall then
+    Exit;
 
+  if not FFmpegChecked then
+  begin
+    FFmpegDetectedPath := FindInstalledFFmpeg(True, FFmpegDetectedVersion);
+    FFmpegChecked := True;
+  end;
+  if not BrowserChecked then
+  begin
+    FindInstalledBrowser(BrowserDetectedName, BrowserDetectedPath, BrowserDetectedVersion);
+    BrowserChecked := True;
+  end;
+
+  // Unattended installs default to NO third-party downloads unless explicit opt-in switches are passed.
+  if WizardSilent then
+  begin
+    WantFFmpeg := HasCmdLineSwitch('/INSTALL_FFMPEG');
+    WantBrowser := HasCmdLineSwitch('/INSTALL_BROWSER');
+  end
+  else
+  begin
+    WantFFmpeg := Assigned(FFmpegCheckBox) and FFmpegCheckBox.Checked;
+    WantBrowser := Assigned(BrowserCheckBox) and BrowserCheckBox.Checked;
+  end;
+
+  RecordInstallChoices(WantFFmpeg, WantBrowser);
+
+  if (not WantFFmpeg) and (not WantBrowser) then
+    Exit;
+
+  WinGetExe := FindWinGetExecutable();
+  if WinGetExe = '' then
+  begin
+    if not WizardSilent then
+      MsgBox(
+        'Windows Package Manager (winget) was not found on this system.' + #13#10 + #13#10 +
+        'SVG Animator Studio has been installed and is ready to use. Unavailable media export features will be clearly disabled until dependencies are installed.' + #13#10 + #13#10 +
+        'You can install dependencies later from PowerShell or see Windows_Binary_Deployment_Guide.md.',
+        mbInformation, MB_OK);
+    Exit;
+  end;
+
+  if WantFFmpeg then
+  begin
     WizardForm.StatusLabel.Caption := 'Installing optional FFmpeg (Gyan.FFmpeg) via Windows Package Manager...';
     WizardForm.FilenameLabel.Caption := 'Follow any WinGet prompts in the progress window.';
     WizardForm.Update;
 
-    // Run WinGet visibly so progress and any license/source prompts are transparent to the user.
-    // Do not blindly auto-accept third-party agreements silently.
-    // Gyan.FFmpeg is a portable WinGet package (per-user by default without requiring elevation).
-    if Exec(WinGetExe, 'install --exact --id Gyan.FFmpeg --source winget', '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
+    WinGetArgs := 'install --exact --id Gyan.FFmpeg --source winget';
+    if Exec(WinGetExe, WinGetArgs, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
     begin
       WizardForm.StatusLabel.Caption := 'Verifying installed FFmpeg executable...';
       WizardForm.FilenameLabel.Caption := '';
       WizardForm.Update;
 
-      VerifiedFFmpeg := FindInstalledFFmpeg(True);
+      VerifiedFFmpeg := FindInstalledFFmpeg(True, VerifiedVer);
       if VerifiedFFmpeg <> '' then
       begin
         if not WizardSilent then
           MsgBox(
             'FFmpeg was installed and verified successfully:' + #13#10 +
+            '  ' + VerifiedVer + #13#10 +
             '  ' + VerifiedFFmpeg + #13#10 + #13#10 +
-            'MP4, Animated WebP, APNG, and Draft Preview exports are ready to use immediately (no reboot required).',
+            'Studio will detect this installation immediately (no reboot required).',
             mbInformation, MB_OK);
       end
       else
@@ -355,20 +662,54 @@ begin
         if not WizardSilent then
           MsgBox(
             'WinGet finished (exit code ' + IntToStr(ResultCode) + '), but a working ffmpeg.exe could not be verified.' + #13#10 + #13#10 +
-            'SVG Animator Studio is installed and ready to use for ordinary SVG, HTML, Still, and Presentation workflows.' + #13#10 + #13#10 +
-            'If WinGet was cancelled, lacked internet access, or prompted for unexpected elevation, you can install FFmpeg later via PowerShell:' + #13#10 +
-            '  winget install --exact --id Gyan.FFmpeg' + #13#10 +
-            'or place ffmpeg.exe in ' + ExpandConstant('{app}\bin\ffmpeg.exe') + '.',
+            'SVG Animator Studio is installed and ready to use. MP4/WebP/APNG exports will remain disabled until FFmpeg is installed:' + #13#10 +
+            '  winget install --exact --id Gyan.FFmpeg --source winget',
             mbInformation, MB_OK);
       end;
     end
     else
     begin
       if not WizardSilent then
-        MsgBox(
-          'Could not launch Windows Package Manager (winget) to install FFmpeg.' + #13#10 + #13#10 +
-          'SVG Animator Studio installation completed normally. See Windows_Binary_Deployment_Guide.md for manual FFmpeg setup.',
-          mbInformation, MB_OK);
+        MsgBox('Could not launch Windows Package Manager (winget) to install FFmpeg. SVG Animator Studio installation completed normally.', mbInformation, MB_OK);
+    end;
+  end;
+
+  if WantBrowser then
+  begin
+    WizardForm.StatusLabel.Caption := 'Installing optional rendering browser (Google.Chrome.EXE) via Windows Package Manager...';
+    WizardForm.FilenameLabel.Caption := 'Follow any WinGet prompts in the progress window.';
+    WizardForm.Update;
+
+    WinGetArgs := 'install --exact --id Google.Chrome.EXE --scope user --source winget';
+    if Exec(WinGetExe, WinGetArgs, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
+    begin
+      WizardForm.StatusLabel.Caption := 'Verifying installed rendering browser...';
+      WizardForm.FilenameLabel.Caption := '';
+      WizardForm.Update;
+
+      if FindInstalledBrowser(VerifiedBrName, VerifiedBrPath, VerifiedBrVer) then
+      begin
+        if not WizardSilent then
+          MsgBox(
+            'Compatible rendering browser verified successfully:' + #13#10 +
+            '  ' + VerifiedBrName + ' (' + VerifiedBrVer + ')' + #13#10 +
+            '  ' + VerifiedBrPath,
+            mbInformation, MB_OK);
+      end
+      else
+      begin
+        if not WizardSilent then
+          MsgBox(
+            'WinGet finished (exit code ' + IntToStr(ResultCode) + '), but a compatible rendering browser could not be verified.' + #13#10 + #13#10 +
+            'SVG Animator Studio is installed and ready to use. Browser-dependent exports will remain disabled until a compatible browser is installed:' + #13#10 +
+            '  winget install --exact --id Google.Chrome.EXE --scope user --source winget',
+            mbInformation, MB_OK);
+      end;
+    end
+    else
+    begin
+      if not WizardSilent then
+        MsgBox('Could not launch Windows Package Manager (winget) to install the rendering browser. SVG Animator Studio installation completed normally.', mbInformation, MB_OK);
     end;
   end;
 end;

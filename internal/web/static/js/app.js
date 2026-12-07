@@ -8085,73 +8085,210 @@ document.addEventListener('DOMContentLoaded', () => {
     window.renderWidgetParametersOverview();
   }
 
-  // Stage 20-M1: Desktop mode Quit control & Export dependency diagnostics
-  if (typeof fetch === 'function') {
-    fetch('/api/system/diagnostics', { cache: 'no-store' })
+  // Stage 20-M3: Runtime export dependency status, capability gating & Third-Party Licences view
+  window.openDependencyHelpModal = function (topic) {
+    const modal = document.getElementById('thirdPartyLicencesModal');
+    const titleEl = document.getElementById('thirdPartyLicencesTitle');
+    const bodyEl = document.getElementById('thirdPartyLicencesBody');
+    if (!modal || !bodyEl) return;
+    if (topic === 'ffmpeg') {
+      if (titleEl) titleEl.textContent = '🎬 Install or Configure FFmpeg (Optional Third-Party Software)';
+      bodyEl.textContent =
+        'FFmpeg is independent, third-party open-source software (not bundled with SVG Animator Studio).\n' +
+        'It enables MP4/MPEG video, Animated WebP, APNG, Draft Preview video, and Presentation video exports.\n\n' +
+        'Recommended Windows installation (explicit user consent required):\n' +
+        '  winget install --exact --id Gyan.FFmpeg --source winget\n\n' +
+        'Package details:\n' +
+        '  Package ID : Gyan.FFmpeg (Publisher: Gyan Doshi)\n' +
+        '  License    : GNU GPL v3.0 (full build including libx264; NOT LGPL-only)\n' +
+        '  Legal info : https://ffmpeg.org/legal.html\n' +
+        '  Source/Info: https://ffmpeg.org/  |  https://www.gyan.dev/ffmpeg/builds/\n\n' +
+        'Alternative configuration (no reboot required):\n' +
+        '  - Place ffmpeg.exe in <install-dir>\\bin\\ffmpeg.exe\n' +
+        '  - Or set "ffmpeg_path" in %APPDATA%\\SVG Animator Studio\\config.json\n' +
+        '  - Then click "Recheck Dependencies" below.';
+      modal.style.display = 'flex';
+      return;
+    }
+    if (topic === 'browser') {
+      if (titleEl) titleEl.textContent = '🌐 Install or Configure Headless Rendering Browser (Optional)';
+      bodyEl.textContent =
+        'A supported Chrome/Chromium-based browser is used to render animation frames for media export.\n' +
+        'SVG Animator Studio automatically reuses an existing Microsoft Edge, Google Chrome, Brave, or Chromium installation.\n\n' +
+        'Recommended Windows installation (per-user, explicit user consent required):\n' +
+        '  winget install --exact --id Google.Chrome.EXE --scope user --source winget\n\n' +
+        'Package details:\n' +
+        '  Package ID : Google.Chrome.EXE (Publisher: Google LLC)\n' +
+        '  Terms      : Google Chrome Terms of Service — https://www.google.com/chrome/terms\n' +
+        '  Open-Source: Built on Chromium (https://www.chromium.org/); credits at chrome://credits\n\n' +
+        'Alternative configuration (no reboot required):\n' +
+        '  - Set "browser_path" in %APPDATA%\\SVG Animator Studio\\config.json\n' +
+        '  - Or set environment variable SVG_ANIMATOR_BROWSER\n' +
+        '  - Then click "Recheck Dependencies" below.';
+      modal.style.display = 'flex';
+      return;
+    }
+    if (titleEl) titleEl.textContent = '📜 Third-Party Licences & Notices';
+    bodyEl.textContent = 'Loading third-party notices...';
+    modal.style.display = 'flex';
+    fetch('/api/system/notices', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : 'Unable to load THIRD_PARTY_NOTICES.md.'))
+      .then((txt) => { bodyEl.textContent = txt; })
+      .catch(() => { bodyEl.textContent = 'Unable to load THIRD_PARTY_NOTICES.md.'; });
+  };
+
+  window.applyExportDependencyUI = function (diag) {
+    if (!diag || typeof diag !== 'object') return;
+    window.__svaSystemDiagnostics = diag;
+
+    const statusLabel = (st) => {
+      if (st === 'installed') return '<span style="color:#3fb950;font-weight:700;">Installed</span>';
+      if (st === 'unsupported') return '<span style="color:#d29922;font-weight:700;">Unsupported</span>';
+      if (st === 'detection_failed') return '<span style="color:#f85149;font-weight:700;">Detection failed</span>';
+      return '<span style="color:#f85149;font-weight:700;">Missing</span>';
+    };
+    const availLabel = (ok) => ok
+      ? '<span style="color:#3fb950;font-weight:700;">Available</span>'
+      : '<span style="color:#f85149;font-weight:700;">Unavailable</span>';
+
+    const caps = diag.capabilities || {
+      mp4: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) },
+      animatedWebp: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) },
+      apng: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) },
+      draftPreview: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) },
+      presentation: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) }
+    };
+
+    const ffSt = (diag.ffmpeg && diag.ffmpeg.status) || (diag.ffmpeg && diag.ffmpeg.found ? 'installed' : 'missing');
+    const brSt = (diag.browser && diag.browser.status) || (diag.browser && diag.browser.found ? 'installed' : 'missing');
+    const ffDetail = (diag.ffmpeg && diag.ffmpeg.found) ? ` (${diag.ffmpeg.source || 'detected'})` : '';
+    const brDetail = (diag.browser && diag.browser.found) ? ` (${diag.browser.name || 'detected'})` : '';
+
+    const warnLines = [];
+    if (!diag.ffmpeg || !diag.ffmpeg.found) {
+      warnLines.push('Media export is unavailable because FFmpeg is not installed or cannot be detected.');
+    }
+    if (!diag.browser || !diag.browser.found) {
+      warnLines.push('Media export is unavailable because a compatible rendering browser is not installed.');
+    }
+    if (diag.browser && diag.browser.warning) {
+      warnLines.push(diag.browser.warning);
+    }
+
+    const allOk = caps.mp4.available && caps.animatedWebp.available && caps.apng.available;
+    const borderCol = allOk ? 'rgba(63,185,80,0.45)' : 'rgba(210,153,34,0.65)';
+    const bgCol = allOk ? 'rgba(63,185,80,0.08)' : 'rgba(210,153,34,0.12)';
+    const html =
+      `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:0.75rem;color:#c9d1d9;margin-bottom:${warnLines.length ? '6px' : '4px'};">` +
+      `<span><strong>FFmpeg:</strong> ${statusLabel(ffSt)}${ffDetail}</span>` +
+      `<span><strong>Rendering browser:</strong> ${statusLabel(brSt)}${brDetail}</span>` +
+      `<span><strong>MP4/MPEG:</strong> ${availLabel(caps.mp4.available)}</span>` +
+      `<span><strong>Animated WebP:</strong> ${availLabel(caps.animatedWebp.available)}</span>` +
+      `<span><strong>APNG:</strong> ${availLabel(caps.apng.available)}</span>` +
+      `</div>` +
+      (warnLines.length ? `<div style="color:#e3b341;margin-bottom:6px;">${warnLines.join('<br>')}</div>` : '') +
+      `<div style="display:flex;flex-wrap:wrap;gap:6px;">` +
+      `<button type="button" class="pill-btn" onclick="window.refreshExportDependencies()">↻ Recheck dependencies</button>` +
+      `<button type="button" class="pill-btn" onclick="window.openDependencyHelpModal('ffmpeg')">Install / configure FFmpeg</button>` +
+      `<button type="button" class="pill-btn" onclick="window.openDependencyHelpModal('browser')">Install / configure browser</button>` +
+      `<button type="button" class="pill-btn" onclick="window.openDependencyHelpModal('licences')">View third-party licences</button>` +
+      `</div>`;
+
+    ['expDepsNotice', 'draftDepsNotice'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.borderColor = borderCol;
+      el.style.background = bgCol;
+      el.innerHTML = html;
+      el.style.display = 'block';
+    });
+
+    const isFmtAvailable = (fmt) => {
+      if (fmt === 'mp4') return !!caps.mp4.available;
+      if (fmt === 'webp') return !!caps.animatedWebp.available;
+      if (fmt === 'apng') return !!caps.apng.available;
+      if (fmt === 'both') return !!(caps.animatedWebp.available && caps.apng.available);
+      if (fmt === 'all') return !!(caps.mp4.available && caps.animatedWebp.available && caps.apng.available);
+      return !!diag.mediaReady;
+    };
+
+    const syncSelect = (selId, btnIds) => {
+      const sel = document.getElementById(selId);
+      if (sel && sel.options) {
+        for (let i = 0; i < sel.options.length; i++) {
+          const opt = sel.options[i];
+          opt.disabled = !isFmtAvailable(opt.value);
+        }
+        const curOk = isFmtAvailable(sel.value);
+        btnIds.forEach((bid) => {
+          const btn = document.getElementById(bid);
+          if (!btn) return;
+          btn.disabled = !curOk;
+          btn.title = curOk ? '' : (warnLines.join(' ') || 'Required export dependency is unavailable.');
+        });
+      }
+    };
+
+    syncSelect('expFormat', ['btnGenPreview', 'btnDownloadFinal']);
+    syncSelect('draftExpFormatSelect', ['btnDraftExpStart']);
+  };
+
+  window.refreshExportDependencies = function () {
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch('/api/system/diagnostics', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((diag) => {
-        if (!diag || typeof diag !== 'object') return;
-        window.__svaSystemDiagnostics = diag;
+        if (diag) window.applyExportDependencyUI(diag);
+        return diag;
+      })
+      .catch(() => null);
+  };
 
-        const quitBtn = document.getElementById('btnDesktopQuit');
-        if (quitBtn && diag.mode === 'desktop') {
-          quitBtn.style.display = 'inline-flex';
-          quitBtn.addEventListener('click', async () => {
-            if (window.ProjectManager && window.ProjectManager.isDirty && !window.__svaSkipUnsavedPrompt) {
-              if (typeof confirm === 'function' && !confirm('You have unsaved changes. Quit SVG Animator Studio anyway?')) {
-                return;
+  // Stage 20-M1/M3: Desktop mode Quit control & Export dependency diagnostics
+  if (typeof fetch === 'function') {
+    window.refreshExportDependencies().then((diag) => {
+      if (!diag || typeof diag !== 'object') return;
+
+      const quitBtn = document.getElementById('btnDesktopQuit');
+      if (quitBtn && diag.mode === 'desktop') {
+        quitBtn.style.display = 'inline-flex';
+        quitBtn.addEventListener('click', async () => {
+          if (window.ProjectManager && window.ProjectManager.isDirty && !window.__svaSkipUnsavedPrompt) {
+            if (typeof confirm === 'function' && !confirm('You have unsaved changes. Quit SVG Animator Studio anyway?')) {
+              return;
+            }
+          }
+          window.__svaSkipUnsavedPrompt = true;
+          try {
+            const resp = await fetch('/api/system/shutdown', { method: 'POST', credentials: 'same-origin' });
+            if (resp.ok) {
+              document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;text-align:center;padding:24px;"><div><h2 style="margin-bottom:8px;">SVG Animator Studio Stopped Cleanly</h2><p style="color:#8b949e;">Your local Studio server has shut down. You may safely close this browser tab.</p></div></div>';
+            }
+          } catch (_) {}
+        });
+
+        // Stage 20-M2: Auto-open queued .sva file from OS file association (cold start or focus)
+        const checkPendingSVA = async () => {
+          try {
+            if (!window.EngineBridge || !window.EngineBridge.isReady()) return;
+            const r = await fetch('/api/system/pending-open', { cache: 'no-store', credentials: 'same-origin' });
+            if (!r.ok) return;
+            const info = await r.json();
+            if (!info || !info.found || !info.dataB64) return;
+            const dec = window.EngineBridge.decodeSVA(info.dataB64);
+            if (dec && dec.success && dec.state && window.ProjectManager && typeof window.ProjectManager.applyStudioState === 'function') {
+              window.ProjectManager.currentProjectId = 0;
+              window.ProjectManager.currentProjectName = (dec.manifest && dec.manifest.name) || info.filename.replace(/\.sva$/i, '') || 'Imported Project';
+              window.ProjectManager.applyStudioState(dec.state);
+              if (typeof window.showStudioToast === 'function') {
+                window.showStudioToast(`Opened ${info.filename}`, 'success');
               }
             }
-            window.__svaSkipUnsavedPrompt = true;
-            try {
-              const resp = await fetch('/api/system/shutdown', { method: 'POST', credentials: 'same-origin' });
-              if (resp.ok) {
-                document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;text-align:center;padding:24px;"><div><h2 style="margin-bottom:8px;">SVG Animator Studio Stopped Cleanly</h2><p style="color:#8b949e;">Your local Studio server has shut down. You may safely close this browser tab.</p></div></div>';
-              }
-            } catch (_) {}
-          });
-
-          // Stage 20-M2: Auto-open queued .sva file from OS file association (cold start or focus)
-          const checkPendingSVA = async () => {
-            try {
-              if (!window.EngineBridge || !window.EngineBridge.isReady()) return;
-              const r = await fetch('/api/system/pending-open', { cache: 'no-store', credentials: 'same-origin' });
-              if (!r.ok) return;
-              const info = await r.json();
-              if (!info || !info.found || !info.dataB64) return;
-              const dec = window.EngineBridge.decodeSVA(info.dataB64);
-              if (dec && dec.success && dec.state && window.ProjectManager && typeof window.ProjectManager.applyStudioState === 'function') {
-                window.ProjectManager.currentProjectId = 0;
-                window.ProjectManager.currentProjectName = (dec.manifest && dec.manifest.name) || info.filename.replace(/\.sva$/i, '') || 'Imported Project';
-                window.ProjectManager.applyStudioState(dec.state);
-                if (typeof window.showStudioToast === 'function') {
-                  window.showStudioToast(`Opened ${info.filename}`, 'success');
-                }
-              }
-            } catch (_) {}
-          };
-          setTimeout(checkPendingSVA, 600);
-          window.addEventListener('focus', () => { checkPendingSVA(); });
-        }
-
-        const noticeEl = document.getElementById('expDepsNotice');
-        if (noticeEl) {
-          const msgs = [];
-          if (!diag.mediaReady) {
-            const missing = [];
-            if (!diag.browser || !diag.browser.found) missing.push('Chromium / Google Chrome');
-            if (!diag.ffmpeg || !diag.ffmpeg.found) missing.push('FFmpeg');
-            msgs.push(`<strong>Optional media export tools missing (${missing.join(' &amp; ')}):</strong> SVG, Standalone HTML, Interactive Presentation HTML, and Still Canvas exports continue working normally. For MP4/WebP/APNG video exports: ${diag.installHint || 'install Chromium and FFmpeg.'}`);
-          }
-          if (diag.browser && diag.browser.warning) {
-            msgs.push(`<strong>Browser Notice:</strong> ${diag.browser.warning}`);
-          }
-          if (msgs.length > 0) {
-            noticeEl.innerHTML = msgs.join('<br>');
-            noticeEl.style.display = 'block';
-          }
-        }
-      })
-      .catch(() => {});
+          } catch (_) {}
+        };
+        setTimeout(checkPendingSVA, 600);
+        window.addEventListener('focus', () => { checkPendingSVA(); });
+      }
+    });
   }
 });

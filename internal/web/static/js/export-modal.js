@@ -492,6 +492,9 @@
     setElChecked('expEnableFrame', !!st.overlays.frame);
 
     updateDownloadButtonLabel();
+    if (typeof window.refreshExportDependencies === 'function') {
+      window.refreshExportDependencies();
+    }
     const modal = document.getElementById('exportModal');
     if (modal) modal.style.display = 'flex';
   }
@@ -1037,6 +1040,9 @@
     }
 
     updateDraftSummaryUI();
+    if (typeof window.refreshExportDependencies === 'function') {
+      window.refreshExportDependencies();
+    }
     const modal = document.getElementById('draftPreviewExportModal');
     if (modal) modal.style.display = 'flex';
   }

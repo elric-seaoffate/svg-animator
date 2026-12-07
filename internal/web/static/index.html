@@ -5912,6 +5912,7 @@
         <button type="button" id="btnDraftExpClose" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close Export Draft Preview">&times;</button>
       </div>
       <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 13px;">
+        <div id="draftDepsNotice" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.76rem; line-height: 1.4;"></div>
         <div>
           <label for="draftExpFilename" style="display: block; font-size: 0.76rem; font-weight: 700; color: #c9d1d9; margin-bottom: 4px;">Output Filename</label>
           <input type="text" id="draftExpFilename" value="draft_preview" placeholder="e.g. draft_preview" style="width: 100%; padding: 7px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.82rem; font-family: ui-monospace, monospace; font-weight: 600;">
@@ -5963,6 +5964,21 @@
       <div style="display: flex; justify-content: flex-end; align-items: center; padding: 11px 18px; background: #161b22; border-top: 1px solid #30363d; gap: 8px;">
         <button type="button" class="btn btn-secondary btn-sm" id="btnDraftExpCancel" style="padding: 6px 13px; font-size: 0.78rem;">Cancel</button>
         <button type="button" class="btn btn-primary btn-sm" id="btnDraftExpStart" style="padding: 6px 16px; font-size: 0.79rem; background: #d29922; border-color: #e3b341; color: #0d1117; font-weight: 700;">Export Preview</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stage 20-M3: Third-Party Licences & Dependency Setup Modal -->
+  <div id="thirdPartyLicencesModal" class="modal-overlay" style="display: none; z-index: 2700;" role="dialog" aria-modal="true" aria-labelledby="thirdPartyLicencesTitle">
+    <div class="modal-card" style="width: 680px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.85);">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #161b22; border-bottom: 1px solid #30363d;">
+        <h3 id="thirdPartyLicencesTitle" style="margin: 0; font-size: 0.98rem; color: #e6edf3; font-weight: 700;">📜 Third-Party Licences &amp; Dependency Information</h3>
+        <button type="button" onclick="document.getElementById('thirdPartyLicencesModal').style.display='none'" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close">&times;</button>
+      </div>
+      <div id="thirdPartyLicencesBody" style="padding: 16px 18px; overflow-y: auto; color: #c9d1d9; font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">Loading third-party notices...</div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; background: #161b22; border-top: 1px solid #30363d;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="if (typeof window.refreshExportDependencies==='function') window.refreshExportDependencies();">Recheck Dependencies</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('thirdPartyLicencesModal').style.display='none'">Close</button>
       </div>
     </div>
   </div>

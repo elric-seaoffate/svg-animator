@@ -258,3 +258,71 @@ func TestFindWinGetFFmpegDiscovery(t *testing.T) {
 		t.Fatalf("findWinGetFFmpeg(machine scope) = %q, want %q", got, machineFFmpeg)
 	}
 }
+
+func TestEvaluateExportCapabilitiesFourCombinations(t *testing.T) {
+	fullEncoders := map[string]bool{"libx264": true, "libwebp": true, "apng": true}
+
+	// 1. Both missing
+	cNone := EvaluateExportCapabilities(BrowserStatus{Found: false, Status: "missing"}, FFmpegStatus{Found: false, Status: "missing"})
+	if cNone.MP4.Available || cNone.AnimatedWebP.Available || cNone.APNG.Available || cNone.DraftPreview.Available || cNone.Presentation.Available {
+		t.Fatalf("expected all media exports unavailable when both deps missing: %+v", cNone)
+	}
+	if !strings.Contains(cNone.MP4.Reason, "neither") {
+		t.Fatalf("expected combined missing reason, got %q", cNone.MP4.Reason)
+	}
+
+	// 2. FFmpeg present, browser missing
+	cFFOnly := EvaluateExportCapabilities(BrowserStatus{Found: false, Status: "missing"}, FFmpegStatus{Found: true, Status: "installed", Encoders: fullEncoders})
+	if cFFOnly.MP4.Available || cFFOnly.AnimatedWebP.Available || cFFOnly.APNG.Available {
+		t.Fatalf("expected all browser-dependent exports unavailable when browser missing: %+v", cFFOnly)
+	}
+	if !strings.Contains(cFFOnly.MP4.Reason, "rendering browser") {
+		t.Fatalf("expected missing browser reason, got %q", cFFOnly.MP4.Reason)
+	}
+
+	// 3. Browser present, FFmpeg missing
+	cBrOnly := EvaluateExportCapabilities(BrowserStatus{Found: true, Status: "installed"}, FFmpegStatus{Found: false, Status: "missing"})
+	if cBrOnly.MP4.Available || cBrOnly.AnimatedWebP.Available || cBrOnly.APNG.Available {
+		t.Fatalf("expected all FFmpeg-dependent exports unavailable when FFmpeg missing: %+v", cBrOnly)
+	}
+	if !strings.Contains(cBrOnly.MP4.Reason, "FFmpeg") {
+		t.Fatalf("expected missing FFmpeg reason, got %q", cBrOnly.MP4.Reason)
+	}
+
+	// 4. Both present with partial encoder support (only apng)
+	cPartial := EvaluateExportCapabilities(BrowserStatus{Found: true, Status: "installed"}, FFmpegStatus{Found: true, Status: "installed", Encoders: map[string]bool{"libx264": false, "libwebp": false, "apng": true}})
+	if cPartial.MP4.Available || cPartial.AnimatedWebP.Available || !cPartial.APNG.Available {
+		t.Fatalf("expected only APNG available for partial encoder build: %+v", cPartial)
+	}
+
+	// 5. Both present with full encoder support
+	cAll := EvaluateExportCapabilities(BrowserStatus{Found: true, Status: "installed"}, FFmpegStatus{Found: true, Status: "installed", Encoders: fullEncoders})
+	if !cAll.MP4.Available || !cAll.AnimatedWebP.Available || !cAll.APNG.Available || !cAll.DraftPreview.Available || !cAll.Presentation.Available {
+		t.Fatalf("expected all exports available when both deps present: %+v", cAll)
+	}
+	diag := DependencyDiagnostics{Browser: BrowserStatus{Found: true}, FFmpeg: FFmpegStatus{Found: true, Encoders: fullEncoders}, Capabilities: cAll, MediaReady: true}
+	for _, fmtName := range []string{"mp4", "webp", "apng", "both", "all", "draft", "presentation"} {
+		if ok, reason := diag.CanExport(fmtName); !ok {
+			t.Fatalf("CanExport(%q) = false (%s), want true", fmtName, reason)
+		}
+	}
+}
+
+func TestDiscoverDependenciesMissingOverrides(t *testing.T) {
+	ConfigureDependencies("", "")
+	t.Setenv("SVG_ANIMATOR_BROWSER", "none")
+	t.Setenv("SVG_ANIMATOR_FFMPEG", "none")
+	diag := DiscoverDependencies(context.Background())
+	if diag.Browser.Found || diag.Browser.Status != "missing" {
+		t.Fatalf("expected browser missing, got %+v", diag.Browser)
+	}
+	if diag.FFmpeg.Found || diag.FFmpeg.Status != "missing" {
+		t.Fatalf("expected ffmpeg missing, got %+v", diag.FFmpeg)
+	}
+	if diag.MediaReady || diag.Capabilities.MP4.Available {
+		t.Fatalf("expected mediaReady=false and MP4 unavailable, got %+v", diag)
+	}
+	if ok, _ := diag.CanExport("mp4"); ok {
+		t.Fatalf("expected CanExport(mp4)=false when deps missing")
+	}
+}
