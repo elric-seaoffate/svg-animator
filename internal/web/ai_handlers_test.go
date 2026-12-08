@@ -101,4 +101,21 @@ func TestStage21M1AIEndpointsOfflineConsentAndValidator(t *testing.T) {
 	if propResp["source"] != "offline_deterministic" || propResp["applied"] != false {
 		t.Fatalf("unexpected offline proposal response: %+v", propResp)
 	}
+
+	// 6. Stage 21-M3 POST /api/ai/propose-presentation offline multi-slide deck
+	recPres := httptest.NewRecorder()
+	presReq := `{"topic":"Zero-Trust Network","audience":"Architects","slideCount":4,"targetDurationSec":20,"baseRevision":5}`
+	mux.ServeHTTP(recPres, httptest.NewRequest(http.MethodPost, "/api/ai/propose-presentation", bytes.NewBufferString(presReq)))
+	if recPres.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200 for offline presentation proposal, got %d (%s)", recPres.Code, recPres.Body.String())
+	}
+	var presResp map[string]any
+	if err := json.Unmarshal(recPres.Body.Bytes(), &presResp); err != nil {
+		t.Fatal(err)
+	}
+	valMap, _ := presResp["validation"].(map[string]any)
+	ppMap, _ := valMap["presentationPreview"].(map[string]any)
+	if ppMap == nil || ppMap["slideCount"] != float64(4) {
+		t.Fatalf("expected 4-slide presentationPreview, got %+v", valMap)
+	}
 }

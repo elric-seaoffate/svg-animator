@@ -5989,20 +5989,67 @@
     <div class="modal-card" style="width: 700px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.85);">
       <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #161b22; border-bottom: 1px solid #30363d;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <h3 id="aiAssistantTitle" style="margin: 0; font-size: 0.98rem; color: #e6edf3; font-weight: 700;">🤖 Studio AI Assistant (Stage 21-M2)</h3>
+          <h3 id="aiAssistantTitle" style="margin: 0; font-size: 0.98rem; color: #e6edf3; font-weight: 700;">🤖 Studio AI Assistant (Stage 21)</h3>
           <span id="aiModeStatusBadge" style="font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; font-weight: 600;">Offline Built-In Guidance</span>
         </div>
         <button type="button" id="btnAiModalClose" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close">&times;</button>
       </div>
 
-      <div style="display: flex; gap: 6px; padding: 8px 18px; background: #161b22; border-bottom: 1px solid #21262d;">
-        <button type="button" id="aiTabBtn_author" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">✨ Create / Edit Scene</button>
-        <button type="button" id="aiTabBtn_guidance" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">💬 Studio Guidance</button>
-        <button type="button" id="aiTabBtn_settings" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">⚙ Provider &amp; Privacy</button>
-        <button type="button" id="aiTabBtn_validator" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">🛡 Plan Schema Validator</button>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; background: #161b22; border-bottom: 1px solid #21262d;">
+        <button type="button" id="aiTabBtn_author" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">✨ Create / Edit Scene</button>
+        <button type="button" id="aiTabBtn_presentation" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">📽️ Presentation Generator</button>
+        <button type="button" id="aiTabBtn_guidance" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">💬 Studio Guidance</button>
+        <button type="button" id="aiTabBtn_settings" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">⚙ Provider &amp; Privacy</button>
+        <button type="button" id="aiTabBtn_validator" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">🛡 Plan Validator</button>
       </div>
 
       <div style="padding: 16px 18px; overflow-y: auto; flex: 1;">
+        <!-- Tab M3: AI-Generated Editable Animated Slide Presentation -->
+        <div id="aiTabPane_presentation" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Generate a complete, <strong>editable</strong> animated Stage 19 storyboard presentation using real Studio SVG objects, flows, low-load effects, Camera Rig stops, and transitions. Preview all slides before approving.</div>
+          <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px;">
+            <div>
+              <label for="aiPresTopicInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Presentation Topic</label>
+              <input type="text" id="aiPresTopicInput" placeholder="e.g. Zero-Trust Cloud Architecture" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+            <div>
+              <label for="aiPresAudienceInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Target Audience</label>
+              <input type="text" id="aiPresAudienceInput" placeholder="e.g. Engineering Leadership" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+              <label for="aiPresSlideCountInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Slide Count (1–12)</label>
+              <input type="number" id="aiPresSlideCountInput" min="1" max="12" value="4" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+            <div>
+              <label for="aiPresDurationInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Approx. Total Duration (s)</label>
+              <input type="number" id="aiPresDurationInput" min="5" max="180" value="20" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <textarea id="aiPresDescInput" rows="2" placeholder="Optional visual style, key points, or camera focus instructions..." style="width: 100%; padding: 7px 9px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.8rem; resize: vertical;"></textarea>
+          <div id="aiPresRemoteConsentRow" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.75rem;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="aiPresExplicitConsentChk"> I explicitly consent to sending this presentation brief/context to the configured remote AI endpoint.
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiGeneratePres" class="btn btn-primary btn-sm" style="padding: 6px 14px; font-size: 0.78rem;">📽️ Generate Presentation Proposal</button>
+          </div>
+          <div id="aiPresPreviewBox" style="display: none; flex-direction: column; gap: 8px; padding: 10px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong id="aiPresPreviewTitle" style="font-size: 0.82rem; color: #e6edf3;">Storyboard Preview</strong>
+              <span id="aiPresPreviewMeta" style="font-size: 0.72rem; color: #79c0ff;"></span>
+            </div>
+            <div id="aiPresPreviewBody" style="font-size: 0.76rem; color: #c9d1d9; line-height: 1.5; max-height: 210px; overflow-y: auto;"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #21262d; padding-top: 8px;">
+              <button type="button" id="btnAiRejectPres" class="btn btn-secondary btn-sm" style="font-size: 0.76rem;">✕ Reject</button>
+              <button type="button" id="btnAiApprovePres" class="btn btn-primary btn-sm" style="font-size: 0.76rem; background: #238636; border-color: #2ea043;">✓ Approve &amp; Build Presentation</button>
+            </div>
+          </div>
+          <div id="aiPresStatusOutput" style="font-size: 0.76rem; color: #8b949e;"></div>
+        </div>
+
         <!-- Tab 0: Stage 21-M2 Create / Edit Scene (Describe -> Propose -> Preview -> Approve/Reject -> Apply -> Undo/Redo) -->
         <div id="aiTabPane_author" style="display: flex; flex-direction: column; gap: 10px;">
           <div style="font-size: 0.76rem; color: #8b949e;">Describe what to create or edit (e.g. <em>"Create a 3-node network diagram with flows"</em> or <em>"Highlight selected node with pulse"</em>). Nothing changes until you inspect the preview and click <strong>Approve &amp; Apply</strong>. All applied changes are atomic and undoable.</div>

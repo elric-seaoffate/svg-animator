@@ -14498,6 +14498,61 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 107 PASS: Stage 21-M2 AI-Assisted Scene Creation, Atomic Undo/Redo & .sva Compatibility verified.');
 
+  // =========================================================================
+  // Scenario 108: Stage 21-M3 AI-Generated Editable Animated Slide Presentation
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 108: Stage 21-M3 AI-Generated Editable Animated Presentation...');
+  {
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+    window.EngineBridge.dispatch('History.Record', {});
+    const baseRev = window.EngineBridge.getSceneRevision();
+
+    const presPlan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Generate 3-slide editable presentation with Camera Rig & flows',
+      actions: [
+        { type: 'canvas.update', params: { width: 1280, height: 720, bgColor: '#0f172a', duration: 15 } },
+        { type: 'node.create', params: { shape: 'rounded', text: 'Ingress', x: 20, y: 50, stroke: '#38bdf8', animation: 'pulse-border' } },
+        { type: 'node.create', params: { shape: 'rounded', text: 'Core DB', x: 80, y: 50, stroke: '#22c55e' } },
+        { type: 'flow.create', params: { from: '$ref:1', to: '$ref:2', color: '#38bdf8', speed: 2.0 } },
+        { type: 'lite.create', params: { kind: 'pulse', x: 50, y: 50, color: '#38bdf8', speed: 2.0 } },
+        { type: 'presentation.configure', params: { title: 'AI Deck Demo', enabled: true, showCaptions: true, defaultHoldDur: 4.0, replaceExistingSlides: true } },
+        { type: 'presentation.slide.add', params: { title: 'Overview', notes: 'Full system', transitionType: 'crossfade', transitionDur: 1.0, holdDur: 3.5, camera: { mode: 'overview', x: 50, y: 50, zoom: 1.0 } } },
+        { type: 'presentation.slide.add', params: { title: 'Ingress Focus', notes: 'Traffic entry', transitionType: 'camera-fly', transitionDur: 1.0, holdDur: 3.5, opticalPreset: 'spotlight-target', spotlightTarget: '$ref:1', camera: { mode: 'target', targetType: 'node', targetId: '$ref:1', zoom: 1.5 } } },
+        { type: 'presentation.slide.add', params: { title: 'Core DB Focus', notes: 'Storage tier', transitionType: 'zoom-fade', transitionDur: 1.0, holdDur: 3.5, camera: { mode: 'target', targetType: 'node', targetId: '$ref:2', zoom: 1.5 } } }
+      ]
+    };
+
+    const res = window.EngineBridge.applyAIPlan(presPlan, baseRev, true);
+    assert.ok(res && res.result && res.result.applied === true && res.result.appliedActions === 9, 'S21M3-01: 9-action presentation plan applied atomically');
+    assert.strictEqual(res.snapshot.nodes.length, 2, 'S21M3-02a: 2 editable SVG nodes created');
+    assert.strictEqual(res.snapshot.flows.length, 1, 'S21M3-02b: 1 animated flow created');
+    assert.strictEqual(res.snapshot.presentation.slides.length, 3, 'S21M3-02c: 3 editable storyboard slides created');
+    assert.ok(res.snapshot.presentation.slides[1].camera.targetId && !res.snapshot.presentation.slides[1].camera.targetId.startsWith('$ref:'), 'S21M3-02d: Slide camera $ref resolved to real node ID');
+
+    // Deterministic timeline evaluation of generated presentation
+    const evalT = window.EngineBridge.evaluatePresentationAtTime(6.0, 1280, 720);
+    assert.ok(evalT && evalT.hasSlides && evalT.activeSlideIndex >= 1, 'S21M3-03: Generated presentation evaluates deterministically across slides');
+
+    // Single Undo & Redo
+    const undoR = window.EngineBridge.dispatch('History.Undo', {});
+    assert.strictEqual(((undoR.snapshot.presentation && undoR.snapshot.presentation.slides) || []).length, 0, 'S21M3-05a: Single Undo removes all generated slides');
+    assert.strictEqual((undoR.snapshot.nodes || []).length, 0, 'S21M3-05b: Single Undo removes all generated nodes');
+    const redoR = window.EngineBridge.dispatch('History.Redo', {});
+    assert.strictEqual(redoR.snapshot.presentation.slides.length, 3, 'S21M3-06: Single Redo restores all 3 generated slides');
+
+    // .sva save/reopen compatibility
+    const svaEnc = window.EngineBridge.encodeSVA('AI-Presentation-M3', JSON.stringify(redoR.snapshot));
+    assert.ok(svaEnc && svaEnc.success && svaEnc.dataB64, 'S21M3-04a: Presentation .sva encode succeeded');
+    const svaDec = window.EngineBridge.decodeSVA(svaEnc.dataB64);
+    assert.ok(svaDec && svaDec.success && svaDec.state.presentation && svaDec.state.presentation.slides.length === 3, 'S21M3-04b: Presentation slides & nodes survive .sva round-trip');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 108 PASS: Stage 21-M3 AI-Generated Editable Animated Presentation verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

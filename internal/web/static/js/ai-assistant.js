@@ -25,6 +25,7 @@
   };
 
   let pendingProposal = null;
+  let pendingPresProposal = null;
 
   function el(id) {
     return document.getElementById(id);
@@ -77,7 +78,7 @@
   }
 
   function switchTab(tabName) {
-    ['author', 'guidance', 'settings', 'validator'].forEach((t) => {
+    ['author', 'presentation', 'guidance', 'settings', 'validator'].forEach((t) => {
       const pane = el('aiTabPane_' + t);
       const btn = el('aiTabBtn_' + t);
       if (pane) pane.style.display = (t === tabName) ? 'flex' : 'none';
@@ -115,6 +116,10 @@
     const authorConsentRow = el('aiAuthorRemoteConsentRow');
     if (authorConsentRow) {
       authorConsentRow.style.display = !!(currentConfig.enabled && currentConfig.isRemoteEndpoint) ? 'block' : 'none';
+    }
+    const presConsentRow = el('aiPresRemoteConsentRow');
+    if (presConsentRow) {
+      presConsentRow.style.display = !!(currentConfig.enabled && currentConfig.isRemoteEndpoint) ? 'block' : 'none';
     }
   }
 
@@ -429,13 +434,140 @@
     if (modal) modal.style.display = 'none';
   }
 
+  function renderPresentationPreview(proposal) {
+    const box = el('aiPresPreviewBox');
+    const title = el('aiPresPreviewTitle');
+    const meta = el('aiPresPreviewMeta');
+    const body = el('aiPresPreviewBody');
+    if (!box || !body) return;
+    if (!proposal || !proposal.plan) {
+      box.style.display = 'none';
+      return;
+    }
+    const pp = (proposal.validation && proposal.validation.presentationPreview) || null;
+    if (title) title.textContent = (pp && pp.title) || proposal.plan.summary || 'Presentation Storyboard Preview';
+    if (meta) {
+      const sc = pp ? pp.slideCount : 0;
+      const dur = pp ? pp.estimatedDurationSec.toFixed(1) : '?';
+      meta.textContent = `${sc} slide(s) | ~${dur}s | ${proposal.source || 'offline'} | rev ${proposal.baseRevision}`;
+    }
+    const parts = [];
+    if (pp && Array.isArray(pp.slides) && pp.slides.length > 0) {
+      parts.push('<div style="color:#79c0ff;font-weight:700;margin-bottom:4px;">📽️ Storyboard Slides (' + pp.slides.length + ')</div>');
+      pp.slides.forEach((sl) => {
+        parts.push(`<div style="padding-left:8px;margin-bottom:3px;"><strong>${sl.index}. ${sl.title}</strong> — ${sl.transitionType} (${sl.transitionDur}s) + hold ${sl.holdDur}s${sl.cameraSummary ? ' | Cam: ' + sl.cameraSummary : ''}${sl.opticalPreset ? ' | Optics: ' + sl.opticalPreset : ''}${sl.notes ? '<br><span style="color:#8b949e;padding-left:12px;">' + sl.notes + '</span>' : ''}</div>`);
+      });
+    }
+    const diffs = (proposal.validation && proposal.validation.diffPreview) || [];
+    const objDiffs = diffs.filter((d) => !String(d.type).startsWith('presentation.'));
+    if (objDiffs.length > 0) {
+      parts.push('<div style="color:#3fb950;font-weight:700;margin:6px 0 4px 0;">🧩 Editable Scene Objects &amp; Animations (' + objDiffs.length + ')</div>');
+      objDiffs.forEach((d) => {
+        parts.push(`<div style="padding-left:8px;">• <code>${d.type}</code> — ${d.summary}</div>`);
+      });
+    }
+    body.innerHTML = parts.join('') || '<div>No slides proposed.</div>';
+    box.style.display = 'flex';
+  }
+
+  async function generatePresentationProposal() {
+    const statusEl = el('aiPresStatusOutput');
+    const btn = el('btnAiGeneratePres');
+    const topic = (el('aiPresTopicInput') && el('aiPresTopicInput').value.trim()) || '';
+    const desc = (el('aiPresDescInput') && el('aiPresDescInput').value.trim()) || '';
+    if (!topic && !desc) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Please enter a presentation topic or description.'; }
+      return;
+    }
+    const baseRev = (window.EngineBridge && typeof window.EngineBridge.getSceneRevision === 'function')
+      ? window.EngineBridge.getSceneRevision()
+      : -1;
+
+    if (btn) btn.disabled = true;
+    if (statusEl) { statusEl.style.color = '#8b949e'; statusEl.textContent = 'Generating and validating multi-slide presentation proposal...'; }
+    pendingPresProposal = null;
+    renderPresentationPreview(null);
+
+    try {
+      const r = await fetch('/api/ai/propose-presentation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: topic,
+          audience: (el('aiPresAudienceInput') && el('aiPresAudienceInput').value.trim()) || '',
+          slideCount: parseInt((el('aiPresSlideCountInput') && el('aiPresSlideCountInput').value) || '4', 10) || 4,
+          targetDurationSec: parseInt((el('aiPresDurationInput') && el('aiPresDurationInput').value) || '20', 10) || 20,
+          description: desc,
+          includeSceneContext: true,
+          sceneContextSummary: buildReadOnlyContextSummary(),
+          baseRevision: baseRev,
+          explicitRemoteConsent: !!(el('aiPresExplicitConsentChk') && el('aiPresExplicitConsentChk').checked)
+        })
+      });
+      const data = await r.json();
+      if (r.status === 428) {
+        if (statusEl) { statusEl.style.color = '#e3b341'; statusEl.textContent = '⚠️ ' + (data.error || 'Explicit remote consent is required.'); }
+        return;
+      }
+      if (!r.ok || !data.validation || !data.validation.valid) {
+        if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Presentation proposal rejected: ' + (data.error || 'Failed Go validation.'); }
+        return;
+      }
+      pendingPresProposal = data;
+      renderPresentationPreview(pendingPresProposal);
+      if (statusEl) { statusEl.style.color = '#79c0ff'; statusEl.textContent = 'Storyboard validated. Review slides & objects above, then Approve or Reject.'; }
+    } catch (err) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Proposal failed: ' + err.message; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function rejectPresentationProposal() {
+    pendingPresProposal = null;
+    renderPresentationPreview(null);
+    const statusEl = el('aiPresStatusOutput');
+    if (statusEl) {
+      statusEl.style.color = '#8b949e';
+      statusEl.textContent = 'Presentation proposal rejected. Your project was not modified.';
+    }
+  }
+
+  function approveAndApplyPresentation() {
+    const statusEl = el('aiPresStatusOutput');
+    if (!pendingPresProposal || !pendingPresProposal.plan) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'No pending presentation proposal.'; }
+      return;
+    }
+    const res = window.EngineBridge && window.EngineBridge.applyAIPlan(pendingPresProposal.plan, pendingPresProposal.baseRevision, true);
+    if (!res || res.error || res.success === false) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error'); }
+      return;
+    }
+    if (res.snapshot && window.AppCoordinator && typeof window.AppCoordinator.syncFromGoSnapshot === 'function') {
+      window.AppCoordinator.syncFromGoSnapshot(res.snapshot);
+    }
+    if (window.PresentationManager && typeof window.PresentationManager.refreshFromEngine === 'function') {
+      window.PresentationManager.refreshFromEngine();
+    }
+    if (typeof window.triggerRender === 'function') window.triggerRender();
+    if (window.HistoryManager && typeof window.HistoryManager.updateUI === 'function') window.HistoryManager.updateUI();
+    const count = (res.result && res.result.appliedActions) || 0;
+    pendingPresProposal = null;
+    renderPresentationPreview(null);
+    if (statusEl) {
+      statusEl.style.color = '#3fb950';
+      statusEl.textContent = `✅ Editable presentation created (${count} atomic actions, rev ${res.revision}). Edit slides/objects freely, press F5 to Present, or Ctrl+Z to Undo.`;
+    }
+  }
+
   function init() {
     const openBtn = el('btnHeaderAiAssistant');
     if (openBtn) openBtn.addEventListener('click', openModal);
     const closeBtn = el('btnAiModalClose');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
 
-    ['author', 'guidance', 'settings', 'validator'].forEach((t) => {
+    ['author', 'presentation', 'guidance', 'settings', 'validator'].forEach((t) => {
       const btn = el('aiTabBtn_' + t);
       if (btn) btn.addEventListener('click', () => switchTab(t));
     });
@@ -449,6 +581,13 @@
     if (rejBtn) rejBtn.addEventListener('click', rejectProposal);
     const appBtn = el('btnAiApproveApply');
     if (appBtn) appBtn.addEventListener('click', approveAndApplyProposal);
+
+    const genPresBtn = el('btnAiGeneratePres');
+    if (genPresBtn) genPresBtn.addEventListener('click', generatePresentationProposal);
+    const rejPresBtn = el('btnAiRejectPres');
+    if (rejPresBtn) rejPresBtn.addEventListener('click', rejectPresentationProposal);
+    const appPresBtn = el('btnAiApprovePres');
+    if (appPresBtn) appPresBtn.addEventListener('click', approveAndApplyPresentation);
 
     const askBtn = el('btnAiAskGuidance');
     if (askBtn) askBtn.addEventListener('click', askGuidance);

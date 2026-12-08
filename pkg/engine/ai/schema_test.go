@@ -130,3 +130,24 @@ func TestRejectUnknownJSONFields(t *testing.T) {
 		t.Fatalf("expected unknown JSON fields to be rejected")
 	}
 }
+
+func TestValidatePresentationSlideLimitsAndTransitions(t *testing.T) {
+	bad := &Plan{
+		SchemaVersion: SchemaVersion,
+		Mode:          ModeProposal,
+		Summary:       "Invalid slide transition & duration",
+		Actions: []Action{
+			{Type: ActionPresentationSlideAdd, Params: map[string]any{
+				"title":          "Slide 1",
+				"transitionType": "explode-3d",
+				"transitionDur":  float64(99.0),
+				"opticalPreset":  "invalid-optic",
+				"camera":         map[string]any{"zoom": float64(50.0)},
+			}},
+		},
+	}
+	res := ValidatePlan(bad)
+	if res.Valid || len(res.Errors) < 4 {
+		t.Fatalf("expected >=4 validation errors for invalid slide parameters, got %+v", res.Errors)
+	}
+}

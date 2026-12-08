@@ -50,10 +50,8 @@ func (s *Scene) ApplyAIPlan(plan *engineai.Plan, expectedRevision int64, approve
 		return ApplyAIPlanResult{}, fmt.Errorf("stale plan rejected: scene changed since proposal was generated (expected revision %d, current %d)", expectedRevision, prevRev)
 	}
 
-	// Ensure baseline history entry exists so Undo always returns to pre-plan state
-	if undoCount, _, _, _ := s.History().GetState(); undoCount == 0 {
-		s.RecordHistory()
-	}
+	// Always capture the exact pre-plan state in History (RecordHistory deduplicates identical top entries)
+	s.RecordHistory()
 
 	beforeSnap := s.GetSnapshot()
 	createdIDs := make(map[string]string)
@@ -445,12 +443,107 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		if v, ok := p["bgColor"].(string); ok {
 			cv.BgColor = v
 		}
+		if v, ok := p["duration"].(float64); ok && v > 0 {
+			cv.Duration = v
+		}
 		s.SetCanvas(cv)
 		return nil
 
+	case engineai.ActionPresentationConfigure:
+		pres := s.GetPresentation()
+		pres.Enabled = true
+		if v, ok := p["enabled"].(bool); ok {
+			pres.Enabled = v
+		}
+		if v, ok := p["title"].(string); ok {
+			pres.Title = v
+		}
+		if v, ok := p["autoPlay"].(bool); ok {
+			pres.AutoPlay = v
+		}
+		if v, ok := p["loopDeck"].(bool); ok {
+			pres.LoopDeck = v
+		}
+		if v, ok := p["showCaptions"].(bool); ok {
+			pres.ShowCaptions = v
+		}
+		if v, ok := p["defaultHoldDur"].(float64); ok && v > 0 {
+			pres.DefaultHoldDur = v
+		}
+		if resetSlides, ok := p["replaceExistingSlides"].(bool); ok && resetSlides {
+			pres.Slides = []PresentationSlide{}
+		}
+		if _, err := s.UpdatePresentation(pres); err != nil {
+			return err
+		}
+		return nil
+
+	case engineai.ActionPresentationSlideAdd:
+		sl := parsePresentationSlideParams(p, createdIDs)
+		created, err := s.AddPresentationSlide(sl)
+		if err != nil {
+			return err
+		}
+		createdIDs[refKey] = created.ID
+		return nil
+
+	case engineai.ActionPresentationSlideUpdate:
+		sid := resolveAIRef(act.Target, createdIDs)
+		sl := parsePresentationSlideParams(p, createdIDs)
+		sl.ID = sid
+		if _, err := s.UpdatePresentationSlide(sid, sl); err != nil {
+			return err
+		}
+		return nil
+
+	case engineai.ActionPresentationSlideDelete:
+		sid := resolveAIRef(act.Target, createdIDs)
+		return s.DeletePresentationSlide(sid)
+
 	default:
-		return fmt.Errorf("action type %q is not executable in Stage 21-M2", act.Type)
+		return fmt.Errorf("action type %q is not executable", act.Type)
 	}
+}
+
+func parsePresentationSlideParams(p map[string]any, createdIDs map[string]string) PresentationSlide {
+	sl := PresentationSlide{
+		Title:            strParam(p, "title", "Slide"),
+		Notes:            strParam(p, "notes", ""),
+		TransitionType:   strParam(p, "transitionType", "camera-fly"),
+		TransitionDur:    floatParam(p, "transitionDur", 1.0),
+		TransitionEasing: strParam(p, "transitionEasing", "ease-in-out"),
+		HoldDuration:     floatParam(p, "holdDur", 3.5),
+		TimelineMode:     strParam(p, "timelineMode", "continuous"),
+		OpticalPreset:    strParam(p, "opticalPreset", ""),
+		SpotlightTarget:  resolveAIRef(strParam(p, "spotlightTarget", ""), createdIDs),
+		Camera: PresentationCameraView{
+			Mode: "overview",
+			X:    50,
+			Y:    50,
+			Zoom: 1.0,
+		},
+	}
+	if camMap, ok := p["camera"].(map[string]any); ok {
+		if v, ok := camMap["mode"].(string); ok && v != "" {
+			sl.Camera.Mode = v
+		}
+		if v, ok := camMap["targetType"].(string); ok {
+			sl.Camera.TargetType = v
+		}
+		if v, ok := camMap["targetId"].(string); ok && v != "" {
+			sl.Camera.TargetID = resolveAIRef(v, createdIDs)
+		}
+		if v, ok := camMap["x"].(float64); ok {
+			sl.Camera.X = v
+		}
+		if v, ok := camMap["y"].(float64); ok {
+			sl.Camera.Y = v
+		}
+		if v, ok := camMap["zoom"].(float64); ok && v > 0 {
+			sl.Camera.Zoom = v
+		}
+	}
+	return sl
 }
 
 func strParam(p map[string]any, key, def string) string {

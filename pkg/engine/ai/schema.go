@@ -19,6 +19,7 @@ const (
 	// Resource and safety limits protecting Studio against malformed or abusive AI output.
 	MaxPlanBytes        = 256 * 1024 // 256 KiB raw JSON ceiling
 	MaxActionsPerPlan   = 50
+	MaxSlidesPerPlan    = 20
 	MaxSummaryLength    = 1000
 	MaxGuidanceLength   = 16000
 	MaxStringParamLen   = 2000
@@ -63,6 +64,7 @@ const (
 	ActionCameraUpdate            ActionType = "camera.update"
 	ActionOpticsUpdate            ActionType = "optics.update"
 	ActionCanvasUpdate            ActionType = "canvas.update"
+	ActionPresentationConfigure   ActionType = "presentation.configure"
 	ActionPresentationSlideAdd    ActionType = "presentation.slide.add"
 	ActionPresentationSlideUpdate ActionType = "presentation.slide.update"
 	ActionPresentationSlideDelete ActionType = "presentation.slide.delete"
@@ -90,9 +92,29 @@ var allowedActions = map[ActionType]bool{
 	ActionCameraUpdate:            true,
 	ActionOpticsUpdate:            true,
 	ActionCanvasUpdate:            true,
+	ActionPresentationConfigure:   true,
 	ActionPresentationSlideAdd:    true,
 	ActionPresentationSlideUpdate: true,
 	ActionPresentationSlideDelete: true,
+}
+
+var allowedTransitions = map[string]bool{
+	"":           true,
+	"camera-fly": true,
+	"crossfade":  true,
+	"slide-left": true,
+	"slide-up":   true,
+	"zoom-fade":  true,
+	"cut":        true,
+}
+
+var allowedOpticalPresets = map[string]bool{
+	"":                 true,
+	"none":             true,
+	"spotlight-target": true,
+	"tilt-shift":       true,
+	"vignette":         true,
+	"bloom":            true,
 }
 
 // Plan represents a structured, versioned AI authoring response.
@@ -129,11 +151,32 @@ type ValidationError struct {
 	Message string `json:"message"`
 }
 
+// SlidePreviewItem summarizes a proposed presentation slide for human review before approval.
+type SlidePreviewItem struct {
+	Index          int     `json:"index"`
+	Title          string  `json:"title"`
+	Notes          string  `json:"notes,omitempty"`
+	TransitionType string  `json:"transitionType"`
+	TransitionDur  float64 `json:"transitionDur"`
+	HoldDuration   float64 `json:"holdDur"`
+	OpticalPreset  string  `json:"opticalPreset,omitempty"`
+	CameraSummary  string  `json:"cameraSummary,omitempty"`
+}
+
+// PresentationPreview summarizes slide deck metadata extracted from a validated Plan.
+type PresentationPreview struct {
+	Title                string             `json:"title,omitempty"`
+	SlideCount           int                `json:"slideCount"`
+	EstimatedDurationSec float64            `json:"estimatedDurationSec"`
+	Slides               []SlidePreviewItem `json:"slides,omitempty"`
+}
+
 // ValidationResult reports full validation outcomes and the deterministic diff preview.
 type ValidationResult struct {
-	Valid       bool              `json:"valid"`
-	Errors      []ValidationError `json:"errors,omitempty"`
-	DiffPreview []DiffPreviewItem `json:"diffPreview,omitempty"`
+	Valid               bool                 `json:"valid"`
+	Errors              []ValidationError    `json:"errors,omitempty"`
+	DiffPreview         []DiffPreviewItem    `json:"diffPreview,omitempty"`
+	PresentationPreview *PresentationPreview `json:"presentationPreview,omitempty"`
 }
 
 // forbiddenSubstrings blocks SVG/HTML/JS injection and unsafe URI schemes in AI strings.
@@ -232,6 +275,9 @@ func ValidatePlan(plan *Plan) ValidationResult {
 		addErr("actions", fmt.Sprintf("action count %d exceeds maximum of %d", len(plan.Actions), MaxActionsPerPlan))
 	}
 
+	slideCount := 0
+	var presPreview *PresentationPreview
+
 	for i, act := range plan.Actions {
 		prefix := fmt.Sprintf("actions[%d]", i)
 		if !allowedActions[act.Type] {
@@ -258,6 +304,32 @@ func ValidatePlan(plan *Plan) ValidationResult {
 		if act.Type == ActionCanvasUpdate {
 			validateCanvasBounds(prefix+".params", act.Params, addErr)
 		}
+		if act.Type == ActionPresentationConfigure {
+			if presPreview == nil {
+				presPreview = &PresentationPreview{}
+			}
+			if title, ok := act.Params["title"].(string); ok {
+				presPreview.Title = title
+			}
+		}
+		if act.Type == ActionPresentationSlideAdd || act.Type == ActionPresentationSlideUpdate {
+			if act.Type == ActionPresentationSlideAdd {
+				slideCount++
+				if slideCount > MaxSlidesPerPlan {
+					addErr(prefix, fmt.Sprintf("slide count %d exceeds maximum of %d per plan", slideCount, MaxSlidesPerPlan))
+				}
+			}
+			validateSlideParams(prefix+".params", act.Params, addErr)
+			if presPreview == nil {
+				presPreview = &PresentationPreview{}
+			}
+			if act.Type == ActionPresentationSlideAdd {
+				item := buildSlidePreviewItem(slideCount, act.Params)
+				presPreview.Slides = append(presPreview.Slides, item)
+				presPreview.SlideCount = len(presPreview.Slides)
+				presPreview.EstimatedDurationSec += item.HoldDuration + item.TransitionDur
+			}
+		}
 
 		summary := strings.TrimSpace(act.Description)
 		if summary == "" {
@@ -277,8 +349,85 @@ func ValidatePlan(plan *Plan) ValidationResult {
 		})
 	}
 
+	if presPreview != nil && presPreview.SlideCount > 0 {
+		res.PresentationPreview = presPreview
+	}
+
 	res.Valid = len(res.Errors) == 0
 	return res
+}
+
+func validateSlideParams(path string, params map[string]any, addErr func(string, string)) {
+	if params == nil {
+		return
+	}
+	if tr, ok := params["transitionType"].(string); ok {
+		if !allowedTransitions[strings.ToLower(strings.TrimSpace(tr))] {
+			addErr(path+".transitionType", fmt.Sprintf("unsupported transitionType %q", tr))
+		}
+	}
+	if td, ok := params["transitionDur"].(float64); ok {
+		if td < 0.1 || td > 10.0 {
+			addErr(path+".transitionDur", fmt.Sprintf("transitionDur %.2f out of allowed range [0.1..10.0]", td))
+		}
+	}
+	if hd, ok := params["holdDur"].(float64); ok {
+		if hd < 0 || hd > 120.0 {
+			addErr(path+".holdDur", fmt.Sprintf("holdDur %.2f out of allowed range [0..120.0]", hd))
+		}
+	}
+	if op, ok := params["opticalPreset"].(string); ok {
+		if !allowedOpticalPresets[strings.ToLower(strings.TrimSpace(op))] {
+			addErr(path+".opticalPreset", fmt.Sprintf("unsupported opticalPreset %q", op))
+		}
+	}
+	if cam, ok := params["camera"].(map[string]any); ok {
+		if z, ok := cam["zoom"].(float64); ok && (z < 0.2 || z > 5.0) {
+			addErr(path+".camera.zoom", fmt.Sprintf("camera zoom %.2f out of allowed range [0.2..5.0]", z))
+		}
+	}
+}
+
+func buildSlidePreviewItem(idx int, params map[string]any) SlidePreviewItem {
+	item := SlidePreviewItem{
+		Index:          idx,
+		Title:          fmt.Sprintf("Slide %d", idx),
+		TransitionType: "camera-fly",
+		TransitionDur:  1.0,
+		HoldDuration:   3.5,
+	}
+	if params == nil {
+		return item
+	}
+	if v, ok := params["title"].(string); ok && strings.TrimSpace(v) != "" {
+		item.Title = v
+	}
+	if v, ok := params["notes"].(string); ok {
+		item.Notes = v
+	}
+	if v, ok := params["transitionType"].(string); ok && strings.TrimSpace(v) != "" {
+		item.TransitionType = v
+	}
+	if v, ok := params["transitionDur"].(float64); ok && v > 0 {
+		item.TransitionDur = v
+	}
+	if v, ok := params["holdDur"].(float64); ok && v > 0 {
+		item.HoldDuration = v
+	}
+	if v, ok := params["opticalPreset"].(string); ok {
+		item.OpticalPreset = v
+	}
+	if cam, ok := params["camera"].(map[string]any); ok {
+		mode, _ := cam["mode"].(string)
+		zoom, _ := cam["zoom"].(float64)
+		tgt, _ := cam["targetId"].(string)
+		if tgt != "" {
+			item.CameraSummary = fmt.Sprintf("%s -> %s (%.2fx)", mode, tgt, zoom)
+		} else if mode != "" {
+			item.CameraSummary = fmt.Sprintf("%s (%.2fx)", mode, zoom)
+		}
+	}
+	return item
 }
 
 func categorizeAction(t ActionType) string {

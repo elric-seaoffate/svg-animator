@@ -46,6 +46,10 @@ All Stage 21 milestones (M1–M3) must satisfy the following 10 owner-approved r
 - **Studio UI Workflow (`js/ai-assistant.js`, `js/engine-bridge.js`, `index.html`):**
   - **Describe → Generate Proposal → Categorized Visual Diff Preview → Approve & Apply or Reject → Undo/Redo**.
 
-### Stage 21-M3 — AI-Generated Editable Animated Slide Presentations & Directed Sequences *(Not started until M2 accepted)*
-- Outline/prompt → multi-slide editable Stage 19-M2 Presentation Storyboard decks with transitions, Camera Rig stops, Optical Effects, and sequenced Low-Load animations.
-- End-to-end cross-platform verification across Linux and Windows.
+### Stage 21-M3 — AI-Generated Editable Animated Slide Presentations & Directed Sequences *(Implemented & Verified — Awaiting Owner Acceptance)*
+- **Windows Credential Security Hardening (`internal/ai/keystore_windows.go`):** Disabled unencrypted plaintext file fallback on Windows; API keys are stored exclusively in native **Windows Credential Manager (`CredWriteW`/`CredReadW`/`CredDeleteW`)** (interactive desktop logon required; non-interactive S4U/SSH sessions return a clear error rather than weakening credential protection).
+- **Presentation Schema & Atomic Execution (`pkg/engine/ai/schema.go`, `pkg/engine/scene/ai_apply.go`):**
+  - Added `presentation.configure`, `presentation.slide.add`, `presentation.slide.update`, `presentation.slide.delete` with strict transition/duration/optical/camera validation (`MaxSlidesPerPlan = 20`) and `PresentationPreview` metadata.
+  - Executes complete multi-slide editable presentations atomically with `$ref:<idx>` camera/spotlight target resolution and single-step Undo/Redo.
+- **Presentation Proposal Engine & UI (`internal/ai/presentation_propose.go`, `POST /api/ai/propose-presentation`, `js/ai-assistant.js`, `index.html`):**
+  - Topic, audience, slide count (`1..12`), approximate duration (`5..180s`), and natural-language description → rich storyboard preview (slide count, titles, notes, transitions, durations, camera focus, editable objects) → explicit Approve / Reject → full manual editing, `.sva` round-trip, and export compatibility across SVG, Interactive HTML, MP4, Animated WebP, APNG, Draft Preview, and Presentation Export.
