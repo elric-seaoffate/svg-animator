@@ -1,0 +1,155 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestConfigPersistenceExcludesAPIKeys(t *testing.T) {
+	dir := t.TempDir()
+	cfg := ProviderConfig{
+		Enabled:              true,
+		ProviderType:         ProviderLocalOllama,
+		EndpointURL:          "http://127.0.0.1:11434/v1/",
+		Model:                "llama3.2",
+		RemoteConsentGranted: false,
+		TimeoutSeconds:       45,
+	}
+	if err := SaveConfig(dir, cfg); err != nil {
+		t.Fatalf("SaveConfig failed: %v", err)
+	}
+	loaded := LoadConfig(dir)
+	if !loaded.Enabled || loaded.EndpointURL != "http://127.0.0.1:11434/v1" || loaded.Model != "llama3.2" {
+		t.Fatalf("unexpected loaded config: %+v", loaded)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "ai_config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(raw)), "apikey") || strings.Contains(strings.ToLower(string(raw)), "secret") {
+		t.Fatalf("ai_config.json must not contain API key fields: %s", string(raw))
+	}
+}
+
+func TestIsRemoteEndpointAndValidation(t *testing.T) {
+	if IsRemoteEndpoint("http://127.0.0.1:11434/v1") {
+		t.Fatalf("127.0.0.1 must be treated as local")
+	}
+	if IsRemoteEndpoint("http://localhost:1234/v1") {
+		t.Fatalf("localhost must be treated as local")
+	}
+	if IsRemoteEndpoint("http://[::1]:11434/v1") {
+		t.Fatalf("::1 must be treated as local")
+	}
+	if !IsRemoteEndpoint("https://api.example.com/v1") {
+		t.Fatalf("api.example.com must be treated as remote")
+	}
+	if err := ValidateEndpointURL("file:///etc/passwd"); err == nil {
+		t.Fatalf("expected file:// scheme to be rejected")
+	}
+}
+
+func TestRemoteConsentHardBlock(t *testing.T) {
+	p := &OpenAICompatibleProvider{
+		Config: ProviderConfig{
+			Enabled:              true,
+			ProviderType:         ProviderOpenAICompatible,
+			EndpointURL:          "https://api.example.com/v1",
+			Model:                "gpt-test",
+			RemoteConsentGranted: false,
+			TimeoutSeconds:       10,
+		},
+	}
+	_, err := p.AskGuidance(context.Background(), GuidanceRequest{
+		Question:              "How should I animate these nodes?",
+		IncludeSceneContext:   true,
+		SceneContextSummary:   "Canvas 1280x720, 4 nodes",
+		ExplicitRemoteConsent: false,
+	})
+	if !errors.Is(err, ErrRemoteConsentRequired) {
+		t.Fatalf("expected ErrRemoteConsentRequired, got %v", err)
+	}
+}
+
+func TestOpenAICompatibleLocalProviderAndMockServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-secret-key" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": "local-test-model",
+			"choices": []map[string]any{
+				{"message": map[string]string{"content": "Open the Camera Rig panel and set Start/End Zoom."}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	p := &OpenAICompatibleProvider{
+		Config: ProviderConfig{
+			Enabled:        true,
+			ProviderType:   ProviderLocalOllama,
+			EndpointURL:    srv.URL + "/v1",
+			Model:          "local-test-model",
+			TimeoutSeconds: 10,
+		},
+		APIKey: "test-secret-key",
+		Client: srv.Client(),
+	}
+
+	resp, err := p.AskGuidance(context.Background(), GuidanceRequest{
+		Question:            "How do I add a zoom effect?",
+		IncludeSceneContext: true,
+		SceneContextSummary: "Canvas 1280x720, 2 nodes",
+	})
+	if err != nil {
+		t.Fatalf("AskGuidance failed: %v", err)
+	}
+	if resp.Source != "local_provider" || !resp.ReadOnly || !resp.ContextSent {
+		t.Fatalf("unexpected response metadata: %+v", resp)
+	}
+	if !strings.Contains(resp.Answer, "Camera Rig") {
+		t.Fatalf("unexpected answer: %q", resp.Answer)
+	}
+}
+
+func TestOfflineStudioGuidanceAlwaysWorks(t *testing.T) {
+	resp := OfflineStudioGuidance("How do I export MP4 with FFmpeg?")
+	if resp.Source != "offline_builtin" || !resp.ReadOnly || resp.ContextSent {
+		t.Fatalf("unexpected offline response: %+v", resp)
+	}
+	if !strings.Contains(resp.Answer, "Gyan.FFmpeg") {
+		t.Fatalf("expected FFmpeg guidance, got %q", resp.Answer)
+	}
+}
+
+func TestCredentialStoreRoundTrip(t *testing.T) {
+	store := NewCredentialStore(t.TempDir())
+	if err := store.SetAPIKey("sk-test-12345"); err != nil {
+		t.Fatalf("SetAPIKey failed: %v", err)
+	}
+	got, err := store.GetAPIKey()
+	if err != nil || got != "sk-test-12345" {
+		t.Fatalf("GetAPIKey = (%q, %v), want (sk-test-12345, nil)", got, err)
+	}
+	if err := store.DeleteAPIKey(); err != nil {
+		t.Fatalf("DeleteAPIKey failed: %v", err)
+	}
+	got2, err := store.GetAPIKey()
+	if err != nil || got2 != "" {
+		t.Fatalf("expected empty key after delete, got (%q, %v)", got2, err)
+	}
+}

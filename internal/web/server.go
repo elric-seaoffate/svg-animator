@@ -480,6 +480,9 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	mux.HandleFunc("/api/components/revisions", handleComponentRevisions)
 	mux.HandleFunc("/api/components/usage", handleComponentUsage)
 
+	// Stage 21-M1: Optional AI Provider Config, Read-Only Studio Guidance & Plan Validation
+	registerAIRoutes(mux, cfg)
+
 	ln, err := net.Listen("tcp", cfg.BindAddr)
 	if err != nil {
 		_ = db.CloseDB()

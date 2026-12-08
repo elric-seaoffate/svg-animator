@@ -21,6 +21,7 @@
         <button type="button" class="history-btn" id="btnRedo" disabled title="Redo change (Ctrl+Y / Ctrl+Shift+Z)">&#x21B7; Redo</button>
         <button type="button" class="history-btn" id="btnLaunchPresenter" style="border-color: rgba(56,189,248,0.55); color: #58a6ff;" title="Launch Fullscreen Presentation Mode (F5)">&#x25B6; Present</button>
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
+        <button type="button" class="history-btn" id="btnHeaderAiAssistant" style="border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Open Optional Read-Only AI Studio Assistant (Works 100% Offline)">🤖 AI Assistant</button>
         <button type="button" class="history-btn" id="btnDesktopQuit" style="display: none; border-color: rgba(248,81,73,0.55); color: #ff7b72;" title="Stop the local SVG Animator Studio desktop server cleanly">⏻ Quit</button>
       </div>
       <label class="solo-toggle-label" title="When enabled, opening a panel automatically collapses other panels in the same sidebar">
@@ -5983,6 +5984,107 @@
     </div>
   </div>
 
+  <!-- Stage 21-M1: Optional Read-Only AI Studio Assistant & Provider Privacy Modal -->
+  <div id="aiAssistantModal" class="modal-overlay" style="display: none; z-index: 2710;" role="dialog" aria-modal="true" aria-labelledby="aiAssistantTitle">
+    <div class="modal-card" style="width: 700px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.85);">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #161b22; border-bottom: 1px solid #30363d;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <h3 id="aiAssistantTitle" style="margin: 0; font-size: 0.98rem; color: #e6edf3; font-weight: 700;">🤖 Studio AI Assistant (Stage 21-M1 Read-Only)</h3>
+          <span id="aiModeStatusBadge" style="font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; font-weight: 600;">Offline Built-In Guidance</span>
+        </div>
+        <button type="button" id="btnAiModalClose" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close">&times;</button>
+      </div>
+
+      <div style="display: flex; gap: 6px; padding: 8px 18px; background: #161b22; border-bottom: 1px solid #21262d;">
+        <button type="button" id="aiTabBtn_guidance" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">💬 Studio Guidance</button>
+        <button type="button" id="aiTabBtn_settings" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">⚙ Provider &amp; Privacy</button>
+        <button type="button" id="aiTabBtn_validator" class="btn btn-sm" style="font-size: 0.76rem; padding: 5px 11px; border: 1px solid #30363d;">🛡 Plan Schema Validator</button>
+      </div>
+
+      <div style="padding: 16px 18px; overflow-y: auto; flex: 1;">
+        <!-- Tab 1: Read-Only Guidance -->
+        <div id="aiTabPane_guidance" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Ask how to use SVG Animator Studio features. M1 Guidance is strictly <strong>read-only</strong> and never modifies your canvas. Works 100% offline even when no AI provider is configured.</div>
+          <textarea id="aiQuestionInput" rows="3" placeholder="e.g. How do I export MP4 or create a Presentation Storyboard with Camera Rig?" style="width: 100%; padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.82rem; resize: vertical;"></textarea>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #c9d1d9; cursor: pointer;">
+            <input type="checkbox" id="aiIncludeContextChk"> Include read-only project summary (canvas size &amp; object counts only)
+          </label>
+          <div id="aiRemoteConsentPromptRow" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.75rem;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="aiExplicitRemoteConsentChk"> I explicitly consent to sending this project summary to the configured remote AI endpoint.
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiAskGuidance" class="btn btn-primary btn-sm" style="padding: 6px 14px; font-size: 0.78rem;">Ask Read-Only Assistant</button>
+          </div>
+          <div id="aiGuidanceOutput" style="min-height: 120px; padding: 10px 12px; background: #161b22; border: 1px solid #21262d; border-radius: 6px; color: #c9d1d9; font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap;">Ask a question above to get grounded SVG Animator Studio guidance.</div>
+        </div>
+
+        <!-- Tab 2: Provider & Privacy Settings -->
+        <div id="aiTabPane_settings" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">AI is completely optional. Settings are stored in your OS config folder (never inside <code>.sva</code> files). API keys are stored in OS credential storage.</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <label for="aiProviderTypeSelect" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">AI Provider Mode</label>
+              <select id="aiProviderTypeSelect" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+                <option value="disabled">Disabled (100% Offline Built-In Guidance)</option>
+                <option value="local_ollama">Local OpenAI-Compatible (Ollama / LM Studio)</option>
+                <option value="openai_compatible">Custom / Remote OpenAI-Compatible Endpoint</option>
+              </select>
+            </div>
+            <div>
+              <label for="aiModelInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Model Name</label>
+              <input type="text" id="aiModelInput" placeholder="e.g. llama3.2 or qwen2.5" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
+            <div>
+              <label for="aiEndpointInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Endpoint Base URL</label>
+              <input type="text" id="aiEndpointInput" placeholder="http://127.0.0.1:11434/v1" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem; font-family: ui-monospace, monospace;">
+            </div>
+            <div>
+              <label for="aiTimeoutInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Timeout (5–120s)</label>
+              <input type="number" id="aiTimeoutInput" min="5" max="120" value="30" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div>
+            <label for="aiApiKeyInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Optional API Key (Stored in OS Credential Store — never echoed back)</label>
+            <input type="password" id="aiApiKeyInput" autocomplete="off" placeholder="Leave blank to keep existing key" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            <div id="aiKeyStatusLabel" style="font-size: 0.72rem; color: #8b949e; margin-top: 4px;"></div>
+          </div>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #e3b341; cursor: pointer;">
+            <input type="checkbox" id="aiRemoteConsentChk"> Allow sending user-approved project summaries to non-local (remote) endpoints
+          </label>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px;">
+            <span id="aiSettingsSaveStatus" style="font-size: 0.75rem; color: #8b949e;"></span>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" id="btnAiClearKey" class="btn btn-secondary btn-sm" style="font-size: 0.76rem;">Clear Stored Key</button>
+              <button type="button" id="btnAiSaveConfig" class="btn btn-primary btn-sm" style="font-size: 0.76rem;">Save AI Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Go Schema Validator Preview -->
+        <div id="aiTabPane_validator" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Inspect and validate a Stage 21 v1.0.0 JSON authoring plan against the Go-authoritative schema and preview its Scene Diff (read-only in M1; atomic apply arrives in M2).</div>
+          <textarea id="aiPlanJsonInput" rows="7" style="width: 100%; padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.76rem; font-family: ui-monospace, monospace;">{
+  "schemaVersion": "1.0.0",
+  "mode": "proposal",
+  "summary": "Add a Gateway node and update canvas to 1280x720",
+  "actions": [
+    {"type": "node.create", "description": "Create Gateway rounded node", "params": {"shape": "rounded", "text": "Gateway", "x": 200, "y": 240}},
+    {"type": "canvas.update", "description": "Set 720p canvas", "params": {"width": 1280, "height": 720}}
+  ]
+}</textarea>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiValidatePlan" class="btn btn-primary btn-sm" style="font-size: 0.76rem;">Validate Plan &amp; Preview Diff</button>
+          </div>
+          <div id="aiPlanValidationOutput" style="min-height: 90px; padding: 10px 12px; background: #161b22; border: 1px solid #21262d; border-radius: 6px; color: #c9d1d9; font-size: 0.78rem; white-space: pre-wrap; font-family: ui-monospace, monospace;">Click "Validate Plan &amp; Preview Diff" to test the Go schema validator.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Studio Non-Blocking Notification / Toast Container -->
   <div id="studioNotificationContainer" class="studio-notification-container" aria-live="polite"></div>
 
@@ -6041,5 +6143,6 @@
   <script src="js/still-export-modal.js?v=6.0"></script>
   <script src="js/export-modal.js?v=6.0"></script>
   <script src="js/presentation.js?v=6.0"></script>
+  <script src="js/ai-assistant.js?v=6.0"></script>
 </body>
 </html>

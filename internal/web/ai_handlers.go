@@ -1,0 +1,228 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	appai "gitea.seaoffate.net/blackgrape/svg-animator/internal/ai"
+	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
+)
+
+var aiConfigMu sync.RWMutex
+
+func resolveAIConfigDir(cfg ServerConfig) string {
+	if strings.TrimSpace(cfg.ConfigPath) != "" {
+		return filepath.Dir(cfg.ConfigPath)
+	}
+	if strings.TrimSpace(cfg.DataDir) != "" {
+		return cfg.DataDir
+	}
+	return "."
+}
+
+func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
+	configDir := resolveAIConfigDir(cfg)
+	credStore := appai.NewCredentialStore(configDir)
+
+	mux.HandleFunc("/api/ai/config", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			aiConfigMu.RLock()
+			pcfg := appai.LoadConfig(configDir)
+			aiConfigMu.RUnlock()
+			key, _ := credStore.GetAPIKey()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"enabled":              pcfg.Enabled,
+				"providerType":         pcfg.ProviderType,
+				"endpointUrl":          pcfg.EndpointURL,
+				"model":                pcfg.Model,
+				"remoteConsentGranted": pcfg.RemoteConsentGranted,
+				"allowContextSharing":  pcfg.AllowContextSharing,
+				"timeoutSeconds":       pcfg.TimeoutSeconds,
+				"hasApiKey":            strings.TrimSpace(key) != "",
+				"isRemoteEndpoint":     appai.IsRemoteEndpoint(pcfg.EndpointURL),
+				"credentialBackend":    credStore.BackendName(),
+				"offlineAvailable":     true,
+				"schemaVersion":        engineai.SchemaVersion,
+			})
+
+		case http.MethodPost:
+			if !checkSameOrigin(r) {
+				http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
+			var req struct {
+				Enabled              bool   `json:"enabled"`
+				ProviderType         string `json:"providerType"`
+				EndpointURL          string `json:"endpointUrl"`
+				Model                string `json:"model"`
+				RemoteConsentGranted bool   `json:"remoteConsentGranted"`
+				AllowContextSharing  bool   `json:"allowContextSharing"`
+				TimeoutSeconds       int    `json:"timeoutSeconds"`
+				APIKey               string `json:"apiKey,omitempty"`
+				ClearAPIKey          bool   `json:"clearApiKey,omitempty"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeDecodeError(w, err)
+				return
+			}
+
+			pcfg := appai.ProviderConfig{
+				Enabled:              req.Enabled,
+				ProviderType:         req.ProviderType,
+				EndpointURL:          req.EndpointURL,
+				Model:                req.Model,
+				RemoteConsentGranted: req.RemoteConsentGranted,
+				AllowContextSharing:  req.AllowContextSharing,
+				TimeoutSeconds:       req.TimeoutSeconds,
+			}
+
+			aiConfigMu.Lock()
+			err := appai.SaveConfig(configDir, pcfg)
+			aiConfigMu.Unlock()
+			if err != nil {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+
+			if req.ClearAPIKey {
+				if err := credStore.DeleteAPIKey(); err != nil {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusInternalServerError)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to clear stored API key: " + err.Error()})
+					return
+				}
+			} else if strings.TrimSpace(req.APIKey) != "" {
+				if err := credStore.SetAPIKey(req.APIKey); err != nil {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusInternalServerError)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to store API key: " + err.Error()})
+					return
+				}
+			}
+
+			key, _ := credStore.GetAPIKey()
+			pcfg.Normalize()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":               "saved",
+				"enabled":              pcfg.Enabled,
+				"providerType":         pcfg.ProviderType,
+				"endpointUrl":          pcfg.EndpointURL,
+				"model":                pcfg.Model,
+				"remoteConsentGranted": pcfg.RemoteConsentGranted,
+				"allowContextSharing":  pcfg.AllowContextSharing,
+				"timeoutSeconds":       pcfg.TimeoutSeconds,
+				"hasApiKey":            strings.TrimSpace(key) != "",
+				"isRemoteEndpoint":     appai.IsRemoteEndpoint(pcfg.EndpointURL),
+				"credentialBackend":    credStore.BackendName(),
+			})
+
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	mux.HandleFunc("/api/ai/guidance", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) {
+			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
+		var req appai.GuidanceRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeDecodeError(w, err)
+			return
+		}
+		if strings.TrimSpace(req.Question) == "" {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "question is required"})
+			return
+		}
+
+		aiConfigMu.RLock()
+		pcfg := appai.LoadConfig(configDir)
+		aiConfigMu.RUnlock()
+
+		// Offline-first fallback when AI is disabled or unconfigured
+		if !pcfg.Enabled || pcfg.ProviderType == appai.ProviderDisabled {
+			resp := appai.OfflineStudioGuidance(req.Question)
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
+
+		apiKey, _ := credStore.GetAPIKey()
+		provider := &appai.OpenAICompatibleProvider{
+			Config: pcfg,
+			APIKey: apiKey,
+		}
+		resp, err := provider.AskGuidance(r.Context(), req)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			if errors.Is(err, appai.ErrRemoteConsentRequired) {
+				w.WriteHeader(http.StatusPreconditionRequired)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error":           err.Error(),
+					"consentRequired": true,
+				})
+				return
+			}
+			w.WriteHeader(http.StatusBadGateway)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error":           err.Error(),
+				"offlineFallback": appai.OfflineStudioGuidance(req.Question),
+			})
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(resp)
+	})
+
+	// Stage 21-M1 Read-Only Plan Validator & Scene-Diff Preview endpoint (no canvas mutation in M1)
+	mux.HandleFunc("/api/ai/validate-plan", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) {
+			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, engineai.MaxPlanBytes+1024)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to read plan payload"})
+			return
+		}
+		plan, result, _ := engineai.ParseAndValidatePlan(raw)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if !result.Valid {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"valid":       result.Valid,
+			"errors":      result.Errors,
+			"diffPreview": result.DiffPreview,
+			"plan":        plan,
+			"applied":     false,
+		})
+	})
+}

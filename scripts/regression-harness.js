@@ -1429,6 +1429,7 @@ async function runHarness() {
   loadProductionScript('still-export-modal.js');
   loadProductionScript('export-modal.js');
   loadProductionScript('presentation.js');
+  loadProductionScript('ai-assistant.js');
 
   const stillCfg = window.StillExportStudio.buildStillRenderConfig(fullState, {
     width: 1920,
@@ -2243,7 +2244,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 30, 'index.html must contain exactly 30 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 31, 'index.html must contain exactly 31 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2274,9 +2275,10 @@ async function runHarness() {
     'js/widget-export-modal.js',
     'js/still-export-modal.js',
     'js/export-modal.js',
-    'js/presentation.js'
+    'js/presentation.js',
+    'js/ai-assistant.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '30 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '31 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9176,8 +9178,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 30, 'Test 1: index.html must declare exactly 30 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 30, 'Test 1: Harness must load exactly 30 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 31, 'Test 1: index.html must declare exactly 31 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 31, 'Test 1: Harness must load exactly 31 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],

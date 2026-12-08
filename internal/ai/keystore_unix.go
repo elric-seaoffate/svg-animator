@@ -1,0 +1,90 @@
+//go:build !windows
+
+package ai
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+type unixCredentialStore struct {
+	configDir     string
+	hasSecretTool bool
+}
+
+// NewCredentialStore prefers libsecret (secret-tool) when available on Linux desktop
+// sessions and falls back to a strict 0600 per-user key file outside any project directory.
+func NewCredentialStore(configDir string) CredentialStore {
+	_, err := exec.LookPath("secret-tool")
+	return &unixCredentialStore{
+		configDir:     configDir,
+		hasSecretTool: err == nil && strings.TrimSpace(os.Getenv("DBUS_SESSION_BUS_ADDRESS")) != "",
+	}
+}
+
+func (s *unixCredentialStore) BackendName() string {
+	if s.hasSecretTool {
+		return "linux_libsecret"
+	}
+	return "user_config_file_0600"
+}
+
+func (s *unixCredentialStore) fallbackPath() string {
+	return filepath.Join(s.configDir, "ai_credentials.key")
+}
+
+func (s *unixCredentialStore) GetAPIKey() (string, error) {
+	if s.hasSecretTool {
+		out, err := exec.Command("secret-tool", "lookup", "service", credentialTargetName, "account", "default").Output()
+		if err == nil {
+			return strings.TrimSpace(string(out)), nil
+		}
+	}
+	if strings.TrimSpace(s.configDir) == "" {
+		return "", nil
+	}
+	raw, err := os.ReadFile(s.fallbackPath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return strings.TrimSpace(string(raw)), nil
+}
+
+func (s *unixCredentialStore) SetAPIKey(key string) error {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return s.DeleteAPIKey()
+	}
+	if s.hasSecretTool {
+		cmd := exec.Command("secret-tool", "store", "--label=SVG Animator Studio AI API Key", "service", credentialTargetName, "account", "default")
+		cmd.Stdin = bytes.NewBufferString(key)
+		if err := cmd.Run(); err == nil {
+			_ = os.Remove(s.fallbackPath())
+			return nil
+		}
+	}
+	if err := os.MkdirAll(s.configDir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.fallbackPath(), []byte(key), 0600)
+}
+
+func (s *unixCredentialStore) DeleteAPIKey() error {
+	if s.hasSecretTool {
+		_ = exec.Command("secret-tool", "clear", "service", credentialTargetName, "account", "default").Run()
+	}
+	if strings.TrimSpace(s.configDir) == "" {
+		return nil
+	}
+	err := os.Remove(s.fallbackPath())
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
