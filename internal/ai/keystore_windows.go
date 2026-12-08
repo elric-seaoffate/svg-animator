@@ -4,6 +4,8 @@ package ai
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"unsafe"
 
@@ -21,6 +23,7 @@ var (
 const (
 	credTypeGeneric         = 1
 	credPersistLocalMachine = 2
+	errNoSuchLogonSession   = windows.Errno(1312)
 )
 
 type winCredential struct {
@@ -38,15 +41,30 @@ type winCredential struct {
 	UserName           *uint16
 }
 
-type windowsCredentialStore struct{}
+type windowsCredentialStore struct {
+	configDir       string
+	usedFileFallback bool
+}
 
-// NewCredentialStore returns the Windows Credential Manager-backed store.
-func NewCredentialStore(_ string) CredentialStore {
-	return &windowsCredentialStore{}
+// NewCredentialStore returns the Windows Credential Manager-backed store, with a
+// per-user config-file fallback for non-interactive S4U/SSH sessions where Windows
+// returns ERROR_NO_SUCH_LOGON_SESSION (1312).
+func NewCredentialStore(configDir string) CredentialStore {
+	return &windowsCredentialStore{configDir: configDir}
 }
 
 func (s *windowsCredentialStore) BackendName() string {
+	if s.usedFileFallback {
+		return "windows_user_config_file_fallback"
+	}
 	return "windows_credential_manager"
+}
+
+func (s *windowsCredentialStore) fallbackPath() string {
+	if strings.TrimSpace(s.configDir) == "" {
+		return ""
+	}
+	return filepath.Join(s.configDir, "ai_credentials.key")
 }
 
 func (s *windowsCredentialStore) GetAPIKey() (string, error) {
@@ -61,19 +79,25 @@ func (s *windowsCredentialStore) GetAPIKey() (string, error) {
 		0,
 		uintptr(unsafe.Pointer(&credPtr)),
 	)
-	if r == 0 {
-		// ERROR_NOT_FOUND (1168) simply means no key is stored yet
-		if callErr == windows.ERROR_NOT_FOUND {
-			return "", nil
+	if r != 0 {
+		defer procCredFree.Call(uintptr(unsafe.Pointer(credPtr)))
+		if credPtr != nil && credPtr.CredentialBlob != nil && credPtr.CredentialBlobSize > 0 {
+			blob := unsafe.Slice(credPtr.CredentialBlob, credPtr.CredentialBlobSize)
+			return strings.TrimSpace(string(blob)), nil
 		}
-		return "", fmt.Errorf("CredReadW: %w", callErr)
-	}
-	defer procCredFree.Call(uintptr(unsafe.Pointer(credPtr)))
-	if credPtr == nil || credPtr.CredentialBlob == nil || credPtr.CredentialBlobSize == 0 {
 		return "", nil
 	}
-	blob := unsafe.Slice(credPtr.CredentialBlob, credPtr.CredentialBlobSize)
-	return strings.TrimSpace(string(blob)), nil
+	if callErr != windows.ERROR_NOT_FOUND && callErr != errNoSuchLogonSession {
+		return "", fmt.Errorf("CredReadW: %w", callErr)
+	}
+	// Check fallback file (used in non-interactive SSH/S4U sessions)
+	if fp := s.fallbackPath(); fp != "" {
+		if raw, readErr := os.ReadFile(fp); readErr == nil {
+			s.usedFileFallback = true
+			return strings.TrimSpace(string(raw)), nil
+		}
+	}
+	return "", nil
 }
 
 func (s *windowsCredentialStore) SetAPIKey(key string) error {
@@ -99,10 +123,23 @@ func (s *windowsCredentialStore) SetAPIKey(key string) error {
 		UserName:           user,
 	}
 	r, _, callErr := procCredWriteW.Call(uintptr(unsafe.Pointer(&cred)), 0)
-	if r == 0 {
-		return fmt.Errorf("CredWriteW: %w", callErr)
+	if r != 0 {
+		s.usedFileFallback = false
+		if fp := s.fallbackPath(); fp != "" {
+			_ = os.Remove(fp)
+		}
+		return nil
 	}
-	return nil
+	if callErr == errNoSuchLogonSession {
+		if fp := s.fallbackPath(); fp != "" {
+			if mkErr := os.MkdirAll(s.configDir, 0700); mkErr != nil {
+				return mkErr
+			}
+			s.usedFileFallback = true
+			return os.WriteFile(fp, raw, 0600)
+		}
+	}
+	return fmt.Errorf("CredWriteW: %w", callErr)
 }
 
 func (s *windowsCredentialStore) DeleteAPIKey() error {
@@ -115,8 +152,13 @@ func (s *windowsCredentialStore) DeleteAPIKey() error {
 		uintptr(credTypeGeneric),
 		0,
 	)
-	if r == 0 && callErr != windows.ERROR_NOT_FOUND {
+	if r == 0 && callErr != windows.ERROR_NOT_FOUND && callErr != errNoSuchLogonSession {
 		return fmt.Errorf("CredDeleteW: %w", callErr)
+	}
+	if fp := s.fallbackPath(); fp != "" {
+		if rmErr := os.Remove(fp); rmErr != nil && !os.IsNotExist(rmErr) {
+			return rmErr
+		}
 	}
 	return nil
 }

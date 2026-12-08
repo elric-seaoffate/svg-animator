@@ -24,8 +24,41 @@
     offlineAvailable: true
   };
 
+  let pendingProposal = null;
+
   function el(id) {
     return document.getElementById(id);
+  }
+
+  function collectSelectedObjects() {
+    const out = [];
+    try {
+      if (window.AppCoordinator && typeof window.AppCoordinator.getSelectedItems === 'function') {
+        const items = window.AppCoordinator.getSelectedItems() || [];
+        items.forEach((it) => {
+          if (it && it.id) {
+            out.push({ type: it.type || 'node', id: String(it.id), name: it.name || '', text: it.text || '' });
+          }
+        });
+      }
+      if (out.length === 0 && window.DiagramNodes && window.DiagramNodes.selectedNodeId) {
+        const n = (window.DiagramNodes.nodes || []).find((x) => String(x.id) === String(window.DiagramNodes.selectedNodeId));
+        if (n) out.push({ type: 'node', id: String(n.id), name: n.name || '', text: n.text || '' });
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function updateSelectionSummaryBar() {
+    const bar = el('aiSelectionSummaryBar');
+    if (!bar) return;
+    const sel = collectSelectedObjects();
+    if (sel.length === 0) {
+      bar.textContent = 'Selection: None (new objects will be created on the canvas)';
+    } else {
+      const desc = sel.map((s) => `${s.type}:${s.id}${s.text ? ' ("' + s.text + '")' : ''}`).join(', ');
+      bar.textContent = `Selection (${sel.length}): ${desc}`;
+    }
   }
 
   function buildReadOnlyContextSummary() {
@@ -44,7 +77,7 @@
   }
 
   function switchTab(tabName) {
-    ['guidance', 'settings', 'validator'].forEach((t) => {
+    ['author', 'guidance', 'settings', 'validator'].forEach((t) => {
       const pane = el('aiTabPane_' + t);
       const btn = el('aiTabBtn_' + t);
       if (pane) pane.style.display = (t === tabName) ? 'flex' : 'none';
@@ -53,6 +86,7 @@
         btn.style.color = (t === tabName) ? '#ffffff' : '#c9d1d9';
       }
     });
+    if (tabName === 'author') updateSelectionSummaryBar();
   }
 
   function renderStatusBadge() {
@@ -77,6 +111,10 @@
       const incChk = el('aiIncludeContextChk');
       const showRemoteConsent = !!(currentConfig.enabled && currentConfig.isRemoteEndpoint && incChk && incChk.checked);
       consentRow.style.display = showRemoteConsent ? 'block' : 'none';
+    }
+    const authorConsentRow = el('aiAuthorRemoteConsentRow');
+    if (authorConsentRow) {
+      authorConsentRow.style.display = !!(currentConfig.enabled && currentConfig.isRemoteEndpoint) ? 'block' : 'none';
     }
   }
 
@@ -234,10 +272,155 @@
     }
   }
 
+  function renderProposalPreview(proposal) {
+    const box = el('aiProposalPreviewBox');
+    const title = el('aiProposalTitle');
+    const meta = el('aiProposalMeta');
+    const list = el('aiProposalDiffList');
+    if (!box || !list) return;
+    if (!proposal || !proposal.plan) {
+      box.style.display = 'none';
+      return;
+    }
+    if (title) title.textContent = proposal.plan.summary || 'Proposed Changes Preview';
+    if (meta) meta.textContent = `${proposal.source || 'offline'} | rev ${proposal.baseRevision}`;
+
+    const groups = { create: [], modify: [], delete: [], animation: [] };
+    const diffs = (proposal.validation && proposal.validation.diffPreview) || [];
+    diffs.forEach((d) => {
+      const cat = groups[d.category] ? d.category : 'modify';
+      groups[cat].push(d);
+    });
+
+    const sections = [
+      { key: 'create', label: '➕ Objects to Create', color: '#3fb950' },
+      { key: 'modify', label: '✏️ Existing Objects to Modify', color: '#58a6ff' },
+      { key: 'animation', label: '🎬 Animation & Timing Changes', color: '#d2a8ff' },
+      { key: 'delete', label: '🗑 Objects to Delete', color: '#f85149' }
+    ];
+
+    const htmlParts = [];
+    sections.forEach((sec) => {
+      const items = groups[sec.key];
+      if (!items.length) return;
+      htmlParts.push(`<div style="margin-bottom:6px;"><div style="color:${sec.color};font-weight:700;">${sec.label} (${items.length})</div>`);
+      items.forEach((it) => {
+        const tgt = it.target ? ` <code>${it.target}</code>` : '';
+        htmlParts.push(`<div style="padding-left:10px;">• <code>${it.type}</code>${tgt} — ${it.summary}</div>`);
+      });
+      htmlParts.push('</div>');
+    });
+    list.innerHTML = htmlParts.join('') || '<div>No scene mutations in this proposal.</div>';
+    box.style.display = 'flex';
+  }
+
+  async function generateProposal() {
+    const promptEl = el('aiAuthorPromptInput');
+    const statusEl = el('aiAuthorStatusOutput');
+    const btn = el('btnAiGenerateProposal');
+    if (!promptEl) return;
+    const prompt = promptEl.value.trim();
+    if (!prompt) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Please describe the scene change you want to propose.'; }
+      return;
+    }
+    const baseRev = (window.EngineBridge && typeof window.EngineBridge.getSceneRevision === 'function')
+      ? window.EngineBridge.getSceneRevision()
+      : -1;
+    const sel = collectSelectedObjects();
+    const explicitConsent = !!(el('aiAuthorExplicitConsentChk') && el('aiAuthorExplicitConsentChk').checked);
+
+    if (btn) btn.disabled = true;
+    if (statusEl) { statusEl.style.color = '#8b949e'; statusEl.textContent = 'Generating and validating proposal against Go schema...'; }
+    pendingProposal = null;
+    renderProposalPreview(null);
+
+    try {
+      const r = await fetch('/api/ai/propose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt,
+          includeSceneContext: true,
+          sceneContextSummary: buildReadOnlyContextSummary(),
+          selectedObjects: sel,
+          baseRevision: baseRev,
+          explicitRemoteConsent: explicitConsent
+        })
+      });
+      const data = await r.json();
+      if (r.status === 428) {
+        if (statusEl) { statusEl.style.color = '#e3b341'; statusEl.textContent = '⚠️ ' + (data.error || 'Explicit remote consent is required.'); }
+        return;
+      }
+      if (!r.ok || !data.validation || !data.validation.valid) {
+        if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Proposal rejected: ' + (data.error || 'Failed Go schema validation.'); }
+        return;
+      }
+      pendingProposal = data;
+      renderProposalPreview(pendingProposal);
+      if (statusEl) { statusEl.style.color = '#79c0ff'; statusEl.textContent = 'Proposal validated. Review the preview above and click Approve & Apply or Reject.'; }
+    } catch (err) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Proposal failed: ' + err.message; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function rejectProposal() {
+    pendingProposal = null;
+    renderProposalPreview(null);
+    const statusEl = el('aiAuthorStatusOutput');
+    if (statusEl) {
+      statusEl.style.color = '#8b949e';
+      statusEl.textContent = 'Proposal rejected. Your project was not modified.';
+    }
+  }
+
+  function approveAndApplyProposal() {
+    const statusEl = el('aiAuthorStatusOutput');
+    if (!pendingProposal || !pendingProposal.plan) {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'No pending proposal to apply.'; }
+      return;
+    }
+    if (!window.EngineBridge || typeof window.EngineBridge.applyAIPlan !== 'function') {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Go/WASM EngineBridge is not available.'; }
+      return;
+    }
+    const res = window.EngineBridge.applyAIPlan(pendingProposal.plan, pendingProposal.baseRevision, true);
+    if (!res || res.error || res.success === false) {
+      if (statusEl) {
+        statusEl.style.color = '#f85149';
+        statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error');
+      }
+      return;
+    }
+    if (res.snapshot && window.AppCoordinator && typeof window.AppCoordinator.syncFromGoSnapshot === 'function') {
+      window.AppCoordinator.syncFromGoSnapshot(res.snapshot);
+    }
+    if (typeof window.triggerRender === 'function') {
+      window.triggerRender();
+    }
+    if (window.HistoryManager && typeof window.HistoryManager.updateUI === 'function') {
+      window.HistoryManager.updateUI();
+    }
+    const count = (res.result && res.result.appliedActions) || 0;
+    pendingProposal = null;
+    renderProposalPreview(null);
+    if (statusEl) {
+      statusEl.style.color = '#3fb950';
+      statusEl.textContent = `✅ Applied ${count} action(s) atomically (rev ${res.revision}). Use Undo (Ctrl+Z) to revert or Redo (Ctrl+Y) to reapply.`;
+    }
+    if (typeof window.showStudioToast === 'function') {
+      window.showStudioToast(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
+    }
+  }
+
   function openModal() {
     const modal = el('aiAssistantModal');
     if (!modal) return;
     modal.style.display = 'flex';
+    updateSelectionSummaryBar();
     loadConfig();
   }
 
@@ -252,13 +435,20 @@
     const closeBtn = el('btnAiModalClose');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
 
-    ['guidance', 'settings', 'validator'].forEach((t) => {
+    ['author', 'guidance', 'settings', 'validator'].forEach((t) => {
       const btn = el('aiTabBtn_' + t);
       if (btn) btn.addEventListener('click', () => switchTab(t));
     });
 
     const incChk = el('aiIncludeContextChk');
     if (incChk) incChk.addEventListener('change', renderStatusBadge);
+
+    const genBtn = el('btnAiGenerateProposal');
+    if (genBtn) genBtn.addEventListener('click', generateProposal);
+    const rejBtn = el('btnAiRejectProposal');
+    if (rejBtn) rejBtn.addEventListener('click', rejectProposal);
+    const appBtn = el('btnAiApproveApply');
+    if (appBtn) appBtn.addEventListener('click', approveAndApplyProposal);
 
     const askBtn = el('btnAiAskGuidance');
     if (askBtn) askBtn.addEventListener('click', askGuidance);
@@ -272,14 +462,16 @@
     const valBtn = el('btnAiValidatePlan');
     if (valBtn) valBtn.addEventListener('click', validatePlanPreview);
 
-    switchTab('guidance');
+    switchTab('author');
   }
 
   window.AIAssistant = {
     open: openModal,
     close: closeModal,
     refreshConfig: loadConfig,
-    switchTab: switchTab
+    switchTab: switchTab,
+    rejectProposal: rejectProposal,
+    getPendingProposal: () => pendingProposal
   };
 
   if (document.readyState === 'loading') {

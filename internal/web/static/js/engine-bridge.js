@@ -1746,6 +1746,29 @@
       return null;
     },
 
+    // Stage 21-M2: Authoritative Go scene revision & atomic AI plan execution
+    getSceneRevision() {
+      if (this.isReady()) {
+        const res = this.dispatch('Scene.GetRevision', {});
+        if (res && typeof res.revision === 'number') return res.revision;
+      }
+      return -1;
+    },
+
+    applyAIPlan(planObj, expectedRevision, approved) {
+      if (!this.isReady()) {
+        return { success: false, error: 'Go/WASM engine is not ready' };
+      }
+      if (!approved) {
+        return { success: false, error: 'Explicit user approval is required before applying an AI plan' };
+      }
+      return this.dispatch('AI.ApplyPlan', {
+        plan: planObj,
+        expectedRevision: typeof expectedRevision === 'number' ? expectedRevision : -1,
+        approved: true
+      });
+    },
+
     moveGroup(groupId, dx, dy) {
       if (this.isReady() && groupId) {
         const res = this.dispatch('Group.Move', {

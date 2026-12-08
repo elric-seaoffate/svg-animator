@@ -36,9 +36,15 @@ All Stage 21 milestones (M1–M3) must satisfy the following 10 owner-approved r
   - `GET/POST /api/ai/config`, `POST /api/ai/guidance` (read-only), `POST /api/ai/validate-plan` (read-only schema validation + diff preview).
   - Optional `#aiAssistantModal` providing Studio guidance, provider/privacy configuration, remote-consent controls, and M1 plan validation preview. Zero canvas mutation in M1.
 
-### Stage 21-M2 — AI-Assisted Scene Creation & Editing of Real Editable SVG Objects *(Not started until M1 accepted)*
-- Prompt → validated Go `Plan` generation, interactive editable Scene-Diff Preview modal, explicit user approval gate, and atomic undoable application through Go/WASM commands.
-- Selection-aware iterative refinement preserving `.sva`, Stage 16F widgets, and Stage 17–19 timelines.
+### Stage 21-M2 — AI-Assisted Scene Creation & Editing of Real Editable SVG Objects *(Implemented & Verified — Awaiting Owner Review)*
+- **Go Authoritative Atomic Plan Execution (`pkg/engine/scene/ai_apply.go`, `ai_apply_test.go`, `pkg/engine/protocol/commands.go`):**
+  - `Scene.ApplyAIPlan(plan, expectedRevision, approved)` enforces explicit approval, full schema validation, stale-plan revision guard (`Scene.GetRevision`), pre-plan snapshot rollback on any mid-plan error, and single-step atomic Undo/Redo via `HistoryManager`.
+  - Supports `node`, `flow` (including `$ref:<idx>` cross-references to newly created objects), `glow`, `ripple`, `lite`, `group`, `camera`, `optics`, and `canvas` operations.
+- **Proposal Generation & Offline Deterministic Builder (`internal/ai/propose.go`, `POST /api/ai/propose`):**
+  - Converts natural-language requests + optional selection-aware context into Go-validated Stage 21 `1.0.0` plans with categorized `DiffPreview` (`create`, `modify`, `animation`, `delete`), enforcing HTTP `428` remote consent.
+  - Works 100% offline via deterministic proposal generation when AI is disabled.
+- **Studio UI Workflow (`js/ai-assistant.js`, `js/engine-bridge.js`, `index.html`):**
+  - **Describe → Generate Proposal → Categorized Visual Diff Preview → Approve & Apply or Reject → Undo/Redo**.
 
 ### Stage 21-M3 — AI-Generated Editable Animated Slide Presentations & Directed Sequences *(Not started until M2 accepted)*
 - Outline/prompt → multi-slide editable Stage 19-M2 Presentation Storyboard decks with transitions, Camera Rig stops, Optical Effects, and sequenced Low-Load animations.

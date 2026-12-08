@@ -1,0 +1,345 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
+)
+
+// SelectedObjectRef describes a currently selected Studio object for selection-aware editing.
+type SelectedObjectRef struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
+// ProposalRequest asks the AI layer to produce a validated Stage 21 v1.0.0 Plan
+// without mutating the scene.
+type ProposalRequest struct {
+	Prompt                string              `json:"prompt"`
+	IncludeSceneContext   bool                `json:"includeSceneContext"`
+	SceneContextSummary   string              `json:"sceneContextSummary,omitempty"`
+	SelectedObjects       []SelectedObjectRef `json:"selectedObjects,omitempty"`
+	BaseRevision          int64               `json:"baseRevision"`
+	ExplicitRemoteConsent bool                `json:"explicitRemoteConsent"`
+}
+
+// ProposalResponse returns a Go-validated Plan and categorized DiffPreview for explicit human approval.
+type ProposalResponse struct {
+	Plan         *engineai.Plan             `json:"plan"`
+	Validation   engineai.ValidationResult  `json:"validation"`
+	Source       string                     `json:"source"` // "offline_deterministic", "local_provider", "remote_provider"
+	Model        string                     `json:"model,omitempty"`
+	BaseRevision int64                      `json:"baseRevision"`
+	ContextSent  bool                       `json:"contextSent"`
+	Applied      bool                       `json:"applied"` // Always false on proposal generation
+}
+
+const proposalSystemPrompt = `You are the Stage 21-M2 Scene Authoring Planner for SVG Animator Studio.
+Return ONLY a single valid JSON object conforming strictly to schemaVersion "1.0.0" and mode "proposal".
+Do NOT include markdown fences, commentary, or extra JSON fields.
+Allowed action types:
+- node.create, node.update, node.delete
+- flow.create, flow.update, flow.delete
+- glow.create, glow.update, glow.delete
+- ripple.create, ripple.update, ripple.delete
+- lite.create, lite.update, lite.delete
+- group.create, group.update, group.delete
+- camera.update, optics.update, canvas.update
+Schema:
+{
+  "schemaVersion": "1.0.0",
+  "mode": "proposal",
+  "summary": "Short human-readable summary",
+  "actions": [
+    {"type": "node.create", "description": "Add Gateway", "params": {"shape": "rounded", "text": "Gateway", "x": 25, "y": 50, "width": 160, "height": 72, "fill": "#1e293b", "stroke": "#38bdf8"}},
+    {"type": "flow.create", "description": "Connect nodes", "params": {"from": "$ref:0", "to": "$ref:1", "color": "#38bdf8", "speed": 2.0}}
+  ]
+}
+Use $ref:<actionIndex> to reference an object created by an earlier action in the same plan. Never include scripts, HTML, event handlers, or shell commands.`
+
+// ProposePlan queries the configured OpenAI-compatible provider, extracts JSON,
+// and validates it strictly through pkg/engine/ai.ParseAndValidatePlan.
+func (p *OpenAICompatibleProvider) ProposePlan(ctx context.Context, req ProposalRequest) (ProposalResponse, error) {
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		return ProposalResponse{}, fmt.Errorf("prompt is required")
+	}
+	if len(prompt) > MaxQuestionLength {
+		return ProposalResponse{}, fmt.Errorf("prompt exceeds maximum length of %d characters", MaxQuestionLength)
+	}
+	if err := ValidateEndpointURL(p.Config.EndpointURL); err != nil {
+		return ProposalResponse{}, err
+	}
+
+	isRemote := IsRemoteEndpoint(p.Config.EndpointURL)
+	hasContext := (req.IncludeSceneContext && strings.TrimSpace(req.SceneContextSummary) != "") || len(req.SelectedObjects) > 0
+	contextSent := false
+
+	var userParts []string
+	if hasContext {
+		if isRemote && (!p.Config.RemoteConsentGranted || !req.ExplicitRemoteConsent) {
+			return ProposalResponse{}, ErrRemoteConsentRequired
+		}
+		if strings.TrimSpace(req.SceneContextSummary) != "" {
+			ctxStr := strings.TrimSpace(req.SceneContextSummary)
+			if len(ctxStr) > MaxContextSummaryLen {
+				ctxStr = ctxStr[:MaxContextSummaryLen]
+			}
+			userParts = append(userParts, "Current scene summary:\n"+ctxStr)
+		}
+		if len(req.SelectedObjects) > 0 {
+			selBytes, _ := json.Marshal(req.SelectedObjects)
+			userParts = append(userParts, "Currently selected objects:\n"+string(selBytes))
+		}
+		contextSent = true
+	}
+	userParts = append(userParts, "User request:\n"+prompt)
+
+	modelName := strings.TrimSpace(p.Config.Model)
+	if modelName == "" {
+		modelName = "llama3.2"
+	}
+
+	payload := map[string]any{
+		"model": modelName,
+		"messages": []map[string]string{
+			{"role": "system", "content": proposalSystemPrompt},
+			{"role": "user", "content": strings.Join(userParts, "\n\n")},
+		},
+		"temperature": 0.2,
+		"max_tokens":  1500,
+	}
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return ProposalResponse{}, err
+	}
+
+	endpoint := strings.TrimRight(p.Config.EndpointURL, "/") + "/chat/completions"
+	timeout := time.Duration(p.Config.TimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = DefaultTimeoutSec * time.Second
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return ProposalResponse{}, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(p.APIKey) != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(p.APIKey))
+	}
+
+	client := p.Client
+	if client == nil {
+		client = &http.Client{Timeout: timeout}
+	}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return ProposalResponse{}, fmt.Errorf("AI proposal request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	limited := io.LimitReader(resp.Body, MaxProviderRespBytes+1)
+	rawResp, err := io.ReadAll(limited)
+	if err != nil {
+		return ProposalResponse{}, fmt.Errorf("reading AI proposal response: %w", err)
+	}
+	if len(rawResp) > MaxProviderRespBytes {
+		return ProposalResponse{}, fmt.Errorf("AI provider response exceeded %d bytes safety limit", MaxProviderRespBytes)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ProposalResponse{}, fmt.Errorf("AI provider returned HTTP %d", resp.StatusCode)
+	}
+
+	var parsed struct {
+		Model   string `json:"model"`
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(rawResp, &parsed); err != nil {
+		return ProposalResponse{}, fmt.Errorf("malformed JSON from AI provider: %w", err)
+	}
+	if len(parsed.Choices) == 0 || strings.TrimSpace(parsed.Choices[0].Message.Content) == "" {
+		return ProposalResponse{}, fmt.Errorf("AI provider returned an empty proposal")
+	}
+
+	jsonCandidate := extractJSONPayload(parsed.Choices[0].Message.Content)
+	plan, valRes, valErr := engineai.ParseAndValidatePlan([]byte(jsonCandidate))
+	if valErr != nil || !valRes.Valid {
+		return ProposalResponse{
+			Plan:         plan,
+			Validation:   valRes,
+			BaseRevision: req.BaseRevision,
+			ContextSent:  contextSent,
+			Applied:      false,
+		}, fmt.Errorf("AI provider returned an invalid or unsafe plan: %v", valErr)
+	}
+
+	src := "local_provider"
+	if isRemote {
+		src = "remote_provider"
+	}
+	usedModel := parsed.Model
+	if usedModel == "" {
+		usedModel = modelName
+	}
+	return ProposalResponse{
+		Plan:         plan,
+		Validation:   valRes,
+		Source:       src,
+		Model:        usedModel,
+		BaseRevision: req.BaseRevision,
+		ContextSent:  contextSent,
+		Applied:      false,
+	}, nil
+}
+
+// OfflineProposePlan builds a deterministic, Go-validated Stage 21 v1.0.0 proposal
+// completely offline when AI is disabled/unconfigured, supporting both new diagram
+// creation and selection-aware editing of existing nodes and groups.
+func OfflineProposePlan(req ProposalRequest) ProposalResponse {
+	q := strings.ToLower(strings.TrimSpace(req.Prompt))
+	var actions []engineai.Action
+	summary := "Offline deterministic scene proposal"
+
+	// 1. Selection-aware editing if user selected objects
+	if len(req.SelectedObjects) > 0 && (strings.Contains(q, "select") || strings.Contains(q, "highlight") || strings.Contains(q, "pulse") || strings.Contains(q, "rename") || strings.Contains(q, "color") || strings.Contains(q, "colour") || strings.Contains(q, "delete") || strings.Contains(q, "remove") || strings.Contains(q, "move")) {
+		summary = fmt.Sprintf("Edit %d selected object(s) based on request", len(req.SelectedObjects))
+		for _, sel := range req.SelectedObjects {
+			switch strings.ToLower(sel.Type) {
+			case "group":
+				if strings.Contains(q, "delete") || strings.Contains(q, "remove") {
+					actions = append(actions, engineai.Action{
+						Type:        engineai.ActionGroupDelete,
+						Target:      sel.ID,
+						Description: fmt.Sprintf("Delete selected group %s", sel.ID),
+						Params:      map[string]any{"deleteMembers": false},
+					})
+				} else {
+					params := map[string]any{}
+					if strings.Contains(q, "move") {
+						params["deltaX"] = float64(5)
+						params["deltaY"] = float64(0)
+					} else {
+						params["name"] = "Highlighted Group"
+					}
+					actions = append(actions, engineai.Action{
+						Type:        engineai.ActionGroupUpdate,
+						Target:      sel.ID,
+						Description: fmt.Sprintf("Update selected group %s", sel.ID),
+						Params:      params,
+					})
+				}
+			default: // node
+				if strings.Contains(q, "delete") || strings.Contains(q, "remove") {
+					actions = append(actions, engineai.Action{
+						Type:        engineai.ActionNodeDelete,
+						Target:      sel.ID,
+						Description: fmt.Sprintf("Delete selected node %s", sel.ID),
+					})
+				} else {
+					params := map[string]any{"stroke": "#22c55e"}
+					if strings.Contains(q, "pulse") || strings.Contains(q, "animate") || strings.Contains(q, "highlight") {
+						params["animation"] = "pulse-border"
+						params["animDur"] = float64(2.0)
+					}
+					if strings.Contains(q, "red") || strings.Contains(q, "alert") {
+						params["stroke"] = "#f85149"
+						params["fill"] = "#3b1219"
+					} else if strings.Contains(q, "blue") {
+						params["stroke"] = "#38bdf8"
+						params["fill"] = "#0f172a"
+					}
+					actions = append(actions, engineai.Action{
+						Type:        engineai.ActionNodeUpdate,
+						Target:      sel.ID,
+						Description: fmt.Sprintf("Update selected node %s styling & animation", sel.ID),
+						Params:      params,
+					})
+				}
+			}
+		}
+	}
+
+	// 2. Network / Architecture / Flow creation
+	if len(actions) == 0 && (strings.Contains(q, "network") || strings.Contains(q, "flow") || strings.Contains(q, "diagram") || strings.Contains(q, "server") || strings.Contains(q, "architecture")) {
+		summary = "Create 3-node animated network diagram with data flows and pulse indicator"
+		actions = []engineai.Action{
+			{Type: engineai.ActionNodeCreate, Description: "Create Client node", Params: map[string]any{"shape": "rounded", "text": "Client", "x": float64(20), "y": float64(50), "width": float64(150), "height": float64(68), "fill": "#0f172a", "stroke": "#38bdf8"}},
+			{Type: engineai.ActionNodeCreate, Description: "Create API Gateway node", Params: map[string]any{"shape": "rounded", "text": "API Gateway", "x": float64(50), "y": float64(50), "width": float64(170), "height": float64(68), "fill": "#1e293b", "stroke": "#a855f7", "animation": "pulse-border"}},
+			{Type: engineai.ActionNodeCreate, Description: "Create Database node", Params: map[string]any{"shape": "cylinder", "text": "Database", "x": float64(80), "y": float64(50), "width": float64(150), "height": float64(72), "fill": "#0f172a", "stroke": "#22c55e"}},
+			{Type: engineai.ActionFlowCreate, Description: "Add animated flow Client -> API Gateway", Params: map[string]any{"from": "$ref:0", "to": "$ref:1", "color": "#38bdf8", "speed": float64(2.0)}},
+			{Type: engineai.ActionFlowCreate, Description: "Add animated flow API Gateway -> Database", Params: map[string]any{"from": "$ref:1", "to": "$ref:2", "color": "#22c55e", "speed": float64(2.2)}},
+		}
+	}
+
+	// 3. Camera / Zoom / Animation enhancement
+	if strings.Contains(q, "zoom") || strings.Contains(q, "camera") || strings.Contains(q, "ken burns") {
+		if len(actions) == 0 {
+			summary = "Add smooth Ken Burns camera zoom animation"
+		}
+		actions = append(actions, engineai.Action{
+			Type:        engineai.ActionCameraUpdate,
+			Description: "Enable smooth Ken Burns zoom (1.0x -> 1.2x over 6s)",
+			Params:      map[string]any{"motion": "ken-burns", "startZoom": float64(1.0), "endZoom": float64(1.2), "camDuration": float64(6.0), "camLoop": "once"},
+		})
+	}
+
+	// 4. Default fallback: create an animated callout node + pulse
+	if len(actions) == 0 {
+		summary = "Create an editable animated callout node with low-load pulse effect"
+		actions = []engineai.Action{
+			{Type: engineai.ActionNodeCreate, Description: "Create editable Callout node", Params: map[string]any{"shape": "rounded", "text": "Key Highlight", "x": float64(50), "y": float64(50), "width": float64(180), "height": float64(72), "fill": "#1e293b", "stroke": "#38bdf8", "animation": "pulse-border"}},
+			{Type: engineai.ActionLiteCreate, Description: "Add low-load pulse accent", Params: map[string]any{"kind": "pulse", "x": float64(50), "y": float64(50), "color": "#38bdf8", "speed": float64(2.0)}},
+		}
+	}
+
+	plan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       summary,
+		Actions:       actions,
+	}
+	valRes := engineai.ValidatePlan(plan)
+	return ProposalResponse{
+		Plan:         plan,
+		Validation:   valRes,
+		Source:       "offline_deterministic",
+		BaseRevision: req.BaseRevision,
+		ContextSent:  false,
+		Applied:      false,
+	}
+}
+
+func extractJSONPayload(content string) string {
+	s := strings.TrimSpace(content)
+	if strings.HasPrefix(s, "```") {
+		if idx := strings.Index(s, "\n"); idx != -1 {
+			s = s[idx+1:]
+		}
+		if end := strings.LastIndex(s, "```"); end != -1 {
+			s = s[:end]
+		}
+	}
+	s = strings.TrimSpace(s)
+	start := strings.Index(s, "{")
+	end := strings.LastIndex(s, "}")
+	if start >= 0 && end > start {
+		return s[start : end+1]
+	}
+	return s
+}

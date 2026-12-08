@@ -14440,6 +14440,64 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 106 PASS: Stage 19-M2 Presentation Storyboard & Production Workflow verified.');
 
+  // =========================================================================
+  // Scenario 107: Stage 21-M2 AI-Assisted Scene Creation, Atomic Apply,
+  // Stale-Plan Rejection, Selection-Aware Edit, Undo/Redo & .sva Round-Trip
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 107: Stage 21-M2 AI-Assisted Scene Creation & Atomic Undo/Redo...');
+  {
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+
+    const baseNode = window.DiagramNodes.createNode({ shape: 'rounded', x: 20, y: 50, text: 'Edge Router', width: 150, height: 68 });
+    window.EngineBridge.dispatch('History.Record', {});
+    const baseRev = window.EngineBridge.getSceneRevision();
+    assert.ok(baseRev > 0, 'S21M2-01: Go scene revision must be positive');
+
+    const m2Plan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Add Backend node, animated flow, update selected Edge Router, add pulse & zoom',
+      actions: [
+        { type: 'node.create', description: 'Create Backend node', params: { shape: 'rounded', text: 'Backend API', x: 75, y: 50, width: 160, height: 68, fill: '#0f172a', stroke: '#22c55e' } },
+        { type: 'flow.create', description: 'Connect Edge Router to Backend', params: { from: String(baseNode.id), to: '$ref:0', color: '#38bdf8', speed: 1.8 } },
+        { type: 'node.update', target: String(baseNode.id), description: 'Highlight selected Edge Router', params: { text: 'Edge Router (Active)', animation: 'pulse-border' } },
+        { type: 'lite.create', description: 'Add pulse effect', params: { kind: 'pulse', x: 75, y: 50, color: '#22c55e', speed: 2.0 } },
+        { type: 'camera.update', description: 'Add Ken Burns zoom', params: { motion: 'ken-burns', startZoom: 1.0, endZoom: 1.2, camDuration: 5.0 } }
+      ]
+    };
+
+    // 1. Unapproved apply must be rejected
+    const unapp = window.EngineBridge.applyAIPlan(m2Plan, baseRev, false);
+    assert.strictEqual(unapp.success, false, 'S21M2-02: Unapproved AI plan must be rejected');
+
+    // 2. Stale revision must be rejected without modifying scene
+    const staleRes = window.EngineBridge.applyAIPlan(m2Plan, baseRev - 1, true);
+    assert.ok(!staleRes || staleRes.error || staleRes.success === false, 'S21M2-03: Stale AI plan must be rejected');
+
+    // 3. Approved apply succeeds atomically
+    const appRes = window.EngineBridge.applyAIPlan(m2Plan, baseRev, true);
+    assert.ok(appRes && appRes.result && appRes.result.applied === true && appRes.result.appliedActions === 5, 'S21M2-04: Approved AI plan applied atomically');
+    assert.strictEqual(appRes.snapshot.nodes.length, 2, 'S21M2-04b: 2 nodes present after apply');
+    assert.strictEqual(appRes.snapshot.flows.length, 1, 'S21M2-04c: 1 flow present after apply');
+    assert.strictEqual(appRes.snapshot.liteEffects.length, 1, 'S21M2-04d: 1 lite effect present after apply');
+
+    // 4. Single Undo restores exact pre-plan state; single Redo reapplies exact plan
+    const undoRes = window.EngineBridge.dispatch('History.Undo', {});
+    assert.ok(undoRes && undoRes.snapshot && undoRes.snapshot.nodes.length === 1 && undoRes.snapshot.flows.length === 0, 'S21M2-05: Single Undo restores prior scene');
+    const redoRes = window.EngineBridge.dispatch('History.Redo', {});
+    assert.ok(redoRes && redoRes.snapshot && redoRes.snapshot.nodes.length === 2 && redoRes.snapshot.flows.length === 1, 'S21M2-06: Single Redo reapplies exact approved plan');
+
+    // 5. .sva encode/decode round-trip preserves AI-created objects
+    const svaEnc = window.EngineBridge.encodeSVA('Stage21M2Test', JSON.stringify(redoRes.snapshot));
+    assert.ok(svaEnc && svaEnc.success && svaEnc.dataB64, 'S21M2-07a: .sva encode succeeded');
+    const svaDec = window.EngineBridge.decodeSVA(svaEnc.dataB64);
+    assert.ok(svaDec && svaDec.success && svaDec.state && svaDec.state.nodes.length === 2, 'S21M2-07b: .sva decode preserved AI-created objects');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 107 PASS: Stage 21-M2 AI-Assisted Scene Creation, Atomic Undo/Redo & .sva Compatibility verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

@@ -117,6 +117,7 @@ type Action struct {
 type DiffPreviewItem struct {
 	Index       int        `json:"index"`
 	Type        ActionType `json:"type"`
+	Category    string     `json:"category"` // "create", "modify", "delete", "animation"
 	Target      string     `json:"target,omitempty"`
 	Summary     string     `json:"summary"`
 	Destructive bool       `json:"destructive"`
@@ -269,6 +270,7 @@ func ValidatePlan(plan *Plan) ValidationResult {
 		res.DiffPreview = append(res.DiffPreview, DiffPreviewItem{
 			Index:       i,
 			Type:        act.Type,
+			Category:    categorizeAction(act.Type),
 			Target:      act.Target,
 			Summary:     summary,
 			Destructive: strings.HasSuffix(string(act.Type), ".delete"),
@@ -277,6 +279,23 @@ func ValidatePlan(plan *Plan) ValidationResult {
 
 	res.Valid = len(res.Errors) == 0
 	return res
+}
+
+func categorizeAction(t ActionType) string {
+	s := string(t)
+	if strings.HasSuffix(s, ".delete") {
+		return "delete"
+	}
+	if t == ActionCameraUpdate || t == ActionOpticsUpdate || strings.HasPrefix(s, "lite.") || strings.HasPrefix(s, "glow.") || strings.HasPrefix(s, "ripple.") {
+		if strings.HasSuffix(s, ".create") {
+			return "animation"
+		}
+		return "animation"
+	}
+	if strings.HasSuffix(s, ".create") || strings.HasSuffix(s, ".add") {
+		return "create"
+	}
+	return "modify"
 }
 
 func requiresTarget(t ActionType) bool {

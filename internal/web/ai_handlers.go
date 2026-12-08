@@ -194,6 +194,69 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		_ = json.NewEncoder(w).Encode(resp)
 	})
 
+	// Stage 21-M2: Generate a Go-validated AI scene proposal (read-only; never mutates canvas until approved)
+	mux.HandleFunc("/api/ai/propose", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) {
+			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+		var req appai.ProposalRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeDecodeError(w, err)
+			return
+		}
+		if strings.TrimSpace(req.Prompt) == "" {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "prompt is required"})
+			return
+		}
+
+		aiConfigMu.RLock()
+		pcfg := appai.LoadConfig(configDir)
+		aiConfigMu.RUnlock()
+
+		// Offline-first deterministic proposal when AI is disabled or unconfigured
+		if !pcfg.Enabled || pcfg.ProviderType == appai.ProviderDisabled {
+			resp := appai.OfflineProposePlan(req)
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
+
+		apiKey, _ := credStore.GetAPIKey()
+		provider := &appai.OpenAICompatibleProvider{
+			Config: pcfg,
+			APIKey: apiKey,
+		}
+		resp, err := provider.ProposePlan(r.Context(), req)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			if errors.Is(err, appai.ErrRemoteConsentRequired) {
+				w.WriteHeader(http.StatusPreconditionRequired)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error":           err.Error(),
+					"consentRequired": true,
+				})
+				return
+			}
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error":      err.Error(),
+				"validation": resp.Validation,
+				"applied":    false,
+			})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(resp)
+	})
+
 	// Stage 21-M1 Read-Only Plan Validator & Scene-Diff Preview endpoint (no canvas mutation in M1)
 	mux.HandleFunc("/api/ai/validate-plan", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

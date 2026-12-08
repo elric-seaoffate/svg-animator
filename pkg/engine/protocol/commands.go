@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
@@ -4806,6 +4807,34 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		}
 		eval := activeScene.EvaluatePresentationAtTime(req.Time, req.CanvasW, req.CanvasH)
 		return json.Marshal(eval)
+
+	case "Scene.GetRevision":
+		return json.Marshal(map[string]any{
+			"revision": activeScene.Revision(),
+		})
+
+	case "AI.ApplyPlan":
+		var req struct {
+			Plan             json.RawMessage `json:"plan"`
+			ExpectedRevision int64           `json:"expectedRevision"`
+			Approved         bool            `json:"approved"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding AI.ApplyPlan: %w", err)
+		}
+		plan, _, err := engineai.ParseAndValidatePlan(req.Plan)
+		if err != nil {
+			return nil, fmt.Errorf("AI.ApplyPlan validation failed: %w", err)
+		}
+		res, err := activeScene.ApplyAIPlan(plan, req.ExpectedRevision, req.Approved)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"result":   res,
+			"snapshot": activeScene.GetSnapshot(),
+			"revision": activeScene.Revision(),
+		})
 
 	default:
 		return nil, errors.New("unknown engine command: " + command)

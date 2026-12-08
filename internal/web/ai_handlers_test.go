@@ -77,4 +77,28 @@ func TestStage21M1AIEndpointsOfflineConsentAndValidator(t *testing.T) {
 	if recValBad.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected HTTP 422 for malicious plan, got %d (%s)", recValBad.Code, recValBad.Body.String())
 	}
+
+	// 5. Stage 21-M2 POST /api/ai/propose offline deterministic proposal & remote consent block
+	recPropBlock := httptest.NewRecorder()
+	propBlockBody := `{"prompt":"Highlight selected node","selectedObjects":[{"type":"node","id":"node-1"}],"baseRevision":1,"explicitRemoteConsent":false}`
+	mux.ServeHTTP(recPropBlock, httptest.NewRequest(http.MethodPost, "/api/ai/propose", bytes.NewBufferString(propBlockBody)))
+	if recPropBlock.Code != http.StatusPreconditionRequired {
+		t.Fatalf("expected HTTP 428 on remote /api/ai/propose without consent, got %d (%s)", recPropBlock.Code, recPropBlock.Body.String())
+	}
+
+	// Disable AI -> verify 100% offline deterministic proposal works with categorized DiffPreview
+	recOffCfg := httptest.NewRecorder()
+	mux.ServeHTTP(recOffCfg, httptest.NewRequest(http.MethodPost, "/api/ai/config", bytes.NewBufferString(`{"enabled":false,"providerType":"disabled"}`)))
+	recPropOff := httptest.NewRecorder()
+	mux.ServeHTTP(recPropOff, httptest.NewRequest(http.MethodPost, "/api/ai/propose", bytes.NewBufferString(`{"prompt":"Create a network diagram with zoom","baseRevision":3}`)))
+	if recPropOff.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200 for offline proposal, got %d (%s)", recPropOff.Code, recPropOff.Body.String())
+	}
+	var propResp map[string]any
+	if err := json.Unmarshal(recPropOff.Body.Bytes(), &propResp); err != nil {
+		t.Fatal(err)
+	}
+	if propResp["source"] != "offline_deterministic" || propResp["applied"] != false {
+		t.Fatalf("unexpected offline proposal response: %+v", propResp)
+	}
 }
