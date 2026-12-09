@@ -300,9 +300,14 @@ type Node struct {
 	Subtext     string   `json:"subtext,omitempty"`
 	X           float64  `json:"x"`
 	Y           float64  `json:"y"`
-	Width       float64  `json:"width"`
-	Height      float64  `json:"height"`
-	Rotation    float64  `json:"rotation,omitempty"` // Rotation in degrees (-360..360)
+	Width         float64                 `json:"width"`
+	Height        float64                 `json:"height"`
+	Rotation      float64                 `json:"rotation,omitempty"` // Rotation in degrees (-360..360)
+	ScaleX        float64                 `json:"scaleX,omitempty"`   // Optional X scale multiplier (0 or 1 = 1.0)
+	ScaleY        float64                 `json:"scaleY,omitempty"`   // Optional Y scale multiplier (0 or 1 = 1.0)
+	Primitive     *geometry.PrimitiveSpec `json:"primitive,omitempty"`
+	ClipTargetID  string                  `json:"clipTargetId,omitempty"`
+	MaskTargetID  string                  `json:"maskTargetId,omitempty"`
 	Fill        string   `json:"fill,omitempty"`
 	FillColor   string   `json:"fillColor,omitempty"` // Legacy JS alias
 	FillOpacity float64  `json:"fillOpacity,omitempty"`
@@ -671,6 +676,8 @@ type LiteEffect struct {
 	Opacity             float64          `json:"opacity"`
 	StrokeWidth         float64          `json:"strokeWidth,omitempty"`
 	Segments            int              `json:"segments,omitempty"`     // Perimeter Tracer: 1..16
+	Sides               int              `json:"sides,omitempty"`        // Perimeter Tracer polygon sides (3..64, Stage 22)
+	PathD               string           `json:"pathD,omitempty"`        // Perimeter Tracer custom SVG path (Stage 22)
 	Rings               int              `json:"rings,omitempty"`        // Radar Ping Lite: 1..6
 	LineGapRatio        string           `json:"lineGapRatio,omitempty"` // Perimeter Tracer: e.g. "1:3"
 	SegmentStyle        string           `json:"segmentStyle,omitempty"` // "solid" | "rounded" | "dashed"

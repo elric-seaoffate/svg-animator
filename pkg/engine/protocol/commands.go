@@ -4836,6 +4836,130 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			"revision": activeScene.Revision(),
 		})
 
+	case "Primitive.Describe":
+		var req struct {
+			Primitive geometry.PrimitiveSpec `json:"primitive"`
+			Width     float64                `json:"width"`
+			Height    float64                `json:"height"`
+			Text      string                 `json:"text,omitempty"`
+			Subtext   string                 `json:"subtext,omitempty"`
+			FontSize  float64                `json:"fontSize,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Describe: %w", err)
+		}
+		desc, err := geometry.DescribePrimitive(req.Primitive, req.Width, req.Height, req.Text, req.Subtext, req.FontSize)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(desc)
+
+	case "Primitive.Create":
+		var req struct {
+			Node scene.Node `json:"node"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Create: %w", err)
+		}
+		if req.Node.Primitive == nil {
+			return nil, errors.New("Primitive.Create requires node.primitive specification")
+		}
+		if err := geometry.ValidatePrimitiveSpec(*req.Node.Primitive); err != nil {
+			return nil, err
+		}
+		if req.Node.Shape == "" {
+			req.Node.Shape = "primitive:" + req.Node.Primitive.Kind
+		}
+		created := activeScene.CreateNode(req.Node, nil, false)
+		activeScene.RecordHistory()
+		return json.Marshal(map[string]any{
+			"node":     created,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.Update":
+		var req struct {
+			ID        scene.StringID          `json:"id"`
+			Primitive *geometry.PrimitiveSpec `json:"primitive,omitempty"`
+			Width     *float64                `json:"width,omitempty"`
+			Height    *float64                `json:"height,omitempty"`
+			Fill      *string                 `json:"fill,omitempty"`
+			Stroke    *string                 `json:"stroke,omitempty"`
+			Rotation  *float64                `json:"rotation,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Update: %w", err)
+		}
+		existing := activeScene.GetNode(req.ID)
+		if existing == nil {
+			return nil, fmt.Errorf("primitive node %q not found", req.ID)
+		}
+		updated := *existing
+		if req.Primitive != nil {
+			if err := geometry.ValidatePrimitiveSpec(*req.Primitive); err != nil {
+				return nil, err
+			}
+			pr := *req.Primitive
+			updated.Primitive = &pr
+			updated.Shape = "primitive:" + pr.Kind
+		}
+		if req.Width != nil && *req.Width > 0 {
+			updated.Width = *req.Width
+		}
+		if req.Height != nil && *req.Height > 0 {
+			updated.Height = *req.Height
+		}
+		if req.Fill != nil {
+			updated.Fill = *req.Fill
+			updated.FillColor = *req.Fill
+		}
+		if req.Stroke != nil {
+			updated.Stroke = *req.Stroke
+			updated.StrokeColor = *req.Stroke
+		}
+		if req.Rotation != nil {
+			updated.Rotation = *req.Rotation
+		}
+		activeScene.UpdateNode(updated)
+		activeScene.RecordHistory()
+		return json.Marshal(map[string]any{
+			"node":     updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.ComposeBoolean":
+		var req struct {
+			Op         string         `json:"op"`
+			NodeAID    scene.StringID `json:"nodeAId"`
+			NodeBID    scene.StringID `json:"nodeBId"`
+			ResultName string         `json:"resultName,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.ComposeBoolean: %w", err)
+		}
+		created, err := activeScene.ComposeNodesBoolean(req.Op, req.NodeAID, req.NodeBID, req.ResultName)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"node":     created,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Scene.CompileSVG":
+		var req scene.SVGCompileOptions
+		if len(payloadJSON) > 0 {
+			_ = json.Unmarshal(payloadJSON, &req)
+		}
+		svg, err := activeScene.CompileSVG(req)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"svg":      svg,
+			"revision": activeScene.Revision(),
+		})
+
 	default:
 		return nil, errors.New("unknown engine command: " + command)
 	}

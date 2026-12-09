@@ -29,6 +29,18 @@ func DeepCopyNode(n Node) Node {
 	cp.Play = deepCopyBoolPtr(n.Play)
 	cp.Visible = deepCopyBoolPtr(n.Visible)
 	cp.Metadata = deepCopyMetadata(n.Metadata)
+	if n.Primitive != nil {
+		pr := *n.Primitive
+		if n.Primitive.Points != nil {
+			pr.Points = make([]geometry.Point, len(n.Primitive.Points))
+			copy(pr.Points, n.Primitive.Points)
+		}
+		if n.Primitive.Segments != nil {
+			pr.Segments = make([]geometry.BezierSegment, len(n.Primitive.Segments))
+			copy(pr.Segments, n.Primitive.Segments)
+		}
+		cp.Primitive = &pr
+	}
 	return cp
 }
 
