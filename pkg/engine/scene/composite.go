@@ -15,27 +15,51 @@ type ComponentDepRef struct {
 	Version     string `json:"version,omitempty"`
 }
 
-// CompositeDef represents a reusable composite/component definition authored from a group or selection.
+// ComponentSlotBinding maps a component-level exposed parameter to a named internal slot's structural or visual property.
+type ComponentSlotBinding struct {
+	Slot     string `json:"slot"`     // Named slot in Group.Slots (e.g. "outer-body", "inner-gauge", "label", "outer-tracer", "glow-effect") or "component" for whole-component width/height
+	Property string `json:"property"` // "sides","width","height","fill","stroke","color","text","value","speed","play","visible","opacity"
+}
+
+// ComponentParamDef defines a typed, constrained parameter exposed on a Level-3 Component Definition (zero executable expressions).
+type ComponentParamDef struct {
+	Name        string                 `json:"name"`
+	Type        string                 `json:"type"` // "string","number","integer","boolean","color","enum"
+	Default     any                    `json:"default,omitempty"`
+	Min         *float64               `json:"min,omitempty"`
+	Max         *float64               `json:"max,omitempty"`
+	Options     []string               `json:"options,omitempty"`
+	Description string                 `json:"description,omitempty"`
+	Bindings    []ComponentSlotBinding `json:"bindings,omitempty"`
+}
+
+// CompositeDef represents a reusable composite/component definition authored from a group or assembly.
 type CompositeDef struct {
-	ID           StringID               `json:"id"`                    // Project-local ID (e.g. "comp-1")
-	ComponentID  string                 `json:"componentId,omitempty"` // Stable logical library identity (e.g. "cmp-gauge-a1b2c3d4")
-	Version      string                 `json:"version,omitempty"`     // Semantic version (e.g. "1.0.0")
-	Name         string                 `json:"name"`                  // e.g. "cpuwindow"
-	Description  string                 `json:"description,omitempty"`
-	Category     string                 `json:"category,omitempty"`
-	Tags         []string               `json:"tags,omitempty"`
-	ThumbnailSVG string                 `json:"thumbnailSvg,omitempty"`
-	ContentHash  string                 `json:"contentHash,omitempty"`
-	CreatedAt    string                 `json:"createdAt,omitempty"`
-	UpdatedAt    string                 `json:"updatedAt,omitempty"`
-	WidthPct     float64                `json:"widthPct"`
-	HeightPct    float64                `json:"heightPct"`
-	CenterXPct   float64                `json:"centerXPct"`
-	CenterYPct   float64                `json:"centerYPct"`
-	Payload      ClipboardPayload       `json:"payload"`                // Canonical member objects & group snapshot
-	Mappings     []GroupPropertyMapping `json:"mappings,omitempty"`     // Canonical semantic property mappings
-	Parameters   []WidgetParameter      `json:"parameters,omitempty"`   // Explicitly exposed visual parameters
-	Dependencies []ComponentDepRef      `json:"dependencies,omitempty"` // Direct nested child component dependencies
+	ID                  StringID               `json:"id"`                    // Project-local ID (e.g. "comp-1")
+	ComponentID         string                 `json:"componentId,omitempty"` // Stable logical library identity (e.g. "cmp-gauge-a1b2c3d4")
+	Namespace           string                 `json:"namespace,omitempty"`   // Optional logical namespace (e.g. "network", "scifi")
+	QualifiedName       string                 `json:"qualifiedName,omitempty"` // Canonical skill-discoverable name (e.g. "network.hex-status-gauge")
+	Version             string                 `json:"version,omitempty"`     // Semantic version (e.g. "1.0.0")
+	Name                string                 `json:"name"`                  // e.g. "cpuwindow"
+	Description         string                 `json:"description,omitempty"`
+	Category            string                 `json:"category,omitempty"`
+	Tags                []string               `json:"tags,omitempty"`
+	ThumbnailSVG        string                 `json:"thumbnailSvg,omitempty"`
+	ContentHash         string                 `json:"contentHash,omitempty"`
+	CreatedAt           string                 `json:"createdAt,omitempty"`
+	UpdatedAt           string                 `json:"updatedAt,omitempty"`
+	WidthPct            float64                `json:"widthPct"`
+	HeightPct           float64                `json:"heightPct"`
+	CenterXPct          float64                `json:"centerXPct"`
+	CenterYPct          float64                `json:"centerYPct"`
+	BaseWidthPx         float64                `json:"baseWidthPx,omitempty"`
+	BaseHeightPx        float64                `json:"baseHeightPx,omitempty"`
+	Payload             ClipboardPayload       `json:"payload"`                       // Canonical member objects & group snapshot
+	Mappings            []GroupPropertyMapping `json:"mappings,omitempty"`            // Canonical semantic property mappings
+	Parameters          []WidgetParameter      `json:"parameters,omitempty"`          // Explicitly exposed runtime widget parameters
+	ComponentParameters []ComponentParamDef    `json:"componentParameters,omitempty"` // Stage 22 typed parametric component parameters
+	SlotOrder           []string               `json:"slotOrder,omitempty"`           // Ordered member slot names matching Payload.Groups[0].Members
+	Dependencies        []ComponentDepRef      `json:"dependencies,omitempty"`        // Direct nested child component dependencies
 }
 
 var reTrailingInstanceNumber = regexp.MustCompile(`^(.*?)[-_ ]*(\d+)$`)

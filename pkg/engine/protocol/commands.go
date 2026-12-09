@@ -4960,6 +4960,97 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			"revision": activeScene.Revision(),
 		})
 
+	case "Assembly.Create":
+		var req struct {
+			Name    string                          `json:"name"`
+			Slots   map[string]scene.GroupMember    `json:"slots"`
+			Anchors map[string]scene.AssemblyAnchor `json:"anchors,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Assembly.Create: %w", err)
+		}
+		grp, err := activeScene.CreateAssembly(req.Name, req.Slots, req.Anchors)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.DefineParametric":
+		var req struct {
+			GroupID scene.StringID                `json:"groupId"`
+			Options scene.ParametricComponentOpts `json:"options"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.DefineParametric: %w", err)
+		}
+		def, err := activeScene.DefineParametricComponent(req.GroupID, req.Options)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"component": def,
+			"revision":  activeScene.Revision(),
+		})
+
+	case "Component.InstantiateParametric":
+		var req struct {
+			Component    string         `json:"component"`
+			InstanceName string         `json:"instanceName,omitempty"`
+			X            float64        `json:"x"`
+			Y            float64        `json:"y"`
+			Overrides    map[string]any `json:"overrides,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.InstantiateParametric: %w", err)
+		}
+		grp, err := activeScene.InstantiateParametricComponent(req.Component, req.InstanceName, req.X, req.Y, req.Overrides)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.ApplyOverrides":
+		var req struct {
+			GroupID   scene.StringID `json:"groupId"`
+			Overrides map[string]any `json:"overrides"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.ApplyOverrides: %w", err)
+		}
+		grp, err := activeScene.ApplyInstanceOverrides(req.GroupID, req.Overrides)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.UpgradeInstances":
+		var req struct {
+			Component string             `json:"component"`
+			NewDef    scene.CompositeDef `json:"newDef"`
+			Force     bool               `json:"force,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.UpgradeInstances: %w", err)
+		}
+		upgraded, rep, err := activeScene.UpgradeComponentInstances(req.Component, req.NewDef, req.Force)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"upgraded": upgraded,
+			"report":   rep,
+			"revision": activeScene.Revision(),
+		})
+
 	default:
 		return nil, errors.New("unknown engine command: " + command)
 	}
