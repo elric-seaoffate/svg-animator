@@ -593,10 +593,16 @@ func buildSkillCatalogue() map[string]SkillSpec {
 				{Name: "category", Type: ParamString, Required: false, Default: "components", Description: "Catalogue category."},
 				{Name: "baseWidthPx", Type: ParamNumber, Required: false, Default: 186.0, Min: f64(16), Max: f64(2400), Description: "Reference base width in pixels for proportional instance scaling."},
 				{Name: "baseHeightPx", Type: ParamNumber, Required: false, Default: 186.0, Min: f64(16), Max: f64(2400), Description: "Reference base height in pixels."},
-				{Name: "parameters", Type: ParamArray, Required: false, Description: "Array of typed ComponentParamDef objects binding parameters to named slots."},
+				{Name: "parameters", Type: ParamArray, Required: false, Description: "Array of typed ComponentParamDef objects: {name, type ('string'|'number'|'integer'|'boolean'|'color'|'enum'), default, min?, max?, options?: string[], description?, bindings: [{slot, property}]}. Supported binding properties: text, value, minValue, maxValue, unit, color, fill, stroke, bgColor, width, height, sides, speed, play, visible, opacity."},
 			},
 			Examples: []TaskSpec{
-				{ID: "define-hex-gauge", Name: "Define network.hex-status-gauge", Skill: "component.define", Params: map[string]any{"assembly": "hex-gauge-asm", "namespace": "network", "name": "hex-status-gauge", "version": "1.0.0"}},
+				{ID: "define-hex-gauge", Name: "Define network.hex-status-gauge", Skill: "component.define", Params: map[string]any{
+					"assembly": "hex-gauge-asm", "namespace": "network", "name": "hex-status-gauge", "version": "1.0.0",
+					"parameters": []any{
+						map[string]any{"name": "label", "type": "string", "default": "NODE-01", "bindings": []any{map[string]any{"slot": "label", "property": "text"}}},
+						map[string]any{"name": "statusState", "type": "enum", "default": "nominal", "options": []any{"nominal", "warning", "critical"}},
+					},
+				}},
 			},
 		},
 		{

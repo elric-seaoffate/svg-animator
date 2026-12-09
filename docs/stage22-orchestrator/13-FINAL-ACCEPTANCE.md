@@ -20,4 +20,5 @@
 | GitHub Actions Windows Installer CI on `stage22-scriptable-skills` (`1.3.0-stage22`) | **VERIFIED** | Run ID [`48367246623`](https://github.com/elric-seaoffate/svg-animator/actions/runs/48367246623) on `ffb9c56` (`status=completed`, `conclusion=success`) |
 | Protected baselines untouched (`main` `7784440`, `release/v1.3.0/`, Kiwiberry, DT remotes) | **VERIFIED** | `sha256sum -c release/v1.3.0/SHA256SUMS.txt` OK; `main` untouched |
 | Remote commercial cloud AI provider live test | **BLOCKED (Not Configured)** | No paid cloud API key configured; explicitly not faked |
+| Genuine Blind External-AI Exercise (Antigrav Master Client over Live REST & MCP + Real DT `0.5.0-rc1`) | **VERIFIED** | `15-ANTIGRAV-LIVE-AI-ACCEPTANCE.md` (`88/88` blind-authored tasks, 12/12 hex instances upgraded `v1.0.0→v1.1.0`, 12/12 unrelated outputs byte-identical `v1` SHA-256, MCP history/compare PASS, DT `dtpack`+`sceneexport`+`dt-presenter` 5/5 PASS, `DEF-S22-008`/`009` fixed & regressed) |
 | Merge `stage22-scriptable-skills` → `main` & release tagging | **AWAITING OWNER ACCEPTANCE** | Stopped cleanly at owner acceptance boundary |

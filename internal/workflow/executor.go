@@ -823,8 +823,15 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 		}
 		var paramDefs []scene.ComponentParamDef
 		if rawParams, ok := p["parameters"].([]any); ok {
-			b, _ := json.Marshal(rawParams)
-			_ = json.Unmarshal(b, &paramDefs)
+			b, err := json.Marshal(rawParams)
+			if err != nil {
+				return out, fmt.Errorf("INVALID_PARAM_DEF: marshaling parameters: %w", err)
+			}
+			dec := json.NewDecoder(strings.NewReader(string(b)))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&paramDefs); err != nil {
+				return out, fmt.Errorf("INVALID_PARAM_DEF: %w (expected ComponentParamDef keys: name, type, default, min, max, options, description, bindings:[{slot,property}])", err)
+			}
 		}
 		def, err := s.DefineParametricComponent(gid, scene.ParametricComponentOpts{
 			Namespace:           pStr(p, "namespace", "project"),

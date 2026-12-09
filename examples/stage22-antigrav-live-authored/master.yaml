@@ -1,0 +1,104 @@
+schemaVersion: "1.0.0"
+project:
+  id: antigrav-scifi-gui
+  name: Fantasy Sci-Fi Network Monitoring GUI Asset Library
+  version: "1.0.0"
+  description: Reusable fantasy/sci-fi HUD buttons, hexagonal status gauges, device telemetry widgets, and animated network topology.
+theme:
+  name: fantasy-sci-fi
+  version: "1.0.0"
+  palette:
+    bg: "#050914"
+    panel: "#0b132b"
+    panelAlt: "#111c3a"
+    accent: "#22d3ee"
+    cyan: "#38bdf8"
+    emerald: "#10b981"
+    amber: "#f59e0b"
+    crimson: "#ef4444"
+    violet: "#a855f7"
+    text: "#f8fafc"
+    muted: "#94a3b8"
+  typography:
+    fontFamily: tech-mono
+    headingSize: 18
+    labelSize: 13
+assets:
+  - id: router
+    path: router.svg
+    version: "1.0.0"
+    category: network
+  - id: server
+    path: server.svg
+    version: "1.0.0"
+    category: compute
+  - id: switch
+    path: switch.svg
+    version: "1.0.0"
+    category: network
+  - id: firewall
+    path: firewall.svg
+    version: "1.0.0"
+    category: security
+  - id: alert
+    path: alert.svg
+    version: "1.0.0"
+    category: alerts
+  - id: uplink
+    path: uplink.svg
+    version: "1.0.0"
+    category: telemetry
+failurePolicy: stop
+approvalRequired: true
+subprojects:
+  - id: components
+    name: Reusable Sci-Fi Components
+    stages:
+      - id: hud-card-def
+        name: Define Sci-Fi HUD Card Component
+        scriptRef: scripts/comp-hud-card.yaml
+      - id: hex-gauge-def
+        name: Define Hexagonal Status Gauge Component
+        scriptRef: scripts/comp-hex-gauge.yaml
+  - id: main-menu
+    name: Main Navigation Menu
+    dependsOn: [components]
+    stages:
+      - id: nav-buttons
+        name: Main Navigation Menu Buttons
+        scriptRef: scripts/main-menu.yaml
+  - id: device-widgets
+    name: Device & Telemetry Widgets
+    stages:
+      - id: core-router
+        name: Core Router Widget
+        scriptRef: scripts/card-core-router.yaml
+      - id: compute-server
+        name: Compute Server Widget
+        scriptRef: scripts/card-compute-server.yaml
+      - id: dist-switch
+        name: Distribution Switch Widget
+        scriptRef: scripts/card-dist-switch.yaml
+      - id: edge-firewall
+        name: Edge Firewall Widget
+        scriptRef: scripts/card-edge-firewall.yaml
+      - id: alert-banner
+        name: Alert Banner Widget
+        scriptRef: scripts/card-alert-banner.yaml
+      - id: uplink-traffic
+        name: Uplink Traffic Widget
+        scriptRef: scripts/card-uplink-traffic.yaml
+  - id: hex-fleet
+    name: Hexagonal Gauge Fleet
+    dependsOn: [components]
+    stages:
+      - id: fleet-instances
+        name: 12 Hexagonal Status Gauge Instances
+        scriptRef: scripts/hex-fleet.yaml
+  - id: topology-exports
+    name: Topology & Exports
+    dependsOn: [components, main-menu, device-widgets, hex-fleet]
+    stages:
+      - id: topology-scene
+        name: Animated Network Topology & Export Bundles
+        scriptRef: scripts/topology-exports.yaml

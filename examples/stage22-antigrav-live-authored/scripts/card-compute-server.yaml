@@ -1,0 +1,84 @@
+schemaVersion: "1.0.0"
+id: card-compute-server-script
+name: Compute Server Telemetry Widget
+version: "1.0.0"
+tasks:
+  - id: server-canvas
+    name: Configure Compute Server Card Canvas
+    skill: canvas.configure
+    params:
+      width: 360
+      height: 180
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: server-panel
+    name: Compute Server HUD Frame
+    skill: primitive.create
+    dependsOn: [server-canvas]
+    params:
+      kind: chamfered-panel
+      name: server-card-frame
+      x: 50
+      y: 50
+      width: 344
+      height: 164
+      chamferTL: 16
+      chamferTR: 6
+      chamferBR: 16
+      chamferBL: 6
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.emerald}"
+      strokeWidth: 2
+  - id: server-icon
+    name: Place Compute Server SVG Icon
+    skill: asset.place_svg
+    dependsOn: [server-panel]
+    assetRefs: [server]
+    params:
+      assetId: server
+      name: compute-server-icon
+      x: 17
+      y: 44
+      width: 56
+      height: 56
+  - id: server-title
+    name: Compute Server Title
+    skill: lite.create
+    dependsOn: [server-icon]
+    params:
+      kind: text-lite
+      name: compute-server-title
+      x: 36
+      y: 78
+      width: 180
+      height: 28
+      text: "COMPUTE-SRV-04"
+      color: "${theme.palette.text}"
+      fontSize: 15
+  - id: server-gauge
+    name: Compute Server CPU Gauge
+    skill: lite.create
+    dependsOn: [server-title]
+    params:
+      kind: gauge-lite
+      name: compute-server-cpu
+      gaugeStyle: segmented
+      x: 72
+      y: 46
+      width: 140
+      height: 44
+      value: 52
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.emerald}"
+  - id: card-compute-server
+    name: Export Compute Server Widget DT-SVG
+    skill: export.dt_svg
+    dependsOn: [server-gauge]
+    outputPath: card-compute-server.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

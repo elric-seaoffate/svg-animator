@@ -1,0 +1,113 @@
+schemaVersion: "1.0.0"
+id: main-menu-script
+name: Main Navigation Menu Buttons
+version: "1.0.0"
+tasks:
+  - id: nav-overview
+    name: Navigation Button Overview
+    skill: component.instantiate
+    outputPath: nav-overview.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-overview
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "OVERVIEW"
+        accentColor: "#22d3ee"
+        fillColor: "#0b132b"
+        active: true
+  - id: nav-topology
+    name: Navigation Button Topology
+    skill: component.instantiate
+    outputPath: nav-topology.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-topology
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "TOPOLOGY"
+        accentColor: "#38bdf8"
+        fillColor: "#0b132b"
+        active: true
+  - id: nav-nodes
+    name: Navigation Button Nodes
+    skill: component.instantiate
+    outputPath: nav-nodes.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-nodes
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "NODES"
+        accentColor: "#10b981"
+        fillColor: "#0b132b"
+        active: true
+  - id: nav-alerts
+    name: Navigation Button Alerts
+    skill: component.instantiate
+    outputPath: nav-alerts.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-alerts
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "ALERTS"
+        accentColor: "#ef4444"
+        fillColor: "#1a0f1e"
+        active: true
+  - id: nav-telemetry
+    name: Navigation Button Telemetry
+    skill: component.instantiate
+    outputPath: nav-telemetry.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-telemetry
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "TELEMETRY"
+        accentColor: "#a855f7"
+        fillColor: "#0b132b"
+        active: false
+  - id: nav-settings
+    name: Navigation Button Settings
+    skill: component.instantiate
+    outputPath: nav-settings.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: scifi.hud-card
+      instanceName: nav-settings
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "SETTINGS"
+        accentColor: "#94a3b8"
+        fillColor: "#0b132b"
+        active: false

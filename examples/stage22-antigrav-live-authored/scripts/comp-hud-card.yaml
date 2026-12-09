@@ -1,0 +1,103 @@
+schemaVersion: "1.0.0"
+id: comp-hud-card-script
+name: Sci-Fi HUD Card Component Definition
+version: "1.0.0"
+tasks:
+  - id: hud-card-canvas
+    name: Configure HUD Card Reference Canvas
+    skill: canvas.configure
+    params:
+      width: 240
+      height: 68
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: hud-card-panel
+    name: Create Chamfered HUD Panel
+    skill: primitive.create
+    dependsOn: [hud-card-canvas]
+    params:
+      kind: chamfered-panel
+      name: hud-card-panel
+      slot: card-panel
+      x: 50
+      y: 50
+      width: 222
+      height: 54
+      chamferTL: 12
+      chamferTR: 4
+      chamferBR: 12
+      chamferBL: 4
+      fill: "${theme.palette.panel}"
+      fillOpacity: 0.95
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: hud-card-label
+    name: Create HUD Card Label
+    skill: lite.create
+    dependsOn: [hud-card-panel]
+    params:
+      kind: text-lite
+      name: hud-card-label
+      slot: card-label
+      x: 55
+      y: 50
+      width: 164
+      height: 28
+      text: "OVERVIEW"
+      color: "${theme.palette.text}"
+      fontSize: 15
+  - id: hud-card-beacon
+    name: Create HUD Card Pulse Beacon
+    skill: lite.create
+    dependsOn: [hud-card-label]
+    params:
+      kind: pulse
+      name: hud-card-beacon
+      slot: card-beacon
+      x: 15
+      y: 50
+      radius: 7
+      color: "${theme.palette.accent}"
+      speed: 2.2
+      play: true
+  - id: assemble-hud-card
+    name: Assemble Sci-Fi HUD Card
+    skill: assembly.create
+    dependsOn: [hud-card-beacon]
+    params:
+      name: scifi-hud-card-asm
+      slots: [card-panel, card-label, card-beacon]
+  - id: define-hud-card
+    name: Define scifi.hud-card Component
+    skill: component.define
+    dependsOn: [assemble-hud-card]
+    params:
+      assembly: scifi-hud-card-asm
+      namespace: scifi
+      name: hud-card
+      version: "1.0.0"
+      description: Angled sci-fi HUD navigation card/button with chamfered frame, text label, and pulsing beacon.
+      category: navigation
+      baseWidthPx: 240
+      baseHeightPx: 68
+      parameters:
+        - name: label
+          type: string
+          default: "OVERVIEW"
+          slot: card-label
+          property: text
+        - name: accentColor
+          type: color
+          default: "#22d3ee"
+          slot: card-panel
+          property: stroke
+        - name: fillColor
+          type: color
+          default: "#0b132b"
+          slot: card-panel
+          property: fill
+        - name: active
+          type: boolean
+          default: true
+          slot: card-beacon
+          property: play

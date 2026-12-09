@@ -1,0 +1,78 @@
+schemaVersion: "1.0.0"
+id: card-alert-banner-script
+name: Alert Banner Telemetry Widget
+version: "1.0.0"
+tasks:
+  - id: alert-canvas
+    name: Configure Alert Banner Canvas
+    skill: canvas.configure
+    params:
+      width: 420
+      height: 120
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: alert-panel
+    name: Alert Banner HUD Frame
+    skill: primitive.create
+    dependsOn: [alert-canvas]
+    params:
+      kind: notched-panel
+      name: alert-banner-frame
+      x: 50
+      y: 50
+      width: 404
+      height: 102
+      notchDepth: 10
+      notchWidth: 110
+      fill: "#1a0b16"
+      stroke: "${theme.palette.crimson}"
+      strokeWidth: 2.2
+  - id: alert-icon
+    name: Place Alert SVG Icon
+    skill: asset.place_svg
+    dependsOn: [alert-panel]
+    assetRefs: [alert]
+    params:
+      assetId: alert
+      name: alert-banner-icon
+      x: 13
+      y: 52
+      width: 48
+      height: 48
+  - id: alert-title
+    name: Alert Banner Text
+    skill: lite.create
+    dependsOn: [alert-icon]
+    params:
+      kind: text-lite
+      name: alert-banner-text
+      x: 56
+      y: 52
+      width: 260
+      height: 36
+      text: "CRITICAL: BORG-UPLINK-09 LOSS"
+      color: "${theme.palette.crimson}"
+      fontSize: 15
+  - id: alert-flash
+    name: Alert Strobe Flash Indicator
+    skill: lite.create
+    dependsOn: [alert-title]
+    params:
+      kind: flash
+      name: alert-banner-flash
+      x: 91
+      y: 52
+      radius: 10
+      color: "${theme.palette.crimson}"
+      speed: 1.2
+      play: true
+  - id: card-alert-banner
+    name: Export Alert Banner Widget DT-SVG
+    skill: export.dt_svg
+    dependsOn: [alert-flash]
+    outputPath: card-alert-banner.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

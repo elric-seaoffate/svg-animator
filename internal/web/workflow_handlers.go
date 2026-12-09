@@ -171,6 +171,15 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				"runs":         "/api/workflow/v1/runs/{runId}",
 				"tokens":       "/api/workflow/v1/tokens",
 			},
+			"restRequestSchemas": map[string]any{
+				"POST /api/workflow/v1/projects":               map[string]string{"projectId": "string (required)", "masterScript": "YAML/JSON string", "childScripts": "map[relPath]string", "assets": "map[filename]svgString"},
+				"POST /api/workflow/v1/projects/{id}/scripts":  map[string]string{"path": "relative script path (e.g. scripts/comp.yaml)", "content": "YAML/JSON string"},
+				"POST /api/workflow/v1/projects/{id}/assets":   map[string]string{"path": "relative asset path under assets/ (e.g. router.svg)", "content": "SVG string"},
+				"POST /api/workflow/v1/projects/{id}/execute":  map[string]string{"scope": "full|subproject:...|stage:...|task:...|component:...", "approved": "bool", "supersedeApproved": "bool", "async": "bool", "paramOverrides": "object"},
+				"POST /api/workflow/v1/projects/{id}/rerun":    map[string]string{"scope": "task:...|stage:...|subproject:...|component:...", "approved": "bool", "supersedeApproved": "bool", "paramOverrides": "object"},
+				"POST /api/workflow/v1/projects/{id}/restore":  map[string]string{"taskKey": "subproject/stage/task", "version": "int"},
+				"POST /api/workflow/v1/projects/{id}/dt-export": map[string]string{"svgArtifactPath": "outputs/.../scene.svg", "sceneKey": "string", "sceneTitle": "string", "svgFilename": "scene.svg"},
+			},
 		})
 	})
 

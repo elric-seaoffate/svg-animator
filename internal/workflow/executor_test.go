@@ -443,3 +443,43 @@ func TestExecuteWorkspace_RejectsMaliciousSVGAssetAndSymlink(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentDefine_RejectsUnknownParamDefFields(t *testing.T) {
+	ws := buildTestWorkflowWorkspace(t, false)
+	badScript := `schemaVersion: "1.0.0"
+id: "define-hex-bad"
+name: "Bad ParamDef Test"
+version: "1.0.0"
+tasks:
+  - id: "canvas"
+    skill: "canvas.configure"
+    params: { width: 240, height: 240, bgColor: "#070b14" }
+  - id: "hex-frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas"]
+    params: { slot: "hex-frame", kind: "regular-polygon", sides: 6, width: 160, height: 160 }
+  - id: "asm"
+    skill: "assembly.create"
+    dependsOn: ["hex-frame"]
+    params: { name: "bad-asm", slots: ["hex-frame"] }
+  - id: "def"
+    skill: "component.define"
+    dependsOn: ["asm"]
+    params:
+      assembly: "bad-asm"
+      namespace: "network"
+      name: "bad-gauge"
+      parameters:
+        - name: "ringColor"
+          type: "color"
+          slot: "hex-frame"
+          property: "stroke"
+`
+	if err := os.WriteFile(filepath.Join(ws.RootDir, "scripts", "define_hex.yaml"), []byte(badScript), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ExecuteWorkspace(context.Background(), ws, ExecuteOptions{Approved: true})
+	if err == nil || !strings.Contains(err.Error(), "INVALID_PARAM_DEF") {
+		t.Fatalf("expected INVALID_PARAM_DEF error on unknown ComponentParamDef keys, got err=%v res=%+v", err, res)
+	}
+}

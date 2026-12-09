@@ -1,0 +1,215 @@
+schemaVersion: "1.0.0"
+id: comp-hex-gauge-script
+name: Hexagonal Status Gauge Component Definition
+version: "1.1.0"
+tasks:
+  - id: hex-gauge-canvas
+    name: Configure Hex Gauge Reference Canvas
+    skill: canvas.configure
+    params:
+      width: 200
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: hex-outer-body
+    name: Create Hexagonal Outer Frame
+    skill: primitive.create
+    dependsOn: [hex-gauge-canvas]
+    params:
+      kind: regular-polygon
+      name: hex-outer-body
+      slot: outer-body
+      sides: 6
+      x: 50
+      y: 50
+      width: 176
+      height: 176
+      fill: "${theme.palette.panel}"
+      fillOpacity: 0.95
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: hex-hud-inner-ring
+    name: Create Decorative Inner HUD Ring (v1.1.0)
+    skill: primitive.create
+    dependsOn: [hex-outer-body]
+    params:
+      kind: ring
+      name: hud-inner-ring
+      slot: hud-inner-ring
+      x: 50
+      y: 45
+      width: 134
+      height: 134
+      innerRatio: 0.88
+      fill: "${theme.palette.accent}"
+      fillOpacity: 0.22
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 1.4
+  - id: hex-perimeter-tracer
+    name: Create Hexagonal Perimeter Tracer
+    skill: lite.create
+    dependsOn: [hex-hud-inner-ring]
+    params:
+      kind: perimeter-tracer
+      name: hex-perimeter-tracer
+      slot: hex-tracer
+      variant: polygon
+      sides: 6
+      x: 50
+      y: 50
+      width: 184
+      height: 184
+      strokeWidth: 2.5
+      color: "${theme.palette.accent}"
+      speed: 3.0
+      play: true
+  - id: hex-inner-gauge
+    name: Create Inner Ring Gauge
+    skill: lite.create
+    dependsOn: [hex-perimeter-tracer]
+    params:
+      kind: gauge-lite
+      name: hex-inner-gauge
+      slot: inner-gauge
+      gaugeStyle: ring
+      x: 50
+      y: 45
+      width: 108
+      height: 108
+      value: 64
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+      strokeWidth: 7
+  - id: hex-label
+    name: Create Device Name Label
+    skill: lite.create
+    dependsOn: [hex-inner-gauge]
+    params:
+      kind: text-lite
+      name: hex-label
+      slot: label
+      x: 50
+      y: 80
+      width: 120
+      height: 24
+      text: "NODE-01"
+      color: "${theme.palette.text}"
+      fontSize: 13
+  - id: hex-status-glow
+    name: Create Status Aura Glow
+    skill: glow.create
+    dependsOn: [hex-label]
+    params:
+      name: hex-status-glow
+      slot: status-glow
+      x: 50
+      y: 45
+      radius: 46
+      color: "${theme.palette.accent}"
+      intensity: 0.65
+      speed: 2.4
+  - id: assemble-hex-gauge
+    name: Assemble Hexagonal Status Gauge v1.1.0
+    skill: assembly.create
+    dependsOn: [hex-status-glow]
+    params:
+      name: hex-status-gauge-asm
+      slots: [outer-body, hud-inner-ring, hex-tracer, inner-gauge, label, status-glow]
+  - id: define-hex-gauge
+    name: Define network.hex-status-gauge Component v1.1.0
+    skill: component.define
+    dependsOn: [assemble-hex-gauge]
+    params:
+      assembly: hex-status-gauge-asm
+      namespace: network
+      name: hex-status-gauge
+      version: "1.1.0"
+      description: Hexagonal sci-fi telemetry status gauge (v1.1.0) with decorative inner HUD ring, perimeter tracer, inner ring gauge, device label, and status glow.
+      category: telemetry
+      baseWidthPx: 200
+      baseHeightPx: 200
+      parameters:
+        - name: label
+          type: string
+          default: "NODE-01"
+          description: Device or node display label.
+          bindings:
+            - slot: label
+              property: text
+        - name: utilization
+          type: number
+          default: 64
+          min: 0
+          max: 100
+          description: Current utilization value.
+          bindings:
+            - slot: inner-gauge
+              property: value
+        - name: min
+          type: number
+          default: 0
+          description: Gauge domain minimum.
+          bindings:
+            - slot: inner-gauge
+              property: minValue
+        - name: max
+          type: number
+          default: 100
+          description: Gauge domain maximum.
+          bindings:
+            - slot: inner-gauge
+              property: maxValue
+        - name: unit
+          type: string
+          default: "%"
+          description: Gauge value unit suffix.
+          bindings:
+            - slot: inner-gauge
+              property: unit
+        - name: ringColor
+          type: color
+          default: "#22d3ee"
+          description: Primary accent colour applied to gauge ring, HUD ring, tracer, outline, and glow.
+          bindings:
+            - slot: inner-gauge
+              property: color
+            - slot: hud-inner-ring
+              property: stroke
+            - slot: hud-inner-ring
+              property: fill
+            - slot: hex-tracer
+              property: color
+            - slot: outer-body
+              property: stroke
+            - slot: status-glow
+              property: color
+        - name: fillColor
+          type: color
+          default: "#0b132b"
+          description: Hexagonal panel body fill colour.
+          bindings:
+            - slot: outer-body
+              property: fill
+        - name: statusState
+          type: enum
+          default: nominal
+          options: [nominal, warning, critical, offline]
+          description: Semantic operational status state.
+        - name: pulseEnabled
+          type: boolean
+          default: true
+          description: Enable or pause perimeter tracer animation.
+          bindings:
+            - slot: hex-tracer
+              property: play
+        - name: size
+          type: number
+          default: 200
+          min: 64
+          max: 600
+          description: Target gauge diameter in pixels.
+          bindings:
+            - slot: "*"
+              property: size
