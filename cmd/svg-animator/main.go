@@ -213,6 +213,8 @@ func main() {
 	frameSlice := flag.String("frame-slice", "", "Path to custom moulding cross-section slice image (JPEG/PNG)")
 	frameSliceWidth := flag.Float64("frame-slice-width", 120.0, "Tiled pattern repeat width in pixels")
 	versionFlag := flag.Bool("version", false, "Print application version, protocol, format specifications and exit")
+	workflowDiscoverFlag := flag.String("workflow-discover", "", "Stage 22 discovery JSON output: capabilities, schemas, skills, examples, or <skillId>")
+	workflowValidateFlag := flag.String("workflow-validate", "", "Stage 22 read-only validation of a workspace directory or master YAML/JSON script")
 
 	flag.Parse()
 
@@ -222,6 +224,12 @@ func main() {
 		fmt.Printf("  SVA Format Version: %s\n", sva.CurrentFormatVersion)
 		fmt.Printf("  Project Schema:     1.2.0\n")
 		os.Exit(0)
+	}
+	if strings.TrimSpace(*workflowDiscoverFlag) != "" {
+		os.Exit(runWorkflowDiscoverCLI(*workflowDiscoverFlag))
+	}
+	if strings.TrimSpace(*workflowValidateFlag) != "" {
+		os.Exit(runWorkflowValidateCLI(*workflowValidateFlag))
 	}
 
 	// Track which flags were explicitly set by the user on the command line
