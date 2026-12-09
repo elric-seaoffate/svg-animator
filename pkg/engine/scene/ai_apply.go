@@ -97,23 +97,28 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 	switch act.Type {
 	case engineai.ActionNodeCreate:
 		fill := strParam(p, "fill", strParam(p, "color", "#1e293b"))
+		stroke := strParam(p, "stroke", "#38bdf8")
+		anim := strParam(p, "animation", "")
 		txt := strParam(p, "text", strParam(p, "label", "Node"))
 		n := Node{
-			Shape:     strParam(p, "shape", "rounded"),
-			Name:      strParam(p, "name", ""),
-			Text:      txt,
-			Label:     txt,
-			X:         floatParam(p, "x", 50),
-			Y:         floatParam(p, "y", 50),
-			Width:     floatParam(p, "width", 160),
-			Height:    floatParam(p, "height", 72),
-			Fill:      fill,
-			Stroke:    strParam(p, "stroke", "#38bdf8"),
-			TextColor: strParam(p, "textColor", "#f8fafc"),
-			Animation: strParam(p, "animation", ""),
-			AnimDur:   floatParam(p, "animDur", 0),
-			Opacity:   floatParam(p, "opacity", 1.0),
-			Rotation:  floatParam(p, "rotation", 0),
+			Shape:       strParam(p, "shape", "rounded"),
+			Name:        strParam(p, "name", ""),
+			Text:        txt,
+			Label:       txt,
+			X:           floatParam(p, "x", 50),
+			Y:           floatParam(p, "y", 50),
+			Width:       floatParam(p, "width", 160),
+			Height:      floatParam(p, "height", 72),
+			Fill:        fill,
+			FillColor:   fill,
+			Stroke:      stroke,
+			StrokeColor: stroke,
+			TextColor:   strParam(p, "textColor", "#f8fafc"),
+			Anim:        anim,
+			Animation:   anim,
+			AnimDur:     floatParam(p, "animDur", 0),
+			Opacity:     floatParam(p, "opacity", 1.0),
+			Rotation:    floatParam(p, "rotation", 0),
 		}
 		created := s.CreateNode(n, nil, false)
 		createdIDs[refKey] = string(created.ID)
@@ -154,17 +159,21 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		}
 		if v, ok := p["fill"].(string); ok {
 			updated.Fill = v
+			updated.FillColor = v
 		} else if v, ok := p["color"].(string); ok {
 			updated.Fill = v
+			updated.FillColor = v
 		}
 		if v, ok := p["stroke"].(string); ok {
 			updated.Stroke = v
+			updated.StrokeColor = v
 		}
 		if v, ok := p["textColor"].(string); ok {
 			updated.TextColor = v
 		}
 		if v, ok := p["animation"].(string); ok {
 			updated.Animation = v
+			updated.Anim = v
 		}
 		if v, ok := p["animDur"].(float64); ok {
 			updated.AnimDur = v

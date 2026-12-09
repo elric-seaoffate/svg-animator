@@ -52,4 +52,18 @@ All Stage 21 milestones (M1–M3) must satisfy the following 10 owner-approved r
   - Added `presentation.configure`, `presentation.slide.add`, `presentation.slide.update`, `presentation.slide.delete` with strict transition/duration/optical/camera validation (`MaxSlidesPerPlan = 20`) and `PresentationPreview` metadata.
   - Executes complete multi-slide editable presentations atomically with `$ref:<idx>` camera/spotlight target resolution and single-step Undo/Redo.
 - **Presentation Proposal Engine & UI (`internal/ai/presentation_propose.go`, `POST /api/ai/propose-presentation`, `js/ai-assistant.js`, `index.html`):**
-  - Topic, audience, slide count (`1..12`), approximate duration (`5..180s`), and natural-language description → rich storyboard preview (slide count, titles, notes, transitions, durations, camera focus, editable objects) → explicit Approve / Reject → full manual editing, `.sva` round-trip, and export compatibility across SVG, Interactive HTML, MP4, Animated WebP, APNG, Draft Preview, and Presentation Export.
+  - Topic, audience, slide count (`1..20`), approximate duration (`5..180s`), and natural-language description → rich storyboard preview (slide count, titles, notes, transitions, durations, camera focus, editable objects) → explicit Approve / Reject → full manual editing, `.sva` round-trip, and export compatibility across SVG, Interactive HTML, MP4, Animated WebP, APNG, Draft Preview, and Presentation Export.
+
+---
+
+### Stage 21-M4 — Extended AI Generation, Creative Quality, Regression & Endurance Testing (Verified — Awaiting Owner Visual Acceptance)
+
+- **Authoritative Endurance Harness (`cmd/ai-endurance-lab`):**
+  - 300 distinct scenarios across 6 categories (`A` SVG Scene Generation, `B` Animation Effects, `C` Selection-Aware Editing, `D` Animated Presentations 3–20 slides, `E` Long & Complex Generation, `F` Invalid/Adversarial/Recovery), 20 multi-step progressive creative sessions (15 steps each), 215 `.sva` save/reopen cycles, 235 Undo/Redo cycles, 25 near-limit large projects, objective 6-dimension creative quality scoring, and 3 consecutive clean-restart memory/latency passes.
+- **Defects Discovered & Resolved:**
+  - **DEF-M4-001 (High):** Fixed `Fill`↔`FillColor`, `Stroke`↔`StrokeColor`, and `Animation`↔`Anim` field desynchronisation in `pkg/engine/scene/scene.go` (`CreateNode`) and `pkg/engine/scene/ai_apply.go` (`ActionNodeCreate`/`ActionNodeUpdate`); rebuilt `engine.wasm` and added `TestApplyAIPlan_PreservesNodeColorsAndAnimation`.
+  - **DEF-M4-002 (Medium):** Aligned `PresentationProposalRequest.Normalize()` and `#aiPresSlideCountInput` to `engineai.MaxSlidesPerPlan` (`20`) with `(Part N)` cycle title disambiguation; added `TestOfflineProposePresentation_SupportsUpTo20Slides`.
+- **Windows 11 Live 50-Export Endurance (`scripts/verify-stage21-m4-windows.ps1`):**
+  - 50/50 PASS on Hazelnut (`15` MP4, `15` Animated WebP, `10` APNG, `5` Draft Preview, `5` Presentation) with `ffprobe` + full `ffmpeg` decoded frame-diff checks, mid-run clean desktop server restart, and `0` leftover Studio/FFmpeg processes.
+- **Detailed Report:** See [stage21-m4-endurance-report.md](stage21-m4-endurance-report.md).
+- **Real Model-Backed Provider Testing:** `BLOCKED` (no local Ollama or authorised remote AI API configured).

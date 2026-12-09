@@ -12,6 +12,7 @@ release/v1.3.0/
 *.test
 *.out
 testlab/results/
+testlab/stage21-m4/
 
 # Editor / workspace files
 .vscode/

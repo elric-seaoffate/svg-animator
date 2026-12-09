@@ -36,8 +36,8 @@ func (r *PresentationProposalRequest) Normalize() {
 	if r.SlideCount < 1 {
 		r.SlideCount = 4
 	}
-	if r.SlideCount > 12 {
-		r.SlideCount = 12
+	if r.SlideCount > engineai.MaxSlidesPerPlan {
+		r.SlideCount = engineai.MaxSlidesPerPlan
 	}
 	if r.TargetDurationSec < 5 {
 		r.TargetDurationSec = 20
@@ -221,6 +221,9 @@ func OfflineProposePresentation(req PresentationProposalRequest) ProposalRespons
 			nodeIdx := nodeRefIndices[(sIdx-1)%len(nodeRefIndices)]
 			targetRef := fmt.Sprintf("$ref:%d", nodeIdx)
 			slideTitle := stageLabels[(sIdx-1)%len(stageLabels)]
+			if cycle := (sIdx - 1) / len(stageLabels); cycle > 0 {
+				slideTitle = fmt.Sprintf("%s (Part %d)", slideTitle, cycle+1)
+			}
 			if sIdx == req.SlideCount-1 && req.SlideCount > 2 {
 				slideTitle = "Summary & Key Takeaways"
 			}

@@ -272,12 +272,20 @@ func (s *Scene) CreateNode(initial Node, preset *PresetConfig, snapToGrid bool) 
 	}
 
 	if initial.FillColor == "" {
-		initial.FillColor = "#161b22"
+		if initial.Fill != "" {
+			initial.FillColor = initial.Fill
+		} else {
+			initial.FillColor = "#161b22"
+		}
 	}
 	initial.Fill = initial.FillColor
 
 	if initial.StrokeColor == "" {
-		initial.StrokeColor = "#58a6ff"
+		if initial.Stroke != "" {
+			initial.StrokeColor = initial.Stroke
+		} else {
+			initial.StrokeColor = "#58a6ff"
+		}
 	}
 	initial.Stroke = initial.StrokeColor
 
@@ -299,6 +307,10 @@ func (s *Scene) CreateNode(initial Node, preset *PresetConfig, snapToGrid bool) 
 	if initial.Anim == "" && initial.Animation == "" {
 		initial.Anim = "none"
 		initial.Animation = "none"
+	} else if initial.Anim == "" {
+		initial.Anim = initial.Animation
+	} else if initial.Animation == "" {
+		initial.Animation = initial.Anim
 	}
 
 	if preset != nil {

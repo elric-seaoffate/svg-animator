@@ -169,3 +169,53 @@ func TestApplyAIPlanStage21M3EditablePresentationAndUndoRedo(t *testing.T) {
 		t.Fatalf("Redo did not restore generated presentation: slides=%d nodes=%d", len(s.GetPresentation().Slides), len(s.GetAllNodes()))
 	}
 }
+
+func TestApplyAIPlan_PreservesNodeColorsAndAnimation(t *testing.T) {
+	s := NewScene()
+	n1 := s.CreateNode(Node{
+		Shape: "rounded", Text: "Target", X: 25, Y: 50, Width: 150, Height: 68,
+		Fill: "#1e293b", Stroke: "#38bdf8", TextColor: "#f8fafc",
+	}, nil, false)
+	n2 := s.CreateNode(Node{
+		Shape: "rounded", Text: "Untouched", X: 75, Y: 50, Width: 150, Height: 68,
+		Fill: "#0f172a", Stroke: "#94a3b8", TextColor: "#f8fafc",
+	}, nil, false)
+
+	if n1.Fill != "#1e293b" || n1.FillColor != "#1e293b" || n1.Stroke != "#38bdf8" || n1.StrokeColor != "#38bdf8" {
+		t.Fatalf("CreateNode failed to preserve Fill/Stroke on n1: %+v", n1)
+	}
+	if n2.Fill != "#0f172a" || n2.Stroke != "#94a3b8" {
+		t.Fatalf("CreateNode failed to preserve Fill/Stroke on n2: %+v", n2)
+	}
+
+	baseRev := s.Revision()
+	plan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Update n1 colors and animation, create n3 with custom colors",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionNodeUpdate, Target: string(n1.ID), Params: map[string]any{"fill": "#312e81", "stroke": "#ef4444", "animation": "pulse-border", "animDur": 1.8}},
+			{Type: engineai.ActionNodeCreate, Params: map[string]any{"shape": "pill", "text": "Alert", "x": 50.0, "y": 25.0, "fill": "#064e3b", "stroke": "#22c55e", "animation": "glow"}},
+		},
+	}
+	if _, err := s.ApplyAIPlan(plan, baseRev, true); err != nil {
+		t.Fatalf("ApplyAIPlan failed: %v", err)
+	}
+
+	got1 := s.GetNode(n1.ID)
+	if got1.Fill != "#312e81" || got1.FillColor != "#312e81" || got1.Stroke != "#ef4444" || got1.StrokeColor != "#ef4444" || got1.Anim != "pulse-border" || got1.Animation != "pulse-border" {
+		t.Fatalf("ActionNodeUpdate did not sync FillColor/StrokeColor/Anim: %+v", got1)
+	}
+	got2 := s.GetNode(n2.ID)
+	if got2.Fill != "#0f172a" || got2.Stroke != "#94a3b8" || got2.Text != "Untouched" {
+		t.Fatalf("Unselected node n2 was altered: %+v", got2)
+	}
+	nodes := s.GetAllNodes()
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+	n3 := nodes[2]
+	if n3.Fill != "#064e3b" || n3.FillColor != "#064e3b" || n3.Stroke != "#22c55e" || n3.StrokeColor != "#22c55e" || n3.Anim != "glow" {
+		t.Fatalf("ActionNodeCreate did not preserve custom colors/anim: %+v", n3)
+	}
+}

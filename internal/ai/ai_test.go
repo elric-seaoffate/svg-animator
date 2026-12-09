@@ -153,3 +153,26 @@ func TestCredentialStoreRoundTrip(t *testing.T) {
 		t.Fatalf("expected empty key after delete, got (%q, %v)", got2, err)
 	}
 }
+
+func TestOfflineProposePresentation_SupportsUpTo20Slides(t *testing.T) {
+	for _, count := range []int{3, 12, 16, 20} {
+		prop := OfflineProposePresentation(PresentationProposalRequest{
+			Topic:             "Endurance Scale Architecture",
+			Audience:          "engineers",
+			SlideCount:        count,
+			TargetDurationSec: count * 4,
+		})
+		if !prop.Validation.Valid {
+			t.Fatalf("slideCount=%d produced invalid plan: %+v", count, prop.Validation.Errors)
+		}
+		slideActions := 0
+		for _, a := range prop.Plan.Actions {
+			if a.Type == "presentation.slide.add" {
+				slideActions++
+			}
+		}
+		if slideActions != count {
+			t.Fatalf("slideCount=%d: got %d presentation.slide.add actions, want %d", count, slideActions, count)
+		}
+	}
+}
