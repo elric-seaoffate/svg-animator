@@ -40,20 +40,29 @@ type dtPackDescriptor struct {
 	Files         []dtPackFileEntry `json:"files"`
 }
 
-// dtSceneManifest matches nigel/digital-twin/dt-designer/internal/sceneexport.SceneManifest (dt-scene-v1).
+// dtManifestScene matches nigel/digital-twin/dt-designer/internal/sceneexport.ManifestScene.
+type dtManifestScene struct {
+	SVG string `yaml:"svg"`
+}
+
+// dtSceneManifest matches nigel/digital-twin/dt-designer/internal/sceneexport.Manifest (dt-scene-v1) byte-for-byte.
 type dtSceneManifest struct {
-	SchemaVersion int            `yaml:"schema_version"`
-	Format        string         `yaml:"format"`
-	SceneKey      string         `yaml:"scene_key"`
-	Title         string         `yaml:"title"`
-	SVGFile       string         `yaml:"svg_file"`
-	Bindings      []dtSceneBind  `yaml:"bindings"`
+	SchemaVersion int             `yaml:"schema_version"`
+	Format        string          `yaml:"format"`
+	SceneID       string          `yaml:"scene_id"`
+	Title         string          `yaml:"title,omitempty"`
+	Revision      int             `yaml:"revision"`
+	GeneratedAt   string          `yaml:"generated_at"`
+	Scene         dtManifestScene `yaml:"scene"`
+	Bindings      []dtSceneBind   `yaml:"bindings"`
 }
 
 type dtSceneBind struct {
-	ObjectID   string `yaml:"object_id"`
-	Property   string `yaml:"property"`
-	MetricName string `yaml:"metric_name"`
+	ID       string `yaml:"id"`
+	TargetID string `yaml:"target_id"`
+	OutputID string `yaml:"output_id"`
+	ObjectID string `yaml:"object_id"`
+	Property string `yaml:"property"`
 }
 
 // BuildDTPack constructs a deterministic Digital Twin 0.5.0-rc1 .dtpack archive
@@ -89,9 +98,11 @@ func BuildDTPack(sceneKey, sceneTitle, svgFilename string, svgBytes []byte) ([]b
 	manifest := dtSceneManifest{
 		SchemaVersion: 1,
 		Format:        "dt-scene-v1",
-		SceneKey:      key,
+		SceneID:       key,
 		Title:         title,
-		SVGFile:       svgName,
+		Revision:      1,
+		GeneratedAt:   dtFixedTime.Format(time.RFC3339),
+		Scene:         dtManifestScene{SVG: svgName},
 		Bindings:      []dtSceneBind{},
 	}
 	manifestBytes, err := yaml.Marshal(&manifest)
@@ -105,7 +116,7 @@ func BuildDTPack(sceneKey, sceneTitle, svgFilename string, svgBytes []byte) ([]b
 			Path:        manifestName,
 			Size:        int64(len(manifestBytes)),
 			SHA256:      enginewf.ContentSHA256(manifestBytes),
-			ContentType: "application/yaml",
+			ContentType: "application/x-yaml",
 		},
 		{
 			Path:        svgName,

@@ -1,0 +1,125 @@
+schemaVersion: "1.0.0"
+id: "hex-gauges-20-script"
+name: "Instantiate 20 Independent network.hex-status-gauge Telemetry Nodes"
+version: "1.0.0"
+tasks:
+  - id: "hex-gauge-01"
+    name: "Hex Gauge 01 — CORE-RTR-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-01.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-01", standalone: true, overrides: { label: "CORE-RTR-01", utilization: 42, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-02"
+    name: "Hex Gauge 02 — CORE-RTR-02"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-02.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-02", standalone: true, overrides: { label: "CORE-RTR-02", utilization: 51, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-03"
+    name: "Hex Gauge 03 — EDGE-GW-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-03.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-03", standalone: true, overrides: { label: "EDGE-GW-01", utilization: 68, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-04"
+    name: "Hex Gauge 04 — EDGE-GW-02"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-04.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-04", standalone: true, overrides: { label: "EDGE-GW-02", utilization: 77, ringColor: "#f59e0b", statusState: "warning", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-05"
+    name: "Hex Gauge 05 — FW-NORTH"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-05.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-05", standalone: true, overrides: { label: "FW-NORTH", utilization: 34, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-06"
+    name: "Hex Gauge 06 — FW-SOUTH"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-06.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-06", standalone: true, overrides: { label: "FW-SOUTH", utilization: 82, ringColor: "#f59e0b", statusState: "warning", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-07"
+    name: "Hex Gauge 07 — DB-CLUSTER-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-07.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-07", standalone: true, overrides: { label: "DB-CLUSTER-01", utilization: 63, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-08"
+    name: "Hex Gauge 08 — DB-CLUSTER-02"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-08.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-08", standalone: true, overrides: { label: "DB-CLUSTER-02", utilization: 58, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-09"
+    name: "Hex Gauge 09 — SW-DIST-A"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-09.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-09", standalone: true, overrides: { label: "SW-DIST-A", utilization: 29, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-10"
+    name: "Hex Gauge 10 — SW-DIST-B"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-10.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-10", standalone: true, overrides: { label: "SW-DIST-B", utilization: 46, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-11"
+    name: "Hex Gauge 11 — K8S-CTRL-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-11.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-11", standalone: true, overrides: { label: "K8S-CTRL-01", utilization: 61, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-12"
+    name: "Hex Gauge 12 — K8S-WORK-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-12.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-12", standalone: true, overrides: { label: "K8S-WORK-01", utilization: 84, ringColor: "#f59e0b", statusState: "warning", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-13"
+    name: "Hex Gauge 13 — K8S-WORK-02"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-13.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-13", standalone: true, overrides: { label: "K8S-WORK-02", utilization: 72, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-14"
+    name: "Hex Gauge 14 — STORAGE-NAS"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-14.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-14", standalone: true, overrides: { label: "STORAGE-NAS", utilization: 89, ringColor: "#f59e0b", statusState: "warning", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-15"
+    name: "Hex Gauge 15 — DNS-AUTH-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-15.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-15", standalone: true, overrides: { label: "DNS-AUTH-01", utilization: 18, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-16"
+    name: "Hex Gauge 16 — VPN-CONC-01"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-16.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-16", standalone: true, overrides: { label: "VPN-CONC-01", utilization: 54, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-17"
+    name: "Hex Gauge 17 — PROXY-EDGE"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-17.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-17", standalone: true, overrides: { label: "PROXY-EDGE", utilization: 66, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-18"
+    name: "Hex Gauge 18 — SIEM-INGEST"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-18.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-18", standalone: true, overrides: { label: "SIEM-INGEST", utilization: 92, ringColor: "#ef4444", statusState: "critical", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-19"
+    name: "Hex Gauge 19 — BACKUP-VAULT"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-19.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-19", standalone: true, overrides: { label: "BACKUP-VAULT", utilization: 24, ringColor: "#22c55e", statusState: "nominal", pulseEnabled: false, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "hex-gauge-20"
+    name: "Hex Gauge 20 — TELEMETRY-BUS"
+    skill: "component.instantiate"
+    outputPath: "hex-gauge-20.svg"
+    params: { component: "network.hex-status-gauge", instanceName: "hex-gauge-20", standalone: true, overrides: { label: "TELEMETRY-BUS", utilization: 48, ringColor: "#06b6d4", statusState: "nominal", pulseEnabled: true, unit: "%" } }
+    validations: [{ type: "dt_safe_svg" }]

@@ -598,6 +598,20 @@ func (s *Scene) applyMemberBindingLocked(member GroupMember, prop string, val an
 				cp := num
 				le.Value = &cp
 			}
+		case "minValue", "min":
+			if num, ok := anyToFloat(val); ok {
+				cp := num
+				le.MinValue = &cp
+			}
+		case "maxValue", "max":
+			if num, ok := anyToFloat(val); ok {
+				cp := num
+				le.MaxValue = &cp
+			}
+		case "unit":
+			if str, ok := val.(string); ok {
+				le.Unit = str
+			}
 		case "text", "labelText":
 			if str, ok := val.(string); ok {
 				le.LabelText = str

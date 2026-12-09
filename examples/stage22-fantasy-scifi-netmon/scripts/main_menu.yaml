@@ -1,0 +1,82 @@
+schemaVersion: "1.0.0"
+id: "main-menu-script"
+name: "Generate 7 Sci-Fi Main Navigation Menu Items"
+version: "1.0.0"
+tasks:
+  - id: "menu-dashboard"
+    name: "Menu Item: Dashboard"
+    skill: "component.instantiate"
+    outputPath: "menu-dashboard.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-dashboard"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "DASHBOARD", accentColor: "#38bdf8", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-topology"
+    name: "Menu Item: Topology"
+    skill: "component.instantiate"
+    outputPath: "menu-topology.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-topology"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "TOPOLOGY", accentColor: "#06b6d4", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-alerts"
+    name: "Menu Item: Alerts"
+    skill: "component.instantiate"
+    outputPath: "menu-alerts.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-alerts"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "ALERTS", accentColor: "#f59e0b", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-devices"
+    name: "Menu Item: Devices"
+    skill: "component.instantiate"
+    outputPath: "menu-devices.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-devices"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "DEVICES", accentColor: "#22c55e", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-traffic"
+    name: "Menu Item: Traffic"
+    skill: "component.instantiate"
+    outputPath: "menu-traffic.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-traffic"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "TRAFFIC", accentColor: "#818cf8", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-diagnostics"
+    name: "Menu Item: Diagnostics"
+    skill: "component.instantiate"
+    outputPath: "menu-diagnostics.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-diagnostics"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "DIAGNOSTICS", accentColor: "#a855f7", fillColor: "#0f172a", active: false }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "menu-settings"
+    name: "Menu Item: Settings"
+    skill: "component.instantiate"
+    outputPath: "menu-settings.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "menu-settings"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "SETTINGS", accentColor: "#94a3b8", fillColor: "#0f172a", active: false }
+    validations: [{ type: "dt_safe_svg" }]

@@ -1,0 +1,104 @@
+schemaVersion: "1.0.0"
+approvalRequired: true
+project:
+  id: "fantasy-scifi-netmon"
+  name: "Fantasy Sci-Fi Network Monitoring GUI Asset Library"
+  description: "Hierarchical Stage 22 visual-generation project demonstrating reusable parametric components, 20 independent hexagonal status gauges, device cards, navigation menu, animated topology, and Digital Twin 0.5.0-rc1 exports."
+  version: "1.0.0"
+  author: "SVG Animator Studio Stage 22"
+theme:
+  name: "fantasy-sci-fi"
+  version: "1.0.0"
+  palette:
+    bg: "#070b14"
+    panel: "#0f172a"
+    panelAlt: "#131c31"
+    accent: "#38bdf8"
+    cyan: "#06b6d4"
+    gold: "#f59e0b"
+    emerald: "#22c55e"
+    crimson: "#ef4444"
+    text: "#e2e8f0"
+    muted: "#94a3b8"
+  typography:
+    fontFamily: "Inter, Segoe UI, sans-serif"
+  spacing:
+    cardPadding: 14
+assets:
+  - id: "router"
+    path: "router.svg"
+    version: "1.0.0"
+    category: "device-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+  - id: "server"
+    path: "server.svg"
+    version: "1.0.0"
+    category: "device-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+  - id: "switch"
+    path: "switch.svg"
+    version: "1.0.0"
+    category: "device-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+  - id: "firewall"
+    path: "firewall.svg"
+    version: "1.0.0"
+    category: "device-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+  - id: "alert"
+    path: "alert-triangle.svg"
+    version: "1.0.0"
+    category: "status-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+  - id: "uplink"
+    path: "uplink.svg"
+    version: "1.0.0"
+    category: "network-icon"
+    licenseNote: "Original clean vector SVG created for Stage 22 example"
+subprojects:
+  - id: "components"
+    name: "Reusable Component Library"
+    stages:
+      - id: "define-components"
+        name: "Define Parametric Sci-Fi & Network Components"
+        scriptRef: "scripts/define_components.yaml"
+        failurePolicy: "stop"
+  - id: "main-menu"
+    name: "Main Navigation Menu (7 Buttons)"
+    dependsOn: ["components"]
+    stages:
+      - id: "nav-buttons"
+        name: "Generate 7 Navigation Buttons"
+        scriptRef: "scripts/main_menu.yaml"
+        dependsOn: ["components/define-components"]
+        failurePolicy: "stop"
+  - id: "hex-gauges"
+    name: "20-Node Hexagonal Status Gauge Fleet"
+    dependsOn: ["components"]
+    stages:
+      - id: "fleet-grid"
+        name: "Instantiate 20 Independent network.hex-status-gauge Instances"
+        scriptRef: "scripts/hex_gauges_20.yaml"
+        dependsOn: ["components/define-components"]
+        failurePolicy: "stop"
+  - id: "device-widgets"
+    name: "Device Status Cards & Telemetry Indicators"
+    dependsOn: ["components"]
+    stages:
+      - id: "cards"
+        name: "Generate Router, Server, Switch, Firewall, Gauge, Warning & Traffic Widgets"
+        scriptRef: "scripts/device_widgets.yaml"
+        dependsOn: ["components/define-components"]
+        failurePolicy: "stop"
+  - id: "animations-and-exports"
+    name: "Animated Topology, SVA Archive & Digital Twin Exports"
+    dependsOn: ["main-menu", "hex-gauges", "device-widgets"]
+    stages:
+      - id: "package-outputs"
+        name: "Build Animated Topology, .sva, Widget Package ZIP & DT .dtpack"
+        scriptRef: "scripts/animations_exports.yaml"
+        dependsOn:
+          - "main-menu/nav-buttons"
+          - "hex-gauges/fleet-grid"
+          - "device-widgets/cards"
+        failurePolicy: "stop"

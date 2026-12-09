@@ -105,7 +105,7 @@ func TestBuildDTPack_DeterministicAndValidStructure(t *testing.T) {
 	if err := yaml.Unmarshal(entries["scene-manifest.yaml"], &man); err != nil {
 		t.Fatalf("unmarshal scene-manifest.yaml: %v", err)
 	}
-	if man.Format != "dt-scene-v1" || man.SchemaVersion != 1 || man.SceneKey != "core-router-hud" || man.SVGFile != "core-router-hud.svg" {
+	if man.Format != "dt-scene-v1" || man.SchemaVersion != 1 || man.SceneID != "core-router-hud" || man.Scene.SVG != "core-router-hud.svg" || man.Revision != 1 {
 		t.Fatalf("unexpected scene-manifest.yaml: %+v", man)
 	}
 }

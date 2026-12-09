@@ -1007,3 +1007,11 @@ func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
 }
+
+// NewHandlerForTest constructs an http.Handler with all Stage 22 workflow routes registered
+// for external integration and end-to-end verification harnesses.
+func NewHandlerForTest(cfg ServerConfig) http.Handler {
+	mux := http.NewServeMux()
+	registerWorkflowRoutes(mux, cfg)
+	return mux
+}
