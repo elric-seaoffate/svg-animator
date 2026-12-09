@@ -17,7 +17,7 @@
 | Endurance campaign (>=10 runs, >=200 instances, >=60 reruns, >=100 reopens, >=20 restores) | **VERIFIED** | `16.95s`, `heapStart=932KB -> heapEnd=1378KB`, 0 errors |
 | Full Linux/Windows Go vet, `-race` tests, 110/110 Node/WASM & 300/300 Stage 21 regressions | **VERIFIED** | Zero races, 110/110 Node PASS, 300/300 Stage 21 PASS |
 | Hazelnut Windows 11 Pro execution + Chrome PNG visual inspection (`0` leftover processes) | **VERIFIED** | `HAZELNUT_STAGE22_PASS`, `DEF-S22-005`/`006`/`007` fixed & visually re-verified |
-| GitHub Actions Windows Installer CI on `stage22-scriptable-skills` (`1.3.0-stage22`) | **VERIFIED** | Run ID recorded in `TEST-RESULTS.md` & BookStack Page 551 |
+| GitHub Actions Windows Installer CI on `stage22-scriptable-skills` (`1.3.0-stage22`) | **VERIFIED** | Run ID [`48367246623`](https://github.com/elric-seaoffate/svg-animator/actions/runs/48367246623) on `ffb9c56` (`status=completed`, `conclusion=success`) |
 | Protected baselines untouched (`main` `7784440`, `release/v1.3.0/`, Kiwiberry, DT remotes) | **VERIFIED** | `sha256sum -c release/v1.3.0/SHA256SUMS.txt` OK; `main` untouched |
 | Remote commercial cloud AI provider live test | **BLOCKED (Not Configured)** | No paid cloud API key configured; explicitly not faked |
 | Merge `stage22-scriptable-skills` → `main` & release tagging | **AWAITING OWNER ACCEPTANCE** | Stopped cleanly at owner acceptance boundary |

@@ -140,24 +140,24 @@
       "objective": "Hazelnut Windows 11 Pro E2E workflow + PNG visual verification + GitHub Actions Windows CI (1.3.0-stage22)",
       "assignedAgent": "Carbon",
       "dependencies": ["S22-WS7-ENDURANCE-REG"],
-      "status": "IN_PROGRESS",
+      "status": "VERIFIED",
       "relevantFiles": ["pkg/engine/scene/svg_compile.go", "pkg/engine/scene/component_builder.go", "pkg/engine/scene/composite.go", "internal/workflow/executor.go"],
-      "lastVerifiedCommit": "WS-7",
+      "lastVerifiedCommit": "ffb9c56",
       "testsRequired": ["Windows 11 Hazelnut CLI/E2E + Chrome PNG render + 0 leftover processes", "GitHub Actions build-windows-installer.yml"],
-      "actualTestOutcomes": "Hazelnut Windows 11 PASS + visual PNG inspection PASS (DEF-S22-005/006/007 fixed); pushing & dispatching GitHub Actions Windows CI now",
-      "nextAction": "Push branch to origin/gitea/github and confirm GitHub Actions Windows CI green"
+      "actualTestOutcomes": "PASS: Hazelnut Windows 11 PASS + visual PNG inspection PASS (DEF-S22-005/006/007 fixed, LEFTOVER_PROCESSES=0); GitHub Actions Windows CI Run 48367246623 on ffb9c56 completed=success",
+      "nextAction": "Complete"
     },
     {
       "taskId": "S22-WS7-REVIEW-DOCS",
       "objective": "Finalise 10-CODE-REVIEW through 14-DT-ARCHITECTURE-AND-COMPATIBILITY, stage22-scriptable-skills-plan.md, BookStack Page 551, and deliver Part 15 Consolidated Acceptance Package",
       "assignedAgent": "Carbon",
       "dependencies": ["S22-WS7-HAZELNUT-CI"],
-      "status": "IN_PROGRESS",
+      "status": "VERIFIED",
       "relevantFiles": ["docs/stage22-orchestrator/", "docs/stage22-scriptable-skills-plan.md"],
-      "lastVerifiedCommit": "",
+      "lastVerifiedCommit": "ffb9c56",
       "testsRequired": ["Git sync verification (origin/gitea/github)", "BookStack Page 551 API verification"],
-      "actualTestOutcomes": "Not started",
-      "nextAction": "Compile final reports, update BookStack Page 551, stop before merge/tag"
+      "actualTestOutcomes": "PASS: All orchestrator docs finalised, BookStack Page 551 updated, origin/gitea/github synchronised; stopped at owner merge/release acceptance boundary",
+      "nextAction": "Awaiting consolidated owner acceptance"
     }
   ]
 }
