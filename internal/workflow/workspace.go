@@ -4,13 +4,16 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
@@ -41,7 +44,7 @@ func InitWorkspace(rootDir string) (*Workspace, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolving workspace path: %w", err)
 	}
-	for _, sub := range []string{"", "scripts", "theme", "assets", "outputs", "history"} {
+	for _, sub := range []string{"", "scripts", "theme", "assets", "components", "outputs", "history"} {
 		dir := filepath.Join(absRoot, sub)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("creating workspace directory %s: %w", dir, err)
@@ -172,7 +175,8 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 		assetHashes[a.ID] = actualHash
 	}
 
-	val := enginewf.ValidateMasterScript(ms, children)
+	extraSkills := w.extraComponentSkillsMap()
+	val := enginewf.ValidateMasterScriptWithExtraSkills(ms, children, extraSkills)
 	if len(extraErrs) > 0 {
 		val.Valid = false
 		val.Errors = append(val.Errors, extraErrs...)
@@ -324,4 +328,208 @@ func isWithinDir(baseDir, targetPath string) bool {
 // BuildSQLiteDSN exposes the runtime helper for internal workflow tests.
 func BuildSQLiteDSN(path string) string {
 	return appruntime.BuildSQLiteDSN(path)
+}
+
+// OutputManifestEntry maps one active workflow task to its active versioned output artifact.
+type OutputManifestEntry struct {
+	TaskKey      string                    `json:"taskKey"`
+	SubprojectID string                    `json:"subprojectId"`
+	StageID      string                    `json:"stageId"`
+	TaskID       string                    `json:"taskId"`
+	Skill        string                    `json:"skill"`
+	SkillVersion string                    `json:"skillVersion"`
+	Version      int                       `json:"version"`
+	Status       enginewf.TaskStatus       `json:"status"`
+	Stale        bool                      `json:"stale"`
+	StaleReason  string                    `json:"staleReason,omitempty"`
+	Outputs      []enginewf.ArtifactRecord `json:"outputs,omitempty"`
+}
+
+// OutputManifest is the canonical outputs/output-manifest.json published by a workflow workspace.
+type OutputManifest struct {
+	SchemaVersion string                `json:"schemaVersion"`
+	ProjectID     string                `json:"projectId"`
+	UpdatedAt     string                `json:"updatedAt"`
+	Components    []string              `json:"components,omitempty"`
+	Entries       []OutputManifestEntry `json:"entries"`
+}
+
+// SaveComponent persists a versioned Level-3 CompositeDef into components/<qualifiedName>@<version>.json.
+func (w *Workspace) SaveComponent(def scene.CompositeDef) (string, error) {
+	qName := strings.TrimSpace(def.QualifiedName)
+	if qName == "" {
+		qName = strings.TrimSpace(def.Name)
+	}
+	if qName == "" {
+		return "", fmt.Errorf("component qualifiedName or name is required")
+	}
+	ver := scene.NormalizeSemVer(def.Version)
+	def.Version = ver
+	def.QualifiedName = qName
+	if def.ContentHash == "" {
+		def.ContentHash = scene.ComputeComponentContentHash(def)
+	}
+	safeName := strings.ReplaceAll(qName, "/", "_")
+	filename := fmt.Sprintf("%s@%s.json", safeName, ver)
+	if !enginewf.IsSafeRelativePath(filename) {
+		return "", fmt.Errorf("unsafe component filename %q", filename)
+	}
+	compDir := filepath.Join(w.RootDir, "components")
+	if err := os.MkdirAll(compDir, 0o755); err != nil {
+		return "", err
+	}
+	full := filepath.Join(compDir, filename)
+	if !isWithinDir(compDir, full) {
+		return "", fmt.Errorf("component path escapes components directory")
+	}
+	raw, err := json.MarshalIndent(def, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(full, raw, 0o644); err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(filepath.Join("components", filename)), nil
+}
+
+// ListWorkspaceComponents loads all saved component definitions from components/*.json (latest version per qualifiedName first).
+func (w *Workspace) ListWorkspaceComponents() []scene.CompositeDef {
+	compDir := filepath.Join(w.RootDir, "components")
+	entries, err := os.ReadDir(compDir)
+	if err != nil {
+		return nil
+	}
+	var all []scene.CompositeDef
+	for _, ent := range entries {
+		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".json") {
+			continue
+		}
+		full := filepath.Join(compDir, ent.Name())
+		fi, err := os.Lstat(full)
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			continue
+		}
+		var def scene.CompositeDef
+		if err := json.Unmarshal(raw, &def); err == nil && (def.QualifiedName != "" || def.Name != "") {
+			all = append(all, def)
+		}
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].QualifiedName != all[j].QualifiedName {
+			return all[i].QualifiedName < all[j].QualifiedName
+		}
+		return all[i].Version > all[j].Version
+	})
+	return all
+}
+
+// LoadComponent looks up a saved component by qualifiedName (and optional exact version; empty returns latest).
+func (w *Workspace) LoadComponent(qualifiedName, version string) (scene.CompositeDef, bool) {
+	target := strings.TrimSpace(qualifiedName)
+	wantVer := strings.TrimSpace(version)
+	for _, c := range w.ListWorkspaceComponents() {
+		if c.QualifiedName == target || c.ComponentID == target || strings.EqualFold(c.Name, target) {
+			if wantVer == "" || c.Version == wantVer {
+				return c, true
+			}
+		}
+	}
+	return scene.CompositeDef{}, false
+}
+
+func (w *Workspace) extraComponentSkillsMap() map[string]enginewf.SkillSpec {
+	comps := w.ListWorkspaceComponents()
+	if len(comps) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool)
+	out := make(map[string]enginewf.SkillSpec)
+	for _, c := range comps {
+		if seen[c.QualifiedName] {
+			continue // ListWorkspaceComponents sorts latest version first
+		}
+		seen[c.QualifiedName] = true
+		sk := enginewf.ProjectComponentSkill(c)
+		out[sk.ID] = sk
+	}
+	return out
+}
+
+// ListEffectiveSkills merges built-in Go skills with all dynamically published project component skills.
+func (w *Workspace) ListEffectiveSkills() []enginewf.SkillSpec {
+	base := enginewf.ListSkills("")
+	extra := w.extraComponentSkillsMap()
+	for _, sk := range extra {
+		base = append(base, sk)
+	}
+	sort.Slice(base, func(i, j int) bool { return base[i].ID < base[j].ID })
+	return base
+}
+
+// WriteOutputManifest writes outputs/output-manifest.json from the authoritative SQLite active records.
+func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
+	if w.Store == nil {
+		return "", fmt.Errorf("workspace store is nil")
+	}
+	actives, err := w.Store.ListAllActiveExecutions(projectID)
+	if err != nil {
+		return "", err
+	}
+	mf := OutputManifest{
+		SchemaVersion: enginewf.SchemaVersion,
+		ProjectID:     projectID,
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+		Entries:       make([]OutputManifestEntry, 0, len(actives)),
+	}
+	seenComp := make(map[string]bool)
+	for _, c := range w.ListWorkspaceComponents() {
+		key := fmt.Sprintf("%s@%s", c.QualifiedName, c.Version)
+		if !seenComp[key] {
+			seenComp[key] = true
+			mf.Components = append(mf.Components, key)
+		}
+	}
+	for _, a := range actives {
+		mf.Entries = append(mf.Entries, OutputManifestEntry{
+			TaskKey:      a.TaskKey,
+			SubprojectID: a.SubprojectID,
+			StageID:      a.StageID,
+			TaskID:       a.TaskID,
+			Skill:        a.Skill,
+			SkillVersion: a.SkillVersion,
+			Version:      a.Version,
+			Status:       a.Status,
+			Stale:        a.Stale,
+			StaleReason:  a.StaleReason,
+			Outputs:      a.Outputs,
+		})
+	}
+	raw, err := json.MarshalIndent(mf, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	outPath := filepath.Join(w.RootDir, "outputs", "output-manifest.json")
+	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(filepath.Join("outputs", "output-manifest.json")), nil
+}
+
+// ReadRegularFileSafe refuses symlinks (SEC-03) and reads regular files within baseDir.
+func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
+	if !isWithinDir(baseDir, fullPath) {
+		return nil, fmt.Errorf("path %q escapes allowed directory", fullPath)
+	}
+	fi, err := os.Lstat(fullPath)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("refusing non-regular file or symlink %q", fullPath)
+	}
+	return os.ReadFile(fullPath)
 }

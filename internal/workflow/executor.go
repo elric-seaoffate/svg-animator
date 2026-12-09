@@ -1,0 +1,1269 @@
+package workflow
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
+	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
+)
+
+// ExecuteOptions controls deterministic macro execution behavior and approval gates.
+type ExecuteOptions struct {
+	Scope             string            // "full", "subproject:<id>", "stage:<sub/stg>", "task:<sub/stg/tsk>", "component:<qualifiedName>"
+	Approved          bool              // Must be true when master/stage/task declares approvalRequired: true
+	SupersedeApproved bool              // Must be true to replace an already Approved active artifact
+	EngineVersion     string            // Recorded on every TaskExecutionRecord
+	RunID             string            // Optional caller-supplied durable RunID
+	ParamOverrides    map[string]any    // Optional task-level overrides applied to targeted scope
+	Capabilities      map[string]bool   // Optional override map for allowlisted capability.* conditions
+	Controller        *RunController    // Optional pause/resume/cancel controller
+}
+
+// RunController enables thread-safe Pause, Resume, and Cancel on a running macro job.
+type RunController struct {
+	mu        sync.Mutex
+	paused    bool
+	cancelled bool
+	cond      *sync.Cond
+}
+
+// NewRunController returns an initialized RunController.
+func NewRunController() *RunController {
+	rc := &RunController{}
+	rc.cond = sync.NewCond(&rc.mu)
+	return rc
+}
+
+func (rc *RunController) Pause() {
+	if rc == nil {
+		return
+	}
+	rc.mu.Lock()
+	rc.paused = true
+	rc.mu.Unlock()
+}
+
+func (rc *RunController) Resume() {
+	if rc == nil {
+		return
+	}
+	rc.mu.Lock()
+	rc.paused = false
+	rc.cond.Broadcast()
+	rc.mu.Unlock()
+}
+
+func (rc *RunController) Cancel() {
+	if rc == nil {
+		return
+	}
+	rc.mu.Lock()
+	rc.cancelled = true
+	rc.paused = false
+	rc.cond.Broadcast()
+	rc.mu.Unlock()
+}
+
+func (rc *RunController) waitOrCancel(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if rc == nil {
+		return nil
+	}
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	for rc.paused && !rc.cancelled {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		rc.cond.Wait()
+	}
+	if rc.cancelled {
+		return context.Canceled
+	}
+	return ctx.Err()
+}
+
+// ExecuteResult summarizes a completed, paused, cancelled, or failed macro execution run.
+type ExecuteResult struct {
+	Run            enginewf.ExecutionRunRecord    `json:"run"`
+	TaskResults    []enginewf.TaskExecutionRecord `json:"taskResults"`
+	ManifestPath   string                         `json:"manifestPath,omitempty"`
+	StaleMarked    int                            `json:"staleMarked,omitempty"`
+	Logs           []string                       `json:"logs,omitempty"`
+}
+
+// stageRuntimeState holds the authoritative Go Scene and named slot bindings for a stage during execution.
+type stageRuntimeState struct {
+	scene        *scene.Scene
+	slots        map[string]scene.GroupMember
+	groupsByName map[string]scene.StringID
+}
+
+func newStageRuntimeState() *stageRuntimeState {
+	s := scene.NewScene()
+	s.SetCanvas(scene.CanvasConfig{Width: 1280, Height: 720, BgColor: "#070b14", Duration: 6})
+	return &stageRuntimeState{
+		scene:        s,
+		slots:        make(map[string]scene.GroupMember),
+		groupsByName: make(map[string]scene.StringID),
+	}
+}
+
+// ExecuteWorkspace validates and executes a Stage 22 workspace deterministically in topological order.
+func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (*ExecuteResult, error) {
+	if ws == nil {
+		return nil, fmt.Errorf("workspace is nil")
+	}
+	loaded, err := ws.LoadAndValidate()
+	if err != nil {
+		return nil, err
+	}
+	if !loaded.Validation.Valid {
+		return nil, fmt.Errorf("workspace validation failed with %d error(s): %s", len(loaded.Validation.Errors), loaded.Validation.Errors[0].Error())
+	}
+
+	if loaded.Master.ApprovalRequired && !opts.Approved {
+		return nil, fmt.Errorf("APPROVAL_REQUIRED: master script %q requires explicit user approval before execution", loaded.Master.Project.ID)
+	}
+
+	scope := strings.TrimSpace(opts.Scope)
+	if scope == "" {
+		scope = "full"
+	}
+	engVer := strings.TrimSpace(opts.EngineVersion)
+	if engVer == "" {
+		engVer = "1.3.0"
+	}
+	runID := strings.TrimSpace(opts.RunID)
+	if runID == "" {
+		runID = fmt.Sprintf("run-%d", time.Now().UTC().UnixNano())
+	}
+
+	// Determine target task set based on scope
+	targetSet, setupOnlySet, err := selectScopeTasks(loaded.Graph, scope)
+	if err != nil {
+		return nil, err
+	}
+
+	// Build capability map for allowlisted `when` condition evaluation
+	caps := map[string]bool{"svg": true, "sva": true, "html": true, "dt_svg": true, "dtpack": true}
+	if opts.Capabilities != nil {
+		for k, v := range opts.Capabilities {
+			caps[k] = v
+		}
+	} else {
+		diagCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		diag := appruntime.DiscoverDependencies(diagCtx)
+		cancel()
+		caps["ffmpeg"] = diag.FFmpeg.Found
+		caps["headless_browser"] = diag.Browser.Found
+		caps["media"] = diag.MediaReady
+	}
+
+	runRec := enginewf.ExecutionRunRecord{
+		RunID:              runID,
+		ProjectID:          loaded.Master.Project.ID,
+		MacroSchemaVersion: loaded.Master.SchemaVersion,
+		MasterSHA256:       loaded.MasterSHA256,
+		EngineVersion:      engVer,
+		Scope:              scope,
+		Status:             enginewf.StatusRunning,
+		TotalTasks:         len(targetSet),
+		StartedAt:          time.Now().UTC().Format(time.RFC3339),
+	}
+	if err := ws.Store.CreateRun(runRec); err != nil {
+		return nil, err
+	}
+
+	stageStates := make(map[string]*stageRuntimeState)
+	getStageState := func(subID, stgID string) *stageRuntimeState {
+		key := subID + "/" + stgID
+		st, ok := stageStates[key]
+		if !ok {
+			st = newStageRuntimeState()
+			stageStates[key] = st
+		}
+		return st
+	}
+
+	res := &ExecuteResult{Run: runRec}
+	completedCount := 0
+	failedCount := 0
+	skippedByDep := make(map[string]bool)
+	staleDownstream := make(map[string]bool)
+
+	for _, taskKey := range loaded.Graph.Order {
+		isTarget := targetSet[taskKey]
+		isSetup := setupOnlySet[taskKey]
+		if !isTarget && !isSetup {
+			continue
+		}
+		if err := opts.Controller.waitOrCancel(ctx); err != nil {
+			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusCancelled, completedCount, failedCount, "execution cancelled")
+			res.Run.Status = enginewf.StatusCancelled
+			res.Run.CompletedTasks = completedCount
+			res.Run.FailedTasks = failedCount
+			res.Logs = append(res.Logs, fmt.Sprintf("[CANCELLED] run %s cancelled before task %s", runID, taskKey))
+			return res, err
+		}
+
+		gn := loaded.Graph.Nodes[taskKey]
+		if skippedByDep[taskKey] {
+			continue
+		}
+
+		// Merge optional single-run ParamOverrides onto target task
+		params := make(map[string]any, len(gn.ResolvedParams)+len(opts.ParamOverrides))
+		for k, v := range gn.ResolvedParams {
+			params[k] = v
+		}
+		if isTarget && len(opts.ParamOverrides) > 0 {
+			for k, v := range opts.ParamOverrides {
+				params[k] = v
+			}
+		}
+
+		// Evaluate allowlisted declarative `when` condition
+		if gn.Task.When != nil && !evaluateCondition(*gn.Task.When, gn.ResolvedTheme, params, caps) {
+			if isTarget {
+				rec, _ := ws.Store.RecordTaskExecution(enginewf.TaskExecutionRecord{
+					RunID:              runID,
+					ProjectID:          loaded.Master.Project.ID,
+					SubprojectID:       gn.SubprojectID,
+					StageID:            gn.StageID,
+					TaskID:             gn.TaskID,
+					TaskKey:            gn.Key,
+					MacroSchemaVersion: loaded.Master.SchemaVersion,
+					Skill:              gn.Task.Skill,
+					ScriptVersion:      loaded.Master.Project.Version,
+					ScriptSHA256:       loaded.MasterSHA256,
+					ResolvedParams:     params,
+					ThemeVersion:       gn.ResolvedTheme.Version,
+					EngineVersion:      engVer,
+					Status:             enginewf.StatusSkipped,
+					CompletedAt:        time.Now().UTC().Format(time.RFC3339),
+				}, false)
+				res.TaskResults = append(res.TaskResults, rec)
+				res.Logs = append(res.Logs, fmt.Sprintf("[SKIP] %s (condition false)", taskKey))
+			}
+			continue
+		}
+
+		st := getStageState(gn.SubprojectID, gn.StageID)
+		startedAt := time.Now().UTC().Format(time.RFC3339)
+
+		// Determine next version number for artifact path if this is a target task
+		nextVer := 1
+		if isTarget {
+			if activeRec, aErr := ws.Store.GetActiveTaskExecution(loaded.Master.Project.ID, gn.Key); aErr == nil && activeRec != nil && activeRec.Approved && !opts.SupersedeApproved {
+				err := fmt.Errorf("active version of task %q is approved; explicit supersede authorisation is required before replacing active version", gn.Key)
+				failedCount++
+				_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, err.Error())
+				res.Run.Status = enginewf.StatusFailed
+				res.Run.FailedTasks = failedCount
+				res.Run.ErrorSummary = err.Error()
+				return res, err
+			}
+			if hist, hErr := ws.Store.GetTaskHistory(loaded.Master.Project.ID, gn.Key); hErr == nil && len(hist) > 0 {
+				nextVer = hist[0].Version + 1
+			}
+		}
+
+		// Collect input artifact hashes from upstream dependencies
+		inputHashes := make(map[string]string)
+		for _, depKey := range gn.DependsOn {
+			if activeDep, _ := ws.Store.GetActiveTaskExecution(loaded.Master.Project.ID, depKey); activeDep != nil && len(activeDep.Outputs) > 0 {
+				inputHashes[depKey] = activeDep.Outputs[0].SHA256
+			}
+		}
+
+		// Execute skill against authoritative Go Scene
+		execOut, execErr := executeSkill(ws, loaded, st, gn, params, nextVer, isTarget)
+
+		// If setup-only replay for an upstream task inside the same stage, don't write new DB version records
+		if !isTarget {
+			if execErr != nil {
+				return res, fmt.Errorf("stage setup replay failed at %s: %w", gn.Key, execErr)
+			}
+			continue
+		}
+
+		// Run declared post-task validation checks before marking completed
+		var valOutcomes []enginewf.TaskValidationOutcome
+		if execErr == nil {
+			valOutcomes, execErr = runPostTaskValidations(gn.Task.Validations, st.scene, execOut.primaryBytes, execOut.artifacts)
+		}
+
+		// Record exact asset versions used
+		assetVers := make(map[string]string)
+		for _, aid := range gn.Task.AssetRefs {
+			if h, ok := loaded.AssetHashes[aid]; ok {
+				ver := "1.0.0"
+				for _, a := range loaded.Master.Assets {
+					if a.ID == aid && a.Version != "" {
+						ver = a.Version
+					}
+				}
+				assetVers[aid] = ver + "@" + h
+			}
+		}
+
+		skillVer := "1.0.0"
+		if sk, ok := enginewf.GetSkill(gn.Task.Skill); ok {
+			skillVer = sk.Version
+		} else if strings.HasPrefix(gn.Task.Skill, "component.use:") {
+			cName := strings.TrimPrefix(gn.Task.Skill, "component.use:")
+			if def, ok := ws.LoadComponent(cName, ""); ok {
+				skillVer = def.Version
+			}
+		}
+
+		status := enginewf.StatusCompleted
+		errDetails := ""
+		if execErr != nil {
+			status = enginewf.StatusFailed
+			errDetails = execErr.Error()
+		}
+
+		rec, recErr := ws.Store.RecordTaskExecution(enginewf.TaskExecutionRecord{
+			RunID:               runID,
+			ProjectID:           loaded.Master.Project.ID,
+			SubprojectID:        gn.SubprojectID,
+			StageID:             gn.StageID,
+			TaskID:              gn.TaskID,
+			TaskKey:             gn.Key,
+			Version:             nextVer,
+			MacroSchemaVersion:  loaded.Master.SchemaVersion,
+			Skill:               gn.Task.Skill,
+			SkillVersion:        skillVer,
+			ScriptVersion:       loaded.Master.Project.Version,
+			ScriptSHA256:        loaded.MasterSHA256,
+			ResolvedParams:      params,
+			ThemeVersion:        gn.ResolvedTheme.Version,
+			AssetVersions:       assetVers,
+			InputArtifactHashes: inputHashes,
+			EngineVersion:       engVer,
+			StartedAt:           startedAt,
+			CompletedAt:         time.Now().UTC().Format(time.RFC3339),
+			Status:              status,
+			Outputs:             execOut.artifacts,
+			ValidationOutcomes:  valOutcomes,
+			ErrorDetails:        errDetails,
+			Approved:            opts.Approved && status == enginewf.StatusCompleted,
+		}, status == enginewf.StatusCompleted, opts.SupersedeApproved)
+
+		if recErr != nil {
+			failedCount++
+			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, recErr.Error())
+			res.Run.Status = enginewf.StatusFailed
+			return res, recErr
+		}
+		res.TaskResults = append(res.TaskResults, rec)
+
+		if status == enginewf.StatusCompleted {
+			completedCount++
+			res.Logs = append(res.Logs, fmt.Sprintf("[PASS] %s v%d (%s)", gn.Key, rec.Version, gn.Task.Skill))
+			// For selective reruns (scope != "full"), collect downstream dependents outside targetSet to mark stale!
+			if scope != "full" {
+				for _, ds := range loaded.Graph.DownstreamTasks(gn.Key) {
+					if !targetSet[ds] {
+						staleDownstream[ds] = true
+					}
+				}
+			}
+		} else {
+			failedCount++
+			res.Logs = append(res.Logs, fmt.Sprintf("[FAIL] %s: %s", gn.Key, errDetails))
+			switch gn.FailurePolicy {
+			case enginewf.FailurePolicyContinue:
+				continue
+			case enginewf.FailurePolicySkipDependents:
+				for _, ds := range loaded.Graph.DownstreamTasks(gn.Key) {
+					skippedByDep[ds] = true
+				}
+			default: // FailurePolicyStop
+				_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, errDetails)
+				res.Run.Status = enginewf.StatusFailed
+				res.Run.CompletedTasks = completedCount
+				res.Run.FailedTasks = failedCount
+				res.Run.ErrorSummary = errDetails
+				return res, fmt.Errorf("task %s failed: %s", gn.Key, errDetails)
+			}
+		}
+	}
+
+	// Mark affected downstream tasks stale without overwriting their approved outputs
+	if len(staleDownstream) > 0 {
+		keys := make([]string, 0, len(staleDownstream))
+		for k := range staleDownstream {
+			keys = append(keys, k)
+		}
+		marked, _ := ws.Store.MarkDownstreamStale(loaded.Master.Project.ID, keys, fmt.Sprintf("upstream scope %q updated in run %s", scope, runID))
+		res.StaleMarked = marked
+	}
+
+	finalStatus := enginewf.StatusCompleted
+	errSummary := ""
+	if failedCount > 0 {
+		finalStatus = enginewf.StatusFailed
+		errSummary = fmt.Sprintf("%d task(s) failed", failedCount)
+	}
+	_ = ws.Store.UpdateRunStatus(runID, finalStatus, completedCount, failedCount, errSummary)
+	res.Run.Status = finalStatus
+	res.Run.CompletedTasks = completedCount
+	res.Run.FailedTasks = failedCount
+	res.Run.ErrorSummary = errSummary
+	res.Run.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+
+	if mfPath, mfErr := ws.WriteOutputManifest(loaded.Master.Project.ID); mfErr == nil {
+		res.ManifestPath = mfPath
+	}
+	return res, nil
+}
+
+func selectScopeTasks(g *enginewf.ExecutionGraph, scope string) (targets map[string]bool, setupOnly map[string]bool, err error) {
+	targets = make(map[string]bool)
+	setupOnly = make(map[string]bool)
+
+	switch {
+	case scope == "full":
+		for _, k := range g.Order {
+			targets[k] = true
+		}
+	case strings.HasPrefix(scope, "subproject:"):
+		subID := strings.TrimPrefix(scope, "subproject:")
+		for _, k := range g.Order {
+			if g.Nodes[k].SubprojectID == subID {
+				targets[k] = true
+			}
+		}
+	case strings.HasPrefix(scope, "stage:"):
+		stgPrefix := strings.TrimPrefix(scope, "stage:") + "/"
+		for _, k := range g.Order {
+			if strings.HasPrefix(k, stgPrefix) {
+				targets[k] = true
+			}
+		}
+	case strings.HasPrefix(scope, "task:"):
+		tKey := strings.TrimPrefix(scope, "task:")
+		gn, ok := g.Nodes[tKey]
+		if !ok {
+			return nil, nil, fmt.Errorf("scope task %q not found in execution graph", tKey)
+		}
+		targets[tKey] = true
+		// Replay upstream intra-stage tasks in-memory so the stage's Scene has required nodes/slots
+		// without creating new DB versions or rewriting outputs for those upstream tasks!
+		for _, k := range g.Order {
+			n := g.Nodes[k]
+			if n.SubprojectID == gn.SubprojectID && n.StageID == gn.StageID && n.DeclIndex < gn.DeclIndex {
+				setupOnly[k] = true
+			}
+		}
+	case strings.HasPrefix(scope, "component:"):
+		compName := strings.TrimPrefix(scope, "component:")
+		for _, k := range g.Order {
+			n := g.Nodes[k]
+			usesComp := n.Task.Skill == "component.use:"+compName
+			if !usesComp && n.Task.Skill == "component.instantiate" {
+				if c, _ := n.ResolvedParams["component"].(string); c == compName {
+					usesComp = true
+				}
+			}
+			if usesComp {
+				targets[k] = true
+				for _, k2 := range g.Order {
+					n2 := g.Nodes[k2]
+					if n2.SubprojectID == n.SubprojectID && n2.StageID == n.StageID && n2.DeclIndex < n.DeclIndex && !targets[k2] {
+						setupOnly[k2] = true
+					}
+				}
+			}
+		}
+	default:
+		return nil, nil, fmt.Errorf("unsupported execution scope %q", scope)
+	}
+
+	if len(targets) == 0 {
+		return nil, nil, fmt.Errorf("scope %q matched zero tasks", scope)
+	}
+	return targets, setupOnly, nil
+}
+
+type skillExecOutput struct {
+	artifacts    []enginewf.ArtifactRecord
+	primaryBytes []byte
+}
+
+func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error) {
+	var out skillExecOutput
+	s := st.scene
+	skill := strings.TrimSpace(gn.Task.Skill)
+
+	// Handle dynamic project-scoped component skill: component.use:<qualifiedName>
+	if strings.HasPrefix(skill, "component.use:") {
+		compName := strings.TrimPrefix(skill, "component.use:")
+		return executeComponentInstantiate(ws, st, gn, compName, p, version, writeOutputs)
+	}
+
+	switch skill {
+	case "canvas.configure":
+		// Starting a fresh canvas.configure resets the stage scene so independent widget tasks stay cleanly isolated
+		st.scene = scene.NewScene()
+		st.slots = make(map[string]scene.GroupMember)
+		st.groupsByName = make(map[string]scene.StringID)
+		s = st.scene
+		s.SetCanvas(scene.CanvasConfig{
+			Width:         pFloat(p, "width", 1280),
+			Height:        pFloat(p, "height", 720),
+			BgColor:       pStr(p, "bgColor", "#070b14"),
+			BgTransparent: pBool(p, "bgTransparent", false),
+			Duration:      pFloat(p, "duration", 6.0),
+			PlaybackMode:  "loop",
+		})
+
+	case "node.create":
+		fill := pStr(p, "fill", "#0f172a")
+		stroke := pStr(p, "stroke", "#38bdf8")
+		anim := pStr(p, "animation", "none")
+		txt := pStr(p, "text", "")
+		n := s.CreateNode(scene.Node{
+			Name:        pStr(p, "name", gn.TaskID),
+			Shape:       pStr(p, "shape", "rounded"),
+			Text:        txt,
+			Label:       txt,
+			X:           pFloat(p, "x", 50),
+			Y:           pFloat(p, "y", 50),
+			Width:       pFloat(p, "width", 170),
+			Height:      pFloat(p, "height", 76),
+			Fill:        fill,
+			FillColor:   fill,
+			Stroke:      stroke,
+			StrokeColor: stroke,
+			TextColor:   pStr(p, "textColor", "#f8fafc"),
+			Anim:        anim,
+			Animation:   anim,
+			AnimDur:     pFloat(p, "animDur", 2.4),
+			Opacity:     pFloat(p, "opacity", 1.0),
+			Rotation:    pFloat(p, "rotation", 0),
+		}, nil, false)
+		st.slots[pStr(p, "name", gn.TaskID)] = scene.GroupMember{Type: scene.SelectionNode, ID: n.ID}
+
+	case "node.update":
+		target := pStr(p, "target", "")
+		var nodeID scene.StringID
+		if m, ok := st.slots[target]; ok && m.Type == scene.SelectionNode {
+			nodeID = m.ID
+		} else {
+			nodeID = scene.StringID(target)
+		}
+		existing := s.GetNode(nodeID)
+		if existing == nil {
+			return out, fmt.Errorf("node.update target %q not found", target)
+		}
+		u := *existing
+		if v, ok := p["text"].(string); ok {
+			u.Text, u.Label = v, v
+		}
+		if v, ok := asFloat(p["x"]); ok {
+			u.X = v
+		}
+		if v, ok := asFloat(p["y"]); ok {
+			u.Y = v
+		}
+		if v, ok := asFloat(p["width"]); ok {
+			u.Width = v
+		}
+		if v, ok := asFloat(p["height"]); ok {
+			u.Height = v
+		}
+		if v, ok := p["fill"].(string); ok {
+			u.Fill, u.FillColor = v, v
+		}
+		if v, ok := p["stroke"].(string); ok {
+			u.Stroke, u.StrokeColor = v, v
+		}
+		if v, ok := p["animation"].(string); ok {
+			u.Animation, u.Anim = v, v
+		}
+		s.UpdateNode(u)
+
+	case "primitive.create":
+		spec := geometry.PrimitiveSpec{
+			Kind:              pStr(p, "kind", "regular-polygon"),
+			Sides:             int(pFloat(p, "sides", 6)),
+			InnerRatio:        pFloat(p, "innerRatio", 0.5),
+			CornerRadius:      pFloat(p, "cornerRadius", 0),
+			RX:                pFloat(p, "cornerRadius", 0),
+			ChamferTL:         pFloat(p, "chamferTL", 0),
+			ChamferTR:         pFloat(p, "chamferTR", 0),
+			ChamferBR:         pFloat(p, "chamferBR", 0),
+			ChamferBL:         pFloat(p, "chamferBL", 0),
+			NotchDepth:        pFloat(p, "notchDepth", 0),
+			NotchWidth:        pFloat(p, "notchWidth", 0),
+			StartAngleDeg:     pFloat(p, "startAngleDeg", -90),
+			EndAngleDeg:       pFloat(p, "endAngleDeg", 180),
+			PathD:             pStr(p, "pathD", ""),
+			ProjectionKind:    pStr(p, "projectionKind", "dodecahedron-2d"),
+		}
+		if rawPts, ok := p["points"].([]any); ok {
+			for _, item := range rawPts {
+				if mp, ok := item.(map[string]any); ok {
+					spec.Points = append(spec.Points, geometry.Point{X: pFloat(mp, "x", 0), Y: pFloat(mp, "y", 0)})
+				}
+			}
+		}
+		if err := geometry.ValidatePrimitiveSpec(spec); err != nil {
+			return out, err
+		}
+		fill := pStr(p, "fill", "#0f172a")
+		stroke := pStr(p, "stroke", "#38bdf8")
+		anim := pStr(p, "animation", "none")
+		txt := pStr(p, "text", "")
+		n := s.CreateNode(scene.Node{
+			Name:        pStr(p, "name", gn.TaskID),
+			Shape:       "primitive:" + spec.Kind,
+			Text:        txt,
+			Label:       txt,
+			X:           pFloat(p, "x", 50),
+			Y:           pFloat(p, "y", 50),
+			Width:       pFloat(p, "width", 180),
+			Height:      pFloat(p, "height", 120),
+			Rotation:    pFloat(p, "rotation", 0),
+			Fill:        fill,
+			FillColor:   fill,
+			FillOpacity: pFloat(p, "fillOpacity", 0.95),
+			Stroke:      stroke,
+			StrokeColor: stroke,
+			StrokeWidth: pFloat(p, "strokeWidth", 2),
+			TextColor:   pStr(p, "textColor", "#f8fafc"),
+			Opacity:     pFloat(p, "opacity", 1.0),
+			Anim:        anim,
+			Animation:   anim,
+			Primitive:   &spec,
+		}, nil, false)
+		slotKey := pStr(p, "slot", pStr(p, "name", gn.TaskID))
+		st.slots[slotKey] = scene.GroupMember{Type: scene.SelectionNode, ID: n.ID}
+
+	case "primitive.boolean":
+		op := pStr(p, "op", "union")
+		aKey, bKey := pStr(p, "targetA", ""), pStr(p, "targetB", "")
+		mA, okA := st.slots[aKey]
+		mB, okB := st.slots[bKey]
+		if !okA || !okB {
+			return out, fmt.Errorf("primitive.boolean targets (%q, %q) not found in stage slots", aKey, bKey)
+		}
+		resNode, err := s.ComposeNodesBoolean(op, mA.ID, mB.ID, pStr(p, "name", gn.TaskID))
+		if err != nil {
+			return out, err
+		}
+		if pBool(p, "removeInputs", false) {
+			_ = s.RemoveNode(mA.ID)
+			_ = s.RemoveNode(mB.ID)
+		}
+		slotKey := pStr(p, "slot", pStr(p, "name", gn.TaskID))
+		st.slots[slotKey] = scene.GroupMember{Type: scene.SelectionNode, ID: resNode.ID}
+
+	case "asset.place_svg":
+		aid := pStr(p, "assetId", "")
+		var relPath string
+		for _, a := range loaded.Master.Assets {
+			if a.ID == aid {
+				relPath = a.Path
+				break
+			}
+		}
+		if relPath == "" {
+			return out, fmt.Errorf("asset.place_svg: asset %q not declared", aid)
+		}
+		fullAsset := filepath.Join(ws.RootDir, "assets", filepath.FromSlash(relPath))
+		rawSVG, err := ReadRegularFileSafe(filepath.Join(ws.RootDir, "assets"), fullAsset)
+		if err != nil {
+			return out, fmt.Errorf("reading asset %q: %w", aid, err)
+		}
+		if _, _, err := scene.SanitizeInlineSVGFragment(rawSVG, aid); err != nil {
+			return out, fmt.Errorf("sanitizing SVG asset %q: %w", aid, err)
+		}
+		im, err := s.CreateImage(scene.Image{
+			Name:     pStr(p, "name", aid),
+			AssetRef: "assets/" + relPath,
+			Mime:     "image/svg+xml",
+			X:        pFloat(p, "x", 50),
+			Y:        pFloat(p, "y", 50),
+			Width:    pFloat(p, "width", 64),
+			Height:   pFloat(p, "height", 64),
+			Opacity:  pFloat(p, "opacity", 1.0),
+			Metadata: map[string]any{"inlineSvg": string(rawSVG), "assetId": aid},
+		})
+		if err != nil {
+			return out, fmt.Errorf("asset.place_svg %q: %w", aid, err)
+		}
+		st.slots[pStr(p, "name", aid)] = scene.GroupMember{Type: scene.SelectionImage, ID: im.ID}
+
+	case "flow.create":
+		f := s.CreateFlow(scene.Flow{
+			Name:      pStr(p, "name", gn.TaskID),
+			Color:     pStr(p, "color", "#38bdf8"),
+			Speed:     pFloat(p, "speed", 2.0),
+			LineWidth: pFloat(p, "lineWidth", 3.0),
+			Opacity:   1.0,
+			ShowLine:  true,
+			Nodes: []geometry.Point{
+				{X: pFloat(p, "startX", 15), Y: pFloat(p, "startY", 50)},
+				{X: pFloat(p, "endX", 85), Y: pFloat(p, "endY", 50)},
+			},
+		})
+		st.slots[pStr(p, "name", gn.TaskID)] = scene.GroupMember{Type: scene.SelectionFlow, ID: f.ID}
+
+	case "glow.create":
+		g := s.CreateGlow(scene.Glow{
+			Name:     pStr(p, "name", gn.TaskID),
+			X:        pFloat(p, "x", 50),
+			Y:        pFloat(p, "y", 50),
+			Size:     pFloat(p, "radius", 48),
+			Color:    pStr(p, "color", "#38bdf8"),
+			Opacity:  pFloat(p, "intensity", 0.65),
+			Duration: pFloat(p, "speed", 2.2),
+		})
+		slotKey := pStr(p, "slot", pStr(p, "name", gn.TaskID))
+		st.slots[slotKey] = scene.GroupMember{Type: scene.SelectionGlow, ID: g.ID}
+
+	case "ripple.create":
+		r := s.CreateRipple(scene.Ripple{
+			Name:     pStr(p, "name", gn.TaskID),
+			X:        pFloat(p, "x", 50),
+			Y:        pFloat(p, "y", 50),
+			OuterR:   pFloat(p, "radius", 70),
+			Duration: pFloat(p, "speed", 2.5),
+			Opacity:  0.8,
+		})
+		st.slots[pStr(p, "name", gn.TaskID)] = scene.GroupMember{Type: scene.SelectionRipple, ID: r.ID}
+
+	case "lite.create":
+		cw, ch := s.Canvas().Width, s.Canvas().Height
+		if cw <= 0 {
+			cw = 1280
+		}
+		if ch <= 0 {
+			ch = 720
+		}
+		xp := pFloat(p, "x", 50)
+		yp := pFloat(p, "y", 50)
+		val := pFloat(p, "value", 65)
+		minV := pFloat(p, "minValue", 0)
+		maxV := pFloat(p, "maxValue", 100)
+		play := pBool(p, "play", true)
+		variant := pStr(p, "variant", pStr(p, "gaugeStyle", pStr(p, "waveform", "")))
+		le := s.CreateLiteEffect(scene.LiteEffect{
+			Name:        pStr(p, "name", gn.TaskID),
+			Kind:        pStr(p, "kind", "pulse"),
+			Variant:     variant,
+			Sides:       int(pFloat(p, "sides", 0)),
+			X:           (xp / 100.0) * cw,
+			Y:           (yp / 100.0) * ch,
+			Width:       pFloat(p, "width", 160),
+			Height:      pFloat(p, "height", 120),
+			Radius:      pFloat(p, "radius", 0),
+			StrokeWidth: pFloat(p, "strokeWidth", 3),
+			Color:       pStr(p, "color", "#38bdf8"),
+			FontSize:    pFloat(p, "fontSize", 15),
+			Speed:       pFloat(p, "speed", 2.0),
+			Period:      pFloat(p, "speed", 2.0),
+			Opacity:     1.0,
+			Play:        &play,
+			Value:       &val,
+			MinValue:    &minV,
+			MaxValue:    &maxV,
+			LabelText:   pStr(p, "text", ""),
+			Unit:        pStr(p, "unit", ""),
+		})
+		slotKey := pStr(p, "slot", pStr(p, "name", gn.TaskID))
+		st.slots[slotKey] = scene.GroupMember{Type: scene.SelectionLite, ID: le.ID}
+
+	case "assembly.create":
+		asmName := pStr(p, "name", gn.TaskID)
+		rawSlots, _ := p["slots"].([]any)
+		slotMap := make(map[string]scene.GroupMember, len(rawSlots))
+		for _, item := range rawSlots {
+			sName, _ := item.(string)
+			m, ok := st.slots[sName]
+			if !ok {
+				return out, fmt.Errorf("assembly.create %q references unknown slot %q", asmName, sName)
+			}
+			slotMap[sName] = m
+		}
+		grp, err := s.CreateAssembly(asmName, slotMap, nil)
+		if err != nil {
+			return out, err
+		}
+		st.groupsByName[asmName] = grp.ID
+
+	case "component.define":
+		asmName := pStr(p, "assembly", "")
+		gid, ok := st.groupsByName[asmName]
+		if !ok {
+			return out, fmt.Errorf("component.define: assembly %q not found in stage", asmName)
+		}
+		var paramDefs []scene.ComponentParamDef
+		if rawParams, ok := p["parameters"].([]any); ok {
+			b, _ := json.Marshal(rawParams)
+			_ = json.Unmarshal(b, &paramDefs)
+		}
+		def, err := s.DefineParametricComponent(gid, scene.ParametricComponentOpts{
+			Namespace:           pStr(p, "namespace", "project"),
+			Name:                pStr(p, "name", gn.TaskID),
+			QualifiedName:       pStr(p, "qualifiedName", ""),
+			Version:             pStr(p, "version", "1.0.0"),
+			Description:         pStr(p, "description", ""),
+			Category:            pStr(p, "category", "components"),
+			BaseWidthPx:         pFloat(p, "baseWidthPx", 186),
+			BaseHeightPx:        pFloat(p, "baseHeightPx", 186),
+			ComponentParameters: paramDefs,
+		})
+		if err != nil {
+			return out, err
+		}
+		if writeOutputs {
+			compRelPath, err := ws.SaveComponent(def)
+			if err != nil {
+				return out, err
+			}
+			rawDef, _ := json.MarshalIndent(def, "", "  ")
+			out.primaryBytes = rawDef
+			out.artifacts = append(out.artifacts, enginewf.ArtifactRecord{
+				Path:      compRelPath,
+				SHA256:    enginewf.ContentSHA256(rawDef),
+				SizeBytes: int64(len(rawDef)),
+				MimeType:  "application/json",
+			})
+		}
+
+	case "component.instantiate":
+		compName := pStr(p, "component", "")
+		return executeComponentInstantiate(ws, st, gn, compName, p, version, writeOutputs)
+
+	case "camera.configure":
+		cam := s.GetCamera()
+		cam.Motion = pStr(p, "motion", "static")
+		cam.StartX = pFloat(p, "startX", 50)
+		cam.StartY = pFloat(p, "startY", 50)
+		cam.EndX = pFloat(p, "endX", 50)
+		cam.EndY = pFloat(p, "endY", 50)
+		cam.StartZoom = pFloat(p, "startZoom", 1.0)
+		cam.EndZoom = pFloat(p, "endZoom", 1.15)
+		s.SetCamera(cam)
+
+	case "optics.configure":
+		opt := s.GetOptical()
+		if v := pStr(p, "type", ""); v != "" {
+			opt.Type = v
+		}
+		if _, ok := p["vignette"]; ok {
+			opt.VigIntensity = pFloat(p, "vignette", opt.VigIntensity)
+		}
+		if _, ok := p["chromaticAberration"]; ok {
+			opt.CAOffset = pFloat(p, "chromaticAberration", opt.CAOffset)
+		}
+		if _, ok := p["startBlur"]; ok {
+			opt.StartBlur = pFloat(p, "startBlur", opt.StartBlur)
+		}
+		if _, ok := p["endBlur"]; ok {
+			opt.EndBlur = pFloat(p, "endBlur", opt.EndBlur)
+		}
+		s.UpdateOptical(opt)
+
+	case "timeline.configure":
+		cv := s.Canvas()
+		cv.Duration = pFloat(p, "duration", 6.0)
+		cv.PlaybackMode = pStr(p, "playbackMode", "loop")
+		s.SetCanvas(cv)
+
+	case "presentation.configure":
+		pres := s.GetPresentation()
+		pres.Enabled = pBool(p, "enabled", true)
+		pres.Title = pStr(p, "title", "Presentation")
+		pres.AutoPlay = pBool(p, "autoPlay", true)
+		pres.LoopDeck = pBool(p, "loopDeck", false)
+		pres.ShowCaptions = pBool(p, "showCaptions", true)
+		pres.DefaultHoldDur = pFloat(p, "defaultHoldDur", 3.5)
+		if _, err := s.UpdatePresentation(pres); err != nil {
+			return out, fmt.Errorf("presentation.configure: %w", err)
+		}
+
+	case "presentation.slide.add":
+		if _, err := s.AddPresentationSlide(scene.PresentationSlide{
+			Title:          pStr(p, "title", "Slide"),
+			Notes:          pStr(p, "notes", ""),
+			TransitionType: pStr(p, "transitionType", "camera-fly"),
+			TransitionDur:  pFloat(p, "transitionDur", 1.0),
+			HoldDuration:   pFloat(p, "holdDur", 3.5),
+		}); err != nil {
+			return out, fmt.Errorf("presentation.slide.add: %w", err)
+		}
+
+	case "project.save_sva":
+		snap := s.GetSnapshot()
+		rawSnap, err := json.Marshal(snap)
+		if err != nil {
+			return out, err
+		}
+		proj, err := sva.BuildProjectFromStudioState(pStr(p, "projectName", gn.TaskID), "Stage 22 Macro Export", rawSnap)
+		if err != nil {
+			return out, err
+		}
+		if proj.Assets == nil {
+			proj.Assets = make(map[string][]byte)
+		}
+		for _, im := range s.GetAllImages() {
+			if im.AssetRef == "" {
+				continue
+			}
+			if _, exists := proj.Assets[im.AssetRef]; exists {
+				continue
+			}
+			if rawInline, ok := im.Metadata["inlineSvg"].(string); ok && len(rawInline) > 0 {
+				proj.Assets[im.AssetRef] = []byte(rawInline)
+			} else if strings.HasPrefix(im.AssetRef, "assets/") {
+				rel := strings.TrimPrefix(im.AssetRef, "assets/")
+				if b, rerr := ReadRegularFileSafe(filepath.Join(ws.RootDir, "assets"), filepath.Join(ws.RootDir, "assets", filepath.FromSlash(rel))); rerr == nil {
+					proj.Assets[im.AssetRef] = b
+				}
+			}
+		}
+		svaBytes, err := sva.Encode(proj)
+		if err != nil {
+			return out, err
+		}
+		if _, err := sva.Decode(svaBytes); err != nil {
+			return out, fmt.Errorf("SVA round-trip validation failed: %w", err)
+		}
+		out.primaryBytes = svaBytes
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, gn.TaskID+".sva")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, svaBytes, "application/vnd.sva+zip")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "export.svg", "export.dt_svg":
+		dtSafe := skill == "export.dt_svg"
+		svgStr, err := s.CompileSVG(scene.SVGCompileOptions{
+			WidgetIsolated: pBool(p, "widgetIsolated", true),
+			InstancePrefix: pStr(p, "instancePrefix", ""),
+			DTSafeMode:     dtSafe,
+			IncludeBgRect:  pBool(p, "includeBgRect", true),
+		})
+		if err != nil {
+			return out, err
+		}
+		out.primaryBytes = []byte(svgStr)
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, gn.TaskID+".svg")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, out.primaryBytes, "image/svg+xml")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "export.html":
+		svgStr, err := s.CompileSVG(scene.SVGCompileOptions{WidgetIsolated: true, IncludeBgRect: true})
+		if err != nil {
+			return out, err
+		}
+		htmlDoc := fmt.Sprintf("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>%s</title><style>body{margin:0;background:#070b14;display:flex;align-items:center;justify-content:center;min-height:100vh;}</style></head><body>%s</body></html>\n", gn.TaskID, svgStr)
+		out.primaryBytes = []byte(htmlDoc)
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, gn.TaskID+".html")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, out.primaryBytes, "text/html")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "export.widget_package":
+		svgStr, err := s.CompileSVG(scene.SVGCompileOptions{WidgetIsolated: true, IncludeBgRect: true})
+		if err != nil {
+			return out, err
+		}
+		zipBytes, err := scene.BuildWidgetPackageZip(s, pStr(p, "widgetName", gn.TaskID), svgStr, "// svg-widget runtime placeholder")
+		if err != nil {
+			return out, err
+		}
+		rep := scene.ValidateWidgetPackageDTCompatibility(zipBytes)
+		if !rep.Compatible {
+			return out, fmt.Errorf("widget package DT compatibility failed: %v", rep.Errors)
+		}
+		out.primaryBytes = zipBytes
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, gn.TaskID+"-package.zip")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, zipBytes, "application/zip")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "export.dtpack":
+		svgStr, err := s.CompileSVG(scene.SVGCompileOptions{DTSafeMode: true, IncludeBgRect: true})
+		if err != nil {
+			return out, err
+		}
+		packBytes, err := BuildDTPack(
+			pStr(p, "sceneKey", gn.TaskID),
+			pStr(p, "sceneTitle", gn.Task.Name),
+			pStr(p, "svgFilename", gn.TaskID+".svg"),
+			[]byte(svgStr),
+		)
+		if err != nil {
+			return out, err
+		}
+		out.primaryBytes = packBytes
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, gn.TaskID+".dtpack")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, packBytes, "application/vnd.dt-pack+zip")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	default:
+		return out, fmt.Errorf("skill %q is not executable in headless macro executor", skill)
+	}
+
+	return out, nil
+}
+
+func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *enginewf.GraphNode, compName string, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error) {
+	var out skillExecOutput
+	wantVer := pStr(p, "version", "")
+	def, ok := ws.LoadComponent(compName, wantVer)
+	if !ok {
+		def, ok = st.scene.FindComponentByNameOrID(compName)
+	}
+	if !ok {
+		return out, fmt.Errorf("component %q (version %q) not found in workspace components/ or scene", compName, wantVer)
+	}
+
+	// Build overrides map (either explicit `overrides` object or top-level params for `component.use:<name>`)
+	overrides := make(map[string]any)
+	if rawOv, ok := p["overrides"].(map[string]any); ok {
+		for k, v := range rawOv {
+			overrides[k] = v
+		}
+	}
+	paramNames := make(map[string]bool, len(def.ComponentParameters))
+	for _, cp := range def.ComponentParameters {
+		paramNames[cp.Name] = true
+	}
+	for k, v := range p {
+		if paramNames[k] {
+			overrides[k] = v
+		}
+	}
+
+	targetScene := st.scene
+	if pBool(p, "standalone", false) {
+		targetScene = scene.NewScene()
+		w := math.Max(220, def.BaseWidthPx*1.35)
+		h := math.Max(220, def.BaseHeightPx*1.35)
+		if ow, ok := asFloat(overrides["width"]); ok && ow > 0 {
+			w = math.Max(w, ow*1.35)
+		}
+		if oh, ok := asFloat(overrides["height"]); ok && oh > 0 {
+			h = math.Max(h, oh*1.35)
+		}
+		targetScene.SetCanvas(scene.CanvasConfig{
+			Width:   math.Round(w),
+			Height:  math.Round(h),
+			BgColor: pStr(p, "bgColor", "#070b14"),
+		})
+	}
+
+	if _, err := targetScene.ImportLibraryComponent(def); err != nil {
+		return out, err
+	}
+	instName := pStr(p, "instanceName", gn.TaskID)
+	grp, err := targetScene.InstantiateParametricComponent(def.QualifiedName, instName, pFloat(p, "x", 50), pFloat(p, "y", 50), overrides)
+	if err != nil {
+		return out, err
+	}
+	st.groupsByName[instName] = grp.ID
+
+	if strings.TrimSpace(gn.Task.OutputPath) != "" && writeOutputs {
+		dtSafe := pBool(p, "dtSafe", true)
+		svgStr, err := targetScene.CompileSVG(scene.SVGCompileOptions{
+			WidgetIsolated: true,
+			DTSafeMode:     dtSafe,
+			IncludeBgRect:  true,
+		})
+		if err != nil {
+			return out, err
+		}
+		out.primaryBytes = []byte(svgStr)
+		art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, gn.Task.OutputPath, out.primaryBytes, "image/svg+xml")
+		if err != nil {
+			return out, err
+		}
+		out.artifacts = append(out.artifacts, art)
+	}
+	return out, nil
+}
+
+func evaluateCondition(cond enginewf.ConditionSpec, theme enginewf.ThemeConfig, params map[string]any, caps map[string]bool) bool {
+	var actual any
+	var exists bool
+	field := strings.TrimSpace(cond.Field)
+	switch {
+	case strings.HasPrefix(field, "theme.palette."):
+		k := strings.TrimPrefix(field, "theme.palette.")
+		actual, exists = theme.Palette[k]
+	case field == "theme.name":
+		actual, exists = theme.Name, theme.Name != ""
+	case strings.HasPrefix(field, "params."):
+		k := strings.TrimPrefix(field, "params.")
+		actual, exists = params[k]
+	case strings.HasPrefix(field, "capability."):
+		k := strings.TrimPrefix(field, "capability.")
+		actual, exists = caps[k]
+	}
+
+	switch cond.Operator {
+	case enginewf.CondExists:
+		return exists
+	case enginewf.CondTruthy:
+		if !exists || actual == nil {
+			return false
+		}
+		switch v := actual.(type) {
+		case bool:
+			return v
+		case string:
+			return strings.TrimSpace(v) != "" && strings.ToLower(v) != "false" && v != "0"
+		default:
+			if n, ok := asFloat(v); ok {
+				return n != 0
+			}
+			return true
+		}
+	case enginewf.CondEquals:
+		return exists && fmt.Sprintf("%v", actual) == fmt.Sprintf("%v", cond.Value)
+	case enginewf.CondNotEquals:
+		return !exists || fmt.Sprintf("%v", actual) != fmt.Sprintf("%v", cond.Value)
+	case enginewf.CondGT, enginewf.CondGTE, enginewf.CondLT, enginewf.CondLTE:
+		a, ok1 := asFloat(actual)
+		b, ok2 := asFloat(cond.Value)
+		if !ok1 || !ok2 {
+			return false
+		}
+		switch cond.Operator {
+		case enginewf.CondGT:
+			return a > b
+		case enginewf.CondGTE:
+			return a >= b
+		case enginewf.CondLT:
+			return a < b
+		case enginewf.CondLTE:
+			return a <= b
+		}
+	}
+	return false
+}
+
+func runPostTaskValidations(checks []enginewf.ValidationCheck, s *scene.Scene, primary []byte, arts []enginewf.ArtifactRecord) ([]enginewf.TaskValidationOutcome, error) {
+	outcomes := make([]enginewf.TaskValidationOutcome, 0, len(checks))
+	for _, chk := range checks {
+		o := enginewf.TaskValidationOutcome{CheckType: chk.Type, Passed: true}
+		switch chk.Type {
+		case "non_empty":
+			if len(primary) == 0 && len(arts) == 0 {
+				o.Passed, o.Message = false, "task produced empty output"
+			}
+		case "valid_svg":
+			str := string(primary)
+			if !strings.Contains(str, "<svg") || !strings.Contains(str, "</svg>") {
+				o.Passed, o.Message = false, "output is not a valid <svg> document"
+			}
+		case "dt_safe_svg":
+			if err := scene.ValidateDTSafeSceneSVG(primary); err != nil {
+				o.Passed, o.Message = false, err.Error()
+			}
+		case "file_exists", "sha256_recorded":
+			if len(arts) == 0 || arts[0].SHA256 == "" {
+				o.Passed, o.Message = false, "no hashed artifact recorded"
+			}
+		case "object_count_min":
+			minObj := int(pFloat(chk.Params, "min", 1))
+			snap := s.GetSnapshot()
+			cnt := len(snap.Nodes) + len(snap.Flows) + len(snap.Glows) + len(snap.Ripples) + len(snap.Images) + len(snap.LiteEffects)
+			if cnt < minObj {
+				o.Passed, o.Message = false, fmt.Sprintf("scene object count %d < required minimum %d", cnt, minObj)
+			}
+		}
+		outcomes = append(outcomes, o)
+		if !o.Passed {
+			return outcomes, fmt.Errorf("validation check %q failed: %s", chk.Type, o.Message)
+		}
+	}
+	return outcomes, nil
+}
+
+func pStr(m map[string]any, key, def string) string {
+	if v, ok := m[key].(string); ok && strings.TrimSpace(v) != "" {
+		return v
+	}
+	return def
+}
+
+func pBool(m map[string]any, key string, def bool) bool {
+	if v, ok := m[key].(bool); ok {
+		return v
+	}
+	return def
+}
+
+func pFloat(m map[string]any, key string, def float64) float64 {
+	if v, ok := asFloat(m[key]); ok {
+		return v
+	}
+	return def
+}
+
+func asFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	default:
+		return 0, false
+	}
+}
+
+func defaultStr(v, def string) string {
+	if strings.TrimSpace(v) != "" {
+		return v
+	}
+	return def
+}

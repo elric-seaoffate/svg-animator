@@ -25,6 +25,13 @@ Deliver the complete SVG Animator Studio Stage 22 engineering programme as one i
 | **WS-7** | Code Review, Security Retest, Endurance Campaign, Full Linux/WASM/Node/Windows CI & Hazelnut Verification, BookStack Page 551 & Final Report | Gate E & F |
 
 ## 3. Escalation & Recovery Rules
-- Maintain `STATUS.md`, `DECISIONS.md`, and `DEFECTS.md` after every workstream commit.
+- Maintain `STATUS.md`, `DECISIONS.md`, `DEFECTS.md`, `RECOVERY.md`, `TASK-QUEUE.json`, and `TEST-RESULTS.md` after every substantial completed task and workstream commit.
 - Never merge into `main`, publish a release tag, modify Kiwiberry production, modify `nigel/digital-twin` remotes, weaken security checks, or incur paid API charges.
-- If interrupted, resume directly from `STATUS.md`, `git log -5 --oneline`, and the active workstream prompt document (`01`–`14`).
+
+## 4. Mandatory Token-Limit and Context-Recovery Protocol
+- **Persistent Recovery Files:** `STATUS.md`, `DECISIONS.md`, `DEFECTS.md`, `RECOVERY.md`, `TASK-QUEUE.json`, `TEST-RESULTS.md`.
+- **Task Lifecycle States:** `PENDING → IN_PROGRESS → REVIEW → TESTING → VERIFIED` (plus `BLOCKED`, `FAILED`, `NEEDS_REWORK`).
+- **Startup Recovery Procedure:** Every fresh Carbon session must read `00-MASTER-ORCHESTRATOR.md`, `RECOVERY.md`, `STATUS.md`, `TASK-QUEUE.json`, `DECISIONS.md`, and unresolved `DEFECTS.md`, inspect `git status`/`git branch`/`git log -5 --oneline`, reconcile `IN_PROGRESS` tasks against actual repository state and test evidence, and resume the highest-priority safe task without restarting from Stage 22-M1.
+- **Interrupted Operations:** Inspect diffs and preserve valid edits; inspect test logs and rerun unknown outcomes; check remote state before pushing; reconcile durable macro job state and output SHA-256 hashes before resuming.
+- **Standard Recovery Command for a Fresh Carbon Session:**
+  > `"Resume the approved SVG Animator Studio Stage 22 autonomous engineering programme. Read docs/stage22-orchestrator/00-MASTER-ORCHESTRATOR.md and RECOVERY.md, reconcile the task queue with Git and test evidence, then continue from the next unfinished task using Neon as implementer. Do not repeat verified work or request routine milestone approvals."`

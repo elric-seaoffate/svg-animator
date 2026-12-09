@@ -192,7 +192,7 @@ func taskJSONSchema() map[string]any {
 					"additionalProperties": false,
 					"required":             []string{"type"},
 					"properties": map[string]any{
-						"type":   map[string]any{"type": "string", "enum": []string{"non_empty", "valid_svg", "bounds_check", "contrast_min", "object_count_min", "file_exists", "sha256_recorded"}},
+						"type":   map[string]any{"type": "string", "enum": []string{"non_empty", "valid_svg", "dt_safe_svg", "bounds_check", "contrast_min", "object_count_min", "file_exists", "sha256_recorded"}},
 						"params": map[string]any{"type": "object"},
 					},
 				},

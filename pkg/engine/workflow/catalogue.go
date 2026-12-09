@@ -1,8 +1,11 @@
 package workflow
 
 import (
+	"fmt"
 	"sort"
 	"strings"
+
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 )
 
 // ParamType identifies the authoritative JSON/macro value type of a skill parameter.
@@ -218,6 +221,7 @@ func buildSkillCatalogue() map[string]SkillSpec {
 			Errors:          []string{"OUT_OF_RANGE", "INVALID_COLOR"},
 			Parameters: []ParameterSchema{
 				{Name: "name", Type: ParamString, Required: false, Description: "Semantic glow name."},
+				{Name: "slot", Type: ParamString, Required: false, Description: "Optional stable assembly slot name."},
 				{Name: "x", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "X percentage (0..100)."},
 				{Name: "y", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Y percentage (0..100)."},
 				{Name: "radius", Type: ParamNumber, Required: false, Default: 48.0, Min: f64(4), Max: f64(600), Description: "Glow radius in pixels."},
@@ -265,12 +269,19 @@ func buildSkillCatalogue() map[string]SkillSpec {
 			Parameters: []ParameterSchema{
 				{Name: "kind", Type: ParamString, Required: true, Enum: []string{"perimeter-tracer", "pulse", "flash", "flow-lite", "radar-lite", "gauge-lite", "oscilloscope-lite", "text-lite"}, Description: "Low-Load Effect kind."},
 				{Name: "name", Type: ParamString, Required: false, Description: "Semantic widget/effect name."},
+				{Name: "slot", Type: ParamString, Required: false, Description: "Optional stable assembly slot name."},
+				{Name: "variant", Type: ParamString, Required: false, Description: "Optional Low-Load variant (e.g. 'polygon', 'ring', 'hbar', 'pill')."},
+				{Name: "sides", Type: ParamInteger, Required: false, Min: f64(3), Max: f64(64), Description: "Polygon sides for polygonal perimeter-tracer (3..64)."},
 				{Name: "x", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Centre X percentage (0..100)."},
 				{Name: "y", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Centre Y percentage (0..100)."},
 				{Name: "width", Type: ParamNumber, Required: false, Default: 180.0, Min: f64(12), Max: f64(2400), Description: "Width in pixels."},
 				{Name: "height", Type: ParamNumber, Required: false, Default: 120.0, Min: f64(12), Max: f64(2400), Description: "Height in pixels."},
+				{Name: "radius", Type: ParamNumber, Required: false, Min: f64(2), Max: f64(600), Description: "Optional radius in pixels (for pulse/flash/radar-lite)."},
+				{Name: "strokeWidth", Type: ParamNumber, Required: false, Default: 3.0, Min: f64(0.5), Max: f64(24), Description: "Stroke width in pixels."},
 				{Name: "color", Type: ParamColor, Required: false, Default: "#38bdf8", Description: "Primary indicator/text colour."},
+				{Name: "fontSize", Type: ParamNumber, Required: false, Default: 16.0, Min: f64(8), Max: f64(120), Description: "Font size in pixels (for text-lite)."},
 				{Name: "speed", Type: ParamNumber, Required: false, Default: 2.0, Min: f64(0.1), Max: f64(30), Description: "Cycle duration in seconds."},
+				{Name: "play", Type: ParamBoolean, Required: false, Default: true, Description: "Start/play animation flag."},
 				{Name: "value", Type: ParamNumber, Required: false, Default: 65.0, Description: "Initial numeric value (for gauge-lite)."},
 				{Name: "minValue", Type: ParamNumber, Required: false, Default: 0.0, Description: "Domain minimum (for gauge-lite)."},
 				{Name: "maxValue", Type: ParamNumber, Required: false, Default: 100.0, Description: "Domain maximum (for gauge-lite)."},
@@ -472,6 +483,205 @@ func buildSkillCatalogue() map[string]SkillSpec {
 				{ID: "export-flow-mp4", Name: "Export Connection Flow MP4", Skill: "export.media", OutputPath: "connection-flow.mp4", Params: map[string]any{"format": "mp4", "width": 640, "height": 360, "fps": 24, "duration": 3.0}},
 			},
 		},
+		{
+			ID:              "primitive.create",
+			Version:         "1.0.0",
+			Category:        "primitives",
+			Summary:         "Create a parametric 2D geometric primitive (polygon, star, ring, arc, chamfered/notched panel, Bézier, path, or 2D projected polyhedron)",
+			Description:     "Constructs an authoritative Go parametric primitive Node supporting stable slot IDs, fills, strokes, transforms, bounds, grouping, and animation targeting.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute},
+			SideEffects:     "Adds a parametric primitive Node to the active Go scene.",
+			Outputs:         []string{"scene.node"},
+			Errors:          []string{"INVALID_ENUM", "OUT_OF_RANGE", "UNSAFE_PATH_D"},
+			Parameters: []ParameterSchema{
+				{Name: "kind", Type: ParamString, Required: true, Enum: []string{"rect", "rounded-rect", "circle", "ellipse", "line", "polyline", "regular-polygon", "irregular-polygon", "star", "arc", "sector", "ring", "annular-sector", "chamfered-panel", "notched-panel", "bezier", "path", "projected-polyhedron"}, Description: "Parametric primitive geometry kind."},
+				{Name: "name", Type: ParamString, Required: false, Description: "Semantic object name."},
+				{Name: "slot", Type: ParamString, Required: false, Description: "Optional stable assembly slot name (e.g. 'outer-body')."},
+				{Name: "x", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Centre X percentage (0..100)."},
+				{Name: "y", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Centre Y percentage (0..100)."},
+				{Name: "width", Type: ParamNumber, Required: false, Default: 180.0, Min: f64(8), Max: f64(2400), Description: "Width in pixels."},
+				{Name: "height", Type: ParamNumber, Required: false, Default: 120.0, Min: f64(8), Max: f64(2400), Description: "Height in pixels."},
+				{Name: "sides", Type: ParamInteger, Required: false, Default: 6, Min: f64(3), Max: f64(64), Description: "Polygon sides or star points (3..64)."},
+				{Name: "innerRatio", Type: ParamNumber, Required: false, Default: 0.5, Min: f64(0.05), Max: f64(0.95), Description: "Inner radius ratio for star, ring, or annular-sector."},
+				{Name: "cornerRadius", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(200), Description: "Corner radius in pixels."},
+				{Name: "chamferTL", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(200), Description: "Top-left chamfer length."},
+				{Name: "chamferTR", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(200), Description: "Top-right chamfer length."},
+				{Name: "chamferBR", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(200), Description: "Bottom-right chamfer length."},
+				{Name: "chamferBL", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(200), Description: "Bottom-left chamfer length."},
+				{Name: "notchDepth", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(120), Description: "Top notch depth for notched-panel."},
+				{Name: "notchWidth", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(600), Description: "Top notch width for notched-panel."},
+				{Name: "startAngleDeg", Type: ParamNumber, Required: false, Default: -90.0, Min: f64(-360), Max: f64(360), Description: "Start angle in degrees for arc/sector/annular-sector."},
+				{Name: "endAngleDeg", Type: ParamNumber, Required: false, Default: 180.0, Min: f64(-360), Max: f64(360), Description: "End angle in degrees."},
+				{Name: "rotation", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(-360), Max: f64(360), Description: "Rotation in degrees."},
+				{Name: "pathD", Type: ParamString, Required: false, Description: "Validated SVG path commands (M L H V C S Q T A Z)."},
+				{Name: "points", Type: ParamArray, Required: false, Description: "Array of {x, y} points for polyline or irregular-polygon."},
+				{Name: "projectionKind", Type: ParamString, Required: false, Enum: []string{"dodecahedron-2d", "icosahedron-2d", "cube-isometric-2d", "octahedron-2d"}, Description: "2D orthographic projection kind (projected-polyhedron)."},
+				{Name: "fill", Type: ParamColor, Required: false, Default: "#0f172a", Description: "Fill colour."},
+				{Name: "fillOpacity", Type: ParamNumber, Required: false, Default: 0.95, Min: f64(0), Max: f64(1), Description: "Fill opacity (0..1)."},
+				{Name: "stroke", Type: ParamColor, Required: false, Default: "#38bdf8", Description: "Stroke colour."},
+				{Name: "strokeWidth", Type: ParamNumber, Required: false, Default: 2.0, Min: f64(0), Max: f64(32), Description: "Stroke width in pixels."},
+				{Name: "text", Type: ParamString, Required: false, Description: "Optional label text."},
+				{Name: "textColor", Type: ParamColor, Required: false, Default: "#f8fafc", Description: "Label text colour."},
+				{Name: "opacity", Type: ParamNumber, Required: false, Default: 1.0, Min: f64(0), Max: f64(1), Description: "Opacity (0..1)."},
+				{Name: "animation", Type: ParamString, Required: false, Default: "none", Enum: []string{"none", "pulse-border", "float", "breathe", "glow"}, Description: "Optional CSS animation."},
+			},
+			Examples: []TaskSpec{
+				{ID: "scifi-hex-body", Name: "Create Hexagonal Body", Skill: "primitive.create", Params: map[string]any{"kind": "regular-polygon", "slot": "outer-body", "sides": 6, "width": 180.0, "height": 180.0, "fill": "${theme.palette.panel}", "stroke": "${theme.palette.accent}"}},
+			},
+		},
+		{
+			ID:              "primitive.boolean",
+			Version:         "1.0.0",
+			Category:        "primitives",
+			Summary:         "Perform deterministic 2D Boolean geometry composition (union, difference, intersection, exclusion)",
+			Description:     "Combines two existing scene nodes/slots into a compound SVG path Node using the Go 2D polygon Boolean engine.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute},
+			SideEffects:     "Adds a compound path Node to the Go scene.",
+			Outputs:         []string{"scene.node"},
+			Errors:          []string{"TARGET_NOT_FOUND", "EMPTY_BOOLEAN_RESULT", "VERTEX_LIMIT_EXCEEDED"},
+			Parameters: []ParameterSchema{
+				{Name: "op", Type: ParamString, Required: true, Enum: []string{"union", "difference", "intersection", "exclusion"}, Description: "2D Boolean set operation."},
+				{Name: "targetA", Type: ParamString, Required: true, Description: "Slot name or Node ID of operand A."},
+				{Name: "targetB", Type: ParamString, Required: true, Description: "Slot name or Node ID of operand B."},
+				{Name: "name", Type: ParamString, Required: false, Description: "Name of resulting compound Node."},
+				{Name: "slot", Type: ParamString, Required: false, Description: "Optional assembly slot name for result."},
+				{Name: "removeInputs", Type: ParamBoolean, Required: false, Default: false, Description: "Remove source operand nodes after composition."},
+			},
+			Examples: []TaskSpec{
+				{ID: "cutout-panel", Name: "Boolean Cutout Panel", Skill: "primitive.boolean", Params: map[string]any{"op": "difference", "targetA": "base-plate", "targetB": "cutout-slot", "name": "notched-plate"}},
+			},
+		},
+		{
+			ID:              "assembly.create",
+			Version:         "1.0.0",
+			Category:        "components",
+			Summary:         "Create a Level-2 named Assembly from constituent slots and relative layout anchors",
+			Description:     "Groups named slots created in the current scene into a persistent Assembly Group ready for reuse or promotion to a Component Definition.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute},
+			SideEffects:     "Creates a named Assembly Group with stable Slots in the Go scene.",
+			Outputs:         []string{"scene.group"},
+			Errors:          []string{"EMPTY_SLOTS", "TARGET_NOT_FOUND"},
+			Parameters: []ParameterSchema{
+				{Name: "name", Type: ParamString, Required: true, Description: "Assembly name."},
+				{Name: "slots", Type: ParamArray, Required: true, Description: "List of slot names created in the current stage to include in the assembly."},
+			},
+			Examples: []TaskSpec{
+				{ID: "build-hex-asm", Name: "Assemble Hex Status Gauge", Skill: "assembly.create", Params: map[string]any{"name": "hex-gauge-asm", "slots": []any{"outer-body", "inner-gauge", "label"}}},
+			},
+		},
+		{
+			ID:              "component.define",
+			Version:         "1.0.0",
+			Category:        "components",
+			Summary:         "Register a Level-2 Assembly as a versioned, reusable Level-3 Component Definition and publish it to the project Skill Catalogue",
+			Description:     "Promotes a named Assembly into a SemVer-versioned, SHA-256 hashed CompositeDef with typed exposed parameters and persists it to workspace components/.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute, ScopeModify},
+			SideEffects:     "Writes a versioned Component Definition to components/<qualifiedName>@<version>.json and registers component.use:<qualifiedName>.",
+			Outputs:         []string{"component.definition"},
+			Errors:          []string{"ASSEMBLY_NOT_FOUND", "INVALID_PARAM_DEF", "COMPONENT_CYCLE"},
+			Parameters: []ParameterSchema{
+				{Name: "assembly", Type: ParamString, Required: true, Description: "Name or Group ID of the Assembly to promote."},
+				{Name: "namespace", Type: ParamString, Required: false, Default: "project", Description: "Component namespace (e.g. 'network', 'scifi')."},
+				{Name: "name", Type: ParamString, Required: true, Description: "Component short name (e.g. 'hex-status-gauge')."},
+				{Name: "qualifiedName", Type: ParamString, Required: false, Description: "Full qualified name (defaults to '<namespace>.<name>')."},
+				{Name: "version", Type: ParamString, Required: false, Default: "1.0.0", Description: "Semantic version (MAJOR.MINOR.PATCH)."},
+				{Name: "description", Type: ParamString, Required: false, Description: "Human-readable component description."},
+				{Name: "category", Type: ParamString, Required: false, Default: "components", Description: "Catalogue category."},
+				{Name: "baseWidthPx", Type: ParamNumber, Required: false, Default: 186.0, Min: f64(16), Max: f64(2400), Description: "Reference base width in pixels for proportional instance scaling."},
+				{Name: "baseHeightPx", Type: ParamNumber, Required: false, Default: 186.0, Min: f64(16), Max: f64(2400), Description: "Reference base height in pixels."},
+				{Name: "parameters", Type: ParamArray, Required: false, Description: "Array of typed ComponentParamDef objects binding parameters to named slots."},
+			},
+			Examples: []TaskSpec{
+				{ID: "define-hex-gauge", Name: "Define network.hex-status-gauge", Skill: "component.define", Params: map[string]any{"assembly": "hex-gauge-asm", "namespace": "network", "name": "hex-status-gauge", "version": "1.0.0"}},
+			},
+		},
+		{
+			ID:              "component.instantiate",
+			Version:         "1.0.0",
+			Category:        "components",
+			Summary:         "Instantiate a saved Level-3 Component Definition with validated per-instance parameter overrides",
+			Description:     "Loads a registered Component Definition (from scene or workspace components/), applies typed overrides without mutating the master definition, and optionally exports its standalone SVG.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute},
+			SideEffects:     "Adds an independent Level-4 Component Instance Group to the scene and optionally writes a versioned SVG artifact.",
+			Outputs:         []string{"scene.group", "image/svg+xml"},
+			Errors:          []string{"COMPONENT_NOT_FOUND", "INVALID_OVERRIDE"},
+			Parameters: []ParameterSchema{
+				{Name: "component", Type: ParamString, Required: true, Description: "Qualified name or ComponentID (e.g. 'network.hex-status-gauge')."},
+				{Name: "version", Type: ParamString, Required: false, Description: "Optional pinned SemVer; defaults to latest registered version."},
+				{Name: "instanceName", Type: ParamString, Required: false, Description: "Unique display/DOM name for this placed instance."},
+				{Name: "x", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Placement centre X percentage."},
+				{Name: "y", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Placement centre Y percentage."},
+				{Name: "overrides", Type: ParamObject, Required: false, Description: "Map of exposed component parameter overrides."},
+				{Name: "standalone", Type: ParamBoolean, Required: false, Default: false, Description: "Start from a clean single-component canvas sized to the instance before exporting."},
+				{Name: "bgColor", Type: ParamColor, Required: false, Default: "#070b14", Description: "Background colour when standalone is true."},
+				{Name: "dtSafe", Type: ParamBoolean, Required: false, Default: true, Description: "Enforce Digital Twin 0.5.0-rc1 safe-SVG output when writing outputPath."},
+			},
+			Examples: []TaskSpec{
+				{ID: "place-hex-01", Name: "Instantiate Hex Gauge 01", Skill: "component.instantiate", OutputPath: "hex-gauge-01.svg", Params: map[string]any{"component": "network.hex-status-gauge", "instanceName": "hex-gauge-01", "standalone": true, "overrides": map[string]any{"labelText": "CORE-01", "gaugeValue": 74.0}}},
+			},
+		},
+		{
+			ID:              "export.widget_package",
+			Version:         "1.0.0",
+			Category:        "exports",
+			Summary:         "Export Stage 16C/16F collision-free Widget Package ZIP (widget-manifest.json + isolated SVG + svg-widget.js)",
+			Description:     "Compiles the scene and packages a validated Stage 16F widget ZIP passing ValidateWidgetPackageDTCompatibility.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute, ScopeArtifact},
+			SideEffects:     "Writes a versioned *-package.zip artifact under outputs/.",
+			Outputs:         []string{"application/zip"},
+			Errors:          []string{"WIDGET_BUILD_FAILED", "DT_COMPAT_FAILED"},
+			Parameters: []ParameterSchema{
+				{Name: "widgetName", Type: ParamString, Required: false, Description: "Widget package display name."},
+			},
+			Examples: []TaskSpec{
+				{ID: "export-router-pkg", Name: "Export Router Widget ZIP", Skill: "export.widget_package", OutputPath: "router-widget-package.zip", Params: map[string]any{"widgetName": "Router Status Widget"}},
+			},
+		},
+		{
+			ID:              "export.dt_svg",
+			Version:         "1.0.0",
+			Category:        "exports",
+			Summary:         "Export Digital Twin 0.5.0-rc1 compliant Safe-SVG (dt-scene-v1 compatible)",
+			Description:     "Compiles the scene via Scene.CompileSVG(DTSafeMode: true) with pure CSS @keyframes, reduced-motion rules, zero <script>/SMIL/CSS-url(), and unique semantic DOM IDs.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute, ScopeArtifact},
+			SideEffects:     "Writes a DT-validated .svg artifact under outputs/.",
+			Outputs:         []string{"image/svg+xml"},
+			Errors:          []string{"DT_SAFE_SVG_FAILED"},
+			Parameters: []ParameterSchema{
+				{Name: "instancePrefix", Type: ParamString, Required: false, Description: "Optional DOM ID namespace prefix."},
+				{Name: "includeBgRect", Type: ParamBoolean, Required: false, Default: true, Description: "Emit explicit canvas background <rect>."},
+			},
+			Examples: []TaskSpec{
+				{ID: "export-dt-scene", Name: "Export DT-Safe Network Scene SVG", Skill: "export.dt_svg", OutputPath: "netmon-dt-scene.svg", Validations: []ValidationCheck{{Type: "dt_safe_svg"}, {Type: "sha256_recorded"}}, Params: map[string]any{"includeBgRect": true}},
+			},
+		},
+		{
+			ID:              "export.dtpack",
+			Version:         "1.0.0",
+			Category:        "exports",
+			Summary:         "Export deterministic Digital Twin 0.5.0-rc1 .dtpack archive (dtpack.json + scene-manifest.yaml + DT-safe SVG)",
+			Description:     "Packages a dt-pack-v1 ZIP archive verifiable directly by nigel/digital-twin pkg/dtpack, dt-designer sceneexport, and dt-presenter.",
+			MinMacroVersion: SchemaVersion,
+			Permissions:     []PermissionScope{ScopeExecute, ScopeArtifact},
+			SideEffects:     "Writes a versioned .dtpack archive under outputs/.",
+			Outputs:         []string{"application/vnd.dt-pack+zip"},
+			Errors:          []string{"DTPACK_BUILD_FAILED", "DT_SAFE_SVG_FAILED"},
+			Parameters: []ParameterSchema{
+				{Name: "sceneKey", Type: ParamString, Required: true, Description: "DT scene_key identifier (^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)."},
+				{Name: "sceneTitle", Type: ParamString, Required: true, Description: "Human-readable DT scene title."},
+				{Name: "svgFilename", Type: ParamString, Required: false, Default: "scene.svg", Description: "SVG filename inside the .dtpack archive."},
+			},
+			Examples: []TaskSpec{
+				{ID: "export-netmon-dtpack", Name: "Export Network Monitor .dtpack", Skill: "export.dtpack", OutputPath: "scifi-netmon.dtpack", Params: map[string]any{"sceneKey": "scifi-netmon", "sceneTitle": "Sci-Fi Network Monitor", "svgFilename": "scifi-netmon.svg"}},
+			},
+		},
 	}
 
 	cat := make(map[string]SkillSpec, len(skills))
@@ -513,4 +723,69 @@ func SkillIDs() []string {
 	}
 	sort.Strings(ids)
 	return ids
+}
+
+// ProjectComponentSkill synthesizes a machine-readable SkillSpec ("component.use:<qualifiedName>")
+// directly from a saved Level-3 CompositeDef so external AI agents can discover and instantiate
+// project-scoped components without inspecting their internal primitives.
+func ProjectComponentSkill(def scene.CompositeDef) SkillSpec {
+	qName := strings.TrimSpace(def.QualifiedName)
+	if qName == "" {
+		qName = strings.TrimSpace(def.Name)
+	}
+	params := []ParameterSchema{
+		{Name: "instanceName", Type: ParamString, Required: false, Description: "Unique display/DOM name for this placed instance."},
+		{Name: "x", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Placement centre X percentage."},
+		{Name: "y", Type: ParamNumber, Required: false, Default: 50.0, Min: f64(0), Max: f64(100), Description: "Placement centre Y percentage."},
+		{Name: "standalone", Type: ParamBoolean, Required: false, Default: false, Description: "Render on an isolated canvas sized to this component."},
+		{Name: "bgColor", Type: ParamColor, Required: false, Default: "#070b14", Description: "Background colour when standalone is true."},
+		{Name: "dtSafe", Type: ParamBoolean, Required: false, Default: true, Description: "Validate output against Digital Twin 0.5.0-rc1 safe-SVG rules."},
+	}
+	exampleParams := map[string]any{
+		"instanceName": qName + "-01",
+		"standalone":   true,
+	}
+	for _, cp := range def.ComponentParameters {
+		pt := ParamType(strings.ToLower(strings.TrimSpace(cp.Type)))
+		if pt == "" {
+			pt = ParamString
+		}
+		params = append(params, ParameterSchema{
+			Name:        cp.Name,
+			Type:        pt,
+			Required:    false,
+			Default:     cp.Default,
+			Min:         cp.Min,
+			Max:         cp.Max,
+			Enum:        cp.Options,
+			Description: cp.Description,
+		})
+		if cp.Default != nil {
+			exampleParams[cp.Name] = cp.Default
+		}
+	}
+	ver := def.Version
+	if ver == "" {
+		ver = "1.0.0"
+	}
+	return SkillSpec{
+		ID:              "component.use:" + qName,
+		Version:         ver,
+		Category:        "project_components",
+		Summary:         fmt.Sprintf("Instantiate reusable component %s (v%s)", qName, ver),
+		Description:     def.Description,
+		Parameters:      params,
+		Outputs:         []string{"scene.group", "image/svg+xml"},
+		Errors:          []string{"COMPONENT_NOT_FOUND", "INVALID_OVERRIDE"},
+		Permissions:     []PermissionScope{ScopeExecute},
+		SideEffects:     fmt.Sprintf("Instantiates %s v%s with per-instance parameter overrides.", qName, ver),
+		MinMacroVersion: SchemaVersion,
+		Examples: []TaskSpec{{
+			ID:         "use-" + strings.ReplaceAll(qName, ".", "-"),
+			Name:       "Instantiate " + qName,
+			Skill:      "component.use:" + qName,
+			OutputPath: strings.ReplaceAll(qName, ".", "-") + ".svg",
+			Params:     exampleParams,
+		}},
+	}
 }

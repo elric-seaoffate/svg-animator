@@ -1,0 +1,163 @@
+{
+  "programme": "SVG Animator Studio — Stage 22 Autonomous Engineering Programme",
+  "branch": "stage22-scriptable-skills",
+  "updatedAt": "2026-12-09T17:27:00Z",
+  "tasks": [
+    {
+      "taskId": "S22-M1",
+      "objective": "Self-describing macro language (sva-macro v1.0.0), JSON Schema, 18-skill catalogue, Kahn DAG, SQLite workflow.db, read-only discovery API/CLI",
+      "assignedAgent": "Neon",
+      "dependencies": [],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/workflow/", "internal/workflow/store.go", "internal/workflow/workspace.go", "internal/web/workflow_handlers.go", "cmd/svg-animator/workflow_cli.go"],
+      "lastVerifiedCommit": "4338e56",
+      "testsRequired": ["go test ./pkg/engine/workflow/... ./internal/workflow/...", "Windows CI build-windows-installer.yml"],
+      "actualTestOutcomes": "PASS (pkg/engine/workflow, internal/workflow, Windows CI run 48347647202 PASSED)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-WS1",
+      "objective": "Persistent orchestrator suite (00-14, STATUS, DECISIONS, DEFECTS), Architecture Audit, Security Threat Model, and Digital Twin 0.5.0-rc1 Compatibility Matrix",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-M1"],
+      "status": "VERIFIED",
+      "relevantFiles": ["docs/stage22-orchestrator/"],
+      "lastVerifiedCommit": "be60667",
+      "testsRequired": ["Read-only Gitea audit of nigel/digital-twin 68a0e4a"],
+      "actualTestOutcomes": "PASS (all 18 docs committed, DT dt-pack-v1/dt-scene-v1/Safe-SVG contracts verified)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-WS2",
+      "objective": "Parametric Primitive Builder (18 kinds incl. 4 2D projected polyhedra), 2D Boolean geometry, polygonal perimeter-tracer, pure-Go Scene.CompileSVG, ValidateDTSafeSceneSVG, WASM commands",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS1"],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/geometry/primitives.go", "pkg/engine/geometry/boolean.go", "pkg/engine/scene/svg_compile.go", "pkg/engine/scene/dt_compat.go", "pkg/engine/protocol/commands.go"],
+      "lastVerifiedCommit": "2640f3a",
+      "testsRequired": ["go test ./pkg/engine/geometry/... ./pkg/engine/scene/... ./pkg/engine/protocol/...", "bash scripts/build-wasm.sh"],
+      "actualTestOutcomes": "PASS (20/20 primitive subtests, Boolean ops, DT safe-SVG validation, engine.wasm rebuilt)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-WS3",
+      "objective": "Four-level reusable component hierarchy (Primitive -> Assembly -> Component Definition -> Component Instance), typed bindings, override isolation, master upgrade preservation",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS2"],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/scene/group.go", "pkg/engine/scene/composite.go", "pkg/engine/scene/component_builder.go", "pkg/engine/scene/component_parametric_test.go"],
+      "lastVerifiedCommit": "fc5db62",
+      "testsRequired": ["go test ./pkg/engine/scene/...", "bash scripts/build-wasm.sh"],
+      "actualTestOutcomes": "PASS (TestParametricComponent_20InstancesUpgradeAndOverrideIsolation: 20 instances upgraded v1.0.0->v1.1.0 with override preservation and DT-safe SVG)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-WS4",
+      "objective": "26-skill catalogue, dynamic component.use:<qualifiedName> skills, deterministic macro executor, selective reruns, version compare/restore, DT .dtpack exporter",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS3"],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/workflow/catalogue.go", "pkg/engine/workflow/validate.go", "internal/workflow/executor.go", "internal/workflow/rerun.go", "internal/workflow/dtpack_export.go", "internal/workflow/executor_test.go", "internal/workflow/rerun_test.go", "internal/workflow/dtpack_export_test.go"],
+      "lastVerifiedCommit": "WS-4",
+      "testsRequired": ["go test -v ./pkg/engine/workflow/... ./internal/workflow/...", "bash scripts/build-wasm.sh"],
+      "actualTestOutcomes": "PASS (all pkg/engine/workflow + internal/workflow tests PASS in 1.489s; DEF-S22-001 & DEF-S22-002 fixed; engine.wasm rebuilt 8.9M)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-WS5-AUTH-API",
+      "objective": "Scoped Bearer token manager, symlink-safe workspace sandbox, full /api/workflow/v1/* REST endpoints with auth & approval tests",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS4"],
+      "status": "IN_PROGRESS",
+      "relevantFiles": ["internal/workflow/auth.go", "internal/workflow/auth_test.go", "internal/web/workflow_handlers.go", "internal/web/workflow_handlers_test.go"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["go test ./internal/workflow/... ./internal/web/..."],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Implement auth.go and expand workflow_handlers.go"
+    },
+    {
+      "taskId": "S22-WS5-CLI-MCP",
+      "objective": "JSON-RPC 2.0 stdio MCP server (12 tools) and full batch workflow CLI flags",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS5-AUTH-API"],
+      "status": "PENDING",
+      "relevantFiles": ["internal/workflow/mcp.go", "internal/workflow/mcp_test.go", "cmd/svg-animator/workflow_cli.go", "cmd/svg-animator/main.go"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["go test ./internal/workflow/... ./cmd/svg-animator/..."],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Implement mcp.go and expand workflow_cli.go"
+    },
+    {
+      "taskId": "S22-WS5-STUDIO-UI",
+      "objective": "Studio Workflow & Primitive/Component GUI (js/workflow-studio.js, #workflowStudioModal, Scenarios 109-110 in regression-harness.js)",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS5-CLI-MCP"],
+      "status": "PENDING",
+      "relevantFiles": ["internal/web/static/js/workflow-studio.js", "internal/web/static/index.html", "internal/web/static/css/style.css", "scripts/regression-harness.js"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["bash scripts/build-wasm.sh", "node scripts/regression-harness.js (110/110)"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Implement js/workflow-studio.js and update regression-harness.js"
+    },
+    {
+      "taskId": "S22-WS6-NETMON-E2E",
+      "objective": "Fantasy Sci-Fi Network Monitoring GUI + network.hex-status-gauge x20 E2E demo driven exclusively via REST API, CLI, and MCP stdio + AI Integration Guide",
+      "assignedAgent": "Neon",
+      "dependencies": ["S22-WS5-STUDIO-UI"],
+      "status": "PENDING",
+      "relevantFiles": ["examples/stage22-fantasy-scifi-netmon/", "cmd/stage22-e2e-verify/main.go", "docs/stage22-ai-integration-guide.md"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["go run ./cmd/stage22-e2e-verify"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Create example workspace, integration guide, and E2E verifier"
+    },
+    {
+      "taskId": "S22-WS6-DT-CROSSREPO",
+      "objective": "Real cross-repo Digital Twin 0.5.0-rc1 verification importing generated .dtpack and hex-gauge SVGs via dtpack.LoadFile, sceneexport.ImportPackage, ValidateAndExtractSVGWithAssets",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-WS6-NETMON-E2E"],
+      "status": "PENDING",
+      "relevantFiles": ["scripts/verify-stage22-dt-compat.sh"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["bash scripts/verify-stage22-dt-compat.sh"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Run read-only DT clone verification against Stage 22 outputs"
+    },
+    {
+      "taskId": "S22-WS7-ENDURANCE-REG",
+      "objective": "Endurance campaign (>=10 runs, >=200 instances, >=60 reruns, >=100 reopens, >=20 restores), Go vet/race, 110 Node regressions, Stage 21 300-scenario regression",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-WS6-DT-CROSSREPO"],
+      "status": "PENDING",
+      "relevantFiles": [".gitignore", "cmd/stage22-e2e-verify/main.go", "docs/stage22-orchestrator/TEST-RESULTS.md"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["stage22-e2e-verify -endurance", "go vet", "go test -race", "node scripts/regression-harness.js", "cmd/ai-endurance-lab"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Execute full endurance and regression campaign"
+    },
+    {
+      "taskId": "S22-WS7-HAZELNUT-CI",
+      "objective": "Hazelnut Windows 11 Pro E2E workflow + PNG visual verification + GitHub Actions Windows CI (1.3.0-stage22)",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-WS7-ENDURANCE-REG"],
+      "status": "PENDING",
+      "relevantFiles": ["docs/stage22-orchestrator/TEST-RESULTS.md"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["Windows 11 Hazelnut CLI/E2E + Chrome PNG render + 0 leftover processes", "GitHub Actions build-windows-installer.yml"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Cross-compile Windows binary, verify on Hazelnut, push remotes, run Windows CI"
+    },
+    {
+      "taskId": "S22-WS7-REVIEW-DOCS",
+      "objective": "Finalise 10-CODE-REVIEW through 14-DT-ARCHITECTURE-AND-COMPATIBILITY, stage22-scriptable-skills-plan.md, BookStack Page 551, and deliver Part 15 Consolidated Acceptance Package",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-WS7-HAZELNUT-CI"],
+      "status": "PENDING",
+      "relevantFiles": ["docs/stage22-orchestrator/", "docs/stage22-scriptable-skills-plan.md"],
+      "lastVerifiedCommit": "",
+      "testsRequired": ["Git sync verification (origin/gitea/github)", "BookStack Page 551 API verification"],
+      "actualTestOutcomes": "Not started",
+      "nextAction": "Compile final reports, update BookStack Page 551, stop before merge/tag"
+    }
+  ]
+}

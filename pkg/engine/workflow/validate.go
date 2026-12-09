@@ -66,6 +66,7 @@ var (
 	allowedCheckTypes = map[string]bool{
 		"non_empty":        true,
 		"valid_svg":        true,
+		"dt_safe_svg":      true,
 		"bounds_check":     true,
 		"contrast_min":     true,
 		"object_count_min": true,
@@ -119,6 +120,12 @@ func IsSafeRelativePath(p string) bool {
 // ValidateMasterScript validates a MasterScript together with any resolved ChildScripts (keyed by scriptRef)
 // against the authoritative macro-language specification and live Go SkillCatalogue.
 func ValidateMasterScript(ms *MasterScript, children map[string]*ChildScript) ValidationResult {
+	return ValidateMasterScriptWithExtraSkills(ms, children, nil)
+}
+
+// ValidateMasterScriptWithExtraSkills validates a MasterScript against both built-in skills and
+// dynamically registered project-scoped component skills ("component.use:<qualifiedName>").
+func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*ChildScript, extraSkills map[string]SkillSpec) ValidationResult {
 	var errs []ValidationError
 	var warns []string
 	const masterPath = "master.yaml"
@@ -347,7 +354,7 @@ func ValidateMasterScript(ms *MasterScript, children map[string]*ChildScript) Va
 				seenTask[tsk.ID] = true
 
 				resolvedParams := ResolveTaskParams(ms.Defaults, st.cDefaults, stg.ParamOverrides, tsk.Params, subTheme, assetMap)
-				validateTaskSpec(tsk, resolvedParams, st.scriptPath, sub.ID, stg.ID, assetMap, &errs)
+				validateTaskSpec(tsk, resolvedParams, st.scriptPath, sub.ID, stg.ID, assetMap, extraSkills, &errs)
 			}
 		}
 	}
@@ -430,7 +437,7 @@ func validateCondition(cond ConditionSpec, scriptPath, subID, stgID, tskID strin
 	}
 }
 
-func validateTaskSpec(tsk TaskSpec, resolvedParams map[string]any, scriptPath, subID, stgID string, assets map[string]AssetRef, errs *[]ValidationError) {
+func validateTaskSpec(tsk TaskSpec, resolvedParams map[string]any, scriptPath, subID, stgID string, assets map[string]AssetRef, extraSkills map[string]SkillSpec, errs *[]ValidationError) {
 	skill := strings.TrimSpace(tsk.Skill)
 	if skill == "" {
 		*errs = append(*errs, ValidationError{
@@ -454,7 +461,12 @@ func validateTaskSpec(tsk TaskSpec, resolvedParams map[string]any, scriptPath, s
 	}
 
 	spec, exists := GetSkill(skill)
-	if !exists {
+	if !exists && extraSkills != nil {
+		spec, exists = extraSkills[skill]
+	}
+	// Also permit dynamic component.use:<qualifiedName> defined earlier in the same workflow even before workspace persistence
+	isInlineDynamicComponent := !exists && strings.HasPrefix(skill, "component.use:") && len(strings.TrimPrefix(skill, "component.use:")) > 0
+	if !exists && !isInlineDynamicComponent {
 		*errs = append(*errs, ValidationError{
 			ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tsk.ID, SkillID: skill,
 			Field: "skill", Category: "schema", Code: "UNKNOWN_SKILL",

@@ -461,6 +461,47 @@ func (s *Store) GetActiveTaskExecution(projectID, taskKey string) (*enginewf.Tas
 	return &rec, nil
 }
 
+// RecoverInterruptedRuns marks any runs left in "running" state after an unexpected shutdown as "paused"
+// so projects can be safely resumed after restart recovery.
+func (s *Store) RecoverInterruptedRuns() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`UPDATE workflow_runs SET status = ?, error_summary = 'interrupted by process restart; resumable' WHERE status = ?`, string(enginewf.StatusPaused), string(enginewf.StatusRunning))
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// ListAllActiveExecutions returns all currently active task executions for projectID ordered by task_key.
+func (s *Store) ListAllActiveExecutions(projectID string) ([]enginewf.TaskExecutionRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`
+		SELECT execution_id, run_id, project_id, subproject_id, stage_id, task_id, task_key, version,
+		       macro_schema_version, skill, skill_version, script_version, script_sha256, resolved_params_json, theme_version,
+		       asset_versions_json, input_artifact_hashes_json, engine_version, started_at, completed_at,
+		       status, outputs_json, validation_outcomes_json, error_details, approved, active, stale, stale_reason
+		FROM workflow_task_executions
+		WHERE project_id = ? AND active = 1
+		ORDER BY task_key ASC
+	`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []enginewf.TaskExecutionRecord
+	for rows.Next() {
+		rec, err := scanTaskExecution(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }
