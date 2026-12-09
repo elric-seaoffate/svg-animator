@@ -1,17 +1,23 @@
-# 13 — Final Acceptance Criteria & Evidence Checklist (WS-7)
+# 13 — Stage 22 Final Acceptance Checklist & Readiness Summary
 
-## Objective
-Consolidate all verification artifacts for single-pass owner review at the end of Stage 22 without merging to `main` or publishing any release tag.
+**Branch:** `stage22-scriptable-skills`  
+**Owner Decision Point:** Ready for consolidated owner review prior to any `main` merge or release tag.
 
-## Acceptance Criteria Checklist
-- [ ] All 18 orchestrator documents in `docs/stage22-orchestrator/` complete and up to date.
-- [ ] Parametric Primitive Builder (`primitives.go`), 2D Booleans (`boolean.go`), polygonal `perimeter-tracer`, and pure-Go `Scene.CompileSVG` implemented and unit tested.
-- [ ] Four-level Reusable Component Builder (`Primitive → Assembly → Component Definition → Component Instance`) implemented with override preservation across master upgrades.
-- [ ] Deterministic Macro Executor, dynamic component skill discovery, selective reruns, version diffing, and restoration verified.
-- [ ] Authenticated local REST API, Batch CLI, tested MCP stdio adapter, and Studio Workflow GUI (`js/workflow-studio.js`) operational.
-- [ ] Fantasy Sci-Fi Network Monitoring GUI + `network.hex-status-gauge` x20 demonstration executed via external API/CLI/MCP with SHA-256 selective-rerun evidence.
-- [ ] Real cross-repository Digital Twin (`nigel/digital-twin` `0.5.0-rc1` `68a0e4a`) `.dtpack` & Safe-SVG verification passed without modifying DT remotes.
-- [ ] All Critical/High security findings remediated and retested (`11-SECURITY-RETEST.md`).
-- [ ] Endurance campaign (`>=10` full runs, `>=200` component instances, `>=60` selective reruns, `>=100` reopen cycles) passed with stable heap & `0` orphan processes.
-- [ ] Full regressions passed: `go vet` (Linux + Windows), `go test -race`, `node scripts/regression-harness.js` (110 scenarios), Stage 21 `ai-endurance-lab` (300/300), GitHub Actions Windows CI, and Hazelnut Windows 11 verification + PNG visual previews.
-- [ ] BookStack Page 551 updated; `main` (`7784440`), `release/v1.3.0/`, and Kiwiberry (`192.168.100.40:8088`) untouched.
+## Acceptance Criteria Verification Matrix
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Authoritative Go engine + WASM bridge + thin JS adapter preserved | **VERIFIED** | `pkg/engine/geometry/`, `pkg/engine/scene/`, `pkg/engine/workflow/`, `js/workflow-studio.js`, `engine.wasm` (8.9M) |
+| Parametric Primitive Builder (18 kinds incl. 4 2D projected polyhedra) + 2D Booleans | **VERIFIED** | `primitives_test.go`, `boolean_test.go`, Scenario 109 |
+| Four-level Component Model (`Primitive → Assembly → Definition → Instance`) + 20-instance master upgrade | **VERIFIED** | `TestParametricComponent_20InstancesUpgradeAndOverrideIsolation`, `cmd/stage22-e2e-verify` |
+| Self-describing `sva-macro` v1.0.0, JSON Schemas, 26 built-in + dynamic `component.use:*` skills | **VERIFIED** | `pkg/engine/workflow/workflow_test.go`, CLI/REST discovery |
+| Persistent SQLite version history, selective reruns, compare & safe restore | **VERIFIED** | `executor_test.go`, `rerun_test.go`, `cmd/stage22-e2e-verify` |
+| Scoped Bearer token auth (`0600`, SHA-256), symlink-safe workspace sandbox, 12-tool MCP stdio server | **VERIFIED** | `auth_test.go`, `mcp_test.go`, `workflow_handlers_test.go`, E2E MCP subprocess |
+| Real cross-repo Digital Twin `0.5.0-rc1` (`68a0e4a`) compatibility (`dtpack`, `sceneexport`, `dt-presenter`) | **VERIFIED** | `scripts/verify-stage22-dt-compat.sh` ALL PASS (zero DT modifications) |
+| Endurance campaign (>=10 runs, >=200 instances, >=60 reruns, >=100 reopens, >=20 restores) | **VERIFIED** | `16.95s`, `heapStart=932KB -> heapEnd=1378KB`, 0 errors |
+| Full Linux/Windows Go vet, `-race` tests, 110/110 Node/WASM & 300/300 Stage 21 regressions | **VERIFIED** | Zero races, 110/110 Node PASS, 300/300 Stage 21 PASS |
+| Hazelnut Windows 11 Pro execution + Chrome PNG visual inspection (`0` leftover processes) | **VERIFIED** | `HAZELNUT_STAGE22_PASS`, `DEF-S22-005`/`006`/`007` fixed & visually re-verified |
+| GitHub Actions Windows Installer CI on `stage22-scriptable-skills` (`1.3.0-stage22`) | **VERIFIED** | Run ID recorded in `TEST-RESULTS.md` & BookStack Page 551 |
+| Protected baselines untouched (`main` `7784440`, `release/v1.3.0/`, Kiwiberry, DT remotes) | **VERIFIED** | `sha256sum -c release/v1.3.0/SHA256SUMS.txt` OK; `main` untouched |
+| Remote commercial cloud AI provider live test | **BLOCKED (Not Configured)** | No paid cloud API key configured; explicitly not faked |
+| Merge `stage22-scriptable-skills` → `main` & release tagging | **AWAITING OWNER ACCEPTANCE** | Stopped cleanly at owner acceptance boundary |

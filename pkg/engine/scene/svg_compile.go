@@ -474,7 +474,30 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 				bodyBuf.WriteString(fmt.Sprintf(` data-component-id="%s" data-component-version="%s"`, html.EscapeString(grp.ComponentID), html.EscapeString(grp.ComponentVersion)))
 			}
 			bodyBuf.WriteString(">\n")
-			for _, m := range grp.Members {
+			orderedMembers := make([]GroupMember, len(grp.Members))
+			copy(orderedMembers, grp.Members)
+			memberPaintRank := func(t SelectionType) int {
+				switch t {
+				case SelectionGlow:
+					return 0
+				case SelectionNode:
+					return 1
+				case SelectionImage:
+					return 2
+				case SelectionFlow:
+					return 3
+				case SelectionRipple:
+					return 4
+				case SelectionLite:
+					return 5
+				default:
+					return 6
+				}
+			}
+			sort.SliceStable(orderedMembers, func(i, j int) bool {
+				return memberPaintRank(orderedMembers[i].Type) < memberPaintRank(orderedMembers[j].Type)
+			})
+			for _, m := range orderedMembers {
 				mk := string(m.Type) + ":" + string(m.ID)
 				if renderedItems[mk] {
 					continue
@@ -602,8 +625,11 @@ func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, cli
 		indent, domID, animClass, transform, fmtSVGNum(opacity), html.EscapeString(string(n.ID)), html.EscapeString(n.Name), clipAttr))
 	b.WriteString(renderNodeShapeElements(n, fill, stroke, strokeW))
 
-	// Render text label if non-empty
+	// Render text label if non-empty (skip auto-generated "Node N" placeholder on parametric primitives)
 	lbl := defaultNonEmpty(n.Text, n.Label)
+	if n.Primitive != nil && strings.HasPrefix(strings.TrimSpace(lbl), "Node ") {
+		lbl = ""
+	}
 	if strings.TrimSpace(lbl) != "" {
 		tp := geometry.ComputeTextPlacement(lbl, n.Subtext, n.Shape, n.Width, n.Height, fontSize)
 		for i, line := range tp.Lines {

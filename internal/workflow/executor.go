@@ -765,7 +765,7 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 		maxV := pFloat(p, "maxValue", 100)
 		play := pBool(p, "play", true)
 		variant := pStr(p, "variant", pStr(p, "gaugeStyle", pStr(p, "waveform", "")))
-		le := s.CreateLiteEffect(scene.LiteEffect{
+		leInput := scene.LiteEffect{
 			Name:        pStr(p, "name", gn.TaskID),
 			Kind:        pStr(p, "kind", "pulse"),
 			Variant:     variant,
@@ -787,7 +787,13 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 			MaxValue:    &maxV,
 			LabelText:   pStr(p, "text", ""),
 			Unit:        pStr(p, "unit", ""),
-		})
+		}
+		if leInput.Kind == "text-lite" {
+			zeroOp := 0.0
+			leInput.BgOpacity = &zeroOp
+			leInput.BgColor = ""
+		}
+		le := s.CreateLiteEffect(leInput)
 		slotKey := pStr(p, "slot", pStr(p, "name", gn.TaskID))
 		st.slots[slotKey] = scene.GroupMember{Type: scene.SelectionLite, ID: le.ID}
 

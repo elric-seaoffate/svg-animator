@@ -188,6 +188,8 @@ func (s *Scene) DefineParametricComponent(groupID StringID, opts ParametricCompo
 	stored.QualifiedName = qName
 	stored.BaseWidthPx = baseW
 	stored.BaseHeightPx = baseH
+	stored.AuthorCanvasW = cw
+	stored.AuthorCanvasH = ch
 	stored.SlotOrder = memberSlotNames
 	stored.ComponentParameters = append([]ComponentParamDef(nil), opts.ComponentParameters...)
 	stored.ContentHash = ComputeComponentContentHash(stored)
@@ -301,12 +303,45 @@ func (s *Scene) InstantiateParametricComponent(qualifiedOrCompID, instanceName s
 	}
 
 	// Remap Slots from SlotOrder onto the newly instantiated group's concrete members
+	// and align pixel-based LiteEffects relative to the placed instance centre on the target canvas.
+	cw, ch := s.Canvas().Width, s.Canvas().Height
+	if cw <= 0 {
+		cw = 1280
+	}
+	if ch <= 0 {
+		ch = 720
+	}
+	targetCenterX := (xPct / 100.0) * cw
+	targetCenterY := (yPct / 100.0) * ch
+
+	// Compute authored LiteEffect centroid from exact authoring canvas dimensions
+	var authoredLiteCenterX, authoredLiteCenterY float64
+	if def.AuthorCanvasW > 0 && def.AuthorCanvasH > 0 {
+		authoredLiteCenterX = (def.CenterXPct / 100.0) * def.AuthorCanvasW
+		authoredLiteCenterY = (def.CenterYPct / 100.0) * def.AuthorCanvasH
+	} else if len(def.Payload.LiteEffects) > 0 {
+		authoredLiteCenterX = def.Payload.LiteEffects[0].X
+		authoredLiteCenterY = def.Payload.LiteEffects[0].Y
+	}
+
 	s.mu.Lock()
 	stored := s.groups[grp.ID]
 	stored.Slots = make(map[string]GroupMember, len(def.SlotOrder))
+	liteIdx := 0
 	for i, sName := range def.SlotOrder {
 		if sName != "" && i < len(stored.Members) {
 			stored.Slots[sName] = stored.Members[i]
+		}
+	}
+	for _, m := range stored.Members {
+		if m.Type == SelectionLite && liteIdx < len(def.Payload.LiteEffects) {
+			if le, ok := s.liteEffects[m.ID]; ok {
+				orig := def.Payload.LiteEffects[liteIdx]
+				le.X = targetCenterX + (orig.X - authoredLiteCenterX)
+				le.Y = targetCenterY + (orig.Y - authoredLiteCenterY)
+				s.liteEffects[m.ID] = le
+			}
+			liteIdx++
 		}
 	}
 	stored.InstanceOverrides = deepCopyMetadata(overrides)

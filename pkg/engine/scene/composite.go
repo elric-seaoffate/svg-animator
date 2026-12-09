@@ -54,6 +54,8 @@ type CompositeDef struct {
 	CenterYPct          float64                `json:"centerYPct"`
 	BaseWidthPx         float64                `json:"baseWidthPx,omitempty"`
 	BaseHeightPx        float64                `json:"baseHeightPx,omitempty"`
+	AuthorCanvasW       float64                `json:"authorCanvasW,omitempty"`
+	AuthorCanvasH       float64                `json:"authorCanvasH,omitempty"`
 	Payload             ClipboardPayload       `json:"payload"`                       // Canonical member objects & group snapshot
 	Mappings            []GroupPropertyMapping `json:"mappings,omitempty"`            // Canonical semantic property mappings
 	Parameters          []WidgetParameter      `json:"parameters,omitempty"`          // Explicitly exposed runtime widget parameters

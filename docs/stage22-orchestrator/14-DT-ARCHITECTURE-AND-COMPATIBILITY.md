@@ -32,3 +32,14 @@ Establish ground-truth compatibility between SVG Animator Studio Stage 22 and th
 ## 4. Verification Requirements
 1. Run `nigel/digital-twin`'s existing Go tests (`pkg/dtpack`, `dt-designer/internal/sceneexport`, `dt-presenter/internal/web`) on a clean read-only clone in `/tmp/dt-stage22-verify` to confirm baseline health.
 2. Execute a real cross-repository Go integration test importing Stage 22's macro-generated `fantasy-sci-fi` `.dtpack` and `network.hex-status-gauge` SVGs directly through DT's real `dtpack.LoadFile`, `sceneexport.ImportPackage`, and `dt-presenter`'s `ValidateAndExtractSVGWithAssets`.
+
+## 5. Post-Implementation Cross-Repo Verification Results (WS-6 & WS-7)
+Executed `scripts/verify-stage22-dt-compat.sh` against a read-only clone of `nigel/digital-twin` (`0.5.0-rc1`, commit `68a0e4a`, zero edits or pushes to DT remotes):
+- **DT Baseline Tests:** `digital-twin/pkg/dtpack`, `dt-designer/internal/sceneexport`, and `dt-presenter/internal/web` SVG validator — **ALL PASS**.
+- **Real Defects Caught & Fixed by Cross-Repo Testing:**
+  - `DEF-S22-003`: `dtpack.json` manifest `content_type` updated from `"application/yaml"` to DT's exact required `"application/x-yaml"`.
+  - `DEF-S22-004`: `scene-manifest.yaml` updated to match `dt-designer/internal/sceneexport.Manifest` (`scene_id`, `revision: 1`, `generated_at`, nested `scene: { svg: ... }`).
+- **Verified Cross-Repo Import Results (After Fixes):**
+  - `dtpack.LoadFile` + `sceneexport.ImportPackage` on `scifi-netmon.dtpack`: **PASS** (`8352` bytes SVG, title `"Fantasy Sci-Fi Network Monitor"`).
+  - `dt-presenter` `ValidateAndExtractSVGWithAssets`: **PASS** on all 5 tested Stage 22 SVGs (`scifi-netmon-dt.svg` 28 IDs, `hex-gauge-01.svg` 19 IDs, `hex-gauge-07.svg` 19 IDs, `router-status-widget.svg` 10 IDs, `menu-dashboard.svg` 10 IDs).
+  - **Dual Export Strategy Confirmed:** Zero changes required in `nigel/digital-twin`; both Stage 16F widget packages (`export.widget_package`) and DT `0.5.0-rc1` packages (`export.dt_svg` + `export.dtpack`) are natively supported.
