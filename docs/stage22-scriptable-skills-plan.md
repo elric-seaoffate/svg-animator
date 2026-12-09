@@ -151,12 +151,40 @@ Implemented in `internal/workflow/store.go` and `internal/workflow/workspace.go`
 
 ---
 
-## 8. Stage 22 Milestone Roadmap
+## 8. Four-Level Parametric Primitive & Reusable Component Architecture
+
+To enable external AI agents (Antigrav, Claude, etc.) to construct arbitrary composite widgets from foundational geometry, register them as versioned reusable components, and instantiate or revise them via macros without duplicating the existing Go engine, Stage 22 adopts a strict four-level model inside `pkg/engine/geometry/` and `pkg/engine/scene/`:
+
+`Primitive  ──►  Assembly  ──►  Component Definition  ──►  Component Instance`
+
+1. **Level 1 — Parametric Primitives:** Validated 2D geometric building blocks (rectangles, rounded rectangles, circles, ellipses, lines, regular & irregular polygons with configurable `sides`, stars, arcs/rings/sectors, chamfered/notched sci-fi panels, quadratic/cubic Bézier & SVG paths, connector arrowheads, text, and clearly defined 2D projected faces) with deterministic bounds, anchors, fills, strokes, transforms, and animation target IDs.
+2. **Level 2 — Assemblies:** Multi-primitive compositions with stable named child slots (`slotId`), nested child assemblies/components, relative layout anchors/constraints, layer ordering, declarative `<clipPath>`/`<mask>` or 2D polygon Boolean composition (`union`, `difference`, `intersection`, `exclusion`), and attached Low-Load animations (`gauge-lite`, `text-lite`, polygonal `perimeter-tracer`, `pulse`, `glow`).
+3. **Level 3 — Component Definitions:** Versioned (`MAJOR.MINOR.PATCH`), content-hashed (`SHA-256`) `CompositeDef` templates exposing typed, range/enum-constrained parameters bound to internal primitive geometry (e.g. polygon `sides`, dimensions), styles (`mainColor`, `accentColor`), data (`gaugeValue`, `labelText`), and animation controls (`tracerDuration`, `glowEnabled`, `animationEnabled`), dynamically published as **project-scoped discoverable skills** in the Stage 22 Skill Catalogue (zero arbitrary code in parameter bindings).
+4. **Level 4 — Component Instances:** Placed concrete instances retaining `ComponentID`, `ComponentVersion`, `InstanceID`, `VersionPolicy`, and an explicit per-instance `Overrides` map so master-component revisions (e.g. adding a decorative element) cleanly upgrade compatible instances while preserving every instance's custom overrides, and single-instance revisions never touch unrelated instances.
+
+---
+
+## 9. Evidence-Based Codebase Audit & Gap Analysis
+
+Audited against current repository HEAD (`pkg/engine/geometry/`, `pkg/engine/scene/`, `internal/db/`, `internal/web/`):
+
+| Subsystem | Already Implemented in Go Engine (Reuse Directly) | Missing Capabilities Required for Stage 22 (Prioritised) |
+|---|---|---|
+| **Parametric Geometry (`pkg/engine/geometry/shapes.go`, `flowpath.go`)** | 13 fixed `BuiltinShapes` (`rounded`, `rect`, `pill`, `diamond`, `hexagon`, `parallelogram`, `cylinder`, `cloud`, `circle`, `callout`, `textbox`, `axes`, `actor`) emitting deterministic `ShapeElement[]`, `ShapeBounds`, `ShapeAnchors`, and `TextPlacement`; quadratic Bézier & polyline `Flow` routing. | **P1:** Parametric primitive generator supporting arbitrary `sides` (`3..24`), `innerRadius` (stars/rings), `startAngle`/`endAngle` (arcs/sectors), `chamfer`/`notch` corner treatments (angled sci-fi panels), validated custom SVG/Bézier paths, arrowheads, and 2D projected isometric/extruded faces. |
+| **Compound Shapes & Clipping (`pkg/engine/scene/image.go`, `transform.go`)** | Non-destructive object-local crop/clip workspace for `ImageObject`. | **P2:** Deterministic Go/WASM 2D polygon Boolean operations (`union`, `difference`, `intersection`, `exclusion`) on vertex paths + declarative primitive `<clipPath>`/`<mask>` bindings. |
+| **Low-Load Tracers & Indicators (`pkg/engine/scene/lite_effect.go`)** | All 8 Low-Load Effects (`gauge-lite` 5 styles, `text-lite` T1–T4, `perimeter-tracer`, `pulse`, `flash`, `flow-lite`, `radar-lite`, `oscilloscope-lite`). | **P1:** Extend `perimeter-tracer` to trace parametric `N`-sided polygons and custom primitive paths (required by `network.hex-status-gauge`). |
+| **Assemblies & Groups (`pkg/engine/scene/group.go`, `layer.go`)** | Persistent `Group` wrappers (`ParentGroupID` nesting, `Opacity`, `Visible`, multiplicative `Speed`, `Play`, `GroupPropertyMapping` fan-out) and unified `Layer` z-ordering. | **P1:** Stable named child-slot identifiers (`slotId`) within assemblies + relative layout anchors so resizing an instance scales/repositions children predictably. |
+| **Component Definitions & Instances (`pkg/engine/scene/component.go`, `composite.go`, `internal/db/sqlite.go`)** | `CompositeDef` (`ComponentID`, SemVer `Version`, `ContentHash`, `Dependencies`, `DetectComponentCycle`), `CreateComponentFromSelection`, `InstantiateComponent` (with `InstanceID` & `scaleX`/`scaleY`), `CheckComponentUpgradeCompatibility`, `ApplyComponentUpdateToInstance` (preserving center, name, `InstanceID`, and parameter defaults), and SQLite `components` + `component_revisions` tables. | **P1:** Bindings from component parameters to parametric geometry (`sides`, `width`, `height`) and conditional sub-effects (`glowEnabled`, `animationEnabled`); explicit per-instance `Overrides` map on `Group`; **dynamic projection of saved project components into the Stage 22 Skill Catalogue** (`/api/workflow/v1/skills` & component schema discovery). |
+
+---
+
+## 10. Updated Stage 22 Milestone Sequence & Mandatory Demonstrations
 
 | Milestone | Scope | Status |
 |---|---|---|
-| **Stage 22-M1** | Versioned macro-language specification & JSON Schema, 18-skill machine-readable catalogue, hierarchical project/stage/task model, structured AI error contract, SQLite + workspace version persistence, read-only HTTP/CLI discovery & dry-run validation, and unit/regression tests. | **Complete — Awaiting Owner Review** |
-| **Stage 22-M2** | Concrete Go skill execution wrappers + deterministic sequential macro executor with pause/resume/cancel and post-task validation checks. | Planned (after M1 review) |
-| **Stage 22-M3** | Authenticated external AI execution REST API, batch execution CLI, Studio GUI Project Workflow panel, and tested MCP adapter. | Planned |
-| **Stage 22-M4** | Selective task/stage/subproject reruns, parameter/script revision preview, version diffing, restore previous version, and stale downstream regeneration. | Planned |
-| **Stage 22-M5** | Full `fantasy-sci-fi` Science-Fiction Network Monitor GUI workflow execution, Router Status Widget refinement demonstration, Linux & Hazelnut Windows 11 verification, and complete Antigrav/Claude integration package. | Planned |
+| **Stage 22-M1** | Versioned macro-language specification & JSON Schema (`sva-macro` `1.0.0`), 18-skill machine-readable catalogue, hierarchical project/stage/task model, structured AI error contract, SQLite + workspace version persistence, read-only HTTP/CLI discovery & dry-run validation, and evidence-based Primitive/Component gap analysis. | **Complete — Awaiting Owner Review** |
+| **Stage 22-M2A** | **Parametric Primitive, Polygonal Tracer & Compound Shape Foundation:** Extend `pkg/engine/geometry/` and `pkg/engine/scene/` with parametric polygons (`sides`), stars, arcs/rings/sectors, chamfered/notched sci-fi panels, Bézier/SVG paths, polygonal `perimeter-tracer`, deterministic 2D polygon Boolean/clipping ops, and Go/WASM parity tests. | Planned (next after M1 review) |
+| **Stage 22-M2B** | **Four-Level Assembly/Component Builder & Deterministic Macro Executor:** Stable assembly child slots & anchors, geometry/animation component parameter bindings, explicit instance `Overrides` map, dynamic project-scoped component skill catalogue exposure, and deterministic sequential macro executor with pause/resume/cancel and validation checks. | Planned |
+| **Stage 22-M3** | **External AI Execution API, Batch CLI, Studio Workflow GUI & MCP Adapter:** Authenticated local REST execution endpoints, batch CLI, Studio GUI Project Workflow tree/inspector, and tested MCP adapter. | Planned |
+| **Stage 22-M4** | **Selective Reruns, Master-Component Revision Propagation & Version Restoration:** Task/stage/subproject selective reruns, component `v1 → v2` upgrade propagation with instance override preservation, version comparison, restore previous version, and stale downstream tracking. | Planned |
+| **Stage 22-M5** | **End-to-End Demonstrations & Cross-Platform Endurance Verification:** (1) Full `fantasy-sci-fi` **Science-Fiction Network Monitor GUI** workflow + reusable component library (`angled-panel`, `nav-button`, `router-status-card`, `server-status-card`, `circular-gauge`, `alert-indicator`, `network-connector`) & Router Widget refinement; (2) **`network.hex-status-gauge`** macro-authored component instantiated across **20+ independent instances**, master-component decorative update preserving all 20 overrides, and single-instance selective rerun verified on Linux and Hazelnut Windows 11 with real SVG artifacts and visual previews. | Planned |
