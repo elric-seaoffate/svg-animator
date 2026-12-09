@@ -1,38 +1,132 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
-// workflowValidateRequest is the read-only dry-run validation payload accepted by POST /api/workflow/v1/validate.
 type workflowValidateRequest struct {
 	MasterScript string            `json:"masterScript"`
 	ChildScripts map[string]string `json:"childScripts,omitempty"`
 }
 
-// workflowPlanStep represents one ordered task in a dry-run topological execution plan preview.
 type workflowPlanStep struct {
-	Order        int                 `json:"order"`
-	TaskKey      string              `json:"taskKey"`
-	SubprojectID string              `json:"subprojectId"`
-	StageID      string              `json:"stageId"`
-	TaskID       string              `json:"taskId"`
-	Skill        string              `json:"skill"`
-	SkillVersion string              `json:"skillVersion"`
-	DependsOn    []string            `json:"dependsOn,omitempty"`
-	OutputPath   string              `json:"outputPath,omitempty"`
-	Capabilities []string            `json:"requiredCapabilities,omitempty"`
+	Order        int                        `json:"order"`
+	TaskKey      string                     `json:"taskKey"`
+	SubprojectID string                     `json:"subprojectId"`
+	StageID      string                     `json:"stageId"`
+	TaskID       string                     `json:"taskId"`
+	Skill        string                     `json:"skill"`
+	SkillVersion string                     `json:"skillVersion"`
+	DependsOn    []string                   `json:"dependsOn,omitempty"`
+	OutputPath   string                     `json:"outputPath,omitempty"`
+	Capabilities []string                   `json:"requiredCapabilities,omitempty"`
 	Permissions  []enginewf.PermissionScope `json:"permissions,omitempty"`
 }
 
+type workflowRunTrack struct {
+	RunID      string
+	ProjectID  string
+	Controller *appwf.RunController
+	Result     *appwf.ExecuteResult
+	Err        string
+	Done       bool
+	mu         sync.RWMutex
+}
+
+type workflowAPIState struct {
+	cfg           ServerConfig
+	workspaceRoot string
+	tokens        *appwf.TokenManager
+	runsMu        sync.RWMutex
+	runs          map[string]*workflowRunTrack
+}
+
+func newWorkflowAPIState(cfg ServerConfig) *workflowAPIState {
+	dataDir := strings.TrimSpace(cfg.DataDir)
+	if dataDir == "" {
+		dataDir = "."
+	}
+	wsRoot := filepath.Join(dataDir, "workflows")
+	_ = os.MkdirAll(wsRoot, 0o755)
+
+	cfgDir := filepath.Dir(cfg.ConfigPath)
+	if strings.TrimSpace(cfg.ConfigPath) == "" || cfgDir == "." {
+		cfgDir = dataDir
+	}
+	tm, _ := appwf.NewTokenManager(filepath.Join(cfgDir, "workflow_tokens.json"))
+	return &workflowAPIState{
+		cfg:           cfg,
+		workspaceRoot: wsRoot,
+		tokens:        tm,
+		runs:          make(map[string]*workflowRunTrack),
+	}
+}
+
+func (s *workflowAPIState) authorize(w http.ResponseWriter, r *http.Request, requiredScope enginewf.PermissionScope) bool {
+	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
+	if authHdr != "" {
+		if !strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
+			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authorization header must use Bearer token")
+			return false
+		}
+		rawTok := strings.TrimSpace(authHdr[7:])
+		if s.tokens == nil {
+			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Token manager unavailable")
+			return false
+		}
+		if _, err := s.tokens.Verify(rawTok, requiredScope); err != nil {
+			if strings.Contains(err.Error(), "INSUFFICIENT_SCOPE") {
+				writeWFError(w, http.StatusForbidden, "INSUFFICIENT_SCOPE", err.Error())
+				return false
+			}
+			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", err.Error())
+			return false
+		}
+		return true
+	}
+
+	// Browser Studio GUI same-origin loopback exemption (requires explicit Origin/Referer matching loopback Host)
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	referer := strings.TrimSpace(r.Header.Get("Referer"))
+	if (origin != "" || referer != "") && isLoopbackRemote(r.RemoteAddr) && checkSameOrigin(r) {
+		return true
+	}
+
+	writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Bearer token required for external workflow API calls (create one with -workflow-token-create)")
+	return false
+}
+
+func writeWFJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeWFError(w http.ResponseWriter, status int, code, msg string) {
+	writeWFJSON(w, status, map[string]any{
+		"error":   code,
+		"message": msg,
+	})
+}
+
 func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
-	// 1. Engine & Macro-Language Capabilities Discovery (Read-Only)
+	st := newWorkflowAPIState(cfg)
+
+	// 1. Capabilities Discovery
 	mux.HandleFunc("/api/workflow/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -40,8 +134,7 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		}
 		diag := appruntime.DiscoverDependencies(r.Context())
 		skills := enginewf.ListSkills("")
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeWFJSON(w, http.StatusOK, map[string]any{
 			"engine":                  appruntime.AppSlug,
 			"engineVersion":           cfg.Version,
 			"macroLanguage":           enginewf.EngineMacroLanguage,
@@ -54,41 +147,47 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				"svg":              true,
 				"sva":              true,
 				"html":             true,
+				"dtpack":           true,
+				"widgetPackage":    true,
 				"ffmpeg":           diag.FFmpeg.Found,
 				"headless_browser": diag.Browser.Found,
 				"mediaReady":       diag.MediaReady,
 			},
 			"mcpAdapter": map[string]any{
-				"available": false,
-				"status":    "planned_stage22_m3",
-				"note":      "MCP adapter is not enabled in Stage 22-M1; use REST /api/workflow/v1/* or CLI -workflow-discover / -workflow-validate.",
+				"available": true,
+				"transport": "stdio-jsonrpc-2.0",
+				"cliFlag":   "-workflow-mcp",
+				"toolCount": len(appwf.MCPToolCatalog()),
 			},
 			"endpoints": map[string]string{
 				"capabilities": "/api/workflow/v1/capabilities",
 				"schemas":      "/api/workflow/v1/schemas",
 				"skills":       "/api/workflow/v1/skills",
 				"skillDetail":  "/api/workflow/v1/skills/{skillId}",
+				"components":   "/api/workflow/v1/components",
 				"examples":     "/api/workflow/v1/examples",
 				"validate":     "/api/workflow/v1/validate",
+				"projects":     "/api/workflow/v1/projects",
+				"runs":         "/api/workflow/v1/runs/{runId}",
+				"tokens":       "/api/workflow/v1/tokens",
 			},
 		})
 	})
 
-	// 2. Authoritative JSON Schema Retrieval (Read-Only)
+	// 2. JSON Schemas
 	mux.HandleFunc("/api/workflow/v1/schemas", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		switch kind {
 		case "master":
-			_ = json.NewEncoder(w).Encode(enginewf.GenerateMasterJSONSchema())
+			writeWFJSON(w, http.StatusOK, enginewf.GenerateMasterJSONSchema())
 		case "child":
-			_ = json.NewEncoder(w).Encode(enginewf.GenerateChildJSONSchema())
+			writeWFJSON(w, http.StatusOK, enginewf.GenerateChildJSONSchema())
 		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			writeWFJSON(w, http.StatusOK, map[string]any{
 				"schemaVersion": enginewf.SchemaVersion,
 				"master":        enginewf.GenerateMasterJSONSchema(),
 				"child":         enginewf.GenerateChildJSONSchema(),
@@ -96,77 +195,170 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		}
 	})
 
-	// 3. Machine-Readable Skill Catalogue Listing (Read-Only)
+	// 3. Skills Catalogue (built-in + optional workspace dynamic component skills)
 	mux.HandleFunc("/api/workflow/v1/skills", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		projID := strings.TrimSpace(r.URL.Query().Get("projectId"))
+		if projID != "" {
+			if !st.authorize(w, r, enginewf.ScopeDiscover) {
+				return
+			}
+			wsDir, err := appwf.ResolveSandboxedWorkspace(st.workspaceRoot, projID)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			skills := ws.ListEffectiveSkills()
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"schemaVersion": enginewf.SchemaVersion,
+				"projectId":     projID,
+				"count":         len(skills),
+				"skills":        skills,
+			})
+			return
+		}
 		category := r.URL.Query().Get("category")
 		skills := enginewf.ListSkills(category)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeWFJSON(w, http.StatusOK, map[string]any{
 			"schemaVersion": enginewf.SchemaVersion,
 			"count":         len(skills),
 			"skills":        skills,
 		})
 	})
 
-	// 4. Individual Skill Definition Retrieval (Read-Only)
+	// 4. Individual Skill Detail
 	mux.HandleFunc("/api/workflow/v1/skills/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		skillID := strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/skills/")
-		skillID = strings.Trim(skillID, "/")
+		skillID := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/skills/"), "/")
 		if skillID == "" {
 			skills := enginewf.ListSkills("")
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"schemaVersion": enginewf.SchemaVersion,
-				"count":         len(skills),
-				"skills":        skills,
-			})
+			writeWFJSON(w, http.StatusOK, map[string]any{"schemaVersion": enginewf.SchemaVersion, "count": len(skills), "skills": skills})
 			return
 		}
-		sk, ok := enginewf.GetSkill(skillID)
-		if !ok {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"error":          "SKILL_NOT_FOUND",
-				"skillId":        skillID,
-				"availableSkills": enginewf.SkillIDs(),
-			})
+		if sk, ok := enginewf.GetSkill(skillID); ok {
+			writeWFJSON(w, http.StatusOK, sk)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(sk)
+		writeWFJSON(w, http.StatusNotFound, map[string]any{
+			"error":           "SKILL_NOT_FOUND",
+			"skillId":         skillID,
+			"availableSkills": enginewf.SkillIDs(),
+		})
 	})
 
-	// 5. Working Examples Bundle Retrieval (Read-Only)
+	// 5. Components Library Listing
+	mux.HandleFunc("/api/workflow/v1/components", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !st.authorize(w, r, enginewf.ScopeDiscover) {
+			return
+		}
+		projID := strings.TrimSpace(r.URL.Query().Get("projectId"))
+		if projID == "" {
+			writeWFJSON(w, http.StatusOK, map[string]any{"components": []any{}, "count": 0})
+			return
+		}
+		wsDir, err := appwf.ResolveSandboxedWorkspace(st.workspaceRoot, projID)
+		if err != nil {
+			writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
+			return
+		}
+		ws, err := appwf.InitWorkspace(wsDir)
+		if err != nil {
+			writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+			return
+		}
+		defer ws.Close()
+		comps := ws.ListWorkspaceComponents()
+		writeWFJSON(w, http.StatusOK, map[string]any{"projectId": projID, "count": len(comps), "components": comps})
+	})
+
+	// 6. Builtin Examples
 	mux.HandleFunc("/api/workflow/v1/examples", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		examples := enginewf.BuiltinDiscoveryExamples()
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeWFJSON(w, http.StatusOK, map[string]any{
 			"schemaVersion": enginewf.SchemaVersion,
 			"count":         len(examples),
 			"examples":      examples,
 		})
 	})
 
-	// 6. Read-Only Script Validation & Dry-Run Execution Plan Preview
+	// 7. Token Management (Loopback same-origin Studio GUI only)
+	mux.HandleFunc("/api/workflow/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackRemote(r.RemoteAddr) || !checkSameOrigin(r) {
+			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires loopback same-origin Studio GUI")
+			return
+		}
+		if st.tokens == nil {
+			writeWFError(w, http.StatusInternalServerError, "TOKEN_STORE_ERROR", "Token manager not initialized")
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			writeWFJSON(w, http.StatusOK, map[string]any{"tokens": st.tokens.List()})
+		case http.MethodPost:
+			var body struct {
+				Label  string                     `json:"label"`
+				Scopes []enginewf.PermissionScope `json:"scopes"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			if len(body.Scopes) == 0 {
+				body.Scopes = enginewf.AllPermissionScopes()
+			}
+			plain, rec, err := st.tokens.CreateToken(body.Label, body.Scopes)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "CREATE_TOKEN_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusCreated, map[string]any{
+				"token":  plain,
+				"record": rec,
+				"note":   "Store this token securely now; plaintext is never persisted or shown again.",
+			})
+		case http.MethodDelete:
+			tokID := strings.TrimSpace(r.URL.Query().Get("tokenId"))
+			if err := st.tokens.Revoke(tokID); err != nil {
+				writeWFError(w, http.StatusNotFound, "TOKEN_NOT_FOUND", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"revoked": tokID})
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// 8. Stateless Dry-Run Validation
 	mux.HandleFunc("/api/workflow/v1/validate", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if !checkSameOrigin(r) {
+		if r.Header.Get("Authorization") != "" {
+			if !st.authorize(w, r, enginewf.ScopeValidate) {
+				return
+			}
+		} else if !checkSameOrigin(r) {
 			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
 			return
 		}
@@ -178,9 +370,7 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		}
 		var req workflowValidateRequest
 		if err := json.Unmarshal(rawBody, &req); err != nil {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(enginewf.ValidationResult{
+			writeWFJSON(w, http.StatusBadRequest, enginewf.ValidationResult{
 				SchemaVersion: enginewf.SchemaVersion,
 				Valid:         false,
 				Errors: []enginewf.ValidationError{{
@@ -190,24 +380,20 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			})
 			return
 		}
-
 		ms, err := enginewf.ParseMasterScript([]byte(req.MasterScript))
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			writeWFJSON(w, http.StatusUnprocessableEntity, map[string]any{
 				"validation": enginewf.ValidationResult{
 					SchemaVersion: enginewf.SchemaVersion,
 					Valid:         false,
 					Errors: []enginewf.ValidationError{{
 						ScriptPath: "master.yaml", Field: "masterScript", Category: "schema", Code: "PARSE_ERROR",
-						Message: err.Error(), Suggestion: "Check YAML indentation or JSON syntax against GET /api/workflow/v1/schemas?kind=master.",
+						Message: err.Error(), Suggestion: "Check YAML/JSON syntax against GET /api/workflow/v1/schemas?kind=master.",
 					}},
 				},
 			})
 			return
 		}
-
 		children := make(map[string]*enginewf.ChildScript, len(req.ChildScripts))
 		var parseErrs []enginewf.ValidationError
 		for path, content := range req.ChildScripts {
@@ -221,13 +407,11 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			}
 			children[path] = cs
 		}
-
 		valRes := enginewf.ValidateMasterScript(ms, children)
 		if len(parseErrs) > 0 {
 			valRes.Valid = false
 			valRes.Errors = append(parseErrs, valRes.Errors...)
 		}
-
 		var steps []workflowPlanStep
 		if valRes.Valid {
 			if g, gErrs := enginewf.BuildGraph(ms, children); len(gErrs) == 0 && g != nil {
@@ -250,18 +434,576 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				}
 			}
 		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		status := http.StatusOK
 		if !valRes.Valid {
-			w.WriteHeader(http.StatusUnprocessableEntity)
+			status = http.StatusUnprocessableEntity
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"validation": valRes,
-			"dryRunPlan": map[string]any{
-				"projectId":  ms.Project.ID,
-				"totalTasks": len(steps),
-				"steps":      steps,
-			},
+		writeWFJSON(w, status, map[string]any{
+			"validation":    valRes,
+			"executionPlan": steps,
 		})
 	})
+
+	// 9. Sandboxed Projects Root (GET list / POST init)
+	mux.HandleFunc("/api/workflow/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			if !st.authorize(w, r, enginewf.ScopeDiscover) {
+				return
+			}
+			entries, err := os.ReadDir(st.workspaceRoot)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "READ_DIR_FAILED", err.Error())
+				return
+			}
+			projects := make([]map[string]any, 0, len(entries))
+			for _, e := range entries {
+				if e.IsDir() && appwf.ValidateProjectSlug(e.Name()) == nil {
+					projects = append(projects, map[string]any{
+						"projectId": e.Name(),
+						"hasMaster": fileExists(filepath.Join(st.workspaceRoot, e.Name(), "master.yaml")),
+					})
+				}
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"count": len(projects), "projects": projects})
+
+		case http.MethodPost:
+			if !st.authorize(w, r, enginewf.ScopeModify) {
+				return
+			}
+			var req struct {
+				ProjectID    string            `json:"projectId"`
+				MasterScript string            `json:"masterScript,omitempty"`
+				ChildScripts map[string]string `json:"childScripts,omitempty"`
+				Assets       map[string]string `json:"assets,omitempty"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024*1024)).Decode(&req); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			wsDir, err := appwf.ResolveSandboxedWorkspace(st.workspaceRoot, req.ProjectID)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "INIT_FAILED", err.Error())
+				return
+			}
+			defer ws.Close()
+			if req.MasterScript != "" {
+				if err := os.WriteFile(filepath.Join(ws.RootDir, "master.yaml"), []byte(req.MasterScript), 0o644); err != nil {
+					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+					return
+				}
+			}
+			for rel, body := range req.ChildScripts {
+				target, err := appwf.ResolveSandboxedSubpath(ws.RootDir, rel)
+				if err != nil {
+					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+					return
+				}
+				_ = os.MkdirAll(filepath.Dir(target), 0o755)
+				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
+					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+					return
+				}
+			}
+			for rel, body := range req.Assets {
+				target, err := appwf.ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel)
+				if err != nil {
+					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+					return
+				}
+				_ = os.MkdirAll(filepath.Dir(target), 0o755)
+				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
+					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+					return
+				}
+			}
+			writeWFJSON(w, http.StatusCreated, map[string]any{"projectId": req.ProjectID, "initialized": true})
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// 10. Sandboxed Project Sub-Routes (/api/workflow/v1/projects/{id}/...)
+	mux.HandleFunc("/api/workflow/v1/projects/", func(w http.ResponseWriter, r *http.Request) {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/projects/")
+		parts := strings.Split(strings.Trim(rest, "/"), "/")
+		if len(parts) == 0 || parts[0] == "" {
+			writeWFError(w, http.StatusBadRequest, "MISSING_PROJECT_ID", "Project ID is required")
+			return
+		}
+		projID := parts[0]
+		action := ""
+		if len(parts) > 1 {
+			action = parts[1]
+		}
+		wsDir, err := appwf.ResolveSandboxedWorkspace(st.workspaceRoot, projID)
+		if err != nil {
+			writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
+			return
+		}
+
+		switch action {
+		case "":
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeDiscover) {
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			loaded, err := ws.LoadAndValidate()
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "LOAD_FAILED", err.Error())
+				return
+			}
+			active, _ := ws.Store.ListAllActiveExecutions(loaded.Master.Project.ID)
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"projectId":    projID,
+				"master":       loaded.Master,
+				"masterSha256": loaded.MasterSHA256,
+				"validation":   loaded.Validation,
+				"components":   ws.ListWorkspaceComponents(),
+				"activeTasks":  active,
+			})
+
+		case "scripts":
+			if r.Method != http.MethodPost && r.Method != http.MethodPut {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeModify) {
+				return
+			}
+			var req struct {
+				Path    string `json:"path"`
+				Content string `json:"content"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024*1024)).Decode(&req); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			target, err := appwf.ResolveSandboxedSubpath(wsDir, req.Path)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+				return
+			}
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			if err := os.WriteFile(target, []byte(req.Content), 0o644); err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"path": req.Path, "sha256": enginewf.ContentSHA256([]byte(req.Content))})
+
+		case "assets":
+			if r.Method != http.MethodPost && r.Method != http.MethodPut {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeModify) {
+				return
+			}
+			var req struct {
+				Path    string `json:"path"`
+				Content string `json:"content"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024*1024)).Decode(&req); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			target, err := appwf.ResolveSandboxedSubpath(filepath.Join(wsDir, "assets"), req.Path)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+				return
+			}
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			if err := os.WriteFile(target, []byte(req.Content), 0o644); err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"path": req.Path, "sha256": enginewf.ContentSHA256([]byte(req.Content))})
+
+		case "plan":
+			if r.Method != http.MethodGet && r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeValidate) {
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			loaded, err := ws.LoadAndValidate()
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "LOAD_FAILED", err.Error())
+				return
+			}
+			var order []string
+			if loaded.Graph != nil {
+				order = loaded.Graph.Order
+			}
+			status := http.StatusOK
+			if !loaded.Validation.Valid {
+				status = http.StatusUnprocessableEntity
+			}
+			writeWFJSON(w, status, map[string]any{
+				"projectId":     projID,
+				"masterSha256":  loaded.MasterSHA256,
+				"validation":    loaded.Validation,
+				"executionPlan": order,
+			})
+
+		case "execute", "rerun":
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeExecute) {
+				return
+			}
+			var req struct {
+				Scope             string         `json:"scope"`
+				Approved          bool           `json:"approved"`
+				SupersedeApproved bool           `json:"supersedeApproved"`
+				Async             bool           `json:"async"`
+				ParamOverrides    map[string]any `json:"paramOverrides,omitempty"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*1024*1024)).Decode(&req); err != nil && err != io.EOF {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			if req.Scope == "" {
+				req.Scope = "full"
+			}
+			runID := fmt.Sprintf("run-%d", time.Now().UTC().UnixNano())
+			ctrl := appwf.NewRunController()
+			opts := appwf.ExecuteOptions{
+				Scope:             req.Scope,
+				Approved:          req.Approved,
+				SupersedeApproved: req.SupersedeApproved,
+				EngineVersion:     st.cfg.Version,
+				RunID:             runID,
+				ParamOverrides:    req.ParamOverrides,
+				Controller:        ctrl,
+			}
+
+			if req.Async {
+				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl}
+				st.runsMu.Lock()
+				st.runs[runID] = trk
+				st.runsMu.Unlock()
+				go func() {
+					ws, err := appwf.InitWorkspace(wsDir)
+					if err != nil {
+						trk.mu.Lock()
+						trk.Err = err.Error()
+						trk.Done = true
+						trk.mu.Unlock()
+						return
+					}
+					defer ws.Close()
+					var res *appwf.ExecuteResult
+					if action == "rerun" {
+						res, err = appwf.ReviseAndRerun(context.Background(), ws, opts)
+					} else {
+						res, err = appwf.ExecuteWorkspace(context.Background(), ws, opts)
+					}
+					trk.mu.Lock()
+					trk.Result = res
+					if err != nil {
+						trk.Err = err.Error()
+					}
+					trk.Done = true
+					trk.mu.Unlock()
+				}()
+				writeWFJSON(w, http.StatusAccepted, map[string]any{"runId": runID, "projectId": projID, "status": "running"})
+				return
+			}
+
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			var res *appwf.ExecuteResult
+			if action == "rerun" {
+				res, err = appwf.ReviseAndRerun(r.Context(), ws, opts)
+			} else {
+				res, err = appwf.ExecuteWorkspace(r.Context(), ws, opts)
+			}
+			if err != nil {
+				code := http.StatusUnprocessableEntity
+				if strings.Contains(err.Error(), "APPROVAL_REQUIRED") {
+					code = http.StatusPreconditionRequired
+				}
+				writeWFJSON(w, code, map[string]any{"error": err.Error(), "result": res})
+				return
+			}
+			writeWFJSON(w, http.StatusOK, res)
+
+		case "history":
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeArtifact) {
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			loaded, err := ws.LoadAndValidate()
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "LOAD_FAILED", err.Error())
+				return
+			}
+			pid := loaded.Master.Project.ID
+			taskKey := strings.TrimSpace(r.URL.Query().Get("taskKey"))
+			if taskKey != "" {
+				hist, err := ws.Store.GetTaskHistory(pid, taskKey)
+				if err != nil {
+					writeWFError(w, http.StatusInternalServerError, "HISTORY_ERROR", err.Error())
+					return
+				}
+				writeWFJSON(w, http.StatusOK, map[string]any{"projectId": pid, "taskKey": taskKey, "versions": hist})
+				return
+			}
+			active, err := ws.Store.ListAllActiveExecutions(pid)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "HISTORY_ERROR", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"projectId": pid, "activeTasks": active})
+
+		case "compare":
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeArtifact) {
+				return
+			}
+			taskKey := strings.TrimSpace(r.URL.Query().Get("taskKey"))
+			vA, _ := strconv.Atoi(r.URL.Query().Get("vA"))
+			vB, _ := strconv.Atoi(r.URL.Query().Get("vB"))
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			loaded, err := ws.LoadAndValidate()
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "LOAD_FAILED", err.Error())
+				return
+			}
+			diff, err := appwf.CompareTaskVersions(ws, loaded.Master.Project.ID, taskKey, vA, vB)
+			if err != nil {
+				writeWFError(w, http.StatusNotFound, "COMPARE_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, diff)
+
+		case "restore":
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeRestore) {
+				return
+			}
+			var req struct {
+				TaskKey string `json:"taskKey"`
+				Version int    `json:"version"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			ws, err := appwf.InitWorkspace(wsDir)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
+				return
+			}
+			defer ws.Close()
+			loaded, err := ws.LoadAndValidate()
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "LOAD_FAILED", err.Error())
+				return
+			}
+			stale, err := appwf.RestoreTaskVersion(ws, loaded.Master.Project.ID, req.TaskKey, req.Version)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "RESTORE_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"restored": true, "taskKey": req.TaskKey, "version": req.Version, "staleMarked": stale})
+
+		case "artifacts":
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeArtifact) {
+				return
+			}
+			manifestFile := filepath.Join(wsDir, "outputs", "output-manifest.json")
+			raw, err := appwf.ReadRegularFileSafe(filepath.Join(wsDir, "outputs"), manifestFile)
+			if err != nil {
+				writeWFError(w, http.StatusNotFound, "MANIFEST_NOT_FOUND", err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_, _ = w.Write(raw)
+
+		case "artifact":
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeArtifact) {
+				return
+			}
+			relPath := strings.TrimSpace(r.URL.Query().Get("path"))
+			fullPath, err := appwf.ResolveSandboxedSubpath(wsDir, relPath)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+				return
+			}
+			raw, err := appwf.ReadRegularFileSafe(wsDir, fullPath)
+			if err != nil {
+				writeWFError(w, http.StatusNotFound, "ARTIFACT_NOT_FOUND", err.Error())
+				return
+			}
+			ct := "application/octet-stream"
+			switch strings.ToLower(filepath.Ext(fullPath)) {
+			case ".svg":
+				ct = "image/svg+xml"
+			case ".json":
+				ct = "application/json"
+			case ".html":
+				ct = "text/html"
+			case ".zip", ".sva", ".dtpack":
+				ct = "application/zip"
+			}
+			w.Header().Set("Content-Type", ct)
+			_, _ = w.Write(raw)
+
+		case "dt-export":
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if !st.authorize(w, r, enginewf.ScopeExecute) {
+				return
+			}
+			var req struct {
+				SVGArtifactPath string `json:"svgArtifactPath"`
+				SceneKey        string `json:"sceneKey"`
+				SceneTitle      string `json:"sceneTitle"`
+				SVGFilename     string `json:"svgFilename"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			fullSVG, err := appwf.ResolveSandboxedSubpath(wsDir, req.SVGArtifactPath)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+				return
+			}
+			svgBytes, err := appwf.ReadRegularFileSafe(wsDir, fullSVG)
+			if err != nil {
+				writeWFError(w, http.StatusNotFound, "SVG_NOT_FOUND", err.Error())
+				return
+			}
+			pack, err := appwf.BuildDTPack(req.SceneKey, req.SceneTitle, req.SVGFilename, svgBytes)
+			if err != nil {
+				writeWFError(w, http.StatusUnprocessableEntity, "DTPACK_FAILED", err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/vnd.dt-pack+zip")
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.dtpack"`, req.SceneKey))
+			_, _ = w.Write(pack)
+
+		default:
+			writeWFError(w, http.StatusNotFound, "UNKNOWN_ACTION", fmt.Sprintf("Unknown workflow project action %q", action))
+		}
+	})
+
+	// 11. Async Run Status & Pause / Resume / Cancel Controls
+	mux.HandleFunc("/api/workflow/v1/runs/", func(w http.ResponseWriter, r *http.Request) {
+		rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/runs/"), "/")
+		parts := strings.Split(rest, "/")
+		if len(parts) == 0 || parts[0] == "" {
+			writeWFError(w, http.StatusBadRequest, "MISSING_RUN_ID", "Run ID required")
+			return
+		}
+		runID := parts[0]
+		sub := ""
+		if len(parts) > 1 {
+			sub = parts[1]
+		}
+		if sub == "" {
+			if !st.authorize(w, r, enginewf.ScopeDiscover) {
+				return
+			}
+		} else {
+			if !st.authorize(w, r, enginewf.ScopeExecute) {
+				return
+			}
+		}
+		st.runsMu.RLock()
+		trk, ok := st.runs[runID]
+		st.runsMu.RUnlock()
+		if !ok {
+			writeWFError(w, http.StatusNotFound, "RUN_NOT_FOUND", fmt.Sprintf("Run %q not found", runID))
+			return
+		}
+		switch sub {
+		case "":
+			trk.mu.RLock()
+			defer trk.mu.RUnlock()
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"runId":     trk.RunID,
+				"projectId": trk.ProjectID,
+				"done":      trk.Done,
+				"error":     trk.Err,
+				"result":    trk.Result,
+			})
+		case "pause":
+			trk.Controller.Pause()
+			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "paused"})
+		case "resume":
+			trk.Controller.Resume()
+			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "resumed"})
+		case "cancel":
+			trk.Controller.Cancel()
+			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "cancelled"})
+		default:
+			writeWFError(w, http.StatusNotFound, "UNKNOWN_RUN_ACTION", sub)
+		}
+	})
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }

@@ -1,0 +1,482 @@
+package workflow
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
+)
+
+// MCPServer implements a genuine JSON-RPC 2.0 Model Context Protocol stdio adapter
+// exposing 12 sandboxed Stage 22 visual-generation workflow tools directly over the Go engine.
+type MCPServer struct {
+	WorkspaceRoot string
+	EngineVersion string
+}
+
+type jsonRPCRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      any             `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type jsonRPCResponse struct {
+	JSONRPC string        `json:"jsonrpc"`
+	ID      any           `json:"id,omitempty"`
+	Result  any           `json:"result,omitempty"`
+	Error   *jsonRPCError `json:"error,omitempty"`
+}
+
+type jsonRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type mcpToolDef struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+}
+
+// MCPToolCatalog returns the exact 12 sandboxed MCP tools exposed by SVG Animator Studio.
+func MCPToolCatalog() []mcpToolDef {
+	return []mcpToolDef{
+		{
+			Name:        "workflow_discover_capabilities",
+			Description: "Discover SVG Animator Studio engine version, macro schema version, runtime export capabilities, and skill count.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			Name:        "workflow_list_skills",
+			Description: "List authoritative Studio visual-generation skills (optionally filtered by category or workspace dynamic component skills).",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"category":  map[string]any{"type": "string"},
+				"projectId": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_get_schemas",
+			Description: "Retrieve machine-readable JSON Schemas for sva-macro master and child scripts.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"kind": map[string]any{"type": "string", "enum": []string{"all", "master", "child"}},
+			}},
+		},
+		{
+			Name:        "workflow_list_projects",
+			Description: "List workflow project workspaces inside the authorised sandbox root.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			Name:        "workflow_init_project",
+			Description: "Initialize or update a sandboxed workflow project workspace with master.yaml, child scripts, and optional clean SVG assets.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId":    map[string]any{"type": "string"},
+				"masterScript": map[string]any{"type": "string"},
+				"childScripts": map[string]any{"type": "object"},
+				"assets":       map[string]any{"type": "object"},
+			}},
+		},
+		{
+			Name:        "workflow_validate_project",
+			Description: "Validate a sandboxed workflow project workspace and return structured validation diagnostics plus topological execution plan.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_plan_project",
+			Description: "Return the deterministic dry-run execution plan and dependency graph for a sandboxed workflow project.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_execute_project",
+			Description: "Execute a validated workflow project (full, subproject:, stage:, task:, or component: scope) and persist versioned outputs.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId":         map[string]any{"type": "string"},
+				"scope":             map[string]any{"type": "string"},
+				"approved":          map[string]any{"type": "boolean"},
+				"supersedeApproved": map[string]any{"type": "boolean"},
+				"paramOverrides":    map[string]any{"type": "object"},
+			}},
+		},
+		{
+			Name:        "workflow_get_history",
+			Description: "Inspect versioned task execution history, active versions, stale markers, and artifact SHA-256 hashes.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+				"taskKey":   map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_rerun_target",
+			Description: "Selectively revise and rerun a single task, stage, subproject, or component family without regenerating unrelated outputs.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId", "scope"}, "properties": map[string]any{
+				"projectId":         map[string]any{"type": "string"},
+				"scope":             map[string]any{"type": "string"},
+				"approved":          map[string]any{"type": "boolean"},
+				"supersedeApproved": map[string]any{"type": "boolean"},
+				"paramOverrides":    map[string]any{"type": "object"},
+			}},
+		},
+		{
+			Name:        "workflow_compare_versions",
+			Description: "Compare two preserved historical versions of a task (script hash, parameter changes, output hash/size).",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId", "taskKey", "versionA", "versionB"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+				"taskKey":   map[string]any{"type": "string"},
+				"versionA":  map[string]any{"type": "integer"},
+				"versionB":  map[string]any{"type": "integer"},
+			}},
+		},
+		{
+			Name:        "workflow_restore_version",
+			Description: "Restore a preserved historical version of a task as active without deleting newer versions and mark downstream dependents stale.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId", "taskKey", "version"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+				"taskKey":   map[string]any{"type": "string"},
+				"version":   map[string]any{"type": "integer"},
+			}},
+		},
+	}
+}
+
+// ServeStdio reads newline-delimited JSON-RPC 2.0 MCP messages from in and writes responses to out.
+func (s *MCPServer) ServeStdio(ctx context.Context, in io.Reader, out io.Writer) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	enc := json.NewEncoder(out)
+
+	for scanner.Scan() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var req jsonRPCRequest
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			_ = enc.Encode(jsonRPCResponse{
+				JSONRPC: "2.0",
+				Error:   &jsonRPCError{Code: -32700, Message: "parse error: " + err.Error()},
+			})
+			continue
+		}
+		// Notifications have no ID and receive no response
+		if req.Method == "notifications/initialized" || (req.ID == nil && strings.HasPrefix(req.Method, "notifications/")) {
+			continue
+		}
+		resp := s.handleRequest(ctx, req)
+		if err := enc.Encode(resp); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
+}
+
+func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonRPCResponse {
+	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
+	switch req.Method {
+	case "initialize":
+		resp.Result = map[string]any{
+			"protocolVersion": "2024-11-05",
+			"capabilities": map[string]any{
+				"tools": map[string]any{"listChanged": false},
+			},
+			"serverInfo": map[string]any{
+				"name":    "svg-animator-studio-workflow",
+				"version": defaultStr(s.EngineVersion, "1.3.0-stage22"),
+			},
+		}
+	case "ping":
+		resp.Result = map[string]any{}
+	case "tools/list":
+		resp.Result = map[string]any{"tools": MCPToolCatalog()}
+	case "tools/call":
+		var call struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &call); err != nil {
+			resp.Error = &jsonRPCError{Code: -32602, Message: "invalid tools/call params: " + err.Error()}
+			return resp
+		}
+		resultObj, err := s.dispatchTool(ctx, call.Name, call.Arguments)
+		if err != nil {
+			resp.Result = map[string]any{
+				"isError": true,
+				"content": []map[string]any{{"type": "text", "text": err.Error()}},
+			}
+			return resp
+		}
+		raw, _ := json.MarshalIndent(resultObj, "", "  ")
+		resp.Result = map[string]any{
+			"isError": false,
+			"content": []map[string]any{{"type": "text", "text": string(raw)}},
+			"structuredContent": resultObj,
+		}
+	default:
+		resp.Error = &jsonRPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+	}
+	return resp
+}
+
+func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[string]any) (any, error) {
+	if args == nil {
+		args = map[string]any{}
+	}
+	switch name {
+	case "workflow_discover_capabilities":
+		dctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		diag := appruntime.DiscoverDependencies(dctx)
+		return map[string]any{
+			"engine":                  appruntime.AppSlug,
+			"engineVersion":           defaultStr(s.EngineVersion, "1.3.0-stage22"),
+			"macroLanguage":           enginewf.EngineMacroLanguage,
+			"currentSchemaVersion":    enginewf.SchemaVersion,
+			"supportedSchemaVersions": enginewf.SupportedSchemaVersions,
+			"skillCount":              len(enginewf.ListSkills("")),
+			"mcpToolCount":            len(MCPToolCatalog()),
+			"runtimeCapabilities": map[string]any{
+				"svg":              true,
+				"sva":              true,
+				"html":             true,
+				"dtpack":           true,
+				"ffmpeg":           diag.FFmpeg.Found,
+				"headless_browser": diag.Browser.Found,
+				"mediaReady":       diag.MediaReady,
+			},
+		}, nil
+
+	case "workflow_list_skills":
+		cat := pStr(args, "category", "")
+		projID := pStr(args, "projectId", "")
+		if projID != "" {
+			wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+			if err != nil {
+				return nil, err
+			}
+			ws, err := InitWorkspace(wsDir)
+			if err != nil {
+				return nil, err
+			}
+			defer ws.Close()
+			skills := ws.ListEffectiveSkills()
+			return map[string]any{"count": len(skills), "skills": skills}, nil
+		}
+		skills := enginewf.ListSkills(cat)
+		return map[string]any{"count": len(skills), "skills": skills}, nil
+
+	case "workflow_get_schemas":
+		kind := strings.ToLower(pStr(args, "kind", "all"))
+		switch kind {
+		case "master":
+			return enginewf.GenerateMasterJSONSchema(), nil
+		case "child":
+			return enginewf.GenerateChildJSONSchema(), nil
+		default:
+			return map[string]any{
+				"schemaVersion": enginewf.SchemaVersion,
+				"master":        enginewf.GenerateMasterJSONSchema(),
+				"child":         enginewf.GenerateChildJSONSchema(),
+			}, nil
+		}
+
+	case "workflow_list_projects":
+		if err := os.MkdirAll(s.WorkspaceRoot, 0o755); err != nil {
+			return nil, err
+		}
+		entries, err := os.ReadDir(s.WorkspaceRoot)
+		if err != nil {
+			return nil, err
+		}
+		projects := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if e.IsDir() && ValidateProjectSlug(e.Name()) == nil {
+				projects = append(projects, e.Name())
+			}
+		}
+		return map[string]any{"workspaceRoot": s.WorkspaceRoot, "projects": projects}, nil
+
+	case "workflow_init_project":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		if master := pStr(args, "masterScript", ""); master != "" {
+			if err := os.WriteFile(filepath.Join(ws.RootDir, "master.yaml"), []byte(master), 0o644); err != nil {
+				return nil, err
+			}
+		}
+		if children, ok := args["childScripts"].(map[string]any); ok {
+			for rel, contentAny := range children {
+				content, _ := contentAny.(string)
+				target, err := ResolveSandboxedSubpath(ws.RootDir, rel)
+				if err != nil {
+					return nil, err
+				}
+				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+					return nil, err
+				}
+				if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if assets, ok := args["assets"].(map[string]any); ok {
+			for rel, contentAny := range assets {
+				content, _ := contentAny.(string)
+				target, err := ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel)
+				if err != nil {
+					return nil, err
+				}
+				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+					return nil, err
+				}
+				if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return map[string]any{"projectId": projID, "workspaceDir": ws.RootDir, "initialized": true}, nil
+
+	case "workflow_validate_project", "workflow_plan_project":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		loaded, err := ws.LoadAndValidate()
+		if err != nil {
+			return nil, err
+		}
+		var order []string
+		if loaded.Graph != nil {
+			order = loaded.Graph.Order
+		}
+		return map[string]any{
+			"projectId":     projID,
+			"masterSha256":  loaded.MasterSHA256,
+			"validation":    loaded.Validation,
+			"executionPlan": order,
+		}, nil
+
+	case "workflow_execute_project", "workflow_rerun_target":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		overrides, _ := args["paramOverrides"].(map[string]any)
+		opts := ExecuteOptions{
+			Scope:             pStr(args, "scope", "full"),
+			Approved:          pBool(args, "approved", false),
+			SupersedeApproved: pBool(args, "supersedeApproved", false),
+			EngineVersion:     defaultStr(s.EngineVersion, "1.3.0-stage22"),
+			ParamOverrides:    overrides,
+		}
+		if name == "workflow_rerun_target" {
+			return ReviseAndRerun(ctx, ws, opts)
+		}
+		return ExecuteWorkspace(ctx, ws, opts)
+
+	case "workflow_get_history":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		loaded, err := ws.LoadAndValidate()
+		if err != nil {
+			return nil, err
+		}
+		pid := loaded.Master.Project.ID
+		taskKey := pStr(args, "taskKey", "")
+		if taskKey != "" {
+			hist, err := ws.Store.GetTaskHistory(pid, taskKey)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"projectId": pid, "taskKey": taskKey, "versions": hist}, nil
+		}
+		active, err := ws.Store.ListAllActiveExecutions(pid)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"projectId": pid, "activeTasks": active}, nil
+
+	case "workflow_compare_versions":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		loaded, err := ws.LoadAndValidate()
+		if err != nil {
+			return nil, err
+		}
+		return CompareTaskVersions(ws, loaded.Master.Project.ID, pStr(args, "taskKey", ""), int(pFloat(args, "versionA", 1)), int(pFloat(args, "versionB", 2)))
+
+	case "workflow_restore_version":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		loaded, err := ws.LoadAndValidate()
+		if err != nil {
+			return nil, err
+		}
+		stale, err := RestoreTaskVersion(ws, loaded.Master.Project.ID, pStr(args, "taskKey", ""), int(pFloat(args, "version", 1)))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"restored": true, "staleMarked": stale}, nil
+
+	default:
+		return nil, fmt.Errorf("unknown MCP tool %q", name)
+	}
+}

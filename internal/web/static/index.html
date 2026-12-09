@@ -22,6 +22,7 @@
         <button type="button" class="history-btn" id="btnLaunchPresenter" style="border-color: rgba(56,189,248,0.55); color: #58a6ff;" title="Launch Fullscreen Presentation Mode (F5)">&#x25B6; Present</button>
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
         <button type="button" class="history-btn" id="btnHeaderAiAssistant" style="border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Open Optional Read-Only AI Studio Assistant (Works 100% Offline)">🤖 AI Assistant</button>
+        <button type="button" class="history-btn" id="btnHeaderWorkflowStudio" style="border-color: rgba(56,189,248,0.5); color: #79c0ff;" title="Open Stage 22 Scriptable Workflows, Primitives &amp; Parametric Components">⚙️ Workflows</button>
         <button type="button" class="history-btn" id="btnDesktopQuit" style="display: none; border-color: rgba(248,81,73,0.55); color: #ff7b72;" title="Stop the local SVG Animator Studio desktop server cleanly">⏻ Quit</button>
       </div>
       <label class="solo-toggle-label" title="When enabled, opening a panel automatically collapses other panels in the same sidebar">
@@ -6215,9 +6216,87 @@
     </div>
   </div>
 
+  <!-- Stage 22: Scriptable Workflows, Parametric Primitives & Component Library Modal -->
+  <div id="workflowStudioModal" class="modal-overlay" style="display: none; z-index: 2180;" role="dialog" aria-label="Stage 22 Workflow and Component Studio">
+    <div class="wf-studio-modal">
+      <div class="wf-studio-header">
+        <h2>⚙️ Workflows, Parametric Primitives &amp; Components (Stage 22)</h2>
+        <button type="button" class="history-btn" id="btnCloseWorkflowStudio">✕ Close</button>
+      </div>
+      <div class="wf-tab-bar">
+        <button type="button" class="wf-tab-btn active" data-wf-tab="workflows">Projects &amp; Reruns</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="primitives">Primitives &amp; Booleans</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="components">Component Library &amp; DT</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="tokens">AI API &amp; MCP</button>
+      </div>
+      <div id="wfStudioStatus" class="wf-studio-status">Ready — Go engine authoritative.</div>
+      <div id="wfTabPane-workflows" class="wf-tab-pane">
+        <div class="wf-row">
+          <select id="wfProjectSelect"></select>
+          <button type="button" class="history-btn" id="wfBtnRefreshProjects">↻ Refresh</button>
+          <input type="text" id="wfScopeInput" placeholder="Scope: full | task:s/st/t | component:name" value="full">
+          <button type="button" class="history-btn" id="wfBtnRunProject">▶ Run</button>
+          <button type="button" class="history-btn" id="wfBtnRerunScope">⟳ Selective Rerun</button>
+          <button type="button" class="history-btn" id="wfBtnPauseRun">⏸</button>
+          <button type="button" class="history-btn" id="wfBtnResumeRun">▶</button>
+          <button type="button" class="history-btn" id="wfBtnCancelRun">■</button>
+        </div>
+        <div id="wfTaskTree" class="wf-tree-box">No workspace selected.</div>
+      </div>
+      <div id="wfTabPane-primitives" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <select id="wfPrimKind">
+            <option value="regular-polygon">Regular Polygon (3..64 sides)</option>
+            <option value="star">Star</option>
+            <option value="ring">Ring</option>
+            <option value="chamfered-panel">Sci-Fi Chamfered Panel</option>
+            <option value="notched-panel">Notched Panel</option>
+            <option value="arc">Arc</option>
+            <option value="sector">Sector</option>
+            <option value="annular-sector">Annular Sector</option>
+            <option value="projected-polyhedron">Projected Polyhedron (2D)</option>
+          </select>
+          <input type="text" id="wfPrimName" placeholder="Name" value="HexPanel">
+          <input type="number" id="wfPrimSides" min="3" max="64" value="6" title="Sides">
+          <input type="number" id="wfPrimWidth" min="16" max="2400" value="180" title="Width px">
+          <input type="number" id="wfPrimHeight" min="16" max="2400" value="180" title="Height px">
+          <input type="number" id="wfPrimInnerRatio" min="0.05" max="0.95" step="0.05" value="0.55" title="Inner Ratio">
+          <input type="number" id="wfPrimCornerRadius" min="0" max="200" value="6" title="Corner Radius">
+          <input type="number" id="wfPrimChamfer" min="0" max="200" value="14" title="Chamfer px">
+          <select id="wfPrimProjection"><option value="dodecahedron-2d">Dodecahedron (2D)</option><option value="icosahedron-2d">Icosahedron (2D)</option><option value="cube-isometric-2d">Isometric Cube (2D)</option><option value="octahedron-2d">Octahedron (2D)</option></select>
+          <input type="color" id="wfPrimFill" value="#0f172a">
+          <input type="color" id="wfPrimStroke" value="#38bdf8">
+          <button type="button" class="history-btn" id="wfBtnCreatePrimitive">＋ Create Primitive</button>
+        </div>
+        <div class="wf-row">
+          <select id="wfBoolOp"><option value="union">Union</option><option value="difference">Difference</option><option value="intersection">Intersection</option><option value="exclusion">Exclusion</option></select>
+          <input type="text" id="wfBoolNodeA" placeholder="Node A ID (e.g. 1)">
+          <input type="text" id="wfBoolNodeB" placeholder="Node B ID (e.g. 2)">
+          <button type="button" class="history-btn" id="wfBtnComposeBoolean">⧉ Compose 2D Boolean</button>
+        </div>
+      </div>
+      <div id="wfTabPane-components" class="wf-tab-pane" style="display:none;">
+        <div id="wfComponentList" class="wf-tree-box">No workspace components loaded.</div>
+        <div class="wf-row" style="margin-top:8px;">
+          <button type="button" class="history-btn" id="wfBtnCompileDTSVG">✓ Compile DT-Safe SVG Preview</button>
+        </div>
+        <textarea id="wfDTSVGPreviewOut" class="wf-code-box" readonly placeholder="DT-Safe SVG output appears here..."></textarea>
+      </div>
+      <div id="wfTabPane-tokens" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <input type="text" id="wfTokenLabel" placeholder="Token label (e.g. antigrav-local)" value="antigrav-local">
+          <button type="button" class="history-btn" id="wfBtnCreateToken">🔑 Mint Scoped Bearer Token</button>
+        </div>
+        <input type="text" id="wfTokenOutput" class="wf-code-input" readonly placeholder="Newly minted token appears once here...">
+        <p style="font-size:0.8rem;color:#8b949e;margin-top:8px;">MCP Stdio Command: <code>svg-animator -workflow-mcp -workflow-root &lt;workspaces-dir&gt;</code></p>
+      </div>
+    </div>
+  </div>
+
   <script src="js/still-export-modal.js?v=6.0"></script>
   <script src="js/export-modal.js?v=6.0"></script>
   <script src="js/presentation.js?v=6.0"></script>
   <script src="js/ai-assistant.js?v=6.0"></script>
+  <script src="js/workflow-studio.js?v=6.0"></script>
 </body>
 </html>

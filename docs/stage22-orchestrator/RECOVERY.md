@@ -1,26 +1,24 @@
 # Stage 22 Session Recovery & Handoff
 
-**Last Updated:** 2026-12-09T17:30:00Z  
+**Last Updated:** 2026-12-09T17:38:00Z  
 **Branch:** `stage22-scriptable-skills`  
-**Active Task:** `S22-WS5-AUTH-API`  
+**Active Task:** `S22-WS6-NETMON-E2E`  
 **User Approval Required:** NO (autonomous execution authorised through consolidated final acceptance)
 
 ## Completed & Verified
 - Stage 22-M1 (`a411def`, `4338e56`, Windows CI `48347647202` PASSED).
 - WS-1 (`be60667`): 18 orchestrator docs, Architecture Audit, Security Threat Model, Digital Twin `0.5.0-rc1` Compatibility Matrix.
 - WS-2 (`2640f3a`): Parametric Primitives, 2D Booleans, polygonal `perimeter-tracer`, pure-Go `Scene.CompileSVG`, `ValidateDTSafeSceneSVG`, WASM commands & rebuild.
-- WS-3 (`fc5db62`): Four-level parametric components (`Group.Slots`, `CompositeDef.ComponentParameters`, `UpgradeComponentInstances`), 20-instance upgrade test passing & WASM rebuild.
-- WS-4 (committed): 26-skill catalogue, dynamic `component.use:<qualifiedName>`, deterministic macro executor, selective reruns (`task:`, `stage:`, `subproject:`, `component:`), version compare/restore, DT `.dtpack` exporter, `DEF-S22-001` & `DEF-S22-002` fixed, `engine.wasm` rebuilt.
-
-## Uncommitted Work Currently on Disk
-- None after WS-4 commit.
+- WS-3 (`fc5db62`): Four-level parametric components (`Group.Slots`, `CompositeDef.ComponentParameters`, `UpgradeComponentInstances`), 20-instance upgrade test & WASM rebuild.
+- WS-4 (`ea85c45`): 26-skill catalogue, dynamic `component.use:<qualifiedName>`, deterministic macro executor, selective reruns, version compare/restore, DT `.dtpack` exporter, `DEF-S22-001` & `DEF-S22-002` fixed.
+- WS-5 (committing now): Scoped Bearer auth (`0600`, SHA-256), symlink-safe workspace sandbox, full `/api/workflow/v1/*`, JSON-RPC 2.0 stdio MCP server (12 tools), batch CLI, Studio Workflow GUI (`js/workflow-studio.js`), 110/110 Node/WASM regressions PASS.
 
 ## Outstanding Security Concerns
-- `SEC-01` (Bearer token auth & scoped permissions) and `SEC-02` (workspace root sandbox) are actively being implemented in `S22-WS5-AUTH-API`.
+- `SEC-01` (scoped Bearer auth) and `SEC-02` (workspace sandbox + symlink guard) are implemented and unit-tested; formal post-implementation security retest (`11-SECURITY-RETEST.md`) runs in WS-7.
 
 ## Immediate Next Action
-1. Implement `S22-WS5-AUTH-API` (`internal/workflow/auth.go`, `internal/web/workflow_handlers.go`), `S22-WS5-CLI-MCP` (`internal/workflow/mcp.go`, `cmd/svg-animator/workflow_cli.go`), and `S22-WS5-STUDIO-UI` (`js/workflow-studio.js`, `index.html`, `css/style.css`, `scripts/regression-harness.js` 110 scenarios).
-2. Execute `S22-WS6-NETMON-E2E` & `S22-WS6-DT-CROSSREPO`.
+1. Execute `S22-WS6-NETMON-E2E` (`examples/stage22-fantasy-scifi-netmon/`, `docs/stage22-ai-integration-guide.md`, `cmd/stage22-e2e-verify/main.go`).
+2. Execute `S22-WS6-DT-CROSSREPO` (`scripts/verify-stage22-dt-compat.sh` against read-only clone of `nigel/digital-twin` `68a0e4a`).
 3. Execute `S22-WS7-ENDURANCE-REG`, `S22-WS7-HAZELNUT-CI`, `S22-WS7-REVIEW-DOCS`.
 
 ## Recovery Command for a Fresh Carbon Session

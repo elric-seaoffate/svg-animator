@@ -1,0 +1,267 @@
+package workflow
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
+)
+
+var safeProjectIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// WorkflowTokenRecord persists only the SHA-256 hash and metadata of a scoped Bearer token.
+// Plaintext tokens are returned ONCE at creation and never written to disk or logs.
+type WorkflowTokenRecord struct {
+	TokenID   string                     `json:"tokenId"`
+	Label     string                     `json:"label"`
+	SHA256    string                     `json:"sha256"`
+	Scopes    []enginewf.PermissionScope `json:"scopes"`
+	CreatedAt string                     `json:"createdAt"`
+	RevokedAt string                     `json:"revokedAt,omitempty"`
+}
+
+type tokenStoreFile struct {
+	SchemaVersion string                `json:"schemaVersion"`
+	Tokens        []WorkflowTokenRecord `json:"tokens"`
+}
+
+// TokenManager manages least-privilege scoped Bearer tokens stored with 0600 permissions.
+type TokenManager struct {
+	mu       sync.RWMutex
+	filePath string
+	records  []WorkflowTokenRecord
+}
+
+// NewTokenManager loads or initializes a scoped Bearer token store at filePath.
+func NewTokenManager(filePath string) (*TokenManager, error) {
+	if strings.TrimSpace(filePath) == "" {
+		return nil, errors.New("token store file path is required")
+	}
+	if err := os.MkdirAll(filepath.Dir(filePath), 0o700); err != nil {
+		return nil, fmt.Errorf("creating token store dir: %w", err)
+	}
+	tm := &TokenManager{filePath: filePath}
+	if raw, err := os.ReadFile(filePath); err == nil && len(raw) > 0 {
+		var tf tokenStoreFile
+		if uerr := json.Unmarshal(raw, &tf); uerr == nil {
+			tm.records = tf.Tokens
+		}
+	}
+	return tm, nil
+}
+
+// CreateToken generates a high-entropy Bearer token, stores ONLY its SHA-256 digest on disk (0600),
+// and returns the plaintext token once alongside the persisted metadata record.
+func (tm *TokenManager) CreateToken(label string, scopes []enginewf.PermissionScope) (string, WorkflowTokenRecord, error) {
+	if len(scopes) == 0 {
+		return "", WorkflowTokenRecord{}, errors.New("at least one permission scope is required")
+	}
+	validScopes := map[enginewf.PermissionScope]bool{}
+	for _, s := range enginewf.AllPermissionScopes() {
+		validScopes[s] = true
+	}
+	dedup := make([]enginewf.PermissionScope, 0, len(scopes))
+	seen := map[enginewf.PermissionScope]bool{}
+	for _, sc := range scopes {
+		if !validScopes[sc] {
+			return "", WorkflowTokenRecord{}, fmt.Errorf("unsupported permission scope %q", sc)
+		}
+		if !seen[sc] {
+			seen[sc] = true
+			dedup = append(dedup, sc)
+		}
+	}
+
+	var rnd [32]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", WorkflowTokenRecord{}, fmt.Errorf("generating secure token: %w", err)
+	}
+	plaintext := "svawf_" + hex.EncodeToString(rnd[:])
+	digest := sha256Hex(plaintext)
+	idBytes := rnd[:6]
+
+	rec := WorkflowTokenRecord{
+		TokenID:   "tok_" + hex.EncodeToString(idBytes),
+		Label:     strings.TrimSpace(label),
+		SHA256:    digest,
+		Scopes:    dedup,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	tm.records = append(tm.records, rec)
+	if err := tm.saveLocked(); err != nil {
+		return "", WorkflowTokenRecord{}, err
+	}
+	return plaintext, rec, nil
+}
+
+// Verify checks a plaintext Bearer token in constant time and confirms it holds requiredScope.
+func (tm *TokenManager) Verify(plaintext string, requiredScope enginewf.PermissionScope) (*WorkflowTokenRecord, error) {
+	tok := strings.TrimSpace(plaintext)
+	if tok == "" {
+		return nil, errors.New("missing bearer token")
+	}
+	gotDigest := sha256Hex(tok)
+
+	tm.mu.RLock()
+	defer tm.mu.RUnlock()
+	for i := range tm.records {
+		rec := tm.records[i]
+		if rec.RevokedAt != "" {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(rec.SHA256), []byte(gotDigest)) == 1 {
+			if requiredScope == "" {
+				cp := rec
+				return &cp, nil
+			}
+			for _, sc := range rec.Scopes {
+				if sc == requiredScope {
+					cp := rec
+					return &cp, nil
+				}
+			}
+			return nil, fmt.Errorf("INSUFFICIENT_SCOPE: token %q lacks required scope %q", rec.TokenID, requiredScope)
+		}
+	}
+	return nil, errors.New("INVALID_TOKEN: bearer token is unknown or revoked")
+}
+
+// Revoke disables a token by TokenID without deleting audit metadata.
+func (tm *TokenManager) Revoke(tokenID string) error {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	for i := range tm.records {
+		if tm.records[i].TokenID == tokenID {
+			tm.records[i].RevokedAt = time.Now().UTC().Format(time.RFC3339)
+			return tm.saveLocked()
+		}
+	}
+	return fmt.Errorf("token %q not found", tokenID)
+}
+
+// List returns non-secret metadata for all tokens.
+func (tm *TokenManager) List() []WorkflowTokenRecord {
+	tm.mu.RLock()
+	defer tm.mu.RUnlock()
+	out := make([]WorkflowTokenRecord, len(tm.records))
+	copy(out, tm.records)
+	return out
+}
+
+func (tm *TokenManager) saveLocked() error {
+	tf := tokenStoreFile{
+		SchemaVersion: enginewf.SchemaVersion,
+		Tokens:        tm.records,
+	}
+	raw, err := json.MarshalIndent(tf, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	tmp := tm.filePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, tm.filePath)
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// ValidateProjectSlug validates a safe single-segment project directory ID.
+func ValidateProjectSlug(id string) error {
+	clean := strings.TrimSpace(id)
+	if !safeProjectIDRe.MatchString(clean) {
+		return fmt.Errorf("invalid project id %q (must match %s)", id, safeProjectIDRe.String())
+	}
+	return nil
+}
+
+// ResolveSandboxedWorkspace guarantees a workspace directory stays strictly inside allowedRoot,
+// rejecting path traversal, absolute escapes, and any symlink component along the path.
+func ResolveSandboxedWorkspace(allowedRoot, projectID string) (string, error) {
+	if err := ValidateProjectSlug(projectID); err != nil {
+		return "", err
+	}
+	absRoot, err := filepath.Abs(allowedRoot)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(absRoot, 0o755); err != nil {
+		return "", err
+	}
+	realRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		realRoot = absRoot
+	}
+	candidate := filepath.Join(realRoot, projectID)
+	rel, err := filepath.Rel(realRoot, candidate)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return "", fmt.Errorf("workspace path escapes sandbox root")
+	}
+	if info, err := os.Lstat(candidate); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("refusing symlinked workspace %q", projectID)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("workspace path %q is not a directory", projectID)
+		}
+	}
+	return candidate, nil
+}
+
+// ResolveSandboxedSubpath guarantees relPath inside workspaceDir contains no "..", no absolute root,
+// and no symlink in any existing path segment.
+func ResolveSandboxedSubpath(workspaceDir, relPath string) (string, error) {
+	cleanSlash := strings.TrimSpace(strings.ReplaceAll(relPath, "\\", "/"))
+	if cleanSlash == "" || strings.HasPrefix(cleanSlash, "/") || strings.Contains(cleanSlash, ":") {
+		return "", fmt.Errorf("unsafe relative path %q", relPath)
+	}
+	cleanRel := filepath.Clean(filepath.FromSlash(cleanSlash))
+	if cleanRel == "." || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(os.PathSeparator)) {
+		return "", fmt.Errorf("path traversal rejected: %q", relPath)
+	}
+	absBase, err := filepath.Abs(workspaceDir)
+	if err != nil {
+		return "", err
+	}
+	target := filepath.Join(absBase, cleanRel)
+	relCheck, err := filepath.Rel(absBase, target)
+	if err != nil || strings.HasPrefix(relCheck, ".."+string(os.PathSeparator)) || relCheck == ".." {
+		return "", fmt.Errorf("path %q escapes workspace", relPath)
+	}
+	// Walk existing segments with Lstat to reject symlinks
+	cur := absBase
+	for _, seg := range strings.Split(cleanRel, string(os.PathSeparator)) {
+		if seg == "" || seg == "." {
+			continue
+		}
+		cur = filepath.Join(cur, seg)
+		if info, err := os.Lstat(cur); err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return "", fmt.Errorf("symlink component rejected at %q", seg)
+			}
+		}
+	}
+	return target, nil
+}

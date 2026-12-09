@@ -215,6 +215,22 @@ func main() {
 	versionFlag := flag.Bool("version", false, "Print application version, protocol, format specifications and exit")
 	workflowDiscoverFlag := flag.String("workflow-discover", "", "Stage 22 discovery JSON output: capabilities, schemas, skills, examples, or <skillId>")
 	workflowValidateFlag := flag.String("workflow-validate", "", "Stage 22 read-only validation of a workspace directory or master YAML/JSON script")
+	workflowInitFlag := flag.String("workflow-init", "", "Initialize a Stage 22 hierarchical workflow workspace directory")
+	workflowRunFlag := flag.String("workflow-run", "", "Execute a validated Stage 22 workflow workspace directory")
+	workflowRerunFlag := flag.String("workflow-rerun", "", "Selectively rerun a scope in a Stage 22 workflow workspace directory")
+	workflowTargetFlag := flag.String("workflow-target", "full", "Target scope for -workflow-run / -workflow-rerun (full, subproject:<id>, stage:<s/t>, task:<s/t/k>, component:<name>)")
+	workflowApproveFlag := flag.Bool("workflow-approve", false, "Explicitly approve workflow execution when approvalRequired is true")
+	workflowSupersedeFlag := flag.Bool("workflow-supersede", false, "Explicitly authorise superseding an already approved active artifact on rerun")
+	workflowOverridesFlag := flag.String("workflow-overrides", "", "Optional JSON object of parameter overrides for targeted rerun")
+	workflowHistoryFlag := flag.String("workflow-history", "", "Inspect versioned task execution history for a Stage 22 workspace directory")
+	workflowCompareFlag := flag.String("workflow-compare", "", "Compare two preserved task versions: '<taskKey>:<vA>:<vB>' (requires -workflow-root)")
+	workflowRestoreFlag := flag.String("workflow-restore", "", "Restore a preserved task version: '<taskKey>:<version>' (requires -workflow-root)")
+	workflowDTExportFlag := flag.String("workflow-dt-export", "", "Package a DT-safe SVG file into a deterministic Digital Twin .dtpack archive")
+	workflowDTOutFlag := flag.String("workflow-dt-out", "", "Output path for -workflow-dt-export (.dtpack)")
+	workflowTokenCreateFlag := flag.String("workflow-token-create", "", "Create a scoped Bearer token for external AI workflow API access (label)")
+	workflowScopesFlag := flag.String("workflow-scopes", "", "Comma-separated permission scopes for -workflow-token-create")
+	workflowMCPFlag := flag.Bool("workflow-mcp", false, "Run the Stage 22 JSON-RPC 2.0 MCP stdio server")
+	workflowRootFlag := flag.String("workflow-root", "", "Workspace directory or sandbox root for Stage 22 CLI / MCP operations")
 
 	flag.Parse()
 
@@ -230,6 +246,37 @@ func main() {
 	}
 	if strings.TrimSpace(*workflowValidateFlag) != "" {
 		os.Exit(runWorkflowValidateCLI(*workflowValidateFlag))
+	}
+	if strings.TrimSpace(*workflowInitFlag) != "" {
+		os.Exit(runWorkflowInitCLI(*workflowInitFlag))
+	}
+	if strings.TrimSpace(*workflowRunFlag) != "" {
+		os.Exit(runWorkflowExecuteCLI(*workflowRunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag))
+	}
+	if strings.TrimSpace(*workflowRerunFlag) != "" {
+		os.Exit(runWorkflowExecuteCLI(*workflowRerunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag))
+	}
+	if strings.TrimSpace(*workflowHistoryFlag) != "" {
+		tk := ""
+		if *workflowTargetFlag != "full" {
+			tk = *workflowTargetFlag
+		}
+		os.Exit(runWorkflowHistoryCLI(*workflowHistoryFlag, tk))
+	}
+	if strings.TrimSpace(*workflowCompareFlag) != "" {
+		os.Exit(runWorkflowCompareCLI(*workflowRootFlag, *workflowCompareFlag))
+	}
+	if strings.TrimSpace(*workflowRestoreFlag) != "" {
+		os.Exit(runWorkflowRestoreCLI(*workflowRootFlag, *workflowRestoreFlag))
+	}
+	if strings.TrimSpace(*workflowDTExportFlag) != "" {
+		os.Exit(runWorkflowDTExportCLI(*workflowDTExportFlag, *workflowDTOutFlag, ""))
+	}
+	if strings.TrimSpace(*workflowTokenCreateFlag) != "" {
+		os.Exit(runWorkflowTokenCreateCLI(*workflowRootFlag, *workflowTokenCreateFlag, *workflowScopesFlag))
+	}
+	if *workflowMCPFlag {
+		os.Exit(runWorkflowMCPCLI(*workflowRootFlag))
 	}
 
 	// Track which flags were explicitly set by the user on the command line

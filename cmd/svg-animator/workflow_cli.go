@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,8 +15,6 @@ import (
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
-// runWorkflowDiscoverCLI prints authoritative machine-readable JSON for external AI agents
-// discovering Studio's macro-language capabilities, JSON Schemas, Skill Catalogue, or examples.
 func runWorkflowDiscoverCLI(topic string) int {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
@@ -37,13 +37,17 @@ func runWorkflowDiscoverCLI(topic string) int {
 				"svg":              true,
 				"sva":              true,
 				"html":             true,
+				"dtpack":           true,
+				"widgetPackage":    true,
 				"ffmpeg":           diag.FFmpeg.Found,
 				"headless_browser": diag.Browser.Found,
 				"mediaReady":       diag.MediaReady,
 			},
 			"mcpAdapter": map[string]any{
-				"available": false,
-				"status":    "planned_stage22_m3",
+				"available": true,
+				"transport": "stdio-jsonrpc-2.0",
+				"cliFlag":   "-workflow-mcp",
+				"toolCount": len(appwf.MCPToolCatalog()),
 			},
 		})
 		return 0
@@ -88,18 +92,13 @@ func runWorkflowDiscoverCLI(topic string) int {
 	}
 }
 
-// runWorkflowValidateCLI validates either a Stage 22 workspace directory or a standalone master script file,
-// emitting structured JSON errors and the deterministic dry-run execution order.
 func runWorkflowValidateCLI(targetPath string) int {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 
 	info, err := os.Stat(targetPath)
 	if err != nil {
-		_ = enc.Encode(map[string]any{
-			"valid": false,
-			"error": fmt.Sprintf("stat %q: %v", targetPath, err),
-		})
+		_ = enc.Encode(map[string]any{"valid": false, "error": fmt.Sprintf("stat %q: %v", targetPath, err)})
 		return 1
 	}
 
@@ -155,6 +154,245 @@ func runWorkflowValidateCLI(targetPath string) int {
 		"executionPlan": order,
 	})
 	if !val.Valid {
+		return 1
+	}
+	return 0
+}
+
+func runWorkflowInitCLI(dir string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	_ = enc.Encode(map[string]any{"ok": true, "workspace": ws.RootDir})
+	return 0
+}
+
+func runWorkflowExecuteCLI(dir, scope string, approved, supersede bool, overridesJSON string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+
+	var overrides map[string]any
+	if strings.TrimSpace(overridesJSON) != "" {
+		if err := json.Unmarshal([]byte(overridesJSON), &overrides); err != nil {
+			_ = enc.Encode(map[string]any{"ok": false, "error": "invalid overrides JSON: " + err.Error()})
+			return 1
+		}
+	}
+	opts := appwf.ExecuteOptions{
+		Scope:             scope,
+		Approved:          approved,
+		SupersedeApproved: supersede,
+		EngineVersion:     Version,
+		ParamOverrides:    overrides,
+	}
+	var res *appwf.ExecuteResult
+	if scope != "" && scope != "full" {
+		res, err = appwf.ReviseAndRerun(context.Background(), ws, opts)
+	} else {
+		res, err = appwf.ExecuteWorkspace(context.Background(), ws, opts)
+	}
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error(), "result": res})
+		return 1
+	}
+	_ = enc.Encode(res)
+	if res.Run.Status != enginewf.StatusCompleted {
+		return 1
+	}
+	return 0
+}
+
+func runWorkflowHistoryCLI(dir, taskKey string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	loaded, err := ws.LoadAndValidate()
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	pid := loaded.Master.Project.ID
+	if taskKey != "" {
+		hist, err := ws.Store.GetTaskHistory(pid, taskKey)
+		if err != nil {
+			_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+			return 1
+		}
+		_ = enc.Encode(map[string]any{"projectId": pid, "taskKey": taskKey, "versions": hist})
+		return 0
+	}
+	active, err := ws.Store.ListAllActiveExecutions(pid)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(map[string]any{"projectId": pid, "activeTasks": active})
+	return 0
+}
+
+func runWorkflowCompareCLI(dir, spec string) int {
+	// spec format: "<taskKey>:<vA>:<vB>"
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	parts := strings.Split(spec, ":")
+	if len(parts) != 3 {
+		_ = enc.Encode(map[string]any{"ok": false, "error": "expected -workflow-compare '<taskKey>:<vA>:<vB>'"})
+		return 1
+	}
+	vA, errA := strconv.Atoi(parts[1])
+	vB, errB := strconv.Atoi(parts[2])
+	if errA != nil || errB != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": "versions must be integers"})
+		return 1
+	}
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	loaded, err := ws.LoadAndValidate()
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	diff, err := appwf.CompareTaskVersions(ws, loaded.Master.Project.ID, parts[0], vA, vB)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(diff)
+	return 0
+}
+
+func runWorkflowRestoreCLI(dir, spec string) int {
+	// spec format: "<taskKey>:<version>"
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	parts := strings.Split(spec, ":")
+	if len(parts) != 2 {
+		_ = enc.Encode(map[string]any{"ok": false, "error": "expected -workflow-restore '<taskKey>:<version>'"})
+		return 1
+	}
+	ver, err := strconv.Atoi(parts[1])
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": "version must be integer"})
+		return 1
+	}
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	loaded, err := ws.LoadAndValidate()
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	stale, err := appwf.RestoreTaskVersion(ws, loaded.Master.Project.ID, parts[0], ver)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(map[string]any{"ok": true, "taskKey": parts[0], "restoredVersion": ver, "staleMarked": stale})
+	return 0
+}
+
+func runWorkflowDTExportCLI(svgPath, outPath, sceneKey string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	svgBytes, err := os.ReadFile(svgPath)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	if sceneKey == "" {
+		base := strings.TrimSuffix(filepath.Base(svgPath), filepath.Ext(svgPath))
+		sceneKey = base
+	}
+	pack, err := appwf.BuildDTPack(sceneKey, sceneKey, sceneKey+".svg", svgBytes)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	if outPath == "" {
+		outPath = sceneKey + ".dtpack"
+	}
+	if err := os.WriteFile(outPath, pack, 0o644); err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(map[string]any{"ok": true, "dtpackPath": outPath, "sha256": enginewf.ContentSHA256(pack), "bytes": len(pack)})
+	return 0
+}
+
+func runWorkflowTokenCreateCLI(dataDir, label, scopesCSV string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if strings.TrimSpace(dataDir) == "" {
+		paths := appruntime.ResolvePaths("desktop", "", "")
+		if paths.ConfigDir != "" {
+			dataDir = paths.ConfigDir
+		} else {
+			dataDir = "."
+		}
+	}
+	tm, err := appwf.NewTokenManager(filepath.Join(dataDir, "workflow_tokens.json"))
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	var scopes []enginewf.PermissionScope
+	if strings.TrimSpace(scopesCSV) == "" {
+		scopes = enginewf.AllPermissionScopes()
+	} else {
+		for _, p := range strings.Split(scopesCSV, ",") {
+			if s := strings.TrimSpace(p); s != "" {
+				scopes = append(scopes, enginewf.PermissionScope(s))
+			}
+		}
+	}
+	plain, rec, err := tm.CreateToken(label, scopes)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(map[string]any{"ok": true, "token": plain, "record": rec})
+	return 0
+}
+
+func runWorkflowMCPCLI(wsRoot string) int {
+	if strings.TrimSpace(wsRoot) == "" {
+		paths := appruntime.ResolvePaths("desktop", "", "")
+		if paths.DataDir != "" {
+			wsRoot = filepath.Join(paths.DataDir, "workflows")
+		} else {
+			wsRoot = filepath.Join(".", "workflows")
+		}
+	}
+	srv := &appwf.MCPServer{
+		WorkspaceRoot: wsRoot,
+		EngineVersion: Version,
+	}
+	if err := srv.ServeStdio(context.Background(), os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "workflow MCP error: %v\n", err)
 		return 1
 	}
 	return 0

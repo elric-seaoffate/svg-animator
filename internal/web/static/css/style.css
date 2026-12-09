@@ -3442,4 +3442,36 @@ body.presentation-mode-active .canvas-stage-wrapper {
   color: #8b949e;
 }
 
+/* Stage 22 Workflow, Primitive & Component Studio Modal */
+.wf-studio-modal {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  width: min(980px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 10px;
+  color: #e6edf3;
+  overflow: auto;
+}
+.wf-studio-header { display: flex; justify-content: space-between; align-items: center; }
+.wf-studio-header h2 { margin: 0; font-size: 1.05rem; }
+.wf-tab-bar { display: flex; gap: 6px; border-bottom: 1px solid #21262d; padding-bottom: 8px; }
+.wf-tab-btn { background: #161b22; color: #8b949e; border: 1px solid #30363d; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem; }
+.wf-tab-btn.active { background: #1f6feb; color: #fff; border-color: #388bfd; }
+.wf-studio-status { font-size: 0.8rem; color: #79c0ff; background: #161b22; padding: 6px 10px; border-radius: 6px; border: 1px solid #21262d; }
+.wf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.wf-tree-box { background: #090d14; border: 1px solid #21262d; border-radius: 6px; padding: 8px; max-height: 300px; overflow: auto; font-size: 0.8rem; }
+.wf-tree-row { display: flex; justify-content: space-between; padding: 4px 6px; border-bottom: 1px solid #161b22; }
+.wf-badge { padding: 2px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+.wf-badge-completed { background: rgba(46,160,67,0.2); color: #3fb950; }
+.wf-badge-failed { background: rgba(248,81,73,0.2); color: #ff7b72; }
+.wf-badge-stale { background: rgba(210,153,34,0.22); color: #f2cc60; }
+.wf-badge-paused, .wf-badge-pending { background: rgba(139,148,158,0.2); color: #c9d1d9; }
+.wf-code-box { width: 100%; height: 180px; background: #090d14; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; font-family: monospace; font-size: 0.76rem; padding: 8px; }
+.wf-code-input { width: 100%; background: #090d14; color: #7ee787; border: 1px solid #30363d; border-radius: 6px; font-family: monospace; font-size: 0.8rem; padding: 6px 8px; }
+
+
 

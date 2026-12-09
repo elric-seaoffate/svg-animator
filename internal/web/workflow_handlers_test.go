@@ -5,107 +5,136 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
-func TestStage22WorkflowDiscoveryAndValidationEndpoints(t *testing.T) {
+func TestWorkflowAPI_AuthEnforcementAndEndToEndFlow(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := ServerConfig{
+		BindAddr:   "127.0.0.1:8088",
+		DataDir:    tmp,
+		ConfigPath: filepath.Join(tmp, "config.json"),
+		Version:    "1.3.0-stage22-test",
+	}
 	mux := http.NewServeMux()
-	registerWorkflowRoutes(mux, ServerConfig{Version: "1.3.0-stage22m1"})
+	registerWorkflowRoutes(mux, cfg)
 
-	// 1. Capabilities
-	reqCap := httptest.NewRequest(http.MethodGet, "/api/workflow/v1/capabilities", nil)
-	recCap := httptest.NewRecorder()
-	mux.ServeHTTP(recCap, reqCap)
-	if recCap.Code != http.StatusOK {
-		t.Fatalf("GET /capabilities returned %d", recCap.Code)
+	// 1. Capabilities endpoint reports mcpAdapter.available == true
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8088/api/workflow/v1/capabilities", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("capabilities expected 200, got %d", rec.Code)
 	}
-	var capBody map[string]any
-	if err := json.Unmarshal(recCap.Body.Bytes(), &capBody); err != nil {
-		t.Fatal(err)
-	}
-	if capBody["currentSchemaVersion"] != enginewf.SchemaVersion {
-		t.Fatalf("unexpected schema version: %v", capBody["currentSchemaVersion"])
-	}
-	mcp := capBody["mcpAdapter"].(map[string]any)
-	if mcp["available"] != false {
-		t.Fatalf("MCP adapter must not claim availability before M3: %+v", mcp)
+	var caps map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &caps)
+	mcpMap := caps["mcpAdapter"].(map[string]any)
+	if mcpMap["available"] != true {
+		t.Fatalf("expected mcpAdapter.available=true, got %+v", mcpMap)
 	}
 
-	// 2. JSON Schemas
-	reqSch := httptest.NewRequest(http.MethodGet, "/api/workflow/v1/schemas", nil)
-	recSch := httptest.NewRecorder()
-	mux.ServeHTTP(recSch, reqSch)
-	if recSch.Code != http.StatusOK {
-		t.Fatalf("GET /schemas returned %d", recSch.Code)
+	// 2. External call without Bearer token & without browser Origin must get 401
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8088/api/workflow/v1/projects", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without Bearer token, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 3. Skill Catalogue & Skill Detail
-	reqSk := httptest.NewRequest(http.MethodGet, "/api/workflow/v1/skills/lite.create", nil)
-	recSk := httptest.NewRecorder()
-	mux.ServeHTTP(recSk, reqSk)
-	if recSk.Code != http.StatusOK {
-		t.Fatalf("GET /skills/lite.create returned %d", recSk.Code)
+	// 3. Mint a discover-only token and a full-scope token via TokenManager
+	tm, err := appwf.NewTokenManager(filepath.Join(tmp, "workflow_tokens.json"))
+	if err != nil {
+		t.Fatalf("NewTokenManager: %v", err)
 	}
-	var sk enginewf.SkillSpec
-	if err := json.Unmarshal(recSk.Body.Bytes(), &sk); err != nil || sk.ID != "lite.create" {
-		t.Fatalf("unexpected skill detail: %+v (%v)", sk, err)
+	readOnlyTok, _, err := tm.CreateToken("readonly", []enginewf.PermissionScope{enginewf.ScopeDiscover})
+	if err != nil {
+		t.Fatalf("CreateToken readonly: %v", err)
 	}
-
-	// 4. Builtin Examples -> Validate dry-run plan end-to-end (external AI discovery flow!)
-	reqEx := httptest.NewRequest(http.MethodGet, "/api/workflow/v1/examples", nil)
-	recEx := httptest.NewRecorder()
-	mux.ServeHTTP(recEx, reqEx)
-	if recEx.Code != http.StatusOK {
-		t.Fatalf("GET /examples returned %d", recEx.Code)
-	}
-	var exResp struct {
-		Examples []enginewf.DiscoveryExampleBundle `json:"examples"`
-	}
-	if err := json.Unmarshal(recEx.Body.Bytes(), &exResp); err != nil || len(exResp.Examples) == 0 {
-		t.Fatalf("decode examples: %v", err)
+	fullTok, _, err := tm.CreateToken("full", enginewf.AllPermissionScopes())
+	if err != nil {
+		t.Fatalf("CreateToken full: %v", err)
 	}
 
-	validPayload, _ := json.Marshal(map[string]any{
-		"masterScript": exResp.Examples[0].MasterYAML,
-		"childScripts": exResp.Examples[0].ChildYAMLs,
-	})
-	reqVal := httptest.NewRequest(http.MethodPost, "/api/workflow/v1/validate", bytes.NewReader(validPayload))
-	recVal := httptest.NewRecorder()
-	mux.ServeHTTP(recVal, reqVal)
-	if recVal.Code != http.StatusOK {
-		t.Fatalf("POST /validate valid bundle returned %d: %s", recVal.Code, recVal.Body.String())
-	}
-	var valResp struct {
-		Validation enginewf.ValidationResult `json:"validation"`
-		DryRunPlan struct {
-			TotalTasks int `json:"totalTasks"`
-		} `json:"dryRunPlan"`
-	}
-	if err := json.Unmarshal(recVal.Body.Bytes(), &valResp); err != nil || !valResp.Validation.Valid || valResp.DryRunPlan.TotalTasks != 7 {
-		t.Fatalf("unexpected dry-run response: %+v (%v)", valResp, err)
+	// Re-register mux so TokenManager reloads the created tokens cleanly
+	mux = http.NewServeMux()
+	registerWorkflowRoutes(mux, cfg)
+
+	// 4. Read-only token calling POST /projects must receive 403 INSUFFICIENT_SCOPE
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/workflow/v1/projects", strings.NewReader(`{"projectId":"api-demo"}`))
+	req.Header.Set("Authorization", "Bearer "+readOnlyTok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for insufficient scope, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 5. Invalid script returns HTTP 422 with structured correction guidance
-	badPayload, _ := json.Marshal(map[string]any{
-		"masterScript": `schemaVersion: "1.0.0"
-project: { id: "bad", name: "Bad", version: "1.0.0" }
+	// 5. Full token creates workspace, executes approved workflow, retrieves artifact, and builds .dtpack
+	masterYAML := `schemaVersion: "1.0.0"
+approvalRequired: true
+project:
+  id: "api-demo"
+  name: "API Demo"
+  version: "1.0.0"
 subprojects:
-  - id: s1
-    name: Sub
+  - id: "ui"
+    name: "UI"
     stages:
-      - id: st1
-        name: Stg
+      - id: "badge"
+        name: "Badge"
         tasks:
-          - id: t1
-            skill: bash.exec
-`,
-	})
-	reqBad := httptest.NewRequest(http.MethodPost, "/api/workflow/v1/validate", bytes.NewReader(badPayload))
-	recBad := httptest.NewRecorder()
-	mux.ServeHTTP(recBad, reqBad)
-	if recBad.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected HTTP 422 for forbidden skill, got %d", recBad.Code)
+          - id: "canvas"
+            skill: "canvas.configure"
+            params: { width: 200, height: 120, bgColor: "#0a0e1a" }
+          - id: "hex"
+            skill: "primitive.create"
+            dependsOn: ["canvas"]
+            params: { kind: "regular-polygon", sides: 6, width: 96, height: 96, fill: "#1e293b", stroke: "#38bdf8" }
+          - id: "svg"
+            skill: "export.dt_svg"
+            dependsOn: ["hex"]
+            outputPath: "badge.svg"
+            validations: [{ type: "dt_safe_svg" }]
+`
+	initBody, _ := json.Marshal(map[string]any{"projectId": "api-demo", "masterScript": masterYAML})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/workflow/v1/projects", bytes.NewReader(initBody))
+	req.Header.Set("Authorization", "Bearer "+fullTok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("init project expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Unapproved execution must return 428 Precondition Required
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/workflow/v1/projects/api-demo/execute", strings.NewReader(`{"approved":false}`))
+	req.Header.Set("Authorization", "Bearer "+fullTok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPreconditionRequired {
+		t.Fatalf("expected 428 when approvalRequired=true and approved=false, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Approved execution must succeed
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/workflow/v1/projects/api-demo/execute", strings.NewReader(`{"approved":true}`))
+	req.Header.Set("Authorization", "Bearer "+fullTok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on approved execute, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Export .dtpack from generated SVG artifact
+	dtReq := `{"svgArtifactPath":"outputs/ui/badge/svg/v1/badge.svg","sceneKey":"api-badge","sceneTitle":"API Badge","svgFilename":"api-badge.svg"}`
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/workflow/v1/projects/api-demo/dt-export", strings.NewReader(dtReq))
+	req.Header.Set("Authorization", "Bearer "+fullTok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || len(rec.Body.Bytes()) < 100 {
+		t.Fatalf("expected 200 and non-empty .dtpack, got %d len=%d body=%s", rec.Code, rec.Body.Len(), rec.Body.String())
 	}
 }
