@@ -1,0 +1,13 @@
+{
+  "programme": "SVG Animator Studio — Stage 24: Resilient AI Project Orchestration, Shared Component Libraries & Automation",
+  "branch": "stage24-resilient-orchestration",
+  "baseMainCommit": "32267a2",
+  "updatedAt": "2026-12-14T14:20:00Z",
+  "tasks": [
+    {"taskId": "S24-WS1-CHECKPOINT-IMPACT", "objective": "Durable mid-run checkpoints, artifact reconciliation, ResumeRunID execution, retry policy & PlanImpact dry-run analyzer", "status": "IN_PROGRESS", "lastVerifiedCommit": "32267a2"},
+    {"taskId": "S24-WS2-SHARED-LIBRARIES-DT", "objective": "Cross-project versioned component & theme libraries, provenance, restore, 5 new macro skills (41 total) & DT telemetry-binding manifest", "status": "PENDING", "lastVerifiedCommit": "32267a2"},
+    {"taskId": "S24-WS3-REST-BATCH-MCP-CLI", "objective": "Atomic multi-script batch updates, impact/resume/recover/library/artifact REST endpoints, 18-tool MCP + resources/list & resources/read, and CLI flags", "status": "PENDING", "lastVerifiedCommit": "32267a2"},
+    {"taskId": "S24-WS4-STUDIO-GUI-NODE", "objective": "Thin JS Stage24Orchestration adapter + Studio GUI checkpoints/recovery/impact/library panels + 120/120 Node/WASM harness", "status": "PENDING", "lastVerifiedCommit": "32267a2"},
+    {"taskId": "S24-WS5-AI-CRASH-DEMO-WIN", "objective": "Mandatory blind external-AI shared-library + real process-kill crash-resume demo, security/code review, endurance, race, DT 0.5.0-rc1, Hazelnut Win11 visual acceptance, Windows CI & BookStack", "status": "PENDING", "lastVerifiedCommit": "32267a2"}
+  ]
+}
