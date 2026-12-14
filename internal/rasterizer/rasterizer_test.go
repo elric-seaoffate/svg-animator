@@ -3,6 +3,8 @@ package rasterizer
 import (
 	"bytes"
 	"context"
+	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -29,13 +31,29 @@ func TestPipeArgs_AlphaFormats(t *testing.T) {
 	}
 }
 
-func startMockEncoder(ctx context.Context, name string, fail bool) (*ffmpegPipeEncoder, error) {
-	var cmd *exec.Cmd
-	if fail {
-		cmd = exec.CommandContext(ctx, "sh", "-c", "cat > /dev/null && exit 1")
-	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", "cat > /dev/null")
+func TestHelperMockEncoder(t *testing.T) {
+	mode := os.Getenv("SVG_ANIM_MOCK_ENCODER")
+	if mode == "" {
+		return
 	}
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	if mode == "fail" {
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func startMockEncoder(ctx context.Context, name string, fail bool) (*ffmpegPipeEncoder, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestHelperMockEncoder$")
+	mode := "ok"
+	if fail {
+		mode = "fail"
+	}
+	cmd.Env = append(os.Environ(), "SVG_ANIM_MOCK_ENCODER="+mode)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -54,7 +72,7 @@ func startMockEncoder(ctx context.Context, name string, fail bool) (*ffmpegPipeE
 }
 
 func TestFanOutDistributor_Normal(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	enc1, err := startMockEncoder(ctx, "mock-1", false)
@@ -90,7 +108,7 @@ func TestFanOutDistributor_Normal(t *testing.T) {
 }
 
 func TestFanOutDistributor_EncoderError(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	encOk, err := startMockEncoder(ctx, "mock-ok", false)
