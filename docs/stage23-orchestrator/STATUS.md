@@ -1,10 +1,10 @@
 # Stage 23 Programme Status — Visual Design, Nested Components & Interactive Authoring Studio
 
-**Branch:** `stage23-visual-authoring` (branched from verified merged `main` `54f62d8`)  
-**Policy:** Larger Autonomous Delivery Stages (one consolidated owner acceptance at Stage 23 completion)  
-**Protected Baselines:** `main` (`54f62d8`, CI Run `49298586650` `success`), `release/v1.3.0/` (8/8 SHA-256 OK), Kiwiberry (`192.168.100.40:8088`), `nigel/digital-twin` remotes.  
-**Status:** **ALL WORKSTREAMS COMPLETE & VERIFIED — AWAITING CONSOLIDATED OWNER ACCEPTANCE**  
-**Last Updated:** 2026-12-14T14:06:00Z
+**Branch:** `main` (merged from `stage23-visual-authoring` `f8bbe34` via `--no-ff` merge `2f6ad84`)  
+**Policy:** Larger Autonomous Delivery Stages  
+**Protected Baselines:** `release/v1.3.0/` (8/8 SHA-256 OK), Kiwiberry (`192.168.100.40:8088`), `nigel/digital-twin` remotes.  
+**Status:** **STAGE 23 MERGED INTO `main` & VERIFIED — PROCEEDING TO STAGE 24**  
+**Last Updated:** 2026-12-14T14:15:00Z
 
 ## Workstream Progress
 - [x] **S23-WS1 (Go Geometry, Scene & Authoritative Engine Core — `2591a64`):**

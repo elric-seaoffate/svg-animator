@@ -1,10 +1,9 @@
 # Stage 23 Session Recovery & Handoff
 
-**Last Updated:** 2026-12-14T14:06:00Z  
-**Branch:** `stage23-visual-authoring`  
-**Base Commit (`main`):** `54f62d8` (Windows CI Run `49298586650` `success`, Stage 21 + Stage 22 merged via `0f8b823`)  
-**Active Task:** None — all Stage 23 workstreams (`S23-WS1` through `S23-WS4`) are `VERIFIED`.  
-**User Approval Required:** YES — consolidated owner acceptance required before merging `stage23-visual-authoring` into `main` or starting Stage 24.
+**Last Updated:** 2026-12-14T14:15:00Z  
+**Branch:** `main` (Stage 23 merged via `--no-ff` commit `2f6ad84`, Windows CI Run `49304814549` passed on `f8bbe34`)  
+**Active Task:** Stage 23 integration COMPLETE; proceeding to Stage 24 on branch `stage24-resilient-orchestration` (tracked in `docs/stage24-orchestrator/`).  
+**User Approval Required:** NO during Stage 24 implementation; YES before merging Stage 24 into `main`, publishing any release tag, or modifying Kiwiberry production.
 
 ## Recovery Startup Instructions
 1. Read `AGENTS.md`, `docs/stage23-orchestrator/STATUS.md`, `RECOVERY.md`, `TASK-QUEUE.json`, `DECISIONS.md`, `DEFECTS.md`, and `TEST-RESULTS.md`.
