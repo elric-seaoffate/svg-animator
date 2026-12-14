@@ -1,10 +1,10 @@
 # Stage 22 Programme Status (Durable Checkpoint)
 
-**Branch:** `stage22-scriptable-skills`  
-**Verified Code Commit:** `3ebd324` (plus 2026-12-14 recovery doc & `DEF-S22-010` example schema fix)  
-**GitHub Actions Windows CI:** Run [`48373836988`](https://github.com/elric-seaoffate/svg-animator/actions/runs/48373836988) on `3ebd324` (`status=completed`, `conclusion=success`)  
-**Status:** **MERGE-READY CANDIDATE VERIFIED — AWAITING EXPLICIT OWNER MERGE AUTHORISATION**  
-**Last Updated:** 2026-12-14T12:35:00Z
+**Branch:** `main` (merged from `stage22-scriptable-skills` `f1e52d4` via `--no-ff` merge `0f8b823`)  
+**Verified Code Commit:** `0f8b823` (+ post-merge strict-TLS script & doc commit on `main`)  
+**GitHub Actions Windows CI:** Run [`48373836988`](https://github.com/elric-seaoffate/svg-animator/actions/runs/48373836988) (`success`) + post-merge `main` CI verification  
+**Status:** **STAGE 21 & STAGE 22 MERGED INTO `main` & VERIFIED — PROCEEDING TO STAGE 23**  
+**Last Updated:** 2026-12-14T13:31:00Z
 
 ## Workstream Progress
 - [x] **Stage 22-M1:** Macro parser (`sva-macro` v1.0.0), JSON Schema, 18-skill catalogue, Kahn DAG, SQLite `workflow.db`, read-only discovery API/CLI (`a411def`, `4338e56`, Windows CI `48347647202` PASSED).

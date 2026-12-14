@@ -10,7 +10,7 @@ set -euo pipefail
 
 ARTIFACTS_DIR="${1:-$(pwd)/testlab/stage22/e2e/artifacts}"
 DT_CLONE_DIR="/tmp/dt-stage22-verify"
-DT_REPO_URL="https://127.0.0.1:3000/nigel/digital-twin.git"
+DT_REPO_URL="${DT_REPO_URL:-https://blackgrape.seaoffate.net/nigel/digital-twin.git}"
 
 if [ ! -f "$ARTIFACTS_DIR/scifi-netmon.dtpack" ]; then
   echo "ERROR: $ARTIFACTS_DIR/scifi-netmon.dtpack not found. Run cmd/stage22-e2e-verify first." >&2
@@ -19,7 +19,7 @@ fi
 
 echo "==> 1. Cloning nigel/digital-twin read-only into $DT_CLONE_DIR..."
 rm -rf "$DT_CLONE_DIR"
-GIT_SSL_NO_VERIFY=true git clone --depth 1 "$DT_REPO_URL" "$DT_CLONE_DIR"
+git clone --depth 1 "$DT_REPO_URL" "$DT_CLONE_DIR"
 
 echo "==> 2. Recording Digital Twin baseline commit & version..."
 (cd "$DT_CLONE_DIR" && git log -1 --oneline && cat VERSION 2>/dev/null || true)

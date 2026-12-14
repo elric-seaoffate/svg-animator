@@ -1,10 +1,10 @@
 # Stage 22 Session Recovery & Handoff
 
-**Last Updated:** 2026-12-14T12:35:00Z  
-**Branch:** `stage22-scriptable-skills`  
-**Verified Code Commit:** `3ebd324` (Windows CI Run [`48373836988`](https://github.com/elric-seaoffate/svg-animator/actions/runs/48373836988) PASSED) + 2026-12-14 recovery doc & `DEF-S22-010` example schema fix  
-**Active Task:** None — all tasks (`S22-M1` through `S22-RECOVERY-MERGE-READY`) are `VERIFIED`.  
-**User Approval Required:** YES — explicit owner authorisation required before merging `stage22-scriptable-skills` into `main` (`7784440`) or publishing any release tag/installer.
+**Last Updated:** 2026-12-14T13:31:00Z  
+**Branch:** `main` (Stage 21 + Stage 22 merged via `--no-ff` commit `0f8b823`)  
+**Verified Code Commit:** `0f8b823` (post-merge Go/WASM/110-Node/20-E2E/strict-TLS DT `0.5.0-rc1` ALL PASS; strict HTTPS remotes `blackgrape.seaoffate.net` configured)  
+**Active Task:** Stage 21 + Stage 22 integration COMPLETE; proceeding to Stage 23 on branch `stage23-visual-authoring` (tracked in `docs/stage23-orchestrator/`).  
+**User Approval Required:** NO for Stage 23 implementation; YES before merging Stage 23, publishing any release tag, or modifying Kiwiberry production.
 
 ## Summary of Completed & Verified Work
 - All 7 Stage 22 workstreams (WS-1 through WS-7), Stage 22-M1, the genuine blind external-AI acceptance exercise (`15-ANTIGRAV-LIVE-AI-ACCEPTANCE.md`), and the 2026-12-14 post-interruption recovery & merge-readiness verification are complete and synchronised across `origin`, `gitea`, and `github`.
