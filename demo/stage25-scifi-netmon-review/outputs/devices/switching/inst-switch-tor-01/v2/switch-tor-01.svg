@@ -1,0 +1,29 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 270" width="432" height="270">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-le-id-1 { transform-box: fill-box; transform-origin: center; animation: sva-flash 2s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="432" height="270" fill="#040c12"/>
+  <g id="switch-tor-01-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="switch-tor-01" data-semantic-object="switch-tor-01" data-component-id="cmp-switch-widget-e4a8742c" data-component-version="1.0.0" data-animation-state="nominal">
+    <g id="switch-frame-Copy" transform="translate(184.12,149.85)" opacity="1" data-semantic-target="node-1" data-semantic-name="switch-frame Copy"><polygon points="-127.36,-86 -55,-86 -48,-72 48,-72 55,-86 148,-86 148,65.36 127.36,86 -148,86 -148,-65.36" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2"/></g>
+    <svg id="icon-Copy" x="34.16" y="126.25" width="58" height="58" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="icon Copy"><polygon points="6,18 58,18 60,24 60,46 58,50 6,50 4,46 4,24" fill="#0e2238" stroke="#22d3ee" stroke-width="2.5"></polygon><rect x="10" y="24" width="8" height="8" rx="1" fill="#071320" stroke="#22d3ee" stroke-width="1.5"></rect><rect x="21" y="24" width="8" height="8" rx="1" fill="#071320" stroke="#22d3ee" stroke-width="1.5"></rect><rect x="35" y="24" width="8" height="8" rx="1" fill="#071320" stroke="#22d3ee" stroke-width="1.5"></rect><rect x="46" y="24" width="8" height="8" rx="1" fill="#071320" stroke="#22d3ee" stroke-width="1.5"></rect><path d="M14,42 L50,42 M44,37 L50,42 L44,47 M20,37 L14,42 L20,47" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="14" cy="21" r="1.6" fill="#10b981"></circle><circle cx="25" cy="21" r="1.6" fill="#10b981"></circle><circle cx="39" cy="21" r="1.6" fill="#22d3ee"></circle><circle cx="50" cy="21" r="1.6" fill="#22d3ee"></circle></svg>
+    <g id="port-led-Copy" opacity="1" data-lite-kind="flash" data-semantic-target="lite-1" data-semantic-name="port-led Copy"><circle id="port-led-Copy-shape" class="sva-le-id-1" cx="307.58" cy="98" r="5" fill="#10b981" opacity="0.88"/></g>
+    <g id="switch-sub-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-2" data-semantic-name="switch-sub Copy"><text id="switch-sub-Copy-text" x="230.78" y="185.85" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700">48x10G LEAF FABRIC</text></g>
+    <g id="switch-title-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-3" data-semantic-name="switch-title Copy"><text id="switch-title-Copy-text" x="230.78" y="139.60" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16" font-weight="700">TOR-SW-01</text></g>
+  </g>
+</svg>

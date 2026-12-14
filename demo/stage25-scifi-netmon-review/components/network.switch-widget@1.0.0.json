@@ -1,0 +1,334 @@
+{
+  "id": "comp-1",
+  "componentId": "cmp-switch-widget-e4a8742c",
+  "namespace": "network",
+  "qualifiedName": "network.switch-widget",
+  "version": "1.0.0",
+  "name": "switch-widget",
+  "description": "Notched sci-fi switch card with icon, title, fabric subtitle, and activity flash LED",
+  "category": "devices",
+  "contentHash": "38d187e099abf0c0c76fdf79b2f63ce8e2ef35e6bdad346f12f5ed05956008ee",
+  "createdAt": "2026-12-14T15:22:29Z",
+  "updatedAt": "2026-12-14T15:22:29Z",
+  "widthPct": 107.25,
+  "heightPct": 97,
+  "centerXPct": 57.38,
+  "centerYPct": 44.5,
+  "baseWidthPx": 320,
+  "baseHeightPx": 200,
+  "authorCanvasW": 320,
+  "authorCanvasH": 200,
+  "payload": {
+    "format": "svg-animator-clipboard",
+    "version": "1.0.0",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "switch-frame",
+        "shape": "primitive:notched-panel",
+        "label": "Node 1",
+        "text": "Node 1",
+        "x": 50,
+        "y": 50,
+        "width": 296,
+        "height": 172,
+        "primitive": {
+          "kind": "notched-panel",
+          "sides": 6,
+          "innerRatio": 0.5,
+          "startAngleDeg": -90,
+          "endAngleDeg": 180,
+          "notchDepth": 14,
+          "notchWidth": 96,
+          "projectionKind": "dodecahedron-2d"
+        },
+        "fill": "#0a1924",
+        "fillColor": "#0a1924",
+        "fillOpacity": 0.95,
+        "stroke": "#10b981",
+        "strokeColor": "#10b981",
+        "strokeWidth": 2,
+        "strokeStyle": "solid",
+        "textColor": "#f8fafc",
+        "fontSize": 15,
+        "opacity": 1,
+        "animation": "none",
+        "anim": "none",
+        "locked": false
+      }
+    ],
+    "images": [
+      {
+        "id": "image-1",
+        "name": "icon",
+        "assetRef": "assets/switch-icon.svg",
+        "mime": "image/svg+xml",
+        "x": 22,
+        "y": 52,
+        "width": 58,
+        "height": 58,
+        "maintainAspectRatio": false,
+        "cropVersions": [
+          {
+            "id": "original",
+            "name": "Original",
+            "sourceX": 0,
+            "sourceY": 0,
+            "sourceWidth": 58,
+            "sourceHeight": 58,
+            "width": 58,
+            "height": 58,
+            "x": 22,
+            "y": 52,
+            "origX": 22,
+            "origY": 52,
+            "origWidth": 58,
+            "origHeight": 58
+          }
+        ],
+        "activeCropVersionId": "original",
+        "opacity": 1,
+        "locked": false,
+        "metadata": {
+          "assetId": "switch-icon",
+          "inlineSvg": "\u003csvg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" width=\"64\" height=\"64\"\u003e\n  \u003cpolygon points=\"6,18 58,18 60,24 60,46 58,50 6,50 4,46 4,24\" fill=\"#0e2238\" stroke=\"#22d3ee\" stroke-width=\"2.5\"/\u003e\n  \u003crect x=\"10\" y=\"24\" width=\"8\" height=\"8\" rx=\"1\" fill=\"#071320\" stroke=\"#22d3ee\" stroke-width=\"1.5\"/\u003e\n  \u003crect x=\"21\" y=\"24\" width=\"8\" height=\"8\" rx=\"1\" fill=\"#071320\" stroke=\"#22d3ee\" stroke-width=\"1.5\"/\u003e\n  \u003crect x=\"35\" y=\"24\" width=\"8\" height=\"8\" rx=\"1\" fill=\"#071320\" stroke=\"#22d3ee\" stroke-width=\"1.5\"/\u003e\n  \u003crect x=\"46\" y=\"24\" width=\"8\" height=\"8\" rx=\"1\" fill=\"#071320\" stroke=\"#22d3ee\" stroke-width=\"1.5\"/\u003e\n  \u003cpath d=\"M14,42 L50,42 M44,37 L50,42 L44,47 M20,37 L14,42 L20,47\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/\u003e\n  \u003ccircle cx=\"14\" cy=\"21\" r=\"1.6\" fill=\"#10b981\"/\u003e\n  \u003ccircle cx=\"25\" cy=\"21\" r=\"1.6\" fill=\"#10b981\"/\u003e\n  \u003ccircle cx=\"39\" cy=\"21\" r=\"1.6\" fill=\"#22d3ee\"/\u003e\n  \u003ccircle cx=\"50\" cy=\"21\" r=\"1.6\" fill=\"#22d3ee\"/\u003e\n\u003c/svg\u003e"
+        }
+      }
+    ],
+    "liteEffects": [
+      {
+        "id": "3",
+        "name": "port-led",
+        "kind": "flash",
+        "variant": "diamond",
+        "x": 275.2,
+        "y": 52,
+        "width": 160,
+        "height": 120,
+        "radius": 5,
+        "color": "#10b981",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "speed": 1.6,
+        "period": 1.6,
+        "dur": 0.1,
+        "repeatInterval": 2,
+        "intensity": 0.75,
+        "armThickness": 3,
+        "originMode": "center",
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "fontSize": 15,
+        "play": true,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "2",
+        "name": "switch-sub",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 198.4,
+        "y": 136,
+        "width": 170,
+        "height": 22,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#94a3b8",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "48x10G FABRIC",
+        "fontFamily": "modern-sans",
+        "fontSize": 11,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": false,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "1",
+        "name": "switch-title",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 198.4,
+        "y": 88,
+        "width": 170,
+        "height": 28,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#f8fafc",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "TOR-SW-01",
+        "fontFamily": "modern-sans",
+        "fontSize": 16,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": false,
+        "visible": true,
+        "locked": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "group-1",
+        "name": "switch-widget",
+        "compositeId": "comp-1",
+        "componentId": "cmp-switch-widget-e4a8742c",
+        "componentVersion": "1.0.0",
+        "members": [
+          {
+            "type": "node",
+            "id": "1"
+          },
+          {
+            "type": "image",
+            "id": "image-1"
+          },
+          {
+            "type": "lite",
+            "id": "3"
+          },
+          {
+            "type": "lite",
+            "id": "2"
+          },
+          {
+            "type": "lite",
+            "id": "1"
+          }
+        ],
+        "slots": {
+          "frame": {
+            "type": "node",
+            "id": "1"
+          },
+          "icon": {
+            "type": "image",
+            "id": "image-1"
+          },
+          "port-led": {
+            "type": "lite",
+            "id": "3"
+          },
+          "subtitle": {
+            "type": "lite",
+            "id": "2"
+          },
+          "title": {
+            "type": "lite",
+            "id": "1"
+          }
+        },
+        "versionPolicy": "follow_compatible"
+      }
+    ]
+  },
+  "componentParameters": [
+    {
+      "name": "title",
+      "type": "string",
+      "default": "TOR-SW-01",
+      "bindings": [
+        {
+          "slot": "title",
+          "property": "text"
+        }
+      ]
+    },
+    {
+      "name": "subtitle",
+      "type": "string",
+      "default": "48x10G FABRIC",
+      "bindings": [
+        {
+          "slot": "subtitle",
+          "property": "text"
+        }
+      ]
+    },
+    {
+      "name": "accentColor",
+      "type": "color",
+      "default": "#10b981",
+      "bindings": [
+        {
+          "slot": "frame",
+          "property": "stroke"
+        },
+        {
+          "slot": "port-led",
+          "property": "color"
+        }
+      ]
+    }
+  ],
+  "slotOrder": [
+    "frame",
+    "icon",
+    "port-led",
+    "subtitle",
+    "title"
+  ],
+  "animationPresets": [
+    {
+      "name": "nominal",
+      "actions": [
+        {
+          "slot": "port-led",
+          "play": true,
+          "speed": 1.6,
+          "color": "#10b981"
+        }
+      ]
+    }
+  ]
+}

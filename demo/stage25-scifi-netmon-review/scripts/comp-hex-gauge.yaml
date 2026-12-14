@@ -1,0 +1,161 @@
+schemaVersion: "1.0.0"
+id: "comp-hex-gauge"
+name: "Define network.hex-gauge"
+version: "1.0.0"
+tasks:
+  - id: "canvas-hex-gauge"
+    name: "Configure Hex Gauge Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 200
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "hex-shell"
+    name: "Create Hexagonal Shell"
+    skill: "primitive.create"
+    dependsOn: ["canvas-hex-gauge"]
+    params:
+      kind: "regular-polygon"
+      sides: 6
+      name: "hex-shell"
+      slot: "shell"
+      x: 50
+      y: 50
+      width: 186
+      height: 186
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: "hex-ring-gauge"
+    name: "Create Ring Telemetry Gauge"
+    skill: "lite.create"
+    dependsOn: ["hex-shell"]
+    params:
+      kind: "gauge-lite"
+      name: "ring-gauge"
+      slot: "gauge"
+      gaugeStyle: "ring"
+      x: 50
+      y: 46
+      width: 120
+      height: 120
+      value: 64
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+      speed: 2.0
+      play: true
+  - id: "hex-gauge-label"
+    name: "Create Hex Gauge Label"
+    skill: "lite.create"
+    dependsOn: ["hex-ring-gauge"]
+    params:
+      kind: "text-lite"
+      name: "gauge-label"
+      slot: "label"
+      x: 50
+      y: 82
+      width: 130
+      height: 24
+      text: "TELEMETRY"
+      fontSize: 12
+      color: "${theme.palette.text}"
+      play: false
+  - id: "asm-hex-gauge"
+    name: "Assemble Hex Gauge"
+    skill: "assembly.create"
+    dependsOn: ["hex-gauge-label"]
+    params:
+      name: "hex-gauge-asm"
+      slots: ["shell", "gauge", "label"]
+  - id: "define-hex-gauge"
+    name: "Define network.hex-gauge"
+    skill: "component.define"
+    dependsOn: ["asm-hex-gauge"]
+    params:
+      assembly: "hex-gauge-asm"
+      namespace: "network"
+      name: "hex-gauge"
+      qualifiedName: "network.hex-gauge"
+      version: "1.0.0"
+      description: "Hexagonal sci-fi telemetry gauge with ring meter and configurable label, value, accentColor, and speed"
+      category: "telemetry"
+      baseWidthPx: 200
+      baseHeightPx: 200
+      parameters:
+        - name: "label"
+          type: "string"
+          default: "TELEMETRY"
+          bindings:
+            - slot: "label"
+              property: "text"
+        - name: "value"
+          type: "number"
+          default: 64
+          min: 0
+          max: 100
+          bindings:
+            - slot: "gauge"
+              property: "value"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "shell"
+              property: "stroke"
+            - slot: "gauge"
+              property: "color"
+        - name: "speed"
+          type: "number"
+          default: 2.0
+          min: 0.2
+          max: 15
+          bindings:
+            - slot: "gauge"
+              property: "speed"
+  - id: "preset-gauge-nominal"
+    name: "Gauge Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-hex-gauge"]
+    params:
+      component: "network.hex-gauge"
+      name: "nominal"
+      actions:
+        - slot: "gauge"
+          play: true
+          speed: 2.0
+          color: "${theme.palette.accent}"
+  - id: "preset-gauge-warning"
+    name: "Gauge Warning State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-gauge-nominal"]
+    params:
+      component: "network.hex-gauge"
+      name: "warning"
+      actions:
+        - slot: "gauge"
+          play: true
+          speed: 1.2
+          color: "${theme.palette.warning}"
+  - id: "preset-gauge-critical"
+    name: "Gauge Critical State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-gauge-warning"]
+    params:
+      component: "network.hex-gauge"
+      name: "critical"
+      actions:
+        - slot: "gauge"
+          play: true
+          speed: 0.7
+          color: "${theme.palette.critical}"
+  - id: "publish-hex-gauge"
+    name: "Publish network.hex-gauge"
+    skill: "library.publish"
+    dependsOn: ["preset-gauge-critical"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.hex-gauge"
+      version: "1.0.0"

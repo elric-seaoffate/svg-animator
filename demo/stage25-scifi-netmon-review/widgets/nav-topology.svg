@@ -1,0 +1,27 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 68" width="240" height="68">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-le-id-2 { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.40s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="240" height="68" fill="#040c12"/>
+  <g id="nav-topology-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="nav-topology" data-semantic-object="nav-topology" data-component-id="cmp-nav-button-a571c99f" data-component-version="1.0.0" data-animation-state="nominal">
+    <g id="nav-frame-Copy" transform="translate(120,34)" opacity="1" data-semantic-target="node-1" data-semantic-name="nav-frame Copy"><polygon points="-91.44,-22 98,-22 102,-18 102,11.44 91.44,22 -98,22 -102,18 -102,-11.44" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2"/></g>
+    <g id="nav-label-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-1" data-semantic-name="nav-label Copy"><text id="nav-label-Copy-text" x="130.80" y="39.25" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="700">TOPOLOGY</text></g>
+    <g id="status-dot-Copy" opacity="1" data-lite-kind="pulse" data-semantic-target="lite-2" data-semantic-name="status-dot Copy"><circle id="status-dot-Copy-shape" class="sva-le-id-2" cx="42.80" cy="34" r="6" fill="#10b981" opacity="0.88"/></g>
+  </g>
+</svg>

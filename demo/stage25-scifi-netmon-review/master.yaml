@@ -1,0 +1,110 @@
+schemaVersion: "1.0.0"
+approvalRequired: true
+failurePolicy: stop
+project:
+  id: "scifi-netmon-webgui"
+  name: "Aether Sci-Fi Network Monitoring Web GUI Widget Library"
+  version: "1.0.0"
+  description: "Self-describing reusable sci-fi network monitoring widget library built strictly via SVG Animator Studio public APIs"
+theme:
+  name: "aether-cyan"
+  version: "2.0.0"
+  palette:
+    bg: "#040c12"
+    panel: "#0a1924"
+    accent: "#10b981"
+    warning: "#fbbf24"
+    critical: "#ef4444"
+    text: "#f8fafc"
+    muted: "#94a3b8"
+    glow: "#34d399"
+  typography:
+    fontFamily: "Inter, Segoe UI, sans-serif"
+assets:
+  - id: "router-icon"
+    path: "router-icon.svg"
+    version: "1.0.0"
+    category: "icon"
+  - id: "server-icon"
+    path: "server-icon.svg"
+    version: "1.0.0"
+    category: "icon"
+  - id: "switch-icon"
+    path: "switch-icon.svg"
+    version: "1.0.0"
+    category: "icon"
+  - id: "firewall-icon"
+    path: "firewall-icon.svg"
+    version: "1.0.0"
+    category: "icon"
+  - id: "alert-icon"
+    path: "alert-icon.svg"
+    version: "1.0.0"
+    category: "icon"
+subprojects:
+  - id: "components"
+    name: "Reusable Network Widget Components"
+    stages:
+      - id: "def-nav-button"
+        name: "Define network.nav-button"
+        scriptRef: "scripts/comp-nav-button.yaml"
+      - id: "def-router-widget"
+        name: "Define network.router-widget"
+        scriptRef: "scripts/comp-router-widget.yaml"
+      - id: "def-server-widget"
+        name: "Define network.server-widget"
+        scriptRef: "scripts/comp-server-widget.yaml"
+      - id: "def-switch-widget"
+        name: "Define network.switch-widget"
+        scriptRef: "scripts/comp-switch-widget.yaml"
+      - id: "def-firewall-widget"
+        name: "Define network.firewall-widget"
+        scriptRef: "scripts/comp-firewall-widget.yaml"
+      - id: "def-hex-gauge"
+        name: "Define network.hex-gauge"
+        scriptRef: "scripts/comp-hex-gauge.yaml"
+  - id: "chrome"
+    name: "Dashboard Chrome & Navigation"
+    dependsOn: ["components"]
+    stages:
+      - id: "header"
+        name: "Dashboard Header Banner"
+        scriptRef: "scripts/chrome-header.yaml"
+      - id: "navigation"
+        name: "Main Navigation Buttons"
+        dependsOn: ["components/def-nav-button"]
+        scriptRef: "scripts/chrome-nav.yaml"
+      - id: "panel"
+        name: "Reusable Operations Panel Frame"
+        scriptRef: "scripts/chrome-panel.yaml"
+  - id: "devices"
+    name: "Network Device Widgets"
+    dependsOn: ["components"]
+    stages:
+      - id: "routers"
+        name: "Router Device Widgets & DT Pack"
+        dependsOn: ["components/def-router-widget"]
+        scriptRef: "scripts/devices-routers.yaml"
+      - id: "servers"
+        name: "Server Device Widgets"
+        dependsOn: ["components/def-server-widget"]
+        scriptRef: "scripts/devices-servers.yaml"
+      - id: "switching"
+        name: "Switch & Firewall Device Widgets"
+        dependsOn: ["components/def-switch-widget", "components/def-firewall-widget"]
+        scriptRef: "scripts/devices-switching.yaml"
+  - id: "telemetry"
+    name: "Telemetry Gauges & Live Indicators"
+    dependsOn: ["components"]
+    stages:
+      - id: "cpu-gauge"
+        name: "CPU Telemetry Gauges"
+        dependsOn: ["components/def-hex-gauge"]
+        scriptRef: "scripts/cpu-gauge.yaml"
+      - id: "mem-gauge"
+        name: "Memory Telemetry Gauge"
+        dependsOn: ["components/def-hex-gauge"]
+        scriptRef: "scripts/mem-gauge.yaml"
+      - id: "indicators"
+        name: "Traffic, Alert & Beacon Indicators"
+        scriptRef: "scripts/telemetry-indicators.yaml"

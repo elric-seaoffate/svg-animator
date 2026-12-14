@@ -1,0 +1,150 @@
+schemaVersion: "1.0.0"
+id: "comp-switch-widget"
+name: "Define network.switch-widget"
+version: "1.0.0"
+tasks:
+  - id: "canvas-switch-def"
+    name: "Configure Switch Widget Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 320
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "switch-frame"
+    name: "Create Notched Switch Frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas-switch-def"]
+    params:
+      kind: "notched-panel"
+      name: "switch-frame"
+      slot: "frame"
+      x: 50
+      y: 50
+      width: 296
+      height: 172
+      notchWidth: 96
+      notchDepth: 14
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "switch-icon-place"
+    name: "Place Switch Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["switch-frame"]
+    assetRefs: ["switch-icon"]
+    params:
+      assetId: "switch-icon"
+      name: "icon"
+      x: 22
+      y: 52
+      width: 58
+      height: 58
+  - id: "switch-title"
+    name: "Create Switch Title"
+    skill: "lite.create"
+    dependsOn: ["switch-icon-place"]
+    params:
+      kind: "text-lite"
+      name: "switch-title"
+      slot: "title"
+      x: 62
+      y: 44
+      width: 170
+      height: 28
+      text: "TOR-SW-01"
+      fontSize: 16
+      color: "${theme.palette.text}"
+      play: false
+  - id: "switch-sub"
+    name: "Create Switch Subtitle"
+    skill: "lite.create"
+    dependsOn: ["switch-title"]
+    params:
+      kind: "text-lite"
+      name: "switch-sub"
+      slot: "subtitle"
+      x: 62
+      y: 68
+      width: 170
+      height: 22
+      text: "48x10G FABRIC"
+      fontSize: 11
+      color: "${theme.palette.muted}"
+      play: false
+  - id: "switch-led"
+    name: "Create Switch Activity LED"
+    skill: "lite.create"
+    dependsOn: ["switch-sub"]
+    params:
+      kind: "flash"
+      name: "port-led"
+      slot: "port-led"
+      x: 86
+      y: 26
+      radius: 5
+      color: "${theme.palette.accent}"
+      speed: 1.6
+      play: true
+  - id: "asm-switch"
+    name: "Assemble Switch Widget"
+    skill: "assembly.create"
+    dependsOn: ["switch-led"]
+    params:
+      name: "switch-widget-asm"
+      slots: ["frame", "icon", "title", "subtitle", "port-led"]
+  - id: "define-switch-widget"
+    name: "Define network.switch-widget"
+    skill: "component.define"
+    dependsOn: ["asm-switch"]
+    params:
+      assembly: "switch-widget-asm"
+      namespace: "network"
+      name: "switch-widget"
+      qualifiedName: "network.switch-widget"
+      version: "1.0.0"
+      description: "Notched sci-fi switch card with icon, title, fabric subtitle, and activity flash LED"
+      category: "devices"
+      baseWidthPx: 320
+      baseHeightPx: 200
+      parameters:
+        - name: "title"
+          type: "string"
+          default: "TOR-SW-01"
+          bindings:
+            - slot: "title"
+              property: "text"
+        - name: "subtitle"
+          type: "string"
+          default: "48x10G FABRIC"
+          bindings:
+            - slot: "subtitle"
+              property: "text"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "frame"
+              property: "stroke"
+            - slot: "port-led"
+              property: "color"
+  - id: "preset-switch-nominal"
+    name: "Switch Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-switch-widget"]
+    params:
+      component: "network.switch-widget"
+      name: "nominal"
+      actions:
+        - slot: "port-led"
+          play: true
+          speed: 1.6
+          color: "${theme.palette.accent}"
+  - id: "publish-switch-widget"
+    name: "Publish network.switch-widget"
+    skill: "library.publish"
+    dependsOn: ["preset-switch-nominal"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.switch-widget"
+      version: "1.0.0"

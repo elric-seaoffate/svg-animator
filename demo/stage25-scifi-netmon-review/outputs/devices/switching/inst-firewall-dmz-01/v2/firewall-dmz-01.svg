@@ -1,0 +1,29 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 270" width="432" height="270">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-tr-id-1 { animation: sva-tracer-cw 3s linear infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="432" height="270" fill="#040c12"/>
+  <g id="firewall-dmz-01-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="firewall-dmz-01" data-semantic-object="firewall-dmz-01" data-component-id="cmp-firewall-widget-52e25fe4" data-component-version="1.0.0" data-animation-state="nominal">
+    <g id="firewall-frame-Copy" transform="translate(216,135)" opacity="1" data-semantic-target="node-1" data-semantic-name="firewall-frame Copy"><polygon points="0,-88 124.71,-44 124.71,44 0,88 -124.71,44 -124.71,-44" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2.50"/></g>
+    <svg id="icon-Copy" x="84.32" y="107" width="56" height="56" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="icon Copy"><polygon points="32,6 54,15 54,34 32,58 10,34 10,15" fill="#0e2238" stroke="#22d3ee" stroke-width="2.5"></polygon><polygon points="32,12 48,19 48,33 32,51 16,33 16,19" fill="#071320" stroke="#38bdf8" stroke-width="1.5"></polygon><line x1="18" y1="25" x2="46" y2="25" stroke="#22d3ee" stroke-width="1.8"></line><line x1="20" y1="33" x2="44" y2="33" stroke="#22d3ee" stroke-width="1.8"></line><line x1="32" y1="15" x2="32" y2="25" stroke="#38bdf8" stroke-width="1.8"></line><line x1="26" y1="25" x2="26" y2="33" stroke="#38bdf8" stroke-width="1.8"></line><line x1="38" y1="25" x2="38" y2="33" stroke="#38bdf8" stroke-width="1.8"></line><circle cx="32" cy="41" r="3.5" fill="#22d3ee"></circle></svg>
+    <g id="shield-tracer-Copy" opacity="1" data-lite-kind="perimeter-tracer" data-semantic-target="lite-1" data-semantic-name="shield-tracer Copy"><path id="shield-tracer-Copy-guide" d="M 216 53 L 334.65 94 L 334.65 176 L 216 217 L 97.35 176 L 97.35 94 Z" fill="none" stroke="#10b981" stroke-width="1.20" opacity="0.22"/><path id="shield-tracer-Copy-tracer" class="sva-tr-id-1" d="M 216 53 L 334.65 94 L 334.65 176 L 216 217 L 97.35 176 L 97.35 94 Z" pathLength="1000" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="220 780" stroke-linecap="round"/></g>
+    <g id="fw-sub-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-2" data-semantic-name="fw-sub Copy"><text id="fw-sub-Copy-text" x="254.40" y="170.85" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700">ZERO-TRUST IDS SHIELD</text></g>
+    <g id="fw-title-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-3" data-semantic-name="fw-title Copy"><text id="fw-title-Copy-text" x="254.40" y="128.60" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16" font-weight="700">DMZ-FW-01</text></g>
+  </g>
+</svg>

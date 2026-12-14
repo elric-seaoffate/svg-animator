@@ -1,0 +1,98 @@
+schemaVersion: "1.0.0"
+id: "chrome-header"
+name: "Dashboard Header Banner"
+version: "1.0.0"
+tasks:
+  - id: "header-canvas"
+    name: "Configure Header Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 1200
+      height: 92
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "header-frame"
+    name: "Create Header Chamfered Frame"
+    skill: "primitive.create"
+    dependsOn: ["header-canvas"]
+    params:
+      kind: "chamfered-panel"
+      name: "header-frame"
+      x: 50
+      y: 50
+      width: 1180
+      height: 76
+      chamferTL: 22
+      chamferBR: 22
+      chamferTR: 8
+      chamferBL: 8
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "header-radar"
+    name: "Create Header Radar Accent"
+    skill: "lite.create"
+    dependsOn: ["header-frame"]
+    params:
+      kind: "radar-lite"
+      name: "header-radar"
+      x: 5
+      y: 50
+      radius: 22
+      color: "${theme.palette.accent}"
+      speed: 2.8
+      play: true
+  - id: "header-title"
+    name: "Create Header Title"
+    skill: "lite.create"
+    dependsOn: ["header-radar"]
+    params:
+      kind: "text-lite"
+      name: "header-title"
+      x: 34
+      y: 38
+      width: 560
+      height: 30
+      text: "AETHER NETMON // TACTICAL NOC"
+      fontSize: 22
+      color: "${theme.palette.text}"
+      play: false
+  - id: "header-subtitle"
+    name: "Create Header Subtitle"
+    skill: "lite.create"
+    dependsOn: ["header-title"]
+    params:
+      kind: "text-lite"
+      name: "header-subtitle"
+      x: 34
+      y: 68
+      width: 560
+      height: 22
+      text: "AUTONOMOUS TELEMETRY & ZERO-TRUST FABRIC COMMAND"
+      fontSize: 11
+      color: "${theme.palette.muted}"
+      play: false
+  - id: "header-pulse"
+    name: "Create Header Live Beacon"
+    skill: "lite.create"
+    dependsOn: ["header-subtitle"]
+    params:
+      kind: "pulse"
+      name: "header-live-dot"
+      x: 94
+      y: 50
+      radius: 8
+      color: "${theme.palette.accent}"
+      speed: 1.8
+      play: true
+  - id: "export-dashboard-header"
+    name: "Export Dashboard Header SVG"
+    skill: "export.svg"
+    dependsOn: ["header-pulse"]
+    outputPath: "dashboard-header.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "hdr"

@@ -1,0 +1,66 @@
+schemaVersion: "1.0.0"
+id: "cpu-gauge"
+name: "CPU Telemetry Gauges"
+version: "1.1.0"
+tasks:
+  - id: "canvas-cpu-primary"
+    name: "Configure CPU Primary Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 280
+      height: 280
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "inst-cpu-gauge-primary"
+    name: "Instantiate cpu-gauge-primary"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-cpu-primary"]
+    outputPath: "cpu-gauge-primary.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.hex-gauge"
+      instanceName: "cpu-gauge-primary"
+      x: 50
+      y: 50
+      width: 240
+      height: 240
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        label: "CORE CPU"
+        value: 91
+        accentColor: "#f59e0b"
+        speed: 1.0
+  - id: "canvas-cpu-compact"
+    name: "Configure CPU Compact Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["inst-cpu-gauge-primary"]
+    params:
+      width: 150
+      height: 150
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "inst-cpu-gauge-compact"
+    name: "Instantiate cpu-gauge-compact"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-cpu-compact"]
+    outputPath: "cpu-gauge-compact.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.hex-gauge"
+      instanceName: "cpu-gauge-compact"
+      x: 50
+      y: 50
+      width: 120
+      height: 120
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        label: "CPU"
+        value: 64
+        accentColor: "${theme.palette.accent}"
+        speed: 2.0

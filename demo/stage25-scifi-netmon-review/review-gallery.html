@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVG Animator Studio v1.4.0-rc2 — Stage 25 Visual Review Gallery</title>
+  <style>
+    :root {
+      --bg: #040c12;
+      --surface: #0a1924;
+      --surface-2: #0f2333;
+      --border: rgba(16, 185, 129, 0.32);
+      --accent: #10b981;
+      --warn: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(circle at top, var(--surface-2) 0%, var(--bg) 68%);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 1.5rem;
+    }
+    .wrap { max-width: 1380px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.75rem; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--accent); letter-spacing: 0.03em; }
+    .sub { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.65rem; }
+    .btn {
+      display: inline-block;
+      padding: 0.6rem 1.05rem;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.88rem;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface-2);
+    }
+    .btn-primary { background: var(--accent); color: #020617; border-color: var(--accent); }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.4rem;
+    }
+    h2 {
+      margin: 0 0 0.85rem;
+      font-size: 1.05rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      border-bottom: 1px solid rgba(148,163,184,0.18);
+      padding-bottom: 0.45rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--bg);
+      border: 1px solid rgba(148,163,184,0.2);
+      border-radius: 10px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .card h3 { margin: 0; font-size: 0.92rem; color: var(--text); }
+    .meta { font-size: 0.78rem; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: rgba(16,185,129,0.16);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      width: fit-content;
+    }
+    .badge-warn { background: rgba(251,191,36,0.16); color: var(--warn); border-color: rgba(251,191,36,0.4); }
+    img {
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      border: 1px solid rgba(148,163,184,0.16);
+      background: #020617;
+      display: block;
+    }
+    .svg-box {
+      background: #020617;
+      border: 1px solid rgba(148,163,184,0.16);
+      border-radius: 6px;
+      padding: 0.5rem;
+      min-height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .svg-box img { border: none; max-height: 180px; width: auto; max-width: 100%; }
+    code { color: var(--accent); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>SVG Animator Studio — Stage 25 Visual Review Package</h1>
+        <p class="sub">AI-generated Sci-Fi Network Monitoring Website, 19 custom DT-Safe SVG widgets, 3 selective user refinements, and live Windows 11 Chrome verification.</p>
+      </div>
+      <div class="actions">
+        <a class="btn btn-primary" href="web/index.html">Launch Live Interactive Website &rarr;</a>
+        <a class="btn" href="manifests/output-manifest.json">Output Manifest (JSON)</a>
+        <a class="btn" href="manifests/refinement-evidence.json">Refinement Evidence (JSON)</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Rendered Website Views (Windows 11 Chrome — Desktop &amp; Mobile)</h2>
+      <div class="grid-2">
+        <div class="card">
+          <span class="badge">Desktop 1440px</span>
+          <h3>Full Sci-Fi Network Operations Dashboard</h3>
+          <img src="screenshots/webgui-desktop.png" alt="Desktop view of the AI-generated Sci-Fi NetMon dashboard" />
+          <div class="meta">19 custom SVG widgets mounted, interactive CPU/Memory sliders, accessible ARIA controls, Emerald-Gold v2.0.0 theme.</div>
+        </div>
+        <div class="card">
+          <span class="badge">Mobile 430px</span>
+          <h3>Responsive Stacked Layout</h3>
+          <img src="screenshots/webgui-mobile.png" alt="Mobile view of the AI-generated Sci-Fi NetMon dashboard" />
+          <div class="meta">Single-column responsive cards and stacked gauges; minor 4px mobile slider overflow subsequently fixed in <code>web/styles.css</code>.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Iterative End-User Refinements (Before &amp; After — Real Windows Chrome Renders)</h2>
+      <div class="grid-2">
+        <div class="card">
+          <span class="badge">Revision A — Before (Theme v1.0.0 Cyan)</span>
+          <h3>Dashboard Header — Initial Cyan Theme</h3>
+          <img src="screenshots/revA-before-header.png" alt="Revision A before header" />
+          <div class="meta">Initial global theme <code>#22d3ee</code> across all 21 outputs.</div>
+        </div>
+        <div class="card">
+          <span class="badge badge-warn">Revision A — After (Theme v2.0.0 Emerald-Gold)</span>
+          <h3>Dashboard Header — Global Theme Refresh (21/21 Updated)</h3>
+          <img src="screenshots/revA-after-header.png" alt="Revision A after header" />
+          <div class="meta">HTTP 428 gate enforced &bull; <code>2693.4 ms</code> &bull; All 21 outputs refreshed to <code>#10b981</code> / <code>#fbbf24</code>.</div>
+        </div>
+
+        <div class="card">
+          <span class="badge">Revision B — Before (Router v1.0.0)</span>
+          <h3>Router Widget — Chamfered Rectangle</h3>
+          <img src="screenshots/revB-before-router.png" alt="Revision B before router" />
+          <div class="meta"><code>network.router-widget@1.0.0</code> &bull; SHA-256 <code>facfd3a2...</code></div>
+        </div>
+        <div class="card">
+          <span class="badge badge-warn">Revision B — After (Router v1.1.0 — 4/21 Updated, 17/21 Untouched)</span>
+          <h3>Router Widget — 8-Sided Octagon + 5.2s Tracer</h3>
+          <img src="screenshots/revB-after-router.png" alt="Revision B after router" />
+          <div class="meta"><code>728.4 ms</code> &bull; 4 router outputs updated (<code>0828c100...</code>); 17 unrelated widgets retained byte-identical hashes.</div>
+        </div>
+
+        <div class="card">
+          <span class="badge">Revision C — Before (CPU Gauge v4)</span>
+          <h3>CPU Gauge Primary — 64% CPU LOAD</h3>
+          <img src="screenshots/revC-before-cpu.png" alt="Revision C before CPU gauge" />
+          <div class="meta">SHA-256 <code>f0dafa86...</code></div>
+        </div>
+        <div class="card">
+          <span class="badge badge-warn">Revision C — After (CPU Gauge v5 — 1/21 Updated, 20/21 Untouched)</span>
+          <h3>CPU Gauge Primary — 91% CORE CPU (240&times;240, Amber Border)</h3>
+          <img src="screenshots/revC-after-cpu.png" alt="Revision C after CPU gauge" />
+          <div class="meta"><code>303.4 ms</code> &bull; Only <code>cpu-gauge-primary.svg</code> updated (<code>afb4a69b...</code>); sibling <code>mem-gauge-primary.svg</code> stayed byte-identical.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Installed Windows 11 Studio GUI &amp; DEF-S25-002 Visual Fix</h2>
+      <div class="grid-3">
+        <div class="card">
+          <span class="badge">Windows 11 Installed Studio</span>
+          <h3>Workflows, Orchestration &amp; Shared Libraries Modal</h3>
+          <img src="screenshots/studio-gui-modal-win11.png" alt="Windows 11 Studio Workflow modal" />
+          <div class="meta">Live installed <code>v1.4.0-rc1</code> running in Chrome on Hazelnut (<code>wasmReady=true</code>, 0 console errors).</div>
+        </div>
+        <div class="card">
+          <span class="badge">Windows 11 Installed Studio</span>
+          <h3>Full Studio Workspace</h3>
+          <img src="screenshots/studio-gui-canvas-win11.png" alt="Windows 11 Studio main canvas" />
+          <div class="meta">Dual-rail Studio layout with AI Assistant, Workflows, Export, Timeline, Camera, Optics &amp; Widget controls.</div>
+        </div>
+        <div class="card">
+          <span class="badge badge-warn">DEF-S25-002 Fixed</span>
+          <h3>Ungrouped Lite Overlay Z-Order Verification</h3>
+          <img src="screenshots/s25-standalone-ops-fixed.png" alt="DEF-S25-002 verified crisp white label above node panel" />
+          <div class="meta">Crisp white <code>NETOPS WATCH</code> text and radar ping now render cleanly above earlier Node frames.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. All 19 Generated SVG Widgets (Live Files in <code>widgets/</code>)</h2>
+      <div class="grid-3">
+        <div class="card"><h3>dashboard-header.svg</h3><div class="svg-box"><img src="widgets/dashboard-header.svg" alt="dashboard-header" /></div></div>
+        <div class="card"><h3>ops-panel.svg</h3><div class="svg-box"><img src="widgets/ops-panel.svg" alt="ops-panel" /></div></div>
+        <div class="card"><h3>nav-dashboard.svg</h3><div class="svg-box"><img src="widgets/nav-dashboard.svg" alt="nav-dashboard" /></div></div>
+        <div class="card"><h3>nav-topology.svg</h3><div class="svg-box"><img src="widgets/nav-topology.svg" alt="nav-topology" /></div></div>
+        <div class="card"><h3>nav-alerts.svg</h3><div class="svg-box"><img src="widgets/nav-alerts.svg" alt="nav-alerts" /></div></div>
+        <div class="card"><h3>nav-settings.svg</h3><div class="svg-box"><img src="widgets/nav-settings.svg" alt="nav-settings" /></div></div>
+        <div class="card"><h3>router-core-01.svg (v1.1.0 Octagon)</h3><div class="svg-box"><img src="widgets/router-core-01.svg" alt="router-core-01" /></div></div>
+        <div class="card"><h3>router-edge-02.svg (v1.1.0 Octagon)</h3><div class="svg-box"><img src="widgets/router-edge-02.svg" alt="router-edge-02" /></div></div>
+        <div class="card"><h3>server-app-01.svg</h3><div class="svg-box"><img src="widgets/server-app-01.svg" alt="server-app-01" /></div></div>
+        <div class="card"><h3>switch-tor-01.svg</h3><div class="svg-box"><img src="widgets/switch-tor-01.svg" alt="switch-tor-01" /></div></div>
+        <div class="card"><h3>firewall-dmz-01.svg</h3><div class="svg-box"><img src="widgets/firewall-dmz-01.svg" alt="firewall-dmz-01" /></div></div>
+        <div class="card"><h3>cpu-gauge-primary.svg (Rev C)</h3><div class="svg-box"><img src="widgets/cpu-gauge-primary.svg" alt="cpu-gauge-primary" /></div></div>
+        <div class="card"><h3>cpu-gauge-compact.svg</h3><div class="svg-box"><img src="widgets/cpu-gauge-compact.svg" alt="cpu-gauge-compact" /></div></div>
+        <div class="card"><h3>mem-gauge-primary.svg (Untouched)</h3><div class="svg-box"><img src="widgets/mem-gauge-primary.svg" alt="mem-gauge-primary" /></div></div>
+        <div class="card"><h3>traffic-indicator.svg</h3><div class="svg-box"><img src="widgets/traffic-indicator.svg" alt="traffic-indicator" /></div></div>
+        <div class="card"><h3>alert-warning.svg</h3><div class="svg-box"><img src="widgets/alert-warning.svg" alt="alert-warning" /></div></div>
+        <div class="card"><h3>alert-critical.svg</h3><div class="svg-box"><img src="widgets/alert-critical.svg" alt="alert-critical" /></div></div>
+        <div class="card"><h3>link-tracer.svg</h3><div class="svg-box"><img src="widgets/link-tracer.svg" alt="link-tracer" /></div></div>
+        <div class="card"><h3>status-beacon.svg</h3><div class="svg-box"><img src="widgets/status-beacon.svg" alt="status-beacon" /></div></div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

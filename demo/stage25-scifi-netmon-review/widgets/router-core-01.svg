@@ -1,0 +1,31 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" width="360" height="230">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-le-id-1 { transform-box: fill-box; transform-origin: center; animation: sva-breathe 3s ease-in-out infinite; }
+.sva-tr-id-4 { animation: sva-tracer-cw 5.20s linear infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="360" height="230" fill="#040c12"/>
+  <g id="router-core-01-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="router-core-01" data-semantic-object="router-core-01" data-component-id="cmp-router-widget-f268f02c" data-component-version="1.1.0" data-animation-state="nominal">
+    <g id="router-frame-Copy" transform="translate(157.03,124.20)" opacity="1" data-semantic-target="node-1" data-semantic-name="router-frame Copy"><polygon points="0,-92 104.65,-65.05 148,0 104.65,65.05 0,92 -104.65,65.05 -148,0 -104.65,-65.05" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2.50"/></g>
+    <svg id="icon-Copy" x="34.43" y="104.40" width="58" height="58" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="icon Copy"><polygon points="10,22 54,22 60,32 54,44 10,44 4,32" fill="#0e2238" stroke="#22d3ee" stroke-width="2.5"></polygon><rect x="12" y="29" width="40" height="8" rx="2" fill="#071320" stroke="#38bdf8" stroke-width="1.5"></rect><circle cx="19" cy="33" r="2.2" fill="#22d3ee"></circle><circle cx="27" cy="33" r="2.2" fill="#10b981"></circle><circle cx="35" cy="33" r="2.2" fill="#38bdf8"></circle><line x1="20" y1="22" x2="14" y2="10" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"></line><line x1="44" y1="22" x2="50" y2="10" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"></line><circle cx="14" cy="9" r="3" fill="#22d3ee"></circle><circle cx="50" cy="9" r="3" fill="#22d3ee"></circle><path d="M26,14 L32,8 L38,14 M32,8 L32,20" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M26,50 L32,56 L38,50 M32,56 L32,44" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    <g id="router-led-Copy" opacity="1" data-lite-kind="pulse" data-semantic-target="lite-1" data-semantic-name="router-led Copy"><circle id="router-led-Copy-shape" class="sva-le-id-1" cx="268.38" cy="75" r="6" fill="#10b981" opacity="0.88"/></g>
+    <g id="router-subtitle-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-2" data-semantic-name="router-subtitle Copy"><text id="router-subtitle-Copy-text" x="197.98" y="170.85" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700">PRIMARY BGP BACKBONE</text></g>
+    <g id="router-title-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-3" data-semantic-name="router-title Copy"><text id="router-title-Copy-text" x="197.98" y="84.60" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16" font-weight="700">CORE-RTR-01</text></g>
+    <g id="router-tracer-Copy" opacity="1" data-lite-kind="perimeter-tracer" data-semantic-target="lite-4" data-semantic-name="router-tracer Copy"><path id="router-tracer-Copy-guide" d="M 159.58 38 L 259.29 62.9 L 300.58 123 L 259.29 183.1 L 159.58 208 L 59.88 183.1 L 18.58 123 L 59.88 62.9 Z" fill="none" stroke="#10b981" stroke-width="1.50" opacity="0.22"/><path id="router-tracer-Copy-tracer" class="sva-tr-id-4" d="M 159.58 38 L 259.29 62.9 L 300.58 123 L 259.29 183.1 L 159.58 208 L 59.88 183.1 L 18.58 123 L 59.88 62.9 Z" pathLength="1000" fill="none" stroke="#10b981" stroke-width="2.50" stroke-dasharray="220 780" stroke-linecap="round"/></g>
+  </g>
+</svg>

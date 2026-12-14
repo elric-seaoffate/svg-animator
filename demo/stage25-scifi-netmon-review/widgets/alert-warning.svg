@@ -1,0 +1,26 @@
+<svg id="alertwarn__sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 76" width="260" height="76">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-le-id-2 { transform-box: fill-box; transform-origin: center; animation: sva-breathe 1.40s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="alertwarn__canvas-bg" x="0" y="0" width="260" height="76" fill="#040c12"/>
+  <svg id="alertwarn__warn-icon" x="24.60" y="21" width="34" height="34" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="warn-icon"><polygon points="32,8 58,52 6,52" fill="#24150a" stroke="#f59e0b" stroke-width="3" stroke-linejoin="round"></polygon><polygon points="32,16 50,47 14,47" fill="#140c06" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"></polygon><line x1="32" y1="24" x2="32" y2="37" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"></line><circle cx="32" cy="43" r="2.6" fill="#f8fafc"></circle></svg>
+  <g id="alertwarn__warn-frame" transform="translate(130,38)" opacity="1" data-semantic-target="node-1" data-semantic-name="warn-frame"><polygon points="-110,-31 122,-31 122,19 110,31 -122,31 -122,-19" fill="#0a1924" fill-opacity="0.95" stroke="#fbbf24" stroke-width="2"/></g>
+  <g id="alertwarn__warn-text" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-1" data-semantic-name="warn-text"><text id="alertwarn__warn-text-text" x="145.60" y="42.20" text-anchor="middle" fill="#fbbf24" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700">WARN: LATENCY SPIKE</text></g>
+  <g id="alertwarn__warn-pulse" opacity="1" data-lite-kind="pulse" data-semantic-target="lite-2" data-semantic-name="warn-pulse"><circle id="alertwarn__warn-pulse-shape" class="sva-le-id-2" cx="234" cy="38" r="6" fill="#fbbf24" opacity="0.88"/></g>
+</svg>

@@ -1,0 +1,213 @@
+schemaVersion: "1.0.0"
+id: "comp-router-widget"
+name: "Define network.router-widget"
+version: "1.1.0"
+tasks:
+  - id: "canvas-router-def"
+    name: "Configure Router Widget Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 320
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "router-frame"
+    name: "Create Octagonal Router Frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas-router-def"]
+    params:
+      kind: "regular-polygon"
+      sides: 8
+      name: "router-frame"
+      slot: "frame"
+      x: 50
+      y: 50
+      width: 296
+      height: 184
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: "router-tracer"
+    name: "Create Slower Octagonal Router Perimeter Tracer"
+    skill: "lite.create"
+    dependsOn: ["router-frame"]
+    params:
+      kind: "perimeter-tracer"
+      variant: "polygon"
+      sides: 8
+      name: "router-tracer"
+      slot: "tracer"
+      x: 50
+      y: 50
+      width: 282
+      height: 170
+      strokeWidth: 2.5
+      color: "${theme.palette.accent}"
+      speed: 5.2
+      play: true
+  - id: "router-icon-place"
+    name: "Place Router Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["router-tracer"]
+    assetRefs: ["router-icon"]
+    params:
+      assetId: "router-icon"
+      name: "icon"
+      x: 24
+      y: 54
+      width: 58
+      height: 58
+  - id: "router-title"
+    name: "Create Repositioned Router Title"
+    skill: "lite.create"
+    dependsOn: ["router-icon-place"]
+    params:
+      kind: "text-lite"
+      name: "router-title"
+      slot: "title"
+      x: 62
+      y: 28
+      width: 170
+      height: 28
+      text: "CORE-RTR-01"
+      fontSize: 16
+      color: "${theme.palette.text}"
+      play: false
+  - id: "router-role"
+    name: "Create Repositioned Router Subtitle"
+    skill: "lite.create"
+    dependsOn: ["router-title"]
+    params:
+      kind: "text-lite"
+      name: "router-subtitle"
+      slot: "subtitle"
+      x: 62
+      y: 72
+      width: 170
+      height: 24
+      text: "BGP EDGE GATEWAY"
+      fontSize: 11
+      color: "${theme.palette.muted}"
+      play: false
+  - id: "router-led"
+    name: "Create Router Status Pulse"
+    skill: "lite.create"
+    dependsOn: ["router-role"]
+    params:
+      kind: "pulse"
+      name: "router-led"
+      slot: "status-led"
+      x: 84
+      y: 26
+      radius: 6
+      color: "${theme.palette.accent}"
+      speed: 3.0
+      play: true
+  - id: "asm-router"
+    name: "Assemble Router Widget"
+    skill: "assembly.create"
+    dependsOn: ["router-led"]
+    params:
+      name: "router-widget-asm"
+      slots: ["frame", "tracer", "icon", "title", "subtitle", "status-led"]
+  - id: "define-router-widget"
+    name: "Define network.router-widget"
+    skill: "component.define"
+    dependsOn: ["asm-router"]
+    params:
+      assembly: "router-widget-asm"
+      namespace: "network"
+      name: "router-widget"
+      qualifiedName: "network.router-widget"
+      version: "1.1.0"
+      description: "Octagonal sci-fi router card (v1.1.0) with repositioned title and slower 5.2s perimeter tracer"
+      category: "devices"
+      baseWidthPx: 320
+      baseHeightPx: 200
+      parameters:
+        - name: "title"
+          type: "string"
+          default: "CORE-RTR-01"
+          bindings:
+            - slot: "title"
+              property: "text"
+        - name: "subtitle"
+          type: "string"
+          default: "BGP EDGE GATEWAY"
+          bindings:
+            - slot: "subtitle"
+              property: "text"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "frame"
+              property: "stroke"
+            - slot: "tracer"
+              property: "color"
+            - slot: "status-led"
+              property: "color"
+        - name: "speed"
+          type: "number"
+          default: 5.2
+          min: 0.4
+          max: 15
+          bindings:
+            - slot: "tracer"
+              property: "speed"
+  - id: "preset-router-nominal"
+    name: "Router Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-router-widget"]
+    params:
+      component: "network.router-widget"
+      name: "nominal"
+      actions:
+        - slot: "tracer"
+          play: true
+          speed: 5.2
+          color: "${theme.palette.accent}"
+        - slot: "status-led"
+          play: true
+          speed: 3.0
+          color: "${theme.palette.accent}"
+  - id: "preset-router-warning"
+    name: "Router Warning State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-router-nominal"]
+    params:
+      component: "network.router-widget"
+      name: "warning"
+      actions:
+        - slot: "tracer"
+          play: true
+          speed: 5.2
+          color: "${theme.palette.warning}"
+        - slot: "status-led"
+          play: true
+          speed: 1.4
+          color: "${theme.palette.warning}"
+  - id: "preset-router-critical"
+    name: "Router Critical State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-router-warning"]
+    params:
+      component: "network.router-widget"
+      name: "critical"
+      actions:
+        - slot: "tracer"
+          play: true
+          speed: 1.2
+          color: "${theme.palette.critical}"
+        - slot: "status-led"
+          play: true
+          speed: 0.7
+          color: "${theme.palette.critical}"
+  - id: "publish-router-widget"
+    name: "Publish network.router-widget"
+    skill: "library.publish"
+    dependsOn: ["preset-router-critical"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.router-widget"
+      version: "1.1.0"
