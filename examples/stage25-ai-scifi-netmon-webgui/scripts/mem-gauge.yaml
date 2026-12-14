@@ -1,0 +1,35 @@
+schemaVersion: "1.0.0"
+id: "mem-gauge"
+name: "Memory Telemetry Gauge"
+version: "1.0.0"
+tasks:
+  - id: "canvas-mem-primary"
+    name: "Configure Memory Primary Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 280
+      height: 280
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "inst-mem-gauge-primary"
+    name: "Instantiate mem-gauge-primary"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-mem-primary"]
+    outputPath: "mem-gauge-primary.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.hex-gauge"
+      instanceName: "mem-gauge-primary"
+      x: 50
+      y: 50
+      width: 200
+      height: 200
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        label: "MEMORY"
+        value: 52
+        accentColor: "${theme.palette.accent}"
+        speed: 2.0

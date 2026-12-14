@@ -1,0 +1,70 @@
+schemaVersion: "1.0.0"
+id: "chrome-panel"
+name: "Reusable Operations Panel Frame"
+version: "1.0.0"
+tasks:
+  - id: "panel-canvas"
+    name: "Configure Ops Panel Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 480
+      height: 240
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "panel-outer"
+    name: "Create Notched Operations Panel"
+    skill: "primitive.create"
+    dependsOn: ["panel-canvas"]
+    params:
+      kind: "notched-panel"
+      name: "ops-panel-frame"
+      x: 50
+      y: 50
+      width: 460
+      height: 220
+      notchWidth: 160
+      notchDepth: 16
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "panel-tracer"
+    name: "Create Panel Accent Tracer"
+    skill: "lite.create"
+    dependsOn: ["panel-outer"]
+    params:
+      kind: "perimeter-tracer"
+      name: "ops-panel-tracer"
+      x: 50
+      y: 50
+      width: 452
+      height: 212
+      strokeWidth: 1.5
+      color: "${theme.palette.accent}"
+      speed: 5.5
+      play: true
+  - id: "panel-title"
+    name: "Create Panel Header Label"
+    skill: "lite.create"
+    dependsOn: ["panel-tracer"]
+    params:
+      kind: "text-lite"
+      name: "ops-panel-title"
+      x: 50
+      y: 12
+      width: 220
+      height: 22
+      text: "SECTOR TELEMETRY"
+      fontSize: 12
+      color: "${theme.palette.accent}"
+      play: false
+  - id: "export-ops-panel"
+    name: "Export Ops Panel SVG"
+    skill: "export.svg"
+    dependsOn: ["panel-title"]
+    outputPath: "ops-panel.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "opspanel"

@@ -1,0 +1,120 @@
+schemaVersion: "1.0.0"
+id: "chrome-nav"
+name: "Main Navigation Buttons"
+version: "1.0.0"
+tasks:
+  - id: "canvas-nav-dashboard"
+    name: "Configure Nav Dashboard Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 240
+      height: 68
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "inst-nav-dashboard"
+    name: "Instantiate Nav Dashboard"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-nav-dashboard"]
+    outputPath: "nav-dashboard.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.nav-button"
+      instanceName: "nav-dashboard"
+      x: 38
+      y: 50
+      width: 220
+      height: 56
+      animationState: "active"
+      standalone: false
+      overrides:
+        label: "DASHBOARD"
+        accentColor: "${theme.palette.accent}"
+  - id: "canvas-nav-topology"
+    name: "Configure Nav Topology Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["inst-nav-dashboard"]
+    params:
+      width: 240
+      height: 68
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "inst-nav-topology"
+    name: "Instantiate Nav Topology"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-nav-topology"]
+    outputPath: "nav-topology.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.nav-button"
+      instanceName: "nav-topology"
+      x: 38
+      y: 50
+      width: 220
+      height: 56
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        label: "TOPOLOGY"
+        accentColor: "${theme.palette.accent}"
+  - id: "canvas-nav-alerts"
+    name: "Configure Nav Alerts Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["inst-nav-topology"]
+    params:
+      width: 240
+      height: 68
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "inst-nav-alerts"
+    name: "Instantiate Nav Alerts"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-nav-alerts"]
+    outputPath: "nav-alerts.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.nav-button"
+      instanceName: "nav-alerts"
+      x: 38
+      y: 50
+      width: 220
+      height: 56
+      animationState: "warning"
+      standalone: false
+      overrides:
+        label: "ALERTS"
+        accentColor: "${theme.palette.warning}"
+  - id: "canvas-nav-settings"
+    name: "Configure Nav Settings Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["inst-nav-alerts"]
+    params:
+      width: 240
+      height: 68
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "inst-nav-settings"
+    name: "Instantiate Nav Settings"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-nav-settings"]
+    outputPath: "nav-settings.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.nav-button"
+      instanceName: "nav-settings"
+      x: 38
+      y: 50
+      width: 220
+      height: 56
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        label: "SETTINGS"
+        accentColor: "${theme.palette.accent}"

@@ -1,0 +1,171 @@
+schemaVersion: "1.0.0"
+id: "comp-server-widget"
+name: "Define network.server-widget"
+version: "1.0.0"
+tasks:
+  - id: "canvas-server-def"
+    name: "Configure Server Widget Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 320
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "server-frame"
+    name: "Create Chamfered Server Frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas-server-def"]
+    params:
+      kind: "chamfered-panel"
+      name: "server-frame"
+      slot: "frame"
+      x: 50
+      y: 50
+      width: 296
+      height: 176
+      chamferTL: 14
+      chamferTR: 14
+      chamferBR: 6
+      chamferBL: 6
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "server-icon-place"
+    name: "Place Server Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["server-frame"]
+    assetRefs: ["server-icon"]
+    params:
+      assetId: "server-icon"
+      name: "icon"
+      x: 20
+      y: 44
+      width: 58
+      height: 58
+  - id: "server-title"
+    name: "Create Server Title"
+    skill: "lite.create"
+    dependsOn: ["server-icon-place"]
+    params:
+      kind: "text-lite"
+      name: "server-title"
+      slot: "title"
+      x: 62
+      y: 34
+      width: 170
+      height: 28
+      text: "APP-SRV-01"
+      fontSize: 16
+      color: "${theme.palette.text}"
+      play: false
+  - id: "server-bar"
+    name: "Create Server Load Bar"
+    skill: "lite.create"
+    dependsOn: ["server-title"]
+    params:
+      kind: "gauge-lite"
+      name: "server-load"
+      slot: "status-bar"
+      gaugeStyle: "hbar"
+      x: 60
+      y: 66
+      width: 180
+      height: 28
+      value: 58
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+      play: false
+  - id: "server-led"
+    name: "Create Server Pulse LED"
+    skill: "lite.create"
+    dependsOn: ["server-bar"]
+    params:
+      kind: "pulse"
+      name: "server-led"
+      slot: "status-led"
+      x: 88
+      y: 20
+      radius: 5
+      color: "${theme.palette.accent}"
+      speed: 2.5
+      play: true
+  - id: "asm-server"
+    name: "Assemble Server Widget"
+    skill: "assembly.create"
+    dependsOn: ["server-led"]
+    params:
+      name: "server-widget-asm"
+      slots: ["frame", "icon", "title", "status-bar", "status-led"]
+  - id: "define-server-widget"
+    name: "Define network.server-widget"
+    skill: "component.define"
+    dependsOn: ["asm-server"]
+    params:
+      assembly: "server-widget-asm"
+      namespace: "network"
+      name: "server-widget"
+      qualifiedName: "network.server-widget"
+      version: "1.0.0"
+      description: "Chamfered server card with blade icon, title, horizontal load bar, and health indicator"
+      category: "devices"
+      baseWidthPx: 320
+      baseHeightPx: 200
+      parameters:
+        - name: "title"
+          type: "string"
+          default: "APP-SRV-01"
+          bindings:
+            - slot: "title"
+              property: "text"
+        - name: "load"
+          type: "number"
+          default: 58
+          min: 0
+          max: 100
+          bindings:
+            - slot: "status-bar"
+              property: "value"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "frame"
+              property: "stroke"
+            - slot: "status-bar"
+              property: "color"
+            - slot: "status-led"
+              property: "color"
+  - id: "preset-server-nominal"
+    name: "Server Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-server-widget"]
+    params:
+      component: "network.server-widget"
+      name: "nominal"
+      actions:
+        - slot: "status-led"
+          play: true
+          speed: 2.5
+          color: "${theme.palette.accent}"
+  - id: "preset-server-warning"
+    name: "Server Warning State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-server-nominal"]
+    params:
+      component: "network.server-widget"
+      name: "warning"
+      actions:
+        - slot: "status-led"
+          play: true
+          speed: 1.0
+          color: "${theme.palette.warning}"
+  - id: "publish-server-widget"
+    name: "Publish network.server-widget"
+    skill: "library.publish"
+    dependsOn: ["preset-server-warning"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.server-widget"
+      version: "1.0.0"

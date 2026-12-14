@@ -1,0 +1,153 @@
+schemaVersion: "1.0.0"
+id: "comp-firewall-widget"
+name: "Define network.firewall-widget"
+version: "1.0.0"
+tasks:
+  - id: "canvas-fw-def"
+    name: "Configure Firewall Widget Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 320
+      height: 200
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "fw-frame"
+    name: "Create Hex Shield Firewall Frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas-fw-def"]
+    params:
+      kind: "regular-polygon"
+      sides: 6
+      name: "firewall-frame"
+      slot: "frame"
+      x: 50
+      y: 50
+      width: 288
+      height: 176
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: "fw-tracer"
+    name: "Create Firewall Hex Shield Tracer"
+    skill: "lite.create"
+    dependsOn: ["fw-frame"]
+    params:
+      kind: "perimeter-tracer"
+      variant: "polygon"
+      sides: 6
+      name: "shield-tracer"
+      slot: "shield-tracer"
+      x: 50
+      y: 50
+      width: 274
+      height: 164
+      strokeWidth: 2
+      color: "${theme.palette.accent}"
+      speed: 3.0
+      play: true
+  - id: "fw-icon-place"
+    name: "Place Firewall Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["fw-tracer"]
+    assetRefs: ["firewall-icon"]
+    params:
+      assetId: "firewall-icon"
+      name: "icon"
+      x: 26
+      y: 50
+      width: 56
+      height: 56
+  - id: "fw-title"
+    name: "Create Firewall Title"
+    skill: "lite.create"
+    dependsOn: ["fw-icon-place"]
+    params:
+      kind: "text-lite"
+      name: "fw-title"
+      slot: "title"
+      x: 62
+      y: 44
+      width: 150
+      height: 28
+      text: "DMZ-FW-01"
+      fontSize: 16
+      color: "${theme.palette.text}"
+      play: false
+  - id: "fw-sub"
+    name: "Create Firewall Subtitle"
+    skill: "lite.create"
+    dependsOn: ["fw-title"]
+    params:
+      kind: "text-lite"
+      name: "fw-sub"
+      slot: "subtitle"
+      x: 62
+      y: 66
+      width: 150
+      height: 22
+      text: "ZERO-TRUST IDS"
+      fontSize: 11
+      color: "${theme.palette.muted}"
+      play: false
+  - id: "asm-fw"
+    name: "Assemble Firewall Widget"
+    skill: "assembly.create"
+    dependsOn: ["fw-sub"]
+    params:
+      name: "firewall-widget-asm"
+      slots: ["frame", "shield-tracer", "icon", "title", "subtitle"]
+  - id: "define-firewall-widget"
+    name: "Define network.firewall-widget"
+    skill: "component.define"
+    dependsOn: ["asm-fw"]
+    params:
+      assembly: "firewall-widget-asm"
+      namespace: "network"
+      name: "firewall-widget"
+      qualifiedName: "network.firewall-widget"
+      version: "1.0.0"
+      description: "Hexagonal shield firewall card with icon, title, and polygon perimeter tracer"
+      category: "devices"
+      baseWidthPx: 320
+      baseHeightPx: 200
+      parameters:
+        - name: "title"
+          type: "string"
+          default: "DMZ-FW-01"
+          bindings:
+            - slot: "title"
+              property: "text"
+        - name: "subtitle"
+          type: "string"
+          default: "ZERO-TRUST IDS"
+          bindings:
+            - slot: "subtitle"
+              property: "text"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "frame"
+              property: "stroke"
+            - slot: "shield-tracer"
+              property: "color"
+  - id: "preset-fw-nominal"
+    name: "Firewall Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-firewall-widget"]
+    params:
+      component: "network.firewall-widget"
+      name: "nominal"
+      actions:
+        - slot: "shield-tracer"
+          play: true
+          speed: 3.0
+          color: "${theme.palette.accent}"
+  - id: "publish-firewall-widget"
+    name: "Publish network.firewall-widget"
+    skill: "library.publish"
+    dependsOn: ["preset-fw-nominal"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.firewall-widget"
+      version: "1.0.0"

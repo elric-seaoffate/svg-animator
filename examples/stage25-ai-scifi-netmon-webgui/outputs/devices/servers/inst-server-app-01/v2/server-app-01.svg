@@ -1,0 +1,29 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 270" width="432" height="270">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-le-id-2 { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.50s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="432" height="270" fill="#040c12"/>
+  <g id="server-app-01-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="server-app-01" data-semantic-object="server-app-01" data-component-id="cmp-server-widget-f6e608aa" data-component-version="1.0.0" data-animation-state="nominal">
+    <g id="server-frame-Copy" transform="translate(179.80,156.60)" opacity="1" data-semantic-target="node-1" data-semantic-name="server-frame Copy"><polygon points="-134,-88 134,-88 148,-74 148,82 142,88 -142,88 -148,82 -148,-74" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2"/></g>
+    <svg id="icon-Copy" x="21.20" y="111.40" width="58" height="58" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="icon Copy"><polygon points="12,6 52,6 56,10 56,54 52,58 12,58 8,54 8,10" fill="#0e2238" stroke="#22d3ee" stroke-width="2.5"></polygon><rect x="14" y="12" width="36" height="11" rx="2" fill="#071320" stroke="#38bdf8" stroke-width="1.5"></rect><circle cx="20" cy="17.5" r="2" fill="#10b981"></circle><line x1="27" y1="17.5" x2="44" y2="17.5" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"></line><rect x="14" y="27" width="36" height="11" rx="2" fill="#071320" stroke="#38bdf8" stroke-width="1.5"></rect><circle cx="20" cy="32.5" r="2" fill="#22d3ee"></circle><line x1="27" y1="32.5" x2="44" y2="32.5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"></line><rect x="14" y="42" width="36" height="11" rx="2" fill="#071320" stroke="#38bdf8" stroke-width="1.5"></rect><circle cx="20" cy="47.5" r="2" fill="#f59e0b"></circle><line x1="27" y1="47.5" x2="44" y2="47.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"></line></svg>
+    <g id="server-load-Copy" opacity="1" data-lite-kind="gauge-lite" data-semantic-target="lite-1" data-semantic-name="server-load Copy"><rect id="server-load-Copy-track" x="131.18" y="177.12" width="180" height="11.76" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1.5"/><rect id="server-load-Copy-bar" x="131.18" y="177.12" width="104.40" height="11.76" rx="6" fill="#10b981"/><text id="server-load-Copy-value" x="221.18" y="171.12" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="14" font-weight="700">58%</text></g>
+    <g id="server-led-Copy" opacity="1" data-lite-kind="pulse" data-semantic-target="lite-2" data-semantic-name="server-led Copy"><circle id="server-led-Copy-shape" class="sva-le-id-2" cx="310.78" cy="91" r="5" fill="#10b981" opacity="0.88"/></g>
+    <g id="server-title-Copy" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-3" data-semantic-name="server-title Copy"><text id="server-title-Copy-text" x="227.58" y="124.60" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16" font-weight="700">APP-SRV-01</text></g>
+  </g>
+</svg>

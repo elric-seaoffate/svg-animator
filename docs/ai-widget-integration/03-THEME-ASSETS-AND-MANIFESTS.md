@@ -11,7 +11,7 @@ Reference theme tokens in any child script parameter using `${theme.palette.<key
 
 - Place clean static SVG files inside `assets/` (or upload via `POST /api/workflow/v1/projects/{id}/assets`).
 - Declare each asset in `master.yaml` under `assets:` (`id`, `path`, `category: "icon"`).
-- Reference via `assetRefs: ["router-icon"]` and place via `asset.place` (`assetId`, `slot`, `x`, `y`, `width`, `height`).
+- Reference via `assetRefs: ["router-icon"]` and place via `asset.place_svg` (`assetId`, `name`, `x`, `y`, `width`, `height`).
 - Assets must be DT-safe static SVG (no `<script>`, no `onload`/`onclick`, no `<foreignObject>`, no external `http://` URLs).
 
 ## 3. Machine-Readable Asset & Widget Contract (`outputs/output-manifest.json`)

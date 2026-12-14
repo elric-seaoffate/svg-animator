@@ -63,7 +63,7 @@ subprojects:
 ## 3. Authoring a Reusable Component with Parameters, Nesting & Animation States
 
 1. Configure authoring canvas: `canvas.configure` (`width`, `height`, `bgColor`, `duration`).
-2. Create parametric primitives (`primitive.create` with `slot`, `kind`: `chamfered-panel`, `notched-panel`, `regular-polygon`, `ring`, `star`, `arc`, `sector`, `bezier`, `path`, etc.), icons (`asset.place`), and low-load effects (`lite.create` with `kind`: `gauge-lite`, `text-lite`, `radar-lite`, `perimeter-tracer`, `pulse`, `flash`, `flow-lite`, `oscilloscope-lite`).
+2. Create parametric primitives (`primitive.create` with `slot`, `kind`: `chamfered-panel`, `notched-panel`, `regular-polygon`, `ring`, `star`, `arc`, `sector`, `bezier`, `path`, etc.), icons (`asset.place_svg` with `assetId`, `name`), and low-load effects (`lite.create` with `kind`: `gauge-lite`, `text-lite`, `radar-lite`, `perimeter-tracer`, `pulse`, `flash`, `flow-lite`, `oscilloscope-lite`).
    - **Important `lite.create` parameter names:** use `value`, `minValue`, `maxValue`, `unit`, `gaugeStyle` (`ring|hbar|vbar|segmented|level`), `text` (for `text-lite`), `color`, `fontSize`, `speed`, `play`.
 3. Assemble slots into a group: `assembly.create` (`name`, `slots: [...]`).
 4. Define reusable versioned component: `component.define` (`assembly`, `namespace`, `name`, `qualifiedName`, `version`, `baseWidthPx`, `baseHeightPx`, `parameters: [{name, type, default, min, max, bindings: [{slot, property}]}]`).

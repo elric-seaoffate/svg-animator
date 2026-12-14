@@ -9,7 +9,8 @@
    - Component family update (e.g. only routers): `{"scope":"component:network.router-widget"}` or `{"scope":"stage:instances/routers"}`
    - Single-instance update: `{"scope":"task:instances/gauges/export-cpu-gauge"}` or `{"scope":"stage:instances/cpu-gauge"}`
 3. **Explicit approval & selective rerun:**
-   - Call `POST /api/workflow/v1/projects/{id}/rerun` with `{"scope":"...","approved":true,"supersedeApproved":true}`.
+   - For selective scopes (`subproject:`, `stage:`, `task:`, `component:`), call `POST /api/workflow/v1/projects/{id}/rerun` with `{"scope":"...","approved":true,"supersedeApproved":true}`.
+   - For full-project global theme updates (`scope: "full"`), call `POST /api/workflow/v1/projects/{id}/execute` with `{"scope":"full","approved":true,"supersedeApproved":true}`.
    - Unaffected tasks are **never executed** and retain their exact active version and SHA-256 hash.
 4. **Compare & restore historical versions:**
    - Compare: `GET /api/workflow/v1/projects/{id}/compare?taskKey=<sub/stg/tsk>&versionA=1&versionB=2`

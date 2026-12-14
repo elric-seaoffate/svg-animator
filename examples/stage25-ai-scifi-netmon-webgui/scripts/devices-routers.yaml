@@ -1,0 +1,85 @@
+schemaVersion: "1.0.0"
+id: "devices-routers"
+name: "Router Device Instances & Digital Twin Pack"
+version: "1.0.0"
+tasks:
+  - id: "canvas-router-core-01"
+    name: "Configure router-core-01 Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 360
+      height: 230
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "inst-router-core-01"
+    name: "Instantiate router-core-01"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-router-core-01"]
+    outputPath: "router-core-01.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.router-widget"
+      instanceName: "router-core-01"
+      x: 50
+      y: 50
+      width: 320
+      height: 200
+      animationState: "nominal"
+      standalone: false
+      overrides:
+        title: "CORE-RTR-01"
+        subtitle: "PRIMARY BGP BACKBONE"
+        accentColor: "${theme.palette.accent}"
+  - id: "export-router-core-01-dtpack"
+    name: "Export router-core-01 .dtpack"
+    skill: "export.dtpack"
+    dependsOn: ["inst-router-core-01"]
+    outputPath: "router-core-01.dtpack"
+    validations:
+      - type: "sha256_recorded"
+    params:
+      sceneKey: "router-core-01"
+      sceneTitle: "Aether Core Router 01"
+      svgFilename: "router-core-01.svg"
+  - id: "export-router-core-01-telemetry"
+    name: "Export router-core-01 DT Telemetry Manifest"
+    skill: "export.dt_telemetry_manifest"
+    dependsOn: ["inst-router-core-01"]
+    outputPath: "router-core-01-telemetry.json"
+    validations:
+      - type: "sha256_recorded"
+    params:
+      sceneKey: "router-core-01"
+      sceneTitle: "Aether Core Router 01"
+  - id: "canvas-router-edge-02"
+    name: "Configure router-edge-02 Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["export-router-core-01-dtpack", "export-router-core-01-telemetry"]
+    params:
+      width: 360
+      height: 230
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: "inst-router-edge-02"
+    name: "Instantiate router-edge-02"
+    skill: "component.instantiate"
+    dependsOn: ["canvas-router-edge-02"]
+    outputPath: "router-edge-02.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.router-widget"
+      instanceName: "router-edge-02"
+      x: 50
+      y: 50
+      width: 320
+      height: 200
+      animationState: "warning"
+      standalone: false
+      overrides:
+        title: "EDGE-RTR-02"
+        subtitle: "UPLINK PEERING GATEWAY"
+        accentColor: "${theme.palette.warning}"
