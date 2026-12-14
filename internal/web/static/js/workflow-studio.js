@@ -70,7 +70,7 @@
     },
 
     switchTab(tabId) {
-      const allowed = ['workflows', 'primitives', 'components', 'tokens'];
+      const allowed = ['workflows', 'primitives', 'authoring', 'theme', 'components', 'tokens'];
       if (!allowed.includes(tabId)) return;
       this._activeTab = tabId;
       const buttons = document.querySelectorAll('#workflowStudioModal [data-wf-tab]');

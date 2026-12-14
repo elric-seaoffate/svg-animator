@@ -1,0 +1,105 @@
+schemaVersion: "1.0.0"
+id: masked-reticle-script
+name: Standalone Masked HUD Reticle
+version: "1.0.0"
+tasks:
+  - id: reticle-canvas
+    name: Configure Reticle Canvas
+    skill: canvas.configure
+    params:
+      width: 240
+      height: 240
+      bgColor: "${theme.palette.bg}"
+  - id: reticle-outer
+    name: Create Outer Reticle Circle
+    skill: primitive.create
+    dependsOn: [reticle-canvas]
+    params:
+      kind: circle
+      name: reticle-outer
+      slot: reticle-outer
+      x: 50
+      y: 50
+      width: 170
+      height: 170
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: reticle-hex-core
+    name: Create Inner Hex Cutout
+    skill: primitive.create
+    dependsOn: [reticle-outer]
+    params:
+      kind: regular-polygon
+      sides: 6
+      name: reticle-hex-core
+      slot: reticle-hex-core
+      x: 50
+      y: 50
+      width: 84
+      height: 84
+      fill: "#ffffff"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 1.5
+  - id: reticle-bool-union
+    name: Create Boolean Union Compound
+    skill: primitive.boolean
+    dependsOn: [reticle-hex-core]
+    params:
+      op: union
+      targetA: reticle-outer
+      targetB: reticle-hex-core
+      name: reticle-compound
+      slot: reticle-compound
+      removeInputs: false
+  - id: reticle-bool-diff
+    name: Switch Boolean Compound to Difference
+    skill: primitive.boolean_update
+    dependsOn: [reticle-bool-union]
+    params:
+      target: reticle-compound
+      op: difference
+  - id: reticle-mask-star
+    name: Create Inverted Mask Star
+    skill: primitive.create
+    dependsOn: [reticle-bool-diff]
+    params:
+      kind: star
+      sides: 4
+      innerRatio: 0.35
+      name: reticle-mask-star
+      slot: reticle-mask-star
+      x: 50
+      y: 50
+      width: 72
+      height: 72
+      fill: "#ffffff"
+      stroke: "#ffffff"
+      strokeWidth: 0
+  - id: reticle-apply-mask
+    name: Apply Inverted Mask onto Reticle Compound
+    skill: node.set_clip_mask
+    dependsOn: [reticle-mask-star]
+    params:
+      target: reticle-compound
+      maskTarget: reticle-mask-star
+      maskMode: invert
+  - id: reticle-theme-update
+    name: Update Scene Theme Accent Token
+    skill: theme.update_tokens
+    dependsOn: [reticle-apply-mask]
+    params:
+      category: palette
+      applyNow: true
+      tokens:
+        accent: "#38bdf8"
+  - id: export-reticle-svg
+    name: Export Masked Reticle DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [reticle-theme-update]
+    outputPath: hud-masked-reticle.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

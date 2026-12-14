@@ -1,0 +1,68 @@
+schemaVersion: "1.0.0"
+id: comp-status-beacon
+name: Child Component - Status Beacon
+version: "1.0.0"
+tasks:
+  - id: canvas-beacon
+    name: Configure Status Beacon Canvas
+    skill: canvas.configure
+    params:
+      width: 48
+      height: 48
+      bgColor: "${theme.palette.bg}"
+  - id: beacon-pulse
+    name: Pulsing Status LED
+    skill: lite.create
+    dependsOn: [canvas-beacon]
+    params:
+      kind: pulse
+      name: status-beacon-led
+      slot: beacon
+      x: 50
+      y: 50
+      width: 24
+      height: 24
+      radius: 10
+      color: "${theme.palette.accent}"
+      speed: 2.0
+      play: true
+  - id: assemble-beacon
+    name: Assemble Status Beacon
+    skill: assembly.create
+    dependsOn: [beacon-pulse]
+    params:
+      name: status-beacon-asm
+      slots: [beacon]
+  - id: define-status-beacon
+    name: Define network.status-beacon v1.0.0
+    skill: component.define
+    dependsOn: [assemble-beacon]
+    params:
+      assembly: status-beacon-asm
+      namespace: network
+      name: status-beacon
+      version: "1.0.0"
+      description: Single-member pulsing status LED beacon
+      baseWidthPx: 32
+      baseHeightPx: 32
+      parameters:
+        - name: color
+          type: color
+          default: "#22d3ee"
+          bindings:
+            - slot: beacon
+              property: color
+        - name: speed
+          type: number
+          default: 2.0
+          min: 0.2
+          max: 10
+          bindings:
+            - slot: beacon
+              property: speed
+        - name: active
+          type: boolean
+          default: true
+          bindings:
+            - slot: beacon
+              property: play

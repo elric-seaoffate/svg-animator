@@ -4879,13 +4879,22 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 
 	case "Primitive.Update":
 		var req struct {
-			ID        scene.StringID          `json:"id"`
-			Primitive *geometry.PrimitiveSpec `json:"primitive,omitempty"`
-			Width     *float64                `json:"width,omitempty"`
-			Height    *float64                `json:"height,omitempty"`
-			Fill      *string                 `json:"fill,omitempty"`
-			Stroke    *string                 `json:"stroke,omitempty"`
-			Rotation  *float64                `json:"rotation,omitempty"`
+			ID           scene.StringID          `json:"id"`
+			Name         *string                 `json:"name,omitempty"`
+			Primitive    *geometry.PrimitiveSpec `json:"primitive,omitempty"`
+			X            *float64                `json:"x,omitempty"`
+			Y            *float64                `json:"y,omitempty"`
+			Width        *float64                `json:"width,omitempty"`
+			Height       *float64                `json:"height,omitempty"`
+			Fill         *string                 `json:"fill,omitempty"`
+			FillOpacity  *float64                `json:"fillOpacity,omitempty"`
+			Stroke       *string                 `json:"stroke,omitempty"`
+			StrokeWidth  *float64                `json:"strokeWidth,omitempty"`
+			Opacity      *float64                `json:"opacity,omitempty"`
+			Rotation     *float64                `json:"rotation,omitempty"`
+			ClipTargetID *string                 `json:"clipTargetId,omitempty"`
+			MaskTargetID *string                 `json:"maskTargetId,omitempty"`
+			MaskMode     *string                 `json:"maskMode,omitempty"`
 		}
 		if err := json.Unmarshal(payloadJSON, &req); err != nil {
 			return nil, fmt.Errorf("decoding Primitive.Update: %w", err)
@@ -4895,6 +4904,9 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			return nil, fmt.Errorf("primitive node %q not found", req.ID)
 		}
 		updated := *existing
+		if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
+			updated.Name = strings.TrimSpace(*req.Name)
+		}
 		if req.Primitive != nil {
 			if err := geometry.ValidatePrimitiveSpec(*req.Primitive); err != nil {
 				return nil, err
@@ -4902,6 +4914,12 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			pr := *req.Primitive
 			updated.Primitive = &pr
 			updated.Shape = "primitive:" + pr.Kind
+		}
+		if req.X != nil {
+			updated.X = *req.X
+		}
+		if req.Y != nil {
+			updated.Y = *req.Y
 		}
 		if req.Width != nil && *req.Width > 0 {
 			updated.Width = *req.Width
@@ -4913,15 +4931,91 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			updated.Fill = *req.Fill
 			updated.FillColor = *req.Fill
 		}
+		if req.FillOpacity != nil {
+			updated.FillOpacity = *req.FillOpacity
+		}
 		if req.Stroke != nil {
 			updated.Stroke = *req.Stroke
 			updated.StrokeColor = *req.Stroke
 		}
+		if req.StrokeWidth != nil && *req.StrokeWidth >= 0 {
+			updated.StrokeWidth = *req.StrokeWidth
+		}
+		if req.Opacity != nil && *req.Opacity >= 0 && *req.Opacity <= 1 {
+			updated.Opacity = *req.Opacity
+		}
 		if req.Rotation != nil {
 			updated.Rotation = *req.Rotation
 		}
+		if req.ClipTargetID != nil {
+			updated.ClipTargetID = strings.TrimSpace(*req.ClipTargetID)
+		}
+		if req.MaskTargetID != nil {
+			updated.MaskTargetID = strings.TrimSpace(*req.MaskTargetID)
+		}
+		if req.MaskMode != nil {
+			updated.MaskMode = strings.TrimSpace(*req.MaskMode)
+		}
 		activeScene.UpdateNode(updated)
 		activeScene.RecordHistory()
+		return json.Marshal(map[string]any{
+			"node":     updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.EditBezier":
+		var req struct {
+			ID     scene.StringID        `json:"id"`
+			Action string                `json:"action"`
+			Index  int                   `json:"index"`
+			Anchor geometry.BezierAnchor `json:"anchor"`
+			Closed bool                  `json:"closed"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.EditBezier: %w", err)
+		}
+		updated, err := activeScene.EditNodeBezier(req.ID, req.Action, req.Index, req.Anchor, req.Closed)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"node":     updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.UpdateBoolean":
+		var req struct {
+			ID      scene.StringID `json:"id"`
+			Op      string         `json:"op"`
+			NodeAID scene.StringID `json:"nodeAId,omitempty"`
+			NodeBID scene.StringID `json:"nodeBId,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.UpdateBoolean: %w", err)
+		}
+		updated, err := activeScene.UpdateBooleanNode(req.ID, req.Op, req.NodeAID, req.NodeBID)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"node":     updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Node.SetClipMask":
+		var req struct {
+			ID           scene.StringID `json:"id"`
+			ClipTargetID string         `json:"clipTargetId,omitempty"`
+			MaskTargetID string         `json:"maskTargetId,omitempty"`
+			MaskMode     string         `json:"maskMode,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Node.SetClipMask: %w", err)
+		}
+		updated, err := activeScene.SetNodeClipMask(req.ID, req.ClipTargetID, req.MaskTargetID, req.MaskMode)
+		if err != nil {
+			return nil, err
+		}
 		return json.Marshal(map[string]any{
 			"node":     updated,
 			"revision": activeScene.Revision(),
@@ -5048,6 +5142,160 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		return json.Marshal(map[string]any{
 			"upgraded": upgraded,
 			"report":   rep,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.AttachChild":
+		var req struct {
+			Parent string                    `json:"parent"`
+			Child  scene.NestedComponentSlot `json:"child"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.AttachChild: %w", err)
+		}
+		def, err := activeScene.AttachNestedChildComponent(req.Parent, req.Child)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"component": def,
+			"revision":  activeScene.Revision(),
+		})
+
+	case "Component.SetLayoutAnchors":
+		var req struct {
+			Component string                          `json:"component"`
+			Anchors   map[string]scene.AssemblyAnchor `json:"anchors"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.SetLayoutAnchors: %w", err)
+		}
+		def, err := activeScene.SetComponentLayoutAnchors(req.Component, req.Anchors)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"component": def,
+			"revision":  activeScene.Revision(),
+		})
+
+	case "Component.ResizeInstance":
+		var req struct {
+			GroupID scene.StringID `json:"groupId"`
+			Width   float64        `json:"width"`
+			Height  float64        `json:"height"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.ResizeInstance: %w", err)
+		}
+		grp, err := activeScene.ResizeComponentInstance(req.GroupID, req.Width, req.Height)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.DefineAnimationPreset":
+		var req struct {
+			Component string                         `json:"component"`
+			Preset    scene.ComponentAnimationPreset `json:"preset"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.DefineAnimationPreset: %w", err)
+		}
+		def, err := activeScene.DefineComponentAnimationPreset(req.Component, req.Preset)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"component": def,
+			"revision":  activeScene.Revision(),
+		})
+
+	case "Component.SetAnimationState":
+		var req struct {
+			GroupID scene.StringID `json:"groupId"`
+			State   string         `json:"state"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.SetAnimationState: %w", err)
+		}
+		grp, err := activeScene.SetComponentInstanceAnimationState(req.GroupID, req.State)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Theme.Get":
+		return json.Marshal(map[string]any{
+			"theme":    activeScene.GetTheme(),
+			"revision": activeScene.Revision(),
+		})
+
+	case "Theme.Set":
+		var req struct {
+			Theme    scene.ThemeConfig `json:"theme"`
+			ApplyNow bool              `json:"applyNow"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Theme.Set: %w", err)
+		}
+		th, updated, err := activeScene.SetTheme(req.Theme, req.ApplyNow)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"theme":    th,
+			"updated":  updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Theme.UpdateTokens":
+		var req struct {
+			Category string            `json:"category"`
+			Tokens   map[string]string `json:"tokens"`
+			ApplyNow bool              `json:"applyNow"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Theme.UpdateTokens: %w", err)
+		}
+		th, updated, err := activeScene.UpdateThemeTokens(req.Category, req.Tokens, req.ApplyNow)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"theme":    th,
+			"updated":  updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Theme.BindObject":
+		var req struct {
+			Type     scene.SelectionType `json:"type"`
+			ID       scene.StringID      `json:"id"`
+			Bindings map[string]string   `json:"bindings"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Theme.BindObject: %w", err)
+		}
+		updated, err := activeScene.BindObjectThemeTokens(req.Type, req.ID, req.Bindings)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"updated":  updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Theme.ApplyTokens":
+		updated := activeScene.ApplyThemeTokens()
+		return json.Marshal(map[string]any{
+			"updated":  updated,
 			"revision": activeScene.Revision(),
 		})
 

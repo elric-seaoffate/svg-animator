@@ -1,0 +1,243 @@
+schemaVersion: "1.0.0"
+id: comp-rack-card
+name: Parent Nested Component - Rack Telemetry Card
+version: "1.0.0"
+tasks:
+  - id: canvas-card
+    name: Configure Rack Card Base Canvas
+    skill: canvas.configure
+    params:
+      width: 400
+      height: 180
+      bgColor: "${theme.palette.bg}"
+  - id: card-frame-create
+    name: Create Chamfered HUD Frame
+    skill: primitive.create
+    dependsOn: [canvas-card]
+    params:
+      kind: chamfered-panel
+      name: rack-card-frame
+      slot: card-frame
+      x: 50
+      y: 50
+      width: 380
+      height: 164
+      chamferTL: 12
+      chamferTR: 12
+      chamferBR: 12
+      chamferBL: 12
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: card-frame-refine
+    name: Refine Chamfered HUD Frame
+    skill: primitive.update
+    dependsOn: [card-frame-create]
+    params:
+      target: card-frame
+      chamferTL: 20
+      chamferBR: 20
+      strokeWidth: 2.5
+  - id: accent-trace-create
+    name: Create Editable Cubic Bezier Accent Trace
+    skill: primitive.create
+    dependsOn: [card-frame-refine]
+    params:
+      kind: bezier
+      name: hud-accent-trace
+      slot: accent-trace
+      x: 34
+      y: 66
+      width: 180
+      height: 40
+      fill: "${theme.palette.panel}"
+      fillOpacity: 0
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+      closed: false
+      anchors:
+        - x: -80
+          y: 12
+          outX: -40
+          outY: 12
+          smooth: true
+        - x: 80
+          y: -12
+          inX: 40
+          inY: -12
+          smooth: true
+  - id: accent-trace-edit
+    name: Edit Cubic Bezier Accent Trace
+    skill: primitive.bezier_edit
+    dependsOn: [accent-trace-create]
+    params:
+      target: accent-trace
+      action: add
+      index: 1
+      anchor:
+        x: 0
+        y: -10
+        inX: -25
+        inY: 10
+        outX: 25
+        outY: -10
+        smooth: true
+  - id: card-title
+    name: Create Card Title Text
+    skill: lite.create
+    dependsOn: [accent-trace-edit]
+    params:
+      kind: text-lite
+      name: rack-card-title
+      slot: card-title
+      x: 36
+      y: 26
+      width: 180
+      height: 28
+      text: "RACK-00"
+      fontSize: 16
+      color: "${theme.palette.text}"
+  - id: assemble-rack-card
+    name: Assemble Rack Telemetry Card
+    skill: assembly.create
+    dependsOn: [card-title]
+    params:
+      name: rack-telemetry-card-asm
+      slots: [card-frame, accent-trace, card-title]
+  - id: define-rack-card
+    name: Define network.rack-telemetry-card v1.0.0
+    skill: component.define
+    dependsOn: [assemble-rack-card]
+    params:
+      assembly: rack-telemetry-card-asm
+      namespace: network
+      name: rack-telemetry-card
+      version: "1.0.0"
+      description: Sci-Fi Rack Telemetry Card embedding hex gauge and status beacon
+      baseWidthPx: 400
+      baseHeightPx: 180
+      parameters:
+        - name: nodeCode
+          type: string
+          default: "RACK-00"
+          bindings:
+            - slot: card-title
+              property: text
+        - name: cpuLoad
+          type: number
+          default: 50
+          min: 0
+          max: 100
+          bindings: []
+        - name: accentColor
+          type: color
+          default: "#22d3ee"
+          bindings:
+            - slot: card-frame
+              property: stroke
+            - slot: accent-trace
+              property: stroke
+  - id: set-rack-anchors
+    name: Set Active Layout Anchors on Rack Card
+    skill: component.set_layout_anchors
+    dependsOn: [define-rack-card]
+    params:
+      component: network.rack-telemetry-card
+      anchors:
+        card-frame:
+          pinLeft: true
+          pinRight: true
+          pinTop: true
+          pinBottom: true
+          marginLeft: 8
+          marginRight: 8
+          marginTop: 8
+          marginBottom: 8
+        card-title:
+          pinLeft: true
+          pinTop: true
+          marginLeft: 48
+          marginTop: 22
+          preserveSize: true
+        accent-trace:
+          pinLeft: true
+          pinBottom: true
+          marginLeft: 24
+          marginBottom: 22
+  - id: nest-primary-gauge
+    name: Nest hex-telemetry-gauge into primary-gauge slot
+    skill: component.nest_child
+    dependsOn: [set-rack-anchors]
+    params:
+      parent: network.rack-telemetry-card
+      slot: primary-gauge
+      childComponent: network.hex-telemetry-gauge
+      x: 118
+      y: 0
+      width: 132
+      height: 132
+      anchor:
+        pinRight: true
+        centerY: true
+        marginRight: 20
+        preserveSize: true
+      paramBindings:
+        utilization: cpuLoad
+        accent: accentColor
+        label: nodeCode
+  - id: nest-status-led
+    name: Nest status-beacon into status-led slot
+    skill: component.nest_child
+    dependsOn: [nest-primary-gauge]
+    params:
+      parent: network.rack-telemetry-card
+      slot: status-led
+      childComponent: network.status-beacon
+      x: -162
+      y: -58
+      width: 24
+      height: 24
+      anchor:
+        pinLeft: true
+        pinTop: true
+        marginLeft: 18
+        marginTop: 18
+        preserveSize: true
+      paramBindings:
+        color: accentColor
+  - id: preset-nominal
+    name: Define nominal Animation Preset
+    skill: component.define_anim_preset
+    dependsOn: [nest-status-led]
+    params:
+      component: network.rack-telemetry-card
+      name: nominal
+      description: Nominal steady telemetry operation
+      actions:
+        - slot: status-led.beacon
+          play: true
+          speed: 2.4
+        - slot: primary-gauge.perimeter-ring
+          play: true
+          speed: 3.2
+  - id: preset-critical
+    name: Define critical Animation Preset
+    skill: component.define_anim_preset
+    dependsOn: [preset-nominal]
+    params:
+      component: network.rack-telemetry-card
+      name: critical
+      description: Critical alert state switching beacon and primary-gauge.outer-body to red and fast pulse
+      actions:
+        - slot: status-led.beacon
+          color: "#ef4444"
+          play: true
+          speed: 0.45
+        - slot: primary-gauge.outer-body
+          color: "#ef4444"
+          play: true
+          speed: 0.6
+        - slot: primary-gauge.perimeter-ring
+          color: "#ef4444"
+          play: true
+          speed: 0.8

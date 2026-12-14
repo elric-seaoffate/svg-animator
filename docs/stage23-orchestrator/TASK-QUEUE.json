@@ -1,0 +1,56 @@
+{
+  "programme": "SVG Animator Studio — Stage 23: Visual Design, Nested Components & Interactive Authoring Studio",
+  "branch": "stage23-visual-authoring",
+  "baseMainCommit": "54f62d8",
+  "updatedAt": "2026-12-14T14:06:00Z",
+  "tasks": [
+    {
+      "taskId": "S23-WS1-GO-CORE",
+      "objective": "Authoritative Go engine: editable Bézier/Path anchors, non-destructive Boolean editing, SVG <mask>/<clipPath> compilation, active layout constraints, true nested reusable components with cascading upgrades, Scene Theme token registry, and component-local animation state controls",
+      "assignedAgent": "Neon High",
+      "dependencies": [],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/geometry/primitives.go", "pkg/engine/geometry/bezier_edit.go", "pkg/engine/scene/model.go", "pkg/engine/scene/group.go", "pkg/engine/scene/composite.go", "pkg/engine/scene/component_builder.go", "pkg/engine/scene/stage23_authoring.go", "pkg/engine/scene/stage23_authoring_test.go", "pkg/engine/scene/theme.go", "pkg/engine/scene/svg_compile.go", "pkg/engine/scene/deepcopy.go"],
+      "lastVerifiedCommit": "2591a64",
+      "testsRequired": ["go test -count=1 ./pkg/engine/..."],
+      "actualTestOutcomes": "PASS (7/7 engine packages + all TestStage23_* unit tests)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S23-WS2-PROTOCOL-MACRO-API",
+      "objective": "Wire 13 Stage 23 WASM protocol commands, rebuild engine.wasm, add 10 new Stage 23 macro skills (36 total), transitive nested child loading, and cascading component reruns",
+      "assignedAgent": "Neon High",
+      "dependencies": ["S23-WS1-GO-CORE"],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/protocol/commands.go", "pkg/engine/workflow/catalogue.go", "internal/workflow/executor.go", "internal/workflow/stage23_workflow_test.go", "internal/web/static/wasm/engine.wasm"],
+      "lastVerifiedCommit": "eaf2a34",
+      "testsRequired": ["go test -count=1 ./pkg/engine/... ./internal/workflow/... ./internal/web/...", "bash scripts/build-wasm.sh"],
+      "actualTestOutcomes": "PASS (9/9 Go packages, 36 built-in skills, engine.wasm 9.1M)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S23-WS3-STUDIO-GUI",
+      "objective": "Thin JS browser adapter (js/stage23-authoring.js) and Studio GUI panels for all 18 primitives, Bézier editor, visual Boolean editor, clip/mask pairing, layout constraints, nested component override & animation state inspector, and live Theme Token Studio + Node/WASM scenarios 111-116",
+      "assignedAgent": "Neon High",
+      "dependencies": ["S23-WS2-PROTOCOL-MACRO-API"],
+      "status": "VERIFIED",
+      "relevantFiles": ["pkg/engine/scene/clipboard.go", "internal/web/static/js/stage23-authoring.js", "internal/web/static/js/workflow-studio.js", "internal/web/static/index.html", "scripts/regression-harness.js"],
+      "lastVerifiedCommit": "60699d2",
+      "testsRequired": ["node scripts/regression-harness.js (116/116)"],
+      "actualTestOutcomes": "PASS (116/116 Node/WASM scenarios PASS; DEF-S23-001 fixed)",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S23-WS4-AI-DEMO-VERIFY-WIN",
+      "objective": "Genuine external-AI nested sci-fi network monitoring component library demo, code & security review, DEF-S23-002/003 fixes, full Go/WASM/Node/E2E/race regressions, strict-TLS DT 0.5.0-rc1 verification, Windows CI & Hazelnut Chrome PNG visual acceptance, and BookStack update",
+      "assignedAgent": "Carbon / Neon High",
+      "dependencies": ["S23-WS3-STUDIO-GUI"],
+      "status": "VERIFIED",
+      "relevantFiles": ["examples/stage23-nested-scifi-netmon/", "pkg/engine/workflow/catalogue.go", "internal/workflow/executor.go", "docs/stage23-orchestrator/"],
+      "lastVerifiedCommit": "final",
+      "testsRequired": ["External-AI nested library demo", "go test -race", "go vet Linux+Win", "116/116 Node", "20/20 E2E", "DT 0.5.0-rc1", "Windows CI", "Hazelnut PNG visual inspection"],
+      "actualTestOutcomes": "PASS (74/74 blind external-AI run + cascading child v1.0.0->v1.1.0 upgrade, DT 0.5.0-rc1 5/5 PASS, Hazelnut Win11 75/75 + 35/35 cascading rerun + 5/5 Chrome PNG visual pass, LEFTOVER_PROCESSES=0, DEF-S23-002/003 fixed)",
+      "nextAction": "Awaiting consolidated owner acceptance before merging stage23-visual-authoring into main"
+    }
+  ]
+}

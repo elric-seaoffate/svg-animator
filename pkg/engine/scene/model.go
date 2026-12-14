@@ -308,6 +308,8 @@ type Node struct {
 	Primitive     *geometry.PrimitiveSpec `json:"primitive,omitempty"`
 	ClipTargetID  string                  `json:"clipTargetId,omitempty"`
 	MaskTargetID  string                  `json:"maskTargetId,omitempty"`
+	MaskMode      string                  `json:"maskMode,omitempty"`      // "", "luminance", "alpha", "invert" (Stage 23)
+	TokenBindings map[string]string       `json:"tokenBindings,omitempty"` // Property -> "${theme.palette.accent}" (Stage 23)
 	Fill        string   `json:"fill,omitempty"`
 	FillColor   string   `json:"fillColor,omitempty"` // Legacy JS alias
 	FillOpacity float64  `json:"fillOpacity,omitempty"`
@@ -746,6 +748,7 @@ type LiteEffect struct {
 	TypeRepeat          *bool                `json:"typeRepeat,omitempty"`          // text-lite repeat complete typewriter sequence
 	Play                *bool                `json:"play,omitempty"`                // start or stop animation playback independent of playbackMode (default true)
 	PinToViewport       bool                 `json:"pinToViewport,omitempty"`       // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
+	TokenBindings       map[string]string    `json:"tokenBindings,omitempty"`       // Property -> "${theme.palette.accent}" (Stage 23)
 	Visible             *bool                `json:"visible,omitempty"`
 	Locked              bool                 `json:"locked"`
 }
@@ -792,6 +795,7 @@ type Snapshot struct {
 	Layers             []LayerEntry       `json:"layers,omitempty"`
 	Parameters         []WidgetParameter  `json:"parameters,omitempty"`
 	Presentation       PresentationConfig `json:"presentation,omitempty"`
+	Theme              *ThemeConfig       `json:"theme,omitempty"` // Stage 23 authoritative scene theme tokens
 }
 
 // PresentationCameraView defines a slide's non-destructive camera framing or target binding.

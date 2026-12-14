@@ -28,6 +28,24 @@ type BezierSegment struct {
 	Y    float64 `json:"y"`
 }
 
+// BezierAnchor defines an editable cubic Bézier anchor point with incoming/outgoing control handles (Stage 23).
+type BezierAnchor struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	InX    float64 `json:"inX"`
+	InY    float64 `json:"inY"`
+	OutX   float64 `json:"outX"`
+	OutY   float64 `json:"outY"`
+	Smooth bool    `json:"smooth,omitempty"`
+}
+
+// BooleanSourceSpec records non-destructive 2D Boolean composition provenance so composed shapes remain editable (Stage 23).
+type BooleanSourceSpec struct {
+	Op      string `json:"op"`                // "union", "difference", "intersection", "exclusion"
+	NodeAID string `json:"nodeAId,omitempty"` // Source node A ID
+	NodeBID string `json:"nodeBId,omitempty"` // Source node B ID
+}
+
 // PrimitiveSpec defines a parametric 2D geometric shape evaluated authoritatively in Go.
 // Every PrimitiveSpec compiles into deterministic SVG ShapeElement[] centered around (0, 0).
 type PrimitiveSpec struct {
@@ -63,10 +81,12 @@ type PrimitiveSpec struct {
 	StartX     float64         `json:"startX,omitempty"`
 	StartY     float64         `json:"startY,omitempty"`
 	Segments   []BezierSegment `json:"segments,omitempty"`
+	Anchors    []BezierAnchor  `json:"anchors,omitempty"`
 
-	// Arbitrary validated SVG path
-	PathD    string `json:"pathD,omitempty"`
-	FillRule string `json:"fillRule,omitempty"` // "nonzero" or "evenodd"
+	// Arbitrary validated SVG path & non-destructive Boolean provenance
+	PathD         string             `json:"pathD,omitempty"`
+	FillRule      string             `json:"fillRule,omitempty"` // "nonzero" or "evenodd"
+	BooleanSource *BooleanSourceSpec `json:"booleanSource,omitempty"`
 
 	// Explicit 2D projected representation of 3D-inspired polyhedra (not a true 3D engine)
 	ProjectionKind string  `json:"projectionKind,omitempty"` // "dodecahedron-2d","icosahedron-2d","cube-isometric-2d","octahedron-2d"
@@ -97,6 +117,9 @@ func ValidatePrimitiveSpec(spec PrimitiveSpec) error {
 	}
 	if len(spec.Segments) > MaxPrimitivePoints {
 		return fmt.Errorf("bezier segments count %d exceeds limit %d", len(spec.Segments), MaxPrimitivePoints)
+	}
+	if len(spec.Anchors) > MaxPrimitivePoints {
+		return fmt.Errorf("bezier anchors count %d exceeds limit %d", len(spec.Anchors), MaxPrimitivePoints)
 	}
 
 	switch kind {
@@ -143,8 +166,11 @@ func ValidatePrimitiveSpec(spec PrimitiveSpec) error {
 		}
 		return nil
 	case "bezier":
+		if len(spec.Anchors) >= 2 {
+			return ValidateBezierAnchors(spec.Anchors)
+		}
 		if len(spec.Segments) == 0 {
-			return errors.New("bezier requires at least 1 segment")
+			return errors.New("bezier requires at least 1 segment or >= 2 editable anchors")
 		}
 		for i, seg := range spec.Segments {
 			st := strings.ToUpper(strings.TrimSpace(seg.Type))
@@ -465,22 +491,28 @@ func DescribePrimitive(spec PrimitiveSpec, width, height float64, rawText, rawSu
 		}}
 
 	case "bezier":
-		var b strings.Builder
-		b.WriteString(fmt.Sprintf("M %s %s", formatCoord(spec.StartX), formatCoord(spec.StartY)))
-		for _, seg := range spec.Segments {
-			switch strings.ToUpper(strings.TrimSpace(seg.Type)) {
-			case "Q":
-				b.WriteString(fmt.Sprintf(" Q %s %s %s %s", formatCoord(seg.CX1), formatCoord(seg.CY1), formatCoord(seg.X), formatCoord(seg.Y)))
-			case "C":
-				b.WriteString(fmt.Sprintf(" C %s %s %s %s %s %s", formatCoord(seg.CX1), formatCoord(seg.CY1), formatCoord(seg.CX2), formatCoord(seg.CY2), formatCoord(seg.X), formatCoord(seg.Y)))
-			default:
-				b.WriteString(fmt.Sprintf(" L %s %s", formatCoord(seg.X), formatCoord(seg.Y)))
+		var dStr string
+		if len(spec.Anchors) >= 2 {
+			dStr = CompileBezierAnchorsPathD(spec.Anchors, spec.Closed)
+		} else {
+			var b strings.Builder
+			b.WriteString(fmt.Sprintf("M %s %s", formatCoord(spec.StartX), formatCoord(spec.StartY)))
+			for _, seg := range spec.Segments {
+				switch strings.ToUpper(strings.TrimSpace(seg.Type)) {
+				case "Q":
+					b.WriteString(fmt.Sprintf(" Q %s %s %s %s", formatCoord(seg.CX1), formatCoord(seg.CY1), formatCoord(seg.X), formatCoord(seg.Y)))
+				case "C":
+					b.WriteString(fmt.Sprintf(" C %s %s %s %s %s %s", formatCoord(seg.CX1), formatCoord(seg.CY1), formatCoord(seg.CX2), formatCoord(seg.CY2), formatCoord(seg.X), formatCoord(seg.Y)))
+				default:
+					b.WriteString(fmt.Sprintf(" L %s %s", formatCoord(seg.X), formatCoord(seg.Y)))
+				}
 			}
+			if spec.Closed {
+				b.WriteString(" Z")
+			}
+			dStr = b.String()
 		}
-		if spec.Closed {
-			b.WriteString(" Z")
-		}
-		attrs := map[string]string{"d": b.String()}
+		attrs := map[string]string{"d": dStr}
 		if !spec.Closed {
 			attrs["fill"] = "none"
 		}

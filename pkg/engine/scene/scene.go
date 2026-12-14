@@ -63,6 +63,8 @@ type Scene struct {
 	presentation             PresentationConfig
 	presentationSlideCounter int64
 
+	theme *ThemeConfig
+
 	selection SelectionState
 	history   *HistoryManager
 }
@@ -1002,6 +1004,7 @@ func (s *Scene) setFromSnapshotLocked(snap Snapshot) {
 	}
 
 	s.presentation = DeepCopyPresentation(snap.Presentation)
+	s.theme = DeepCopyTheme(snap.Theme)
 	s.presentationSlideCounter = 0
 	for _, sl := range s.presentation.Slides {
 		if strings.HasPrefix(sl.ID, "slide-") {
@@ -1095,6 +1098,7 @@ func (s *Scene) Reset() {
 	s.layers = make([]LayerEntry, 0)
 	s.parameters = nil
 	s.presentation = DefaultPresentationConfig()
+	s.theme = nil
 	s.presentationSlideCounter = 0
 	s.selection = SelectionState{Type: SelectionNone, ID: ""}
 
@@ -1425,6 +1429,7 @@ func (s *Scene) getSnapshotLocked() Snapshot {
 		Layers:             layers,
 		Parameters:         params,
 		Presentation:       DeepCopyPresentation(s.presentation),
+		Theme:              DeepCopyTheme(s.theme),
 	}
 }
 

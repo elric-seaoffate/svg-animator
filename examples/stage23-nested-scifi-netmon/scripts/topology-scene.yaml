@@ -1,0 +1,221 @@
+schemaVersion: "1.0.0"
+id: topology-scene-script
+name: Full 1280x720 Sci-Fi Network Monitor Topology
+version: "1.0.0"
+tasks:
+  - id: topo-canvas
+    name: Configure 1280x720 Topology Canvas
+    skill: canvas.configure
+    params:
+      width: 1280
+      height: 720
+      bgColor: "${theme.palette.bg}"
+      duration: 8
+  - id: topo-header
+    name: Add Topology HUD Header
+    skill: lite.create
+    dependsOn: [topo-canvas]
+    params:
+      kind: text-lite
+      name: topo-header
+      x: 50
+      y: 6
+      width: 640
+      height: 36
+      text: "SCI-FI TELEMETRY TOPOLOGY"
+      fontSize: 22
+      color: "${theme.palette.text}"
+  - id: topo-inst-core
+    name: Place CORE-RTR-01 Card
+    skill: component.instantiate
+    dependsOn: [topo-header]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: topo-core-01
+      x: 24
+      y: 30
+      standalone: false
+      overrides:
+        nodeCode: "CORE-RTR-01"
+        cpuLoad: 34
+        accentColor: "#22d3ee"
+  - id: topo-resize-core
+    name: Resize CORE-RTR-01 Card
+    skill: component.resize
+    dependsOn: [topo-inst-core]
+    params:
+      instance: topo-core-01
+      width: 380
+      height: 180
+  - id: topo-anim-core
+    name: Set CORE-RTR-01 Nominal State
+    skill: component.set_anim_state
+    dependsOn: [topo-resize-core]
+    params:
+      instance: topo-core-01
+      state: nominal
+  - id: topo-inst-edge
+    name: Place EDGE-FW-02 Card
+    skill: component.instantiate
+    dependsOn: [topo-anim-core]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: topo-edge-02
+      x: 74
+      y: 30
+      standalone: false
+      overrides:
+        nodeCode: "EDGE-FW-02"
+        cpuLoad: 72
+        accentColor: "#f59e0b"
+  - id: topo-resize-edge
+    name: Resize EDGE-FW-02 Card
+    skill: component.resize
+    dependsOn: [topo-inst-edge]
+    params:
+      instance: topo-edge-02
+      width: 480
+      height: 200
+  - id: topo-anim-edge
+    name: Set EDGE-FW-02 Nominal State
+    skill: component.set_anim_state
+    dependsOn: [topo-resize-edge]
+    params:
+      instance: topo-edge-02
+      state: nominal
+  - id: topo-inst-db
+    name: Place DB-CLUSTER-03 Card
+    skill: component.instantiate
+    dependsOn: [topo-anim-edge]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: topo-db-03
+      x: 26
+      y: 74
+      standalone: false
+      overrides:
+        nodeCode: "DB-CLUSTER-03"
+        cpuLoad: 95
+        accentColor: "#ef4444"
+  - id: topo-resize-db
+    name: Resize DB-CLUSTER-03 Card
+    skill: component.resize
+    dependsOn: [topo-inst-db]
+    params:
+      instance: topo-db-03
+      width: 520
+      height: 210
+  - id: topo-anim-db
+    name: Set DB-CLUSTER-03 Critical State
+    skill: component.set_anim_state
+    dependsOn: [topo-resize-db]
+    params:
+      instance: topo-db-03
+      state: critical
+  - id: topo-inst-gw
+    name: Place UPLINK-GW-04 Card
+    skill: component.instantiate
+    dependsOn: [topo-anim-db]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: topo-gw-04
+      x: 76
+      y: 74
+      standalone: false
+      overrides:
+        nodeCode: "UPLINK-GW-04"
+        cpuLoad: 21
+        accentColor: "#10b981"
+  - id: topo-resize-gw
+    name: Resize UPLINK-GW-04 Card
+    skill: component.resize
+    dependsOn: [topo-inst-gw]
+    params:
+      instance: topo-gw-04
+      width: 420
+      height: 190
+  - id: topo-anim-gw
+    name: Set UPLINK-GW-04 Nominal State
+    skill: component.set_anim_state
+    dependsOn: [topo-resize-gw]
+    params:
+      instance: topo-gw-04
+      state: nominal
+  - id: flow-core-edge
+    name: Animated Flow CORE to EDGE
+    skill: flow.create
+    dependsOn: [topo-anim-gw]
+    params:
+      name: flow-core-edge
+      startX: 39
+      startY: 30
+      endX: 55
+      endY: 30
+      color: "${theme.palette.accent}"
+      speed: 2.0
+      lineWidth: 3
+  - id: flow-core-db
+    name: Animated Flow CORE to DB
+    skill: flow.create
+    dependsOn: [flow-core-edge]
+    params:
+      name: flow-core-db
+      startX: 24
+      startY: 44
+      endX: 26
+      endY: 58
+      color: "${theme.palette.critical}"
+      speed: 1.2
+      lineWidth: 3
+  - id: flow-edge-gw
+    name: Animated Flow EDGE to GW
+    skill: flow.create
+    dependsOn: [flow-core-db]
+    params:
+      name: flow-edge-gw
+      startX: 74
+      startY: 45
+      endX: 76
+      endY: 59
+      color: "${theme.palette.warning}"
+      speed: 1.8
+      lineWidth: 3
+  - id: flow-db-gw
+    name: Animated Flow DB to GW
+    skill: flow.create
+    dependsOn: [flow-edge-gw]
+    params:
+      name: flow-db-gw
+      startX: 47
+      startY: 74
+      endX: 59
+      endY: 74
+      color: "#10b981"
+      speed: 2.4
+      lineWidth: 3
+  - id: export-topo-sva
+    name: Save Topology SVA Project
+    skill: project.save_sva
+    dependsOn: [flow-db-gw]
+    outputPath: scifi-netmon-topology.sva
+    params:
+      projectName: "Stage 23 Nested Sci-Fi Network Monitor"
+  - id: export-topo-svg
+    name: Export Topology DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [export-topo-sva]
+    outputPath: scifi-netmon-topology.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true
+  - id: export-topo-dtpack
+    name: Export Topology DTPack Archive
+    skill: export.dtpack
+    dependsOn: [export-topo-svg]
+    outputPath: s23-nested-scifi-netmon.dtpack
+    params:
+      sceneKey: s23-nested-scifi-netmon
+      sceneTitle: "Stage 23 Nested Sci-Fi Network Monitor"
+      svgFilename: scifi-netmon-topology.svg

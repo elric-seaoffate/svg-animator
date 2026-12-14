@@ -1,0 +1,51 @@
+schemaVersion: "1.0.0"
+id: rack-edge-02-script
+name: Placed Rack Card rack-edge-02
+version: "1.0.0"
+tasks:
+  - id: canvas-rack-edge-02
+    name: Configure rack-edge-02 Canvas
+    skill: canvas.configure
+    params:
+      width: 480
+      height: 200
+      bgColor: "${theme.palette.bg}"
+  - id: inst-rack-edge-02
+    name: Instantiate rack-edge-02
+    skill: component.instantiate
+    dependsOn: [canvas-rack-edge-02]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: rack-edge-02
+      x: 50
+      y: 50
+      standalone: false
+      overrides:
+        nodeCode: "EDGE-FW-02"
+        cpuLoad: 72
+        accentColor: "#f59e0b"
+  - id: resize-rack-edge-02
+    name: Resize rack-edge-02 to 480x200
+    skill: component.resize
+    dependsOn: [inst-rack-edge-02]
+    params:
+      instance: rack-edge-02
+      width: 480
+      height: 200
+  - id: anim-rack-edge-02
+    name: Set rack-edge-02 Animation State to nominal
+    skill: component.set_anim_state
+    dependsOn: [resize-rack-edge-02]
+    params:
+      instance: rack-edge-02
+      state: "nominal"
+  - id: export-rack-edge-02
+    name: Export rack-edge-02 DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [anim-rack-edge-02]
+    outputPath: rack-edge-02.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true
