@@ -1,15 +1,13 @@
-# Stage 25 — Recovery & Handoff Guide
+# Stage 25 — Recovery & Release-Publication Handoff
 
-## Verified Git State
-- **Production / Stable `main`:** `2d90d5b` (Stage 24 merged via `--no-ff`, Windows CI Run `49315520096` `success`).
-- **Active Stage 25 Integration Branch:** `stage25-release-readiness` (synchronised across `origin`, `gitea`, `github` over strict TLS).
-- **Kiwiberry Production (`192.168.100.40:8088`):** Untouched.
-- **v1.3.0 Baseline (`release/v1.3.0/`):** Preserved untouched (8/8 `SHA256SUMS.txt` OK).
-- **v1.4.0-rc1 Package (`release/v1.4.0-rc1/`):** Local RC1 directory ignored by Git (matching `release/v1.3.0/`), 13/13 `SHA256SUMS.txt` verified.
+## Verified Final State on `main`
+- **Stage 25 `--no-ff` Merge Commit:** `db91d11` (`stage25-release-readiness` `2ad9d81` merged into `2d90d5b`).
+- **`v1.4.0-rc2` Exact Build Commit:** `c1ff1d8` (embedded in all `v1.4.0-rc2` Windows & Linux binaries; verified via CI Runs `49328243412` and `49328301371` — both `success`).
+- **Remotes Synchronised (Strict TLS):** `origin`, `gitea`, `github` all synchronised on `main`.
+- **Preserved Environments & Artifacts:** Kiwiberry production (`192.168.100.40:8088`), Digital Twin production/remotes, and `release/v1.3.0/` (`8/8` OK) remain completely untouched.
+- **Human-Viewable Review Bundle:** `demo/stage25-scifi-netmon-review/` (open `review-gallery.html` or `web/index.html` via `python3 -m http.server 8090`).
 
-## Next Authorised Action (Requires Explicit Owner Approval)
-1. Owner reviews the Stage 25 consolidated acceptance report and optional interactive Windows installer wizard visuals.
-2. Upon explicit owner approval:
-   - Merge `stage25-release-readiness` into `main` via `--no-ff`.
-   - Re-verify post-merge Go, WASM, Node, DT, and Windows GitHub Actions CI.
-   - Tag `v1.4.0` (only when explicitly authorised by owner).
+## Remaining Owner Actions Before Final `v1.4.0` Tag Publication
+1. Optionally inspect `demo/stage25-scifi-netmon-review/review-gallery.html` and live interactive website `demo/stage25-scifi-netmon-review/web/index.html`.
+2. Optionally perform an interactive Windows desktop logon check of Windows Credential Manager CRUD on Hazelnut (marked unverified in non-interactive SSH; plaintext fallback confirmed disabled).
+3. Explicitly authorise publishing final `v1.4.0` tag and release assets.

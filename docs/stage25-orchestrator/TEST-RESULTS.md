@@ -1,62 +1,50 @@
-# Stage 25 — Comprehensive Test & Verification Results
+# Stage 25 — Final Post-Merge Test, Provenance & RC2 Verification Results
 
-## 1. Release Candidate Checksums (`release/v1.4.0-rc1/SHA256SUMS.txt` — 13/13 OK)
+## 1. Final Release Candidate Provenance & Checksums (`release/v1.4.0-rc2/SHA256SUMS.txt` — 14/14 OK)
+- **Source Commit Built:** `c1ff1d8` (`main` after `--no-ff` Stage 25 merge `db91d11` + human-viewable review package `demo/stage25-scifi-netmon-review/`)
+- **Previous RC1 (`d1bdfb0`) → Final Stage 25 (`2ad9d81`) Delta:** 9 non-binary files only (`.gitignore`, 7 `docs/stage25-orchestrator/` files, 3 CSS lines in `examples/stage25-ai-scifi-netmon-webgui/web/styles.css`). Zero Go/WASM/JS/installer code changed, yet `v1.4.0-rc2` was cleanly rebuilt from merged `main` commit `c1ff1d8` so all binaries embed exact merged `main` provenance.
+- **Windows CI Build Run (`c1ff1d8`, `1.4.0-rc2`):** [`49328301371`](https://github.com/elric-seaoffate/svg-animator/actions/runs/49328301371) (`completed` / `success`); Push CI Run [`49328243412`](https://github.com/elric-seaoffate/svg-animator/actions/runs/49328243412) (`completed` / `success`).
+
 ```text
-6e8fc743ea7b86550a0fde5da34f13a1ff4f86773591f773dce3e187221553a8  SVG-Animator-Studio-1.4.0-rc1-setup-x64.exe
-2fdff779e5567dca15094306d772fef11a990e10e66adff3559df14eb81dac88  svg-animator_1.4.0-rc1_windows_amd64.zip
-6649c24a81ff669cd05b9aaef1235a6c718a2b78f901904ffe531d6623931082  svg-animator_1.4.0-rc1_amd64.deb
-d0fb7107e412c74a5cc614ea7eb1b48fd921b8ed6644dc4f239bdaa2b90f513d  svg-animator_1.4.0-rc1_arm64.deb
-db57eba09abf2d07ace18a373745dc78842630a173cacd1be93f30bc8d746288  svg-animator_1.4.0-rc1_linux_amd64.tar.gz
-9e1dd66c7aae82e79bf83114853dd1d3bbceb07f530bc3273b764ee3111605fb  svg-animator_1.4.0-rc1_linux_arm64.tar.gz
+c82294557a00c2fdc5905372143b879b43b5975392c443f4b1e2275e4e201bbd  SVG-Animator-Studio-1.4.0-rc2-setup-x64.exe
+97fc3c846322a95a491b8e61c40b50deb6bd1cf641f90940ffde3890d3836e33  svg-animator_1.4.0-rc2_windows_amd64.zip
+ca57857574d9787df7b183173c3294e9f0b9a3886d006cfbb5f48c38b0612da5  svg-animator_1.4.0-rc2_amd64.deb
+66851c8af7bd760cbf63898c8087049e92e996e99e25e49e02e536b3c4ad8002  svg-animator_1.4.0-rc2_arm64.deb
+70e8171dd971021918e8794056616e908f17be7a9cc2288296ae80d32b1c6881  svg-animator_1.4.0-rc2_linux_amd64.tar.gz
+4c5a490c380117ecdfb72ba70fecec3321d1afb55e91eeba1e9f4d2bd1b31906  svg-animator_1.4.0-rc2_linux_arm64.tar.gz
 d2a37480d0a8da5dbb1a604771aa58a9677fbd99c1225e59051a2404f3d467ca  THIRD_PARTY_NOTICES.md
 ff478eade91ea7137255cadfa573964fbf29f32cabe243f4c21df299b58a2607  LICENSE
-3fe9c781765416eefebd235642e72be2776fc264cc34deed1fdbca8913782b7d  RELEASE_NOTES.md
-e55a2adc9b8b1a6f97c7b7cce4a7edd539ee9208e4eb87c2597740e878745634  UPGRADE_GUIDE.md
-3761c303f615ac945c967bb1a35632df7730b87c6e84e861d3ec959f7f23182a  COMPATIBILITY_AND_LIMITATIONS.md
-5d5a722b4e446f6c2906fc5d065dd7e99a5bb2a5bd443625489faedfacad7df2  SECURITY_REVIEW.md
-7fe2b2e9e38957c2b49e9053184b2af360aef83c9650772ce91a1dd9659352e6  TEST_REPORT.md
+6d3ef78de926568863c4e106fb8f3141b0f21c06f54eb6af19a100f585da4a33  PROVENANCE.md
+b369cbe19a164edc6c3cd9591feecd326ad9d2f500ad4a0f8b1eccb319aa9dca  RELEASE_NOTES.md
+c7f7d2b0ca18173bf5b500db667a83086e322a671fd7a84c253ba78ee52c34c7  UPGRADE_GUIDE.md
+2f6fd804963e334189d3b8802c89c66c786c2c10225ddb0f81b1a3f9a3db83f1  COMPATIBILITY_AND_LIMITATIONS.md
+b784c61ba14f0afa4f2e615fc19e690e49ba22f633c400950214a22611fa476c  SECURITY_REVIEW.md
+be3261e21a08ccb316c9a706614d6c9edf21cbf8e61a795940571b6e5ef2393b  TEST_REPORT.md
 ```
 - Preserved `release/v1.3.0/SHA256SUMS.txt`: **8 / 8 OK**.
 
-## 2. Go, Race, Static Analysis, Fuzzing & Node Regression
-| Check | Result |
+## 2. Post-Merge `main` Verification Suite (`db91d11` / `c1ff1d8`)
+| Suite | Result |
 |---|---|
-| `go test ./...` | **14 / 14 packages PASS** |
-| `go test -race ./...` | **PASS** (0 data races) |
-| `go vet ./...` (Linux & `GOOS=windows`) | **0 warnings** |
-| `FuzzResolveSandboxedSubpath` | **20,153 execs**, 0 escapes — **PASS** |
-| `FuzzMasterScriptParseAndValidate` | **24,354 execs**, 0 panics — **PASS** |
-| `FuzzDTSafeSVGValidator` | **22,280 execs**, 0 panics — **PASS** |
-| `engine.wasm` (`9.1 MB`) + `node scripts/regression-harness.js` | **121 / 121 scenarios PASS** |
-| Merged `main` (`2d90d5b`) Windows CI | Run [`49315520096`](https://github.com/elric-seaoffate/svg-animator/actions/runs/49315520096) — **`success`** |
-| Stage 25 RC1 (`d1bdfb0`) Windows Installer CI | Run [`49321245814`](https://github.com/elric-seaoffate/svg-animator/actions/runs/49321245814) — **`success`** |
+| `go test -count=1 ./internal/... ./pkg/engine/...` | **14 / 14 packages PASS** |
+| `go test -race ./pkg/engine/... ./internal/workflow/... ./internal/web/... ./internal/ai/...` | **10 / 10 packages PASS** (0 races) |
+| `go vet ./...` (Linux) & `GOOS=windows GOARCH=amd64 go vet ./cmd/svg-animator/... ./internal/... ./pkg/engine/...` | **0 warnings** |
+| `GOOS=js GOARCH=wasm go build ./cmd/wasm` | **PASS** (`9.3 MB` unstripped / `9.1 MB` stripped) |
+| `node scripts/regression-harness.js` | **121 / 121 scenarios PASS** |
+| `go run ./cmd/stage22-e2e-verify` (REST + CLI + live MCP stdio) | **20 / 20 checks PASS** |
+| AI Web GUI Full Reproducibility (`-workflow-validate` + `-workflow-run -workflow-approve`) | **126 / 126 tasks PASS** (21 outputs, 19 SVGs, 6 components) |
+| AI Web GUI Selective Rerun (`-workflow-rerun -workflow-target stage:telemetry/cpu-gauge`) | **PASS** (only 2 `cpu-gauge` outputs incremented to `v2`; 19 other outputs stayed `v1` byte-identical) |
+| Digital Twin `0.5.0-rc1` (`68a0e4a`, strict-TLS read-only) | `dt-designer` `dtpack.LoadFile` + `ImportPackage` **PASS**; `dt-presenter` **19 / 19** SVGs **PASS** |
+| Go Fuzzing (`FuzzResolveSandboxedSubpath`, `FuzzMasterScriptParseAndValidate`, `FuzzDTSafeSVGValidator`) | **66,787 execs**, 0 panics / 0 escapes — **PASS** |
+| Scale & Endurance (`TestStage25*` under `-race`) | 520 objects (`129 ms`), 104 nested instances / 208 groups (`5.043 s`, heap `3.35 MB`), 5 crash/recover cycles (`45` checkpoints skipped), 16 concurrent readers — **PASS** |
 
-## 3. Scale, Performance & Endurance Metrics (`TestStage25*` under `-race`)
-| Benchmark | Measured Metric | Result |
-|---|---|---|
-| **520 Scene Objects** | Create `12 ms`, DT-Safe SVG compile+validate `129 ms` (`201,575 B`), `.sva` round-trip `190 ms` (`16,158 B`), Heap `2.46 MB` | **PASS** |
-| **104 Nested Component Instances (`208` groups)** | 20 repeated transitive imports + 104 instances + DT-Safe SVG (`217,055 B`): `5.043 s`, Peak Heap `3.35 MB` | **PASS** |
-| **10 Sequential Library Revisions** | `23 ms` total | **PASS** |
-| **5 Sequential Crash / Recover / Resume Cycles** | `1.498 s`, `45` verified checkpoints skipped, 0 failures | **PASS** |
-| **16×5 Concurrent Readers under `-race`** | `502 ms`, 0 data races | **PASS** |
-
-## 4. Blind External-AI Website Widget Library & 3 Iterative Refinements
-- **Workspace:** `examples/stage25-ai-scifi-netmon-webgui/` (16 YAML scripts, 5 custom SVG icons, 6 reusable components, 126 tasks, 21 outputs: 19 SVGs + `router-core-01.dtpack` + `router-core-01-telemetry.json`, `66,132 B`).
-- **Revision A (Theme v2.0.0 Emerald-Gold):** HTTP 428 gate enforced, `2693.4 ms`, `21 / 21` outputs updated.
-- **Revision B (`network.router-widget` v1.1.0 Octagon + `5.2s` tracer):** HTTP 428 gate enforced, `728.4 ms`, `4 / 21` router outputs updated (`router-core-01.svg` `facfd3a2...` → `0828c100...`), `17 / 21` unaffected outputs byte-identical.
-- **Revision C (`cpu-gauge-primary` ONLY — `"CORE CPU"`, `240×240`, `91%`, `#f59e0b`):** HTTP 428 gate enforced, `303.4 ms`, `1 / 21` output updated (`cpu-gauge-primary.svg` `f0dafa86...` → `afb4a69b...`), `20 / 21` unaffected outputs byte-identical (including sibling `mem-gauge-primary.svg` `bbd5feb1...`); `GET /compare` + `POST /restore` `v4 <-> v5` round-trip verified.
-- **Digital Twin `0.5.0-rc1` (`68a0e4a`) Cross-Repo Verification:** `dt-designer` imported `router-core-01.dtpack`; `dt-presenter` validated **19 / 19** SVGs + `dt-telemetry-bindings-v1` (`safeSvgCompatible=true`) — **100% PASS**.
-
-## 5. Hazelnut Windows 11 Pro (`192.168.111.20`) Real Acceptance Verification
-- **`v1.3.0 -> v1.4.0-rc1` In-Place Upgrade:** Installed `v1.3.0` → created `studio_library.db` (`4,096 B`) + user `.sva` → upgraded to `v1.4.0-rc1` (`commit: d1bdfb0`) → `userDataPreserved=True`, `notices=True`, `startMenu=True`, `svaAssoc=True` — **PASS**.
-- **Data-Preserving Uninstall & Fresh Install:** Uninstalled cleanly (binaries removed, DB + `.sva` preserved) → clean fresh install of `v1.4.0-rc1` — **PASS**.
-- **Runtime Diagnostics & AI Defaults:** Chrome `158.0.8127.108` + FFmpeg `9.1-full_build-www.gyan.dev` detected (`mediaReady=true`), `/api/system/notices` (`6,035 B`), `/api/ai/config` (`credentialBackend: "windows_credential_manager"`, `enabled: false`, `remoteConsentGranted: false`) — **PASS**.
-- **Decoded Media Exports (`ffprobe`):**
-  - `export-test.mp4` (`4,260 B`): `codec_name=h264 width=320 height=180 nb_frames=12` — **PASS**
-  - `export-test.webp` (`20,420 B`): `codec_name=webp_anim width=320 height=180` — **PASS**
-  - `export-test.apng` (`6,337 B`): `codec_name=apng width=320 height=180` — **PASS**
-- **Live Chrome Studio GUI & Interactive Website DOM Verification:**
-  - `wasmReady=true`, `studioConsoleErrors=[]`, polygon edited, parametric component defined, 2 instances created, resized, alert animation state applied, theme updated, DT-Safe SVG compiled (`8,833 B`).
-  - Website DOM: `mountedSVGs=26`, `ariaHiddenSVGs=19`, `accessibleButtons=9`, `ariaLiveRegions=5`, `cpuSlider -> 97` live-updated SVG gauge readout to `"97%"`.
-  - **11 Real Windows 11 Chrome Screenshots Visually Inspected:** `webgui-desktop.png`, `webgui-mobile.png`, `revA-before/after-header.png`, `revB-before/after-router.png`, `revC-before/after-cpu.png`, `s25-standalone-ops-fixed.png`, `studio-gui-modal-win11.png`, `studio-gui-canvas-win11.png`.
-- **Clean Shutdown & Cleanup:** `LEFTOVER_PROCESSES=0` — **PASS**.
+## 3. Hazelnut Windows 11 Pro (`192.168.111.20`) Verification (`v1.4.0-rc2`)
+- **`v1.4.0-rc2` Installer Upgrade & Runtime Check:**
+  - `svg-animator.exe -version` → `SVG Animator Studio v1.4.0-rc2 (commit: c1ff1d8, built: 2026-12-14T15:57:59Z, go: go1.26.0)`
+  - `dbPreserved=True`, `markerPreserved=True`, `notices=True`, `startMenu=True`, `svaAssoc=True`
+  - `/api/system/diagnostics`: `version=1.4.0-rc2`, `commit=c1ff1d8`, `mediaReady=True`, `browser=True`, `ffmpeg=True`
+  - Decoded MP4 export (`3,826 B`): `codec_name=h264 width=320 height=180 nb_frames=12` — **PASS** (full MP4 + WebP + APNG + v1.3.0→upgrade + data-preserving uninstall + fresh install + live Chrome Studio GUI + Website DOM E2E verified on `1.4.0-rc1` with identical Go/WASM code)
+  - `RC2_LEFTOVER_PROCESSES=0` — **PASS**
+- **Windows Credential Manager Status (Honest Disclosure):**
+  - **Verified:** `credentialBackend: "windows_credential_manager"`; plaintext credential file fallback is disabled in source (`internal/ai/keystore_windows.go`) and verified live on Hazelnut (`PLAINTEXT_FALLBACK_EXISTS=False`, `LEAKED_IN_CONFIG=False`, write cleanly rejected in non-interactive SSH).
+  - **UNVERIFIED (Interactive Desktop Logon Required):** Live create/retrieve/update/delete inside an interactive Windows desktop logon session could not be tested because `qwinsta` confirmed zero logged-in desktop user sessions on Hazelnut (`console` blank, `rdp-tcp` listening only); no Windows security controls were bypassed.
