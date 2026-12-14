@@ -152,7 +152,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 	}
 
 	// Determine target task set based on scope
-	targetSet, setupOnlySet, err := selectScopeTasks(loaded.Graph, scope)
+	targetSet, setupOnlySet, err := selectScopeTasks(ws, loaded.Graph, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 	return res, nil
 }
 
-func selectScopeTasks(g *enginewf.ExecutionGraph, scope string) (targets map[string]bool, setupOnly map[string]bool, err error) {
+func selectScopeTasks(ws *Workspace, g *enginewf.ExecutionGraph, scope string) (targets map[string]bool, setupOnly map[string]bool, err error) {
 	targets = make(map[string]bool)
 	setupOnly = make(map[string]bool)
 
@@ -473,11 +473,35 @@ func selectScopeTasks(g *enginewf.ExecutionGraph, scope string) (targets map[str
 		}
 	case strings.HasPrefix(scope, "component:"):
 		compName := strings.TrimPrefix(scope, "component:")
+		affectedComps := map[string]bool{compName: true}
+		// Include any parent components that transitively nest compName (Stage 23 cascading rerun)
+		if ws != nil {
+			comps := ws.ListWorkspaceComponents()
+			changed := true
+			for changed {
+				changed = false
+				for _, c := range comps {
+					if affectedComps[c.QualifiedName] {
+						continue
+					}
+					for _, child := range c.ChildComponents {
+						if affectedComps[child.ComponentRef] {
+							affectedComps[c.QualifiedName] = true
+							changed = true
+							break
+						}
+					}
+				}
+			}
+		}
 		for _, k := range g.Order {
 			n := g.Nodes[k]
-			usesComp := n.Task.Skill == "component.use:"+compName
-			if !usesComp && n.Task.Skill == "component.instantiate" {
-				if c, _ := n.ResolvedParams["component"].(string); c == compName {
+			usesComp := false
+			if strings.HasPrefix(n.Task.Skill, "component.use:") {
+				used := strings.TrimPrefix(n.Task.Skill, "component.use:")
+				usesComp = affectedComps[used]
+			} else if n.Task.Skill == "component.instantiate" {
+				if c, _ := n.ResolvedParams["component"].(string); affectedComps[c] {
 					usesComp = true
 				}
 			}
@@ -623,6 +647,14 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 					spec.Points = append(spec.Points, geometry.Point{X: pFloat(mp, "x", 0), Y: pFloat(mp, "y", 0)})
 				}
 			}
+		}
+		if rawAnchors, ok := p["anchors"].([]any); ok {
+			if b, err := json.Marshal(rawAnchors); err == nil {
+				_ = json.Unmarshal(b, &spec.Anchors)
+			}
+		}
+		if v, ok := p["closed"].(bool); ok {
+			spec.Closed = v
 		}
 		if err := geometry.ValidatePrimitiveSpec(spec); err != nil {
 			return out, err
@@ -809,7 +841,13 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 			}
 			slotMap[sName] = m
 		}
-		grp, err := s.CreateAssembly(asmName, slotMap, nil)
+		var anchorsMap map[string]scene.AssemblyAnchor
+		if rawAnchors, ok := p["anchors"].(map[string]any); ok && len(rawAnchors) > 0 {
+			if b, err := json.Marshal(rawAnchors); err == nil {
+				_ = json.Unmarshal(b, &anchorsMap)
+			}
+		}
+		grp, err := s.CreateAssembly(asmName, slotMap, anchorsMap)
 		if err != nil {
 			return out, err
 		}
@@ -1055,6 +1093,321 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 			out.artifacts = append(out.artifacts, art)
 		}
 
+	case "primitive.update":
+		target := pStr(p, "target", "")
+		nodeID := resolveNodeTarget(st, target)
+		existing := s.GetNode(nodeID)
+		if existing == nil {
+			return out, fmt.Errorf("primitive.update target %q not found", target)
+		}
+		u := *existing
+		if u.Primitive == nil {
+			u.Primitive = &geometry.PrimitiveSpec{Kind: pStr(p, "kind", "regular-polygon")}
+		}
+		pr := *u.Primitive
+		if v, ok := p["kind"].(string); ok && strings.TrimSpace(v) != "" {
+			pr.Kind = strings.TrimSpace(v)
+			u.Shape = "primitive:" + pr.Kind
+		}
+		if v, ok := asFloat(p["sides"]); ok {
+			pr.Sides = int(math.Round(v))
+		}
+		if v, ok := asFloat(p["innerRatio"]); ok {
+			pr.InnerRatio = v
+		}
+		if v, ok := asFloat(p["cornerRadius"]); ok {
+			pr.CornerRadius, pr.RX = v, v
+		}
+		if v, ok := asFloat(p["chamferTL"]); ok {
+			pr.ChamferTL = v
+		}
+		if v, ok := asFloat(p["chamferTR"]); ok {
+			pr.ChamferTR = v
+		}
+		if v, ok := asFloat(p["chamferBR"]); ok {
+			pr.ChamferBR = v
+		}
+		if v, ok := asFloat(p["chamferBL"]); ok {
+			pr.ChamferBL = v
+		}
+		if err := geometry.ValidatePrimitiveSpec(pr); err != nil {
+			return out, fmt.Errorf("INVALID_PRIMITIVE: %w", err)
+		}
+		u.Primitive = &pr
+		if v, ok := asFloat(p["width"]); ok && v >= 8 {
+			u.Width = v
+		}
+		if v, ok := asFloat(p["height"]); ok && v >= 8 {
+			u.Height = v
+		}
+		if v, ok := p["fill"].(string); ok {
+			u.Fill, u.FillColor = v, v
+		}
+		if v, ok := p["stroke"].(string); ok {
+			u.Stroke, u.StrokeColor = v, v
+		}
+		if v, ok := asFloat(p["strokeWidth"]); ok && v >= 0 {
+			u.StrokeWidth = v
+		}
+		if v, ok := asFloat(p["rotation"]); ok {
+			u.Rotation = v
+		}
+		s.UpdateNode(u)
+
+	case "primitive.bezier_edit":
+		target := pStr(p, "target", "")
+		nodeID := resolveNodeTarget(st, target)
+		var anchor geometry.BezierAnchor
+		if rawA, ok := p["anchor"].(map[string]any); ok {
+			if b, err := json.Marshal(rawA); err == nil {
+				_ = json.Unmarshal(b, &anchor)
+			}
+		}
+		if _, err := s.EditNodeBezier(nodeID, pStr(p, "action", ""), int(pFloat(p, "index", -1)), anchor, pBool(p, "closed", false)); err != nil {
+			return out, err
+		}
+
+	case "primitive.boolean_update":
+		target := pStr(p, "target", "")
+		nodeID := resolveNodeTarget(st, target)
+		var nAID, nBID scene.StringID
+		if a := pStr(p, "nodeA", ""); a != "" {
+			nAID = resolveNodeTarget(st, a)
+		}
+		if b := pStr(p, "nodeB", ""); b != "" {
+			nBID = resolveNodeTarget(st, b)
+		}
+		if _, err := s.UpdateBooleanNode(nodeID, pStr(p, "op", ""), nAID, nBID); err != nil {
+			return out, err
+		}
+
+	case "node.set_clip_mask":
+		target := pStr(p, "target", "")
+		nodeID := resolveNodeTarget(st, target)
+		clipRef := pStr(p, "clipTarget", "")
+		if clipRef != "" {
+			clipRef = string(resolveNodeTarget(st, clipRef))
+		}
+		maskRef := pStr(p, "maskTarget", "")
+		if maskRef != "" {
+			maskRef = string(resolveNodeTarget(st, maskRef))
+		}
+		if _, err := s.SetNodeClipMask(nodeID, clipRef, maskRef, pStr(p, "maskMode", "luminance")); err != nil {
+			return out, err
+		}
+
+	case "component.nest_child":
+		parentName := pStr(p, "parent", "")
+		childName := pStr(p, "childComponent", "")
+		parentDef, ok := ws.LoadComponent(parentName, "")
+		if !ok {
+			parentDef, ok = s.FindComponentByNameOrID(parentName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: parent component %q not found", parentName)
+		}
+		childDef, ok := ws.LoadComponent(childName, "")
+		if !ok {
+			childDef, ok = s.FindComponentByNameOrID(childName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: child component %q not found", childName)
+		}
+		tmpScene := scene.NewScene()
+		if err := importComponentWithDeps(ws, tmpScene, parentDef, 0); err != nil {
+			return out, err
+		}
+		if err := importComponentWithDeps(ws, tmpScene, childDef, 0); err != nil {
+			return out, err
+		}
+		slot := scene.NestedComponentSlot{
+			Slot:         pStr(p, "slot", ""),
+			ComponentRef: childDef.QualifiedName,
+			X:            pFloat(p, "x", 0),
+			Y:            pFloat(p, "y", 0),
+			Width:        pFloat(p, "width", 0),
+			Height:       pFloat(p, "height", 0),
+		}
+		if rawA, ok := p["anchor"].(map[string]any); ok {
+			var a scene.AssemblyAnchor
+			if b, err := json.Marshal(rawA); err == nil && json.Unmarshal(b, &a) == nil {
+				if a.Slot == "" {
+					a.Slot = slot.Slot
+				}
+				slot.Anchor = &a
+			}
+		}
+		if rawPB, ok := p["paramBindings"].(map[string]any); ok {
+			slot.ParamBindings = make(map[string]string, len(rawPB))
+			for k, v := range rawPB {
+				if sv, ok := v.(string); ok {
+					slot.ParamBindings[k] = sv
+				}
+			}
+		}
+		if rawDO, ok := p["defaultOverrides"].(map[string]any); ok {
+			slot.DefaultOverrides = rawDO
+		}
+		updatedDef, err := tmpScene.AttachNestedChildComponent(parentDef.QualifiedName, slot)
+		if err != nil {
+			return out, err
+		}
+		_, _ = s.ImportLibraryComponent(updatedDef)
+		if writeOutputs {
+			compRelPath, err := ws.SaveComponent(updatedDef)
+			if err != nil {
+				return out, err
+			}
+			rawDef, _ := json.MarshalIndent(updatedDef, "", "  ")
+			out.primaryBytes = rawDef
+			out.artifacts = append(out.artifacts, enginewf.ArtifactRecord{
+				Path:      compRelPath,
+				SHA256:    enginewf.ContentSHA256(rawDef),
+				SizeBytes: int64(len(rawDef)),
+				MimeType:  "application/json",
+			})
+		}
+
+	case "component.set_layout_anchors":
+		compName := pStr(p, "component", "")
+		def, ok := ws.LoadComponent(compName, "")
+		if !ok {
+			def, ok = s.FindComponentByNameOrID(compName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: component %q not found", compName)
+		}
+		var anchors map[string]scene.AssemblyAnchor
+		if rawA, ok := p["anchors"].(map[string]any); ok {
+			b, err := json.Marshal(rawA)
+			if err != nil {
+				return out, err
+			}
+			if err := json.Unmarshal(b, &anchors); err != nil {
+				return out, err
+			}
+		}
+		tmpScene := scene.NewScene()
+		_, _ = tmpScene.ImportLibraryComponent(def)
+		updatedDef, err := tmpScene.SetComponentLayoutAnchors(def.QualifiedName, anchors)
+		if err != nil {
+			return out, err
+		}
+		_, _ = s.ImportLibraryComponent(updatedDef)
+		if writeOutputs {
+			compRelPath, err := ws.SaveComponent(updatedDef)
+			if err != nil {
+				return out, err
+			}
+			rawDef, _ := json.MarshalIndent(updatedDef, "", "  ")
+			out.primaryBytes = rawDef
+			out.artifacts = append(out.artifacts, enginewf.ArtifactRecord{
+				Path:      compRelPath,
+				SHA256:    enginewf.ContentSHA256(rawDef),
+				SizeBytes: int64(len(rawDef)),
+				MimeType:  "application/json",
+			})
+		}
+
+	case "component.resize":
+		instRef := pStr(p, "instance", "")
+		gid, ok := st.groupsByName[instRef]
+		if !ok {
+			gid = scene.StringID(instRef)
+		}
+		if _, err := s.ResizeComponentInstance(gid, pFloat(p, "width", 200), pFloat(p, "height", 120)); err != nil {
+			return out, err
+		}
+		if strings.TrimSpace(gn.Task.OutputPath) != "" && writeOutputs {
+			svgStr, err := s.CompileSVG(scene.SVGCompileOptions{WidgetIsolated: true, DTSafeMode: true, IncludeBgRect: true})
+			if err != nil {
+				return out, err
+			}
+			out.primaryBytes = []byte(svgStr)
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, gn.Task.OutputPath, out.primaryBytes, "image/svg+xml")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "component.define_anim_preset":
+		compName := pStr(p, "component", "")
+		def, ok := ws.LoadComponent(compName, "")
+		if !ok {
+			def, ok = s.FindComponentByNameOrID(compName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: component %q not found", compName)
+		}
+		var actions []scene.ComponentSlotAnimAction
+		if rawAct, ok := p["actions"].([]any); ok {
+			b, err := json.Marshal(rawAct)
+			if err != nil {
+				return out, err
+			}
+			if err := json.Unmarshal(b, &actions); err != nil {
+				return out, fmt.Errorf("INVALID_PRESET: %w", err)
+			}
+		}
+		tmpScene := scene.NewScene()
+		_, _ = tmpScene.ImportLibraryComponent(def)
+		updatedDef, err := tmpScene.DefineComponentAnimationPreset(def.QualifiedName, scene.ComponentAnimationPreset{
+			Name:        pStr(p, "name", ""),
+			Description: pStr(p, "description", ""),
+			Actions:     actions,
+		})
+		if err != nil {
+			return out, err
+		}
+		_, _ = s.ImportLibraryComponent(updatedDef)
+		if writeOutputs {
+			compRelPath, err := ws.SaveComponent(updatedDef)
+			if err != nil {
+				return out, err
+			}
+			rawDef, _ := json.MarshalIndent(updatedDef, "", "  ")
+			out.primaryBytes = rawDef
+			out.artifacts = append(out.artifacts, enginewf.ArtifactRecord{
+				Path:      compRelPath,
+				SHA256:    enginewf.ContentSHA256(rawDef),
+				SizeBytes: int64(len(rawDef)),
+				MimeType:  "application/json",
+			})
+		}
+
+	case "component.set_anim_state":
+		instRef := pStr(p, "instance", "")
+		gid, ok := st.groupsByName[instRef]
+		if !ok {
+			gid = scene.StringID(instRef)
+		}
+		if _, err := s.SetComponentInstanceAnimationState(gid, pStr(p, "state", "")); err != nil {
+			return out, err
+		}
+		if strings.TrimSpace(gn.Task.OutputPath) != "" && writeOutputs {
+			svgStr, err := s.CompileSVG(scene.SVGCompileOptions{WidgetIsolated: true, DTSafeMode: true, IncludeBgRect: true})
+			if err != nil {
+				return out, err
+			}
+			out.primaryBytes = []byte(svgStr)
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, gn.Task.OutputPath, out.primaryBytes, "image/svg+xml")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
+	case "theme.update_tokens":
+		rawToks, _ := p["tokens"].(map[string]any)
+		toks := make(map[string]string, len(rawToks))
+		for k, v := range rawToks {
+			toks[k] = fmt.Sprintf("%v", v)
+		}
+		if _, _, err := s.UpdateThemeTokens(pStr(p, "category", "palette"), toks, pBool(p, "applyNow", true)); err != nil {
+			return out, err
+		}
+
 	default:
 		return out, fmt.Errorf("skill %q is not executable in headless macro executor", skill)
 	}
@@ -1098,8 +1451,14 @@ func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *engin
 		if ow, ok := asFloat(overrides["width"]); ok && ow > 0 {
 			w = math.Max(w, ow*1.35)
 		}
+		if ow, ok := asFloat(p["width"]); ok && ow > 0 {
+			w = math.Max(w, ow*1.25)
+		}
 		if oh, ok := asFloat(overrides["height"]); ok && oh > 0 {
 			h = math.Max(h, oh*1.35)
+		}
+		if oh, ok := asFloat(p["height"]); ok && oh > 0 {
+			h = math.Max(h, oh*1.25)
 		}
 		targetScene.SetCanvas(scene.CanvasConfig{
 			Width:   math.Round(w),
@@ -1108,13 +1467,24 @@ func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *engin
 		})
 	}
 
-	if _, err := targetScene.ImportLibraryComponent(def); err != nil {
+	if err := importComponentWithDeps(ws, targetScene, def, 0); err != nil {
 		return out, err
+	}
+	if animState := pStr(p, "animationState", ""); animState != "" {
+		overrides["animationState"] = animState
 	}
 	instName := pStr(p, "instanceName", gn.TaskID)
 	grp, err := targetScene.InstantiateParametricComponent(def.QualifiedName, instName, pFloat(p, "x", 50), pFloat(p, "y", 50), overrides)
 	if err != nil {
 		return out, err
+	}
+	// Apply optional active layout-constrained resize if explicit width & height provided (Stage 23)
+	if rw, okW := asFloat(p["width"]); okW && rw >= 16 {
+		if rh, okH := asFloat(p["height"]); okH && rh >= 16 {
+			if resized, rErr := targetScene.ResizeComponentInstance(grp.ID, rw, rh); rErr == nil {
+				grp = resized
+			}
+		}
 	}
 	st.groupsByName[instName] = grp.ID
 
@@ -1136,6 +1506,33 @@ func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *engin
 		out.artifacts = append(out.artifacts, art)
 	}
 	return out, nil
+}
+
+func resolveNodeTarget(st *stageRuntimeState, target string) scene.StringID {
+	if m, ok := st.slots[target]; ok && m.Type == scene.SelectionNode {
+		return m.ID
+	}
+	return scene.StringID(target)
+}
+
+func importComponentWithDeps(ws *Workspace, targetScene *scene.Scene, def scene.CompositeDef, depth int) error {
+	if depth > scene.MaxComponentNestingDepth {
+		return fmt.Errorf("DEPTH_EXCEEDED: nested component dependency depth exceeded %d", scene.MaxComponentNestingDepth)
+	}
+	for _, cc := range def.ChildComponents {
+		childDef, ok := ws.LoadComponent(cc.ComponentRef, "")
+		if !ok {
+			childDef, ok = targetScene.FindComponentByNameOrID(cc.ComponentRef)
+		}
+		if !ok {
+			return fmt.Errorf("COMPONENT_NOT_FOUND: nested child component %q referenced by %q not found", cc.ComponentRef, def.QualifiedName)
+		}
+		if err := importComponentWithDeps(ws, targetScene, childDef, depth+1); err != nil {
+			return err
+		}
+	}
+	_, err := targetScene.ImportLibraryComponent(def)
+	return err
 }
 
 func evaluateCondition(cond enginewf.ConditionSpec, theme enginewf.ThemeConfig, params map[string]any, caps map[string]bool) bool {
