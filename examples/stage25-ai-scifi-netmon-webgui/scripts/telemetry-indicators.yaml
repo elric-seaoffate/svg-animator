@@ -1,0 +1,354 @@
+schemaVersion: "1.0.0"
+id: "telemetry-indicators"
+name: "Traffic, Alert Badges, Link Tracer & Status Beacon"
+version: "1.0.0"
+tasks:
+  - id: "traffic-canvas"
+    name: "Configure Traffic Indicator Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 360
+      height: 140
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "traffic-frame"
+    name: "Create Traffic Frame"
+    skill: "primitive.create"
+    dependsOn: ["traffic-canvas"]
+    params:
+      kind: "chamfered-panel"
+      name: "traffic-frame"
+      x: 50
+      y: 50
+      width: 344
+      height: 124
+      chamferTL: 14
+      chamferBR: 14
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "traffic-wave"
+    name: "Create Traffic Oscilloscope Waveform"
+    skill: "lite.create"
+    dependsOn: ["traffic-frame"]
+    params:
+      kind: "oscilloscope-lite"
+      name: "traffic-wave"
+      waveform: "ecg"
+      x: 50
+      y: 58
+      width: 300
+      height: 68
+      color: "${theme.palette.accent}"
+      strokeWidth: 2.5
+      speed: 2.0
+      play: true
+  - id: "traffic-title"
+    name: "Create Traffic Label"
+    skill: "lite.create"
+    dependsOn: ["traffic-wave"]
+    params:
+      kind: "text-lite"
+      name: "traffic-label"
+      x: 50
+      y: 20
+      width: 240
+      height: 22
+      text: "THROUGHPUT // 4.82 GBPS"
+      fontSize: 12
+      color: "${theme.palette.text}"
+      play: false
+  - id: "export-traffic-indicator"
+    name: "Export Traffic Indicator SVG"
+    skill: "export.svg"
+    dependsOn: ["traffic-title"]
+    outputPath: "traffic-indicator.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "traffic"
+
+  - id: "alert-warn-canvas"
+    name: "Configure Warning Alert Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["export-traffic-indicator"]
+    params:
+      width: 260
+      height: 76
+      bgColor: "${theme.palette.bg}"
+      duration: 3
+  - id: "alert-warn-frame"
+    name: "Create Warning Alert Frame"
+    skill: "primitive.create"
+    dependsOn: ["alert-warn-canvas"]
+    params:
+      kind: "chamfered-panel"
+      name: "warn-frame"
+      x: 50
+      y: 50
+      width: 244
+      height: 62
+      chamferTL: 12
+      chamferBR: 12
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.warning}"
+      strokeWidth: 2
+  - id: "alert-warn-icon"
+    name: "Place Warning Alert Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["alert-warn-frame"]
+    assetRefs: ["alert-icon"]
+    params:
+      assetId: "alert-icon"
+      name: "warn-icon"
+      x: 16
+      y: 50
+      width: 34
+      height: 34
+  - id: "alert-warn-text"
+    name: "Create Warning Alert Text"
+    skill: "lite.create"
+    dependsOn: ["alert-warn-icon"]
+    params:
+      kind: "text-lite"
+      name: "warn-text"
+      x: 56
+      y: 50
+      width: 150
+      height: 26
+      text: "WARN: LATENCY SPIKE"
+      fontSize: 12
+      color: "${theme.palette.warning}"
+      play: false
+  - id: "alert-warn-flash"
+    name: "Create Warning Pulse"
+    skill: "lite.create"
+    dependsOn: ["alert-warn-text"]
+    params:
+      kind: "pulse"
+      name: "warn-pulse"
+      x: 90
+      y: 50
+      radius: 6
+      color: "${theme.palette.warning}"
+      speed: 1.4
+      play: true
+  - id: "export-alert-warning"
+    name: "Export Warning Alert Badge SVG"
+    skill: "export.svg"
+    dependsOn: ["alert-warn-flash"]
+    outputPath: "alert-warning.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "alertwarn"
+
+  - id: "alert-crit-canvas"
+    name: "Configure Critical Alert Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["export-alert-warning"]
+    params:
+      width: 260
+      height: 76
+      bgColor: "${theme.palette.bg}"
+      duration: 2
+  - id: "alert-crit-frame"
+    name: "Create Critical Alert Frame"
+    skill: "primitive.create"
+    dependsOn: ["alert-crit-canvas"]
+    params:
+      kind: "chamfered-panel"
+      name: "crit-frame"
+      x: 50
+      y: 50
+      width: 244
+      height: 62
+      chamferTL: 12
+      chamferBR: 12
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.critical}"
+      strokeWidth: 2.5
+  - id: "alert-crit-tracer"
+    name: "Create Critical Alert Tracer"
+    skill: "lite.create"
+    dependsOn: ["alert-crit-frame"]
+    params:
+      kind: "perimeter-tracer"
+      name: "crit-tracer"
+      x: 50
+      y: 50
+      width: 238
+      height: 56
+      strokeWidth: 2
+      color: "${theme.palette.critical}"
+      speed: 1.0
+      play: true
+  - id: "alert-crit-icon"
+    name: "Place Critical Alert Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["alert-crit-tracer"]
+    assetRefs: ["alert-icon"]
+    params:
+      assetId: "alert-icon"
+      name: "crit-icon"
+      x: 16
+      y: 50
+      width: 34
+      height: 34
+  - id: "alert-crit-text"
+    name: "Create Critical Alert Text"
+    skill: "lite.create"
+    dependsOn: ["alert-crit-icon"]
+    params:
+      kind: "text-lite"
+      name: "crit-text"
+      x: 56
+      y: 50
+      width: 150
+      height: 26
+      text: "CRIT: PACKET LOSS"
+      fontSize: 12
+      color: "${theme.palette.critical}"
+      play: false
+  - id: "alert-crit-flash"
+    name: "Create Critical Flash"
+    skill: "lite.create"
+    dependsOn: ["alert-crit-text"]
+    params:
+      kind: "flash"
+      name: "crit-flash"
+      x: 90
+      y: 50
+      radius: 6
+      color: "${theme.palette.critical}"
+      speed: 0.7
+      play: true
+  - id: "export-alert-critical"
+    name: "Export Critical Alert Badge SVG"
+    skill: "export.svg"
+    dependsOn: ["alert-crit-flash"]
+    outputPath: "alert-critical.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "alertcrit"
+
+  - id: "link-canvas"
+    name: "Configure Link Tracer Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["export-alert-critical"]
+    params:
+      width: 420
+      height: 70
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "link-flow"
+    name: "Create Animated Link Flow"
+    skill: "lite.create"
+    dependsOn: ["link-canvas"]
+    params:
+      kind: "flow-lite"
+      name: "uplink-tracer"
+      x: 50
+      y: 50
+      width: 340
+      height: 24
+      strokeWidth: 3
+      color: "${theme.palette.accent}"
+      speed: 1.6
+      play: true
+  - id: "link-node-a"
+    name: "Create Source Endpoint"
+    skill: "primitive.create"
+    dependsOn: ["link-flow"]
+    params:
+      kind: "regular-polygon"
+      sides: 6
+      name: "link-src"
+      x: 9
+      y: 50
+      width: 28
+      height: 28
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "link-node-b"
+    name: "Create Destination Endpoint"
+    skill: "primitive.create"
+    dependsOn: ["link-node-a"]
+    params:
+      kind: "regular-polygon"
+      sides: 6
+      name: "link-dst"
+      x: 91
+      y: 50
+      width: 28
+      height: 28
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "export-link-tracer"
+    name: "Export Link Tracer SVG"
+    skill: "export.svg"
+    dependsOn: ["link-node-b"]
+    outputPath: "link-tracer.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "linktracer"
+
+  - id: "beacon-canvas"
+    name: "Configure Status Beacon Canvas"
+    skill: "canvas.configure"
+    dependsOn: ["export-link-tracer"]
+    params:
+      width: 120
+      height: 120
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "beacon-radar"
+    name: "Create Status Beacon Radar"
+    skill: "lite.create"
+    dependsOn: ["beacon-canvas"]
+    params:
+      kind: "radar-lite"
+      name: "beacon-radar"
+      x: 50
+      y: 50
+      radius: 44
+      color: "${theme.palette.accent}"
+      strokeWidth: 2
+      speed: 2.2
+      play: true
+  - id: "beacon-core"
+    name: "Create Status Beacon Core Pulse"
+    skill: "lite.create"
+    dependsOn: ["beacon-radar"]
+    params:
+      kind: "pulse"
+      name: "beacon-core"
+      x: 50
+      y: 50
+      radius: 12
+      color: "${theme.palette.accent}"
+      speed: 1.4
+      play: true
+  - id: "export-status-beacon"
+    name: "Export Status Beacon SVG"
+    skill: "export.svg"
+    dependsOn: ["beacon-core"]
+    outputPath: "status-beacon.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+      instancePrefix: "beacon"

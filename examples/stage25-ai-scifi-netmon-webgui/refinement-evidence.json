@@ -1,0 +1,1105 @@
+{
+  "schemaVersion": "1.0.0",
+  "projectId": "scifi-netmon-webgui",
+  "archivePath": "/root/projects/svg-animator/examples/stage25-ai-scifi-netmon-webgui",
+  "snapshotsPath": "/root/projects/svg-animator/testlab/stage25/live-web-demo/snapshots",
+  "discovery": {
+    "engine": "svg-animator",
+    "engineVersion": "1.3.0-dev",
+    "skillCount": 41,
+    "mcpToolCount": 19,
+    "mcpResourceUris": [
+      "workflow://capabilities",
+      "workflow://schemas",
+      "workflow://skills",
+      "workflow://libraries"
+    ]
+  },
+  "metrics": {
+    "widgetDefinitionCount": 6,
+    "componentDefinitionFiles": [
+      "network.firewall-widget@1.0.0.json",
+      "network.hex-gauge@1.0.0.json",
+      "network.nav-button@1.0.0.json",
+      "network.router-widget@1.0.0.json",
+      "network.router-widget@1.1.0.json",
+      "network.server-widget@1.0.0.json",
+      "network.switch-widget@1.0.0.json"
+    ],
+    "publishedSharedLibraries": [
+      {
+        "schemaVersion": "1.0.0",
+        "libraryName": "scifi-netmon-lib",
+        "updatedAt": "2026-12-14T15:22:32Z",
+        "components": {
+          "network.firewall-widget": {
+            "qualifiedName": "network.firewall-widget",
+            "activeVersion": "1.0.0",
+            "description": "Hexagonal shield firewall card with icon, title, and polygon perimeter tracer",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "7879884fa2c05e964be90b35193685d9f9dd82c78055986ce7931695261a718e",
+                "fileSha256": "4e222f264325c76e0c06e91e3f45938ddc37718611e29e732e21698448c09ae7",
+                "filePath": "components/network.firewall-widget@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:29Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          },
+          "network.hex-gauge": {
+            "qualifiedName": "network.hex-gauge",
+            "activeVersion": "1.0.0",
+            "description": "Hexagonal sci-fi telemetry gauge with ring meter and configurable label, value, accentColor, and speed",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "23a4bf62ac59f3e839f0a09c8726b6c953c58765718ed3e8a0b566a8ccda9911",
+                "fileSha256": "d9535dc0946966fd045665efe365d04a2f716391ab3bde477eb2a231668e4fb6",
+                "filePath": "components/network.hex-gauge@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:30Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          },
+          "network.nav-button": {
+            "qualifiedName": "network.nav-button",
+            "activeVersion": "1.0.0",
+            "description": "Chamfered sci-fi navigation button with status pulse dot and label",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "c55c406d5ca6749f6089d738b859071764f43bb1b0226d70c4909610466b3882",
+                "fileSha256": "3288c1fcb40d23925b2817f9a1bedc5b805d23cabc78af92b62053b188690f41",
+                "filePath": "components/network.nav-button@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:29Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          },
+          "network.router-widget": {
+            "qualifiedName": "network.router-widget",
+            "activeVersion": "1.1.0",
+            "description": "Octagonal sci-fi router card (v1.1.0) with repositioned title and slower 5.2s perimeter tracer",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "413f3edd728bec6986d3ff117f6f5fdd617b3c70863100568ef659ba0412dca8",
+                "fileSha256": "40c08109687c088d92cb3085b313cc4dfcffe4661c34d2df8d9ced590fd4a241",
+                "filePath": "components/network.router-widget@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:29Z",
+                "compatibleWithPrevious": true
+              },
+              {
+                "version": "1.1.0",
+                "contentHash": "512f09b87a2c70fedfe24d73e53499387c346bbdc93eb624806205241af57847",
+                "fileSha256": "ee8e5db9c1ea5784f53930213410ae26398dbdffbcba2a5211d2c65fc535ef34",
+                "filePath": "components/network.router-widget@1.1.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:32Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          },
+          "network.server-widget": {
+            "qualifiedName": "network.server-widget",
+            "activeVersion": "1.0.0",
+            "description": "Chamfered server card with blade icon, title, horizontal load bar, and health indicator",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "cd3af7f97f384e1dce2c1df3cd9c8c86c1f26c9720e79891a16321e1dc6e21cb",
+                "fileSha256": "1a5fd8fe4f93efc81b646bcf0fe2a75ab11867e533a568e155a9541aab7ccf29",
+                "filePath": "components/network.server-widget@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:29Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          },
+          "network.switch-widget": {
+            "qualifiedName": "network.switch-widget",
+            "activeVersion": "1.0.0",
+            "description": "Notched sci-fi switch card with icon, title, fabric subtitle, and activity flash LED",
+            "versions": [
+              {
+                "version": "1.0.0",
+                "contentHash": "38d187e099abf0c0c76fdf79b2f63ce8e2ef35e6bdad346f12f5ed05956008ee",
+                "fileSha256": "c783987164350ee6ad31553373f67d38b0ae94c37f0e544f359b29c7e1d42b3f",
+                "filePath": "components/network.switch-widget@1.0.0.json",
+                "sourceProject": "scifi-netmon-webgui",
+                "publishedAt": "2026-12-14T15:22:29Z",
+                "compatibleWithPrevious": true
+              }
+            ]
+          }
+        },
+        "themes": {}
+      }
+    ],
+    "componentInstanceCount": 12,
+    "directWidgetSvgCount": 7,
+    "totalSvgWidgets": 19,
+    "digitalTwinArtifacts": 2,
+    "totalActiveOutputs": 21,
+    "assetIconCount": 5,
+    "assetIcons": [
+      "alert-icon.svg",
+      "firewall-icon.svg",
+      "router-icon.svg",
+      "server-icon.svg",
+      "switch-icon.svg"
+    ],
+    "masterScriptCount": 1,
+    "childScriptCount": 15,
+    "totalScriptCount": 16,
+    "subprojectCount": 4,
+    "stageCount": 15,
+    "totalPlannedTasks": 126,
+    "totalOutputBytes": 66132
+  },
+  "v1InitialBaseline": {
+    "dashboard-header.svg": {
+      "taskKey": "chrome/header/export-dashboard-header",
+      "version": 1,
+      "sha256": "e86939693fcd7b1100dd5acac2d44d1acf01afd86b65a5620ea6952617d76595",
+      "sizeBytes": 3267,
+      "path": "outputs/chrome/header/export-dashboard-header/v1/dashboard-header.svg"
+    },
+    "nav-alerts.svg": {
+      "taskKey": "chrome/navigation/inst-nav-alerts",
+      "version": 3,
+      "sha256": "54e21d0469c4835eb7a1eef56ca26d63d560968aaf8e01ac5fa285755756bed7",
+      "sizeBytes": 2734,
+      "path": "outputs/chrome/navigation/inst-nav-alerts/v3/nav-alerts.svg"
+    },
+    "nav-dashboard.svg": {
+      "taskKey": "chrome/navigation/inst-nav-dashboard",
+      "version": 3,
+      "sha256": "4bef821cdc33b2da503b88b20c47468ab6d664e0b61d7720a93a990ca2d954a1",
+      "sizeBytes": 2745,
+      "path": "outputs/chrome/navigation/inst-nav-dashboard/v3/nav-dashboard.svg"
+    },
+    "nav-settings.svg": {
+      "taskKey": "chrome/navigation/inst-nav-settings",
+      "version": 3,
+      "sha256": "35244bcbb69370263758ff19984ef12c4f6eb0506ee47f5b5319424b17bd2137",
+      "sizeBytes": 2742,
+      "path": "outputs/chrome/navigation/inst-nav-settings/v3/nav-settings.svg"
+    },
+    "nav-topology.svg": {
+      "taskKey": "chrome/navigation/inst-nav-topology",
+      "version": 3,
+      "sha256": "b8dd1860936e180ea6863878c37501c0b12ee22431ce2cbaf0140efcb9b3337a",
+      "sizeBytes": 2742,
+      "path": "outputs/chrome/navigation/inst-nav-topology/v3/nav-topology.svg"
+    },
+    "ops-panel.svg": {
+      "taskKey": "chrome/panel/export-ops-panel",
+      "version": 1,
+      "sha256": "28c7ad9f933a1a498a19d2fa0ac19ccdb8387944543c6c188276be054f67b8d9",
+      "sizeBytes": 2760,
+      "path": "outputs/chrome/panel/export-ops-panel/v1/ops-panel.svg"
+    },
+    "router-core-01.dtpack": {
+      "taskKey": "devices/routers/export-router-core-01-dtpack",
+      "version": 2,
+      "sha256": "5d5ee13d908b127f55bd6bba0a92b7fb11dca881327954bdf47e4b8eab8be6ca",
+      "sizeBytes": 2347,
+      "path": "outputs/devices/routers/export-router-core-01-dtpack/v2/router-core-01.dtpack"
+    },
+    "router-core-01-telemetry.json": {
+      "taskKey": "devices/routers/export-router-core-01-telemetry",
+      "version": 2,
+      "sha256": "7116315967b039942e1271bdbd189bd1be0739b02fd7a740f501714d656ab084",
+      "sizeBytes": 613,
+      "path": "outputs/devices/routers/export-router-core-01-telemetry/v2/router-core-01-telemetry.json"
+    },
+    "router-core-01.svg": {
+      "taskKey": "devices/routers/inst-router-core-01",
+      "version": 2,
+      "sha256": "f1f14a3b6ecd8b457a41fadfba5c8e9810cc5f5d836441314172aac6ed822127",
+      "sizeBytes": 4882,
+      "path": "outputs/devices/routers/inst-router-core-01/v2/router-core-01.svg"
+    },
+    "router-edge-02.svg": {
+      "taskKey": "devices/routers/inst-router-edge-02",
+      "version": 2,
+      "sha256": "c373e3a249506152c706fbcaeee8604a89b90adcd6b00e6f2b2216dcd7fe23f8",
+      "sizeBytes": 4884,
+      "path": "outputs/devices/routers/inst-router-edge-02/v2/router-edge-02.svg"
+    },
+    "server-app-01.svg": {
+      "taskKey": "devices/servers/inst-server-app-01",
+      "version": 1,
+      "sha256": "0783235a705a68a266ef9ac1ba46654394ff9ef08b5fd74a73af6f602a45536f",
+      "sizeBytes": 4445,
+      "path": "outputs/devices/servers/inst-server-app-01/v1/server-app-01.svg"
+    },
+    "firewall-dmz-01.svg": {
+      "taskKey": "devices/switching/inst-firewall-dmz-01",
+      "version": 1,
+      "sha256": "377c613f580555cbde44544590fa4f93d987e66a6cbb1bb571e110c5553d6ee0",
+      "sizeBytes": 4205,
+      "path": "outputs/devices/switching/inst-firewall-dmz-01/v1/firewall-dmz-01.svg"
+    },
+    "switch-tor-01.svg": {
+      "taskKey": "devices/switching/inst-switch-tor-01",
+      "version": 1,
+      "sha256": "60a385b4cfdda010df140bfd0e7ba45c96fccbdacbc4018973a8335495d47712",
+      "sizeBytes": 4224,
+      "path": "outputs/devices/switching/inst-switch-tor-01/v1/switch-tor-01.svg"
+    },
+    "cpu-gauge-compact.svg": {
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-compact",
+      "version": 3,
+      "sha256": "73c07d2985ae7fb8e020da24a44d2efa0bdcd0b9fcf894de6c194c4d08a50d41",
+      "sizeBytes": 3010,
+      "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-compact/v3/cpu-gauge-compact.svg"
+    },
+    "cpu-gauge-primary.svg": {
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+      "version": 3,
+      "sha256": "7acc57d83c0573f95a3cd26d888ff0a68733b25dc9210e9c06fe637b22ce3b48",
+      "sizeBytes": 3010,
+      "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-primary/v3/cpu-gauge-primary.svg"
+    },
+    "alert-critical.svg": {
+      "taskKey": "telemetry/indicators/export-alert-critical",
+      "version": 1,
+      "sha256": "f53928f6dcf22b19dc0c31c831f5e94b125d7dc93c59abbd6ebfe444dab69df0",
+      "sizeBytes": 3614,
+      "path": "outputs/telemetry/indicators/export-alert-critical/v1/alert-critical.svg"
+    },
+    "alert-warning.svg": {
+      "taskKey": "telemetry/indicators/export-alert-warning",
+      "version": 1,
+      "sha256": "4ac74f97b1f3c3b7be256a782647c4b915f1935297d5b213d7bf812f931e44a0",
+      "sizeBytes": 3048,
+      "path": "outputs/telemetry/indicators/export-alert-warning/v1/alert-warning.svg"
+    },
+    "link-tracer.svg": {
+      "taskKey": "telemetry/indicators/export-link-tracer",
+      "version": 1,
+      "sha256": "3c17ab433dd6616ef7719942825dcd427d1ae38ff692789d93fcecb8df9bbd08",
+      "sizeBytes": 2438,
+      "path": "outputs/telemetry/indicators/export-link-tracer/v1/link-tracer.svg"
+    },
+    "status-beacon.svg": {
+      "taskKey": "telemetry/indicators/export-status-beacon",
+      "version": 1,
+      "sha256": "88fe2f91f57c9c743c9a68059989ebc5289a973ac8acbb9fe5e42f0733200bb5",
+      "sizeBytes": 2267,
+      "path": "outputs/telemetry/indicators/export-status-beacon/v1/status-beacon.svg"
+    },
+    "traffic-indicator.svg": {
+      "taskKey": "telemetry/indicators/export-traffic-indicator",
+      "version": 1,
+      "sha256": "dfeaee13e4351dad20c6aacb02596c254e048d616671c5ae158a68d44fb5eed3",
+      "sizeBytes": 2814,
+      "path": "outputs/telemetry/indicators/export-traffic-indicator/v1/traffic-indicator.svg"
+    },
+    "mem-gauge-primary.svg": {
+      "taskKey": "telemetry/mem-gauge/inst-mem-gauge-primary",
+      "version": 2,
+      "sha256": "698771c429575360d09eae4a6969ea28c2c34a9ec1539ba8a22c176008d610ef",
+      "sizeBytes": 3008,
+      "path": "outputs/telemetry/mem-gauge/inst-mem-gauge-primary/v2/mem-gauge-primary.svg"
+    }
+  },
+  "finalActiveOutputs": [
+    {
+      "file": "dashboard-header.svg",
+      "path": "outputs/chrome/header/export-dashboard-header/v2/dashboard-header.svg",
+      "taskKey": "chrome/header/export-dashboard-header",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 3267,
+      "sha256": "e628fa4239773e6595d229604ee04cf59353e101b1a558386dcecb2b5ce12a6e",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 1200 92"
+    },
+    {
+      "file": "nav-alerts.svg",
+      "path": "outputs/chrome/navigation/inst-nav-alerts/v4/nav-alerts.svg",
+      "taskKey": "chrome/navigation/inst-nav-alerts",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 2734,
+      "sha256": "83a748bc3453794b0eb6dc5a34f8febecd85d20df2994d1721be5194c312a0ae",
+      "componentName": "network.nav-button",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 240 68"
+    },
+    {
+      "file": "nav-dashboard.svg",
+      "path": "outputs/chrome/navigation/inst-nav-dashboard/v4/nav-dashboard.svg",
+      "taskKey": "chrome/navigation/inst-nav-dashboard",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 2745,
+      "sha256": "ff672088de9c66b9e044476620721be3de11d001325ef29f336b1cfe060a896a",
+      "componentName": "network.nav-button",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 240 68"
+    },
+    {
+      "file": "nav-settings.svg",
+      "path": "outputs/chrome/navigation/inst-nav-settings/v4/nav-settings.svg",
+      "taskKey": "chrome/navigation/inst-nav-settings",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 2742,
+      "sha256": "25dbbc033a06e49347bb6dfcd7600eb4e6ccba9c3164cebae6d6b964823ceb8c",
+      "componentName": "network.nav-button",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 240 68"
+    },
+    {
+      "file": "nav-topology.svg",
+      "path": "outputs/chrome/navigation/inst-nav-topology/v4/nav-topology.svg",
+      "taskKey": "chrome/navigation/inst-nav-topology",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 2742,
+      "sha256": "f2f8189bfb6747120683e508b34eb4864aedc653188bee876a2f3a569eae0854",
+      "componentName": "network.nav-button",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 240 68"
+    },
+    {
+      "file": "ops-panel.svg",
+      "path": "outputs/chrome/panel/export-ops-panel/v2/ops-panel.svg",
+      "taskKey": "chrome/panel/export-ops-panel",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 2760,
+      "sha256": "470092fc8377e590ab7ea23306a0286fe7603784daf9f834397da2e20f53f7d0",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 480 240"
+    },
+    {
+      "file": "router-core-01.dtpack",
+      "path": "outputs/devices/routers/export-router-core-01-dtpack/v4/router-core-01.dtpack",
+      "taskKey": "devices/routers/export-router-core-01-dtpack",
+      "skill": "export.dtpack",
+      "version": 4,
+      "sizeBytes": 2395,
+      "sha256": "73d669eeff502ba647fe00847f30701c43e746355dc5744a550860a85b12e718",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": null
+    },
+    {
+      "file": "router-core-01-telemetry.json",
+      "path": "outputs/devices/routers/export-router-core-01-telemetry/v4/router-core-01-telemetry.json",
+      "taskKey": "devices/routers/export-router-core-01-telemetry",
+      "skill": "export.dt_telemetry_manifest",
+      "version": 4,
+      "sizeBytes": 613,
+      "sha256": "aea0d85596e823bad63670aef60bb47ed6832c80324287e8e3aff9802a747979",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": null
+    },
+    {
+      "file": "router-core-01.svg",
+      "path": "outputs/devices/routers/inst-router-core-01/v4/router-core-01.svg",
+      "taskKey": "devices/routers/inst-router-core-01",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 5017,
+      "sha256": "0828c100a15be4c4babe29f352677fd8656ad4265355b5cd73212d62a2dc7def",
+      "componentName": "network.router-widget",
+      "componentVersion": "1.1.0",
+      "viewBox": "0 0 360 230"
+    },
+    {
+      "file": "router-edge-02.svg",
+      "path": "outputs/devices/routers/inst-router-edge-02/v4/router-edge-02.svg",
+      "taskKey": "devices/routers/inst-router-edge-02",
+      "skill": "component.instantiate",
+      "version": 4,
+      "sizeBytes": 5019,
+      "sha256": "5d8d591759ab27bbb9fa624462056546387d063949db71979d8cd154b8ca1190",
+      "componentName": "network.router-widget",
+      "componentVersion": "1.1.0",
+      "viewBox": "0 0 360 230"
+    },
+    {
+      "file": "server-app-01.svg",
+      "path": "outputs/devices/servers/inst-server-app-01/v2/server-app-01.svg",
+      "taskKey": "devices/servers/inst-server-app-01",
+      "skill": "component.instantiate",
+      "version": 2,
+      "sizeBytes": 4445,
+      "sha256": "feb5942503227b1bb079db082e01b693b1675422cc649479186bd790f61692b1",
+      "componentName": "network.server-widget",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 432 270"
+    },
+    {
+      "file": "firewall-dmz-01.svg",
+      "path": "outputs/devices/switching/inst-firewall-dmz-01/v2/firewall-dmz-01.svg",
+      "taskKey": "devices/switching/inst-firewall-dmz-01",
+      "skill": "component.instantiate",
+      "version": 2,
+      "sizeBytes": 4205,
+      "sha256": "6b363e69b7933711217b673a7f64865ee0c6bc4f412c58b2e377fb44713f24cd",
+      "componentName": "network.firewall-widget",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 432 270"
+    },
+    {
+      "file": "switch-tor-01.svg",
+      "path": "outputs/devices/switching/inst-switch-tor-01/v2/switch-tor-01.svg",
+      "taskKey": "devices/switching/inst-switch-tor-01",
+      "skill": "component.instantiate",
+      "version": 2,
+      "sizeBytes": 4224,
+      "sha256": "3dc96690b45274de8e5027600d34ffd491ac87bbbb2f8a9ccd4b07fa99045059",
+      "componentName": "network.switch-widget",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 432 270"
+    },
+    {
+      "file": "cpu-gauge-compact.svg",
+      "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-compact/v5/cpu-gauge-compact.svg",
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-compact",
+      "skill": "component.instantiate",
+      "version": 5,
+      "sizeBytes": 3010,
+      "sha256": "960981bf4288cea3d0542099eed679d7a5e7aacb993c824bbe05b7c96ac60227",
+      "componentName": "network.hex-gauge",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 150 150"
+    },
+    {
+      "file": "cpu-gauge-primary.svg",
+      "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-primary/v5/cpu-gauge-primary.svg",
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+      "skill": "component.instantiate",
+      "version": 5,
+      "sizeBytes": 3025,
+      "sha256": "afb4a69bf20ff6fb28b26d2d4166730d0a6be9c12c3a6a98ccdbd9519b771651",
+      "componentName": "network.hex-gauge",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 280 280"
+    },
+    {
+      "file": "alert-critical.svg",
+      "path": "outputs/telemetry/indicators/export-alert-critical/v2/alert-critical.svg",
+      "taskKey": "telemetry/indicators/export-alert-critical",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 3614,
+      "sha256": "32cdab1f28a2713abdcb8f20e7dd37abdc792d420736196627ae2f41b3d4468a",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 260 76"
+    },
+    {
+      "file": "alert-warning.svg",
+      "path": "outputs/telemetry/indicators/export-alert-warning/v2/alert-warning.svg",
+      "taskKey": "telemetry/indicators/export-alert-warning",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 3048,
+      "sha256": "3ea3d80045e524ec357144dce00dbb7adebbd426b4431a43aa4647f24e5ebf2e",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 260 76"
+    },
+    {
+      "file": "link-tracer.svg",
+      "path": "outputs/telemetry/indicators/export-link-tracer/v2/link-tracer.svg",
+      "taskKey": "telemetry/indicators/export-link-tracer",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 2438,
+      "sha256": "654db3fc993914138d3d823a3706f306bd8abdcda05fc919179331affc23d514",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 420 70"
+    },
+    {
+      "file": "status-beacon.svg",
+      "path": "outputs/telemetry/indicators/export-status-beacon/v2/status-beacon.svg",
+      "taskKey": "telemetry/indicators/export-status-beacon",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 2267,
+      "sha256": "49b09681da43f1ab7ce5ad60bc13990fbf71e6cf621c50e406cf85f207faab44",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 120 120"
+    },
+    {
+      "file": "traffic-indicator.svg",
+      "path": "outputs/telemetry/indicators/export-traffic-indicator/v2/traffic-indicator.svg",
+      "taskKey": "telemetry/indicators/export-traffic-indicator",
+      "skill": "export.svg",
+      "version": 2,
+      "sizeBytes": 2814,
+      "sha256": "c5acb377d199a0300077957f5f4a54e40125cf6fb2accc25a344fdd83dfcf3fc",
+      "componentName": null,
+      "componentVersion": null,
+      "viewBox": "0 0 360 140"
+    },
+    {
+      "file": "mem-gauge-primary.svg",
+      "path": "outputs/telemetry/mem-gauge/inst-mem-gauge-primary/v3/mem-gauge-primary.svg",
+      "taskKey": "telemetry/mem-gauge/inst-mem-gauge-primary",
+      "skill": "component.instantiate",
+      "version": 3,
+      "sizeBytes": 3008,
+      "sha256": "bbd5feb13f708beb060148655ee43bb6ee84fb43326728de1f5740f985f914b0",
+      "componentName": "network.hex-gauge",
+      "componentVersion": "1.0.0",
+      "viewBox": "0 0 280 280"
+    }
+  ],
+  "revisions": {
+    "revA": {
+      "description": "Global theme update to version 2.0.0 (accent #10b981, warning #fbbf24, panel #0a1924, bg #040c12, fontFamily Inter)",
+      "scope": "full",
+      "batchStatus": 200,
+      "impactTotalPlanned": 126,
+      "impactToUpdate": 126,
+      "impactToCreate": 0,
+      "approvalGateHttpStatus": 428,
+      "rerunHttpStatus": 200,
+      "rerunDurationMs": 2693.4,
+      "changedCount": 21,
+      "unchangedCount": 0,
+      "changed": {
+        "alert-critical.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "f53928f6dcf22b19dc0c31c831f5e94b125d7dc93c59abbd6ebfe444dab69df0",
+          "afterSha256": "32cdab1f28a2713abdcb8f20e7dd37abdc792d420736196627ae2f41b3d4468a",
+          "beforeSizeBytes": 3614,
+          "afterSizeBytes": 3614
+        },
+        "alert-warning.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "4ac74f97b1f3c3b7be256a782647c4b915f1935297d5b213d7bf812f931e44a0",
+          "afterSha256": "3ea3d80045e524ec357144dce00dbb7adebbd426b4431a43aa4647f24e5ebf2e",
+          "beforeSizeBytes": 3048,
+          "afterSizeBytes": 3048
+        },
+        "cpu-gauge-compact.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "73c07d2985ae7fb8e020da24a44d2efa0bdcd0b9fcf894de6c194c4d08a50d41",
+          "afterSha256": "960981bf4288cea3d0542099eed679d7a5e7aacb993c824bbe05b7c96ac60227",
+          "beforeSizeBytes": 3010,
+          "afterSizeBytes": 3010
+        },
+        "cpu-gauge-primary.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "7acc57d83c0573f95a3cd26d888ff0a68733b25dc9210e9c06fe637b22ce3b48",
+          "afterSha256": "f0dafa8606a95b009258dc9da9e83da07dbc03e4659d1798503eab520e1b4a49",
+          "beforeSizeBytes": 3010,
+          "afterSizeBytes": 3010
+        },
+        "dashboard-header.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "e86939693fcd7b1100dd5acac2d44d1acf01afd86b65a5620ea6952617d76595",
+          "afterSha256": "e628fa4239773e6595d229604ee04cf59353e101b1a558386dcecb2b5ce12a6e",
+          "beforeSizeBytes": 3267,
+          "afterSizeBytes": 3267
+        },
+        "firewall-dmz-01.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "377c613f580555cbde44544590fa4f93d987e66a6cbb1bb571e110c5553d6ee0",
+          "afterSha256": "6b363e69b7933711217b673a7f64865ee0c6bc4f412c58b2e377fb44713f24cd",
+          "beforeSizeBytes": 4205,
+          "afterSizeBytes": 4205
+        },
+        "link-tracer.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "3c17ab433dd6616ef7719942825dcd427d1ae38ff692789d93fcecb8df9bbd08",
+          "afterSha256": "654db3fc993914138d3d823a3706f306bd8abdcda05fc919179331affc23d514",
+          "beforeSizeBytes": 2438,
+          "afterSizeBytes": 2438
+        },
+        "mem-gauge-primary.svg": {
+          "beforeVersion": 2,
+          "afterVersion": 3,
+          "beforeSha256": "698771c429575360d09eae4a6969ea28c2c34a9ec1539ba8a22c176008d610ef",
+          "afterSha256": "bbd5feb13f708beb060148655ee43bb6ee84fb43326728de1f5740f985f914b0",
+          "beforeSizeBytes": 3008,
+          "afterSizeBytes": 3008
+        },
+        "nav-alerts.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "54e21d0469c4835eb7a1eef56ca26d63d560968aaf8e01ac5fa285755756bed7",
+          "afterSha256": "83a748bc3453794b0eb6dc5a34f8febecd85d20df2994d1721be5194c312a0ae",
+          "beforeSizeBytes": 2734,
+          "afterSizeBytes": 2734
+        },
+        "nav-dashboard.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "4bef821cdc33b2da503b88b20c47468ab6d664e0b61d7720a93a990ca2d954a1",
+          "afterSha256": "ff672088de9c66b9e044476620721be3de11d001325ef29f336b1cfe060a896a",
+          "beforeSizeBytes": 2745,
+          "afterSizeBytes": 2745
+        },
+        "nav-settings.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "35244bcbb69370263758ff19984ef12c4f6eb0506ee47f5b5319424b17bd2137",
+          "afterSha256": "25dbbc033a06e49347bb6dfcd7600eb4e6ccba9c3164cebae6d6b964823ceb8c",
+          "beforeSizeBytes": 2742,
+          "afterSizeBytes": 2742
+        },
+        "nav-topology.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "b8dd1860936e180ea6863878c37501c0b12ee22431ce2cbaf0140efcb9b3337a",
+          "afterSha256": "f2f8189bfb6747120683e508b34eb4864aedc653188bee876a2f3a569eae0854",
+          "beforeSizeBytes": 2742,
+          "afterSizeBytes": 2742
+        },
+        "ops-panel.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "28c7ad9f933a1a498a19d2fa0ac19ccdb8387944543c6c188276be054f67b8d9",
+          "afterSha256": "470092fc8377e590ab7ea23306a0286fe7603784daf9f834397da2e20f53f7d0",
+          "beforeSizeBytes": 2760,
+          "afterSizeBytes": 2760
+        },
+        "router-core-01-telemetry.json": {
+          "beforeVersion": 2,
+          "afterVersion": 3,
+          "beforeSha256": "7116315967b039942e1271bdbd189bd1be0739b02fd7a740f501714d656ab084",
+          "afterSha256": "a74545a0627f5f92c402d863ad3ed64f253a2b173465e200f58e15591b1179a3",
+          "beforeSizeBytes": 613,
+          "afterSizeBytes": 613
+        },
+        "router-core-01.dtpack": {
+          "beforeVersion": 2,
+          "afterVersion": 3,
+          "beforeSha256": "5d5ee13d908b127f55bd6bba0a92b7fb11dca881327954bdf47e4b8eab8be6ca",
+          "afterSha256": "2086a87e2fe7e60eb43ce74756d68abcd6be52a3197f72980d232db4079ec837",
+          "beforeSizeBytes": 2347,
+          "afterSizeBytes": 2351
+        },
+        "router-core-01.svg": {
+          "beforeVersion": 2,
+          "afterVersion": 3,
+          "beforeSha256": "f1f14a3b6ecd8b457a41fadfba5c8e9810cc5f5d836441314172aac6ed822127",
+          "afterSha256": "facfd3a2abb60bceca6cbaf2e6e58a455ec21742b5b7ff6c8d880a9c97510cd0",
+          "beforeSizeBytes": 4882,
+          "afterSizeBytes": 4882
+        },
+        "router-edge-02.svg": {
+          "beforeVersion": 2,
+          "afterVersion": 3,
+          "beforeSha256": "c373e3a249506152c706fbcaeee8604a89b90adcd6b00e6f2b2216dcd7fe23f8",
+          "afterSha256": "d57234e60567dd9197ffe32d083a1a36eaf7cf71fc9319c100a6e016f2aa0884",
+          "beforeSizeBytes": 4884,
+          "afterSizeBytes": 4884
+        },
+        "server-app-01.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "0783235a705a68a266ef9ac1ba46654394ff9ef08b5fd74a73af6f602a45536f",
+          "afterSha256": "feb5942503227b1bb079db082e01b693b1675422cc649479186bd790f61692b1",
+          "beforeSizeBytes": 4445,
+          "afterSizeBytes": 4445
+        },
+        "status-beacon.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "88fe2f91f57c9c743c9a68059989ebc5289a973ac8acbb9fe5e42f0733200bb5",
+          "afterSha256": "49b09681da43f1ab7ce5ad60bc13990fbf71e6cf621c50e406cf85f207faab44",
+          "beforeSizeBytes": 2267,
+          "afterSizeBytes": 2267
+        },
+        "switch-tor-01.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "60a385b4cfdda010df140bfd0e7ba45c96fccbdacbc4018973a8335495d47712",
+          "afterSha256": "3dc96690b45274de8e5027600d34ffd491ac87bbbb2f8a9ccd4b07fa99045059",
+          "beforeSizeBytes": 4224,
+          "afterSizeBytes": 4224
+        },
+        "traffic-indicator.svg": {
+          "beforeVersion": 1,
+          "afterVersion": 2,
+          "beforeSha256": "dfeaee13e4351dad20c6aacb02596c254e048d616671c5ae158a68d44fb5eed3",
+          "afterSha256": "c5acb377d199a0300077957f5f4a54e40125cf6fb2accc25a344fdd83dfcf3fc",
+          "beforeSizeBytes": 2814,
+          "afterSizeBytes": 2814
+        }
+      },
+      "unchanged": {}
+    },
+    "revB": {
+      "description": "Component family update for network.router-widget v1.1.0 (8-sided octagonal frame, repositioned title, 5.2s perimeter tracer)",
+      "scopes": [
+        "stage:components/def-router-widget",
+        "stage:devices/routers"
+      ],
+      "batchStatus": 200,
+      "impactDefPlanned": 13,
+      "impactRoutersPlanned": 6,
+      "approvalGateHttpStatus": 428,
+      "rerunDurationMs": 728.4,
+      "changedCount": 4,
+      "unchangedCount": 17,
+      "changed": {
+        "router-core-01-telemetry.json": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "a74545a0627f5f92c402d863ad3ed64f253a2b173465e200f58e15591b1179a3",
+          "afterSha256": "aea0d85596e823bad63670aef60bb47ed6832c80324287e8e3aff9802a747979",
+          "beforeSizeBytes": 613,
+          "afterSizeBytes": 613
+        },
+        "router-core-01.dtpack": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "2086a87e2fe7e60eb43ce74756d68abcd6be52a3197f72980d232db4079ec837",
+          "afterSha256": "73d669eeff502ba647fe00847f30701c43e746355dc5744a550860a85b12e718",
+          "beforeSizeBytes": 2351,
+          "afterSizeBytes": 2395
+        },
+        "router-core-01.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "facfd3a2abb60bceca6cbaf2e6e58a455ec21742b5b7ff6c8d880a9c97510cd0",
+          "afterSha256": "0828c100a15be4c4babe29f352677fd8656ad4265355b5cd73212d62a2dc7def",
+          "beforeSizeBytes": 4882,
+          "afterSizeBytes": 5017
+        },
+        "router-edge-02.svg": {
+          "beforeVersion": 3,
+          "afterVersion": 4,
+          "beforeSha256": "d57234e60567dd9197ffe32d083a1a36eaf7cf71fc9319c100a6e016f2aa0884",
+          "afterSha256": "5d8d591759ab27bbb9fa624462056546387d063949db71979d8cd154b8ca1190",
+          "beforeSizeBytes": 4884,
+          "afterSizeBytes": 5019
+        }
+      },
+      "unchanged": {
+        "alert-critical.svg": {
+          "version": 2,
+          "sha256": "32cdab1f28a2713abdcb8f20e7dd37abdc792d420736196627ae2f41b3d4468a",
+          "sizeBytes": 3614,
+          "byteIdentical": true
+        },
+        "alert-warning.svg": {
+          "version": 2,
+          "sha256": "3ea3d80045e524ec357144dce00dbb7adebbd426b4431a43aa4647f24e5ebf2e",
+          "sizeBytes": 3048,
+          "byteIdentical": true
+        },
+        "cpu-gauge-compact.svg": {
+          "version": 4,
+          "sha256": "960981bf4288cea3d0542099eed679d7a5e7aacb993c824bbe05b7c96ac60227",
+          "sizeBytes": 3010,
+          "byteIdentical": true
+        },
+        "cpu-gauge-primary.svg": {
+          "version": 4,
+          "sha256": "f0dafa8606a95b009258dc9da9e83da07dbc03e4659d1798503eab520e1b4a49",
+          "sizeBytes": 3010,
+          "byteIdentical": true
+        },
+        "dashboard-header.svg": {
+          "version": 2,
+          "sha256": "e628fa4239773e6595d229604ee04cf59353e101b1a558386dcecb2b5ce12a6e",
+          "sizeBytes": 3267,
+          "byteIdentical": true
+        },
+        "firewall-dmz-01.svg": {
+          "version": 2,
+          "sha256": "6b363e69b7933711217b673a7f64865ee0c6bc4f412c58b2e377fb44713f24cd",
+          "sizeBytes": 4205,
+          "byteIdentical": true
+        },
+        "link-tracer.svg": {
+          "version": 2,
+          "sha256": "654db3fc993914138d3d823a3706f306bd8abdcda05fc919179331affc23d514",
+          "sizeBytes": 2438,
+          "byteIdentical": true
+        },
+        "mem-gauge-primary.svg": {
+          "version": 3,
+          "sha256": "bbd5feb13f708beb060148655ee43bb6ee84fb43326728de1f5740f985f914b0",
+          "sizeBytes": 3008,
+          "byteIdentical": true
+        },
+        "nav-alerts.svg": {
+          "version": 4,
+          "sha256": "83a748bc3453794b0eb6dc5a34f8febecd85d20df2994d1721be5194c312a0ae",
+          "sizeBytes": 2734,
+          "byteIdentical": true
+        },
+        "nav-dashboard.svg": {
+          "version": 4,
+          "sha256": "ff672088de9c66b9e044476620721be3de11d001325ef29f336b1cfe060a896a",
+          "sizeBytes": 2745,
+          "byteIdentical": true
+        },
+        "nav-settings.svg": {
+          "version": 4,
+          "sha256": "25dbbc033a06e49347bb6dfcd7600eb4e6ccba9c3164cebae6d6b964823ceb8c",
+          "sizeBytes": 2742,
+          "byteIdentical": true
+        },
+        "nav-topology.svg": {
+          "version": 4,
+          "sha256": "f2f8189bfb6747120683e508b34eb4864aedc653188bee876a2f3a569eae0854",
+          "sizeBytes": 2742,
+          "byteIdentical": true
+        },
+        "ops-panel.svg": {
+          "version": 2,
+          "sha256": "470092fc8377e590ab7ea23306a0286fe7603784daf9f834397da2e20f53f7d0",
+          "sizeBytes": 2760,
+          "byteIdentical": true
+        },
+        "server-app-01.svg": {
+          "version": 2,
+          "sha256": "feb5942503227b1bb079db082e01b693b1675422cc649479186bd790f61692b1",
+          "sizeBytes": 4445,
+          "byteIdentical": true
+        },
+        "status-beacon.svg": {
+          "version": 2,
+          "sha256": "49b09681da43f1ab7ce5ad60bc13990fbf71e6cf621c50e406cf85f207faab44",
+          "sizeBytes": 2267,
+          "byteIdentical": true
+        },
+        "switch-tor-01.svg": {
+          "version": 2,
+          "sha256": "3dc96690b45274de8e5027600d34ffd491ac87bbbb2f8a9ccd4b07fa99045059",
+          "sizeBytes": 4224,
+          "byteIdentical": true
+        },
+        "traffic-indicator.svg": {
+          "version": 2,
+          "sha256": "c5acb377d199a0300077957f5f4a54e40125cf6fb2accc25a344fdd83dfcf3fc",
+          "sizeBytes": 2814,
+          "byteIdentical": true
+        }
+      }
+    },
+    "revC": {
+      "description": "Single-instance refinement for cpu-gauge-primary ONLY (label 'CORE CPU', 240x240, value 91, speed 1.0, accentColor #f59e0b)",
+      "scope": "stage:telemetry/cpu-gauge",
+      "batchStatus": 200,
+      "impactPlanned": 4,
+      "approvalGateHttpStatus": 428,
+      "rerunHttpStatus": 200,
+      "rerunDurationMs": 303.4,
+      "changedCount": 1,
+      "unchangedCount": 20,
+      "changed": {
+        "cpu-gauge-primary.svg": {
+          "beforeVersion": 4,
+          "afterVersion": 5,
+          "beforeSha256": "f0dafa8606a95b009258dc9da9e83da07dbc03e4659d1798503eab520e1b4a49",
+          "afterSha256": "afb4a69bf20ff6fb28b26d2d4166730d0a6be9c12c3a6a98ccdbd9519b771651",
+          "beforeSizeBytes": 3010,
+          "afterSizeBytes": 3025
+        }
+      },
+      "unchanged": {
+        "alert-critical.svg": {
+          "version": 2,
+          "sha256": "32cdab1f28a2713abdcb8f20e7dd37abdc792d420736196627ae2f41b3d4468a",
+          "sizeBytes": 3614,
+          "byteIdentical": true
+        },
+        "alert-warning.svg": {
+          "version": 2,
+          "sha256": "3ea3d80045e524ec357144dce00dbb7adebbd426b4431a43aa4647f24e5ebf2e",
+          "sizeBytes": 3048,
+          "byteIdentical": true
+        },
+        "cpu-gauge-compact.svg": {
+          "version": 5,
+          "sha256": "960981bf4288cea3d0542099eed679d7a5e7aacb993c824bbe05b7c96ac60227",
+          "sizeBytes": 3010,
+          "byteIdentical": true
+        },
+        "dashboard-header.svg": {
+          "version": 2,
+          "sha256": "e628fa4239773e6595d229604ee04cf59353e101b1a558386dcecb2b5ce12a6e",
+          "sizeBytes": 3267,
+          "byteIdentical": true
+        },
+        "firewall-dmz-01.svg": {
+          "version": 2,
+          "sha256": "6b363e69b7933711217b673a7f64865ee0c6bc4f412c58b2e377fb44713f24cd",
+          "sizeBytes": 4205,
+          "byteIdentical": true
+        },
+        "link-tracer.svg": {
+          "version": 2,
+          "sha256": "654db3fc993914138d3d823a3706f306bd8abdcda05fc919179331affc23d514",
+          "sizeBytes": 2438,
+          "byteIdentical": true
+        },
+        "mem-gauge-primary.svg": {
+          "version": 3,
+          "sha256": "bbd5feb13f708beb060148655ee43bb6ee84fb43326728de1f5740f985f914b0",
+          "sizeBytes": 3008,
+          "byteIdentical": true
+        },
+        "nav-alerts.svg": {
+          "version": 4,
+          "sha256": "83a748bc3453794b0eb6dc5a34f8febecd85d20df2994d1721be5194c312a0ae",
+          "sizeBytes": 2734,
+          "byteIdentical": true
+        },
+        "nav-dashboard.svg": {
+          "version": 4,
+          "sha256": "ff672088de9c66b9e044476620721be3de11d001325ef29f336b1cfe060a896a",
+          "sizeBytes": 2745,
+          "byteIdentical": true
+        },
+        "nav-settings.svg": {
+          "version": 4,
+          "sha256": "25dbbc033a06e49347bb6dfcd7600eb4e6ccba9c3164cebae6d6b964823ceb8c",
+          "sizeBytes": 2742,
+          "byteIdentical": true
+        },
+        "nav-topology.svg": {
+          "version": 4,
+          "sha256": "f2f8189bfb6747120683e508b34eb4864aedc653188bee876a2f3a569eae0854",
+          "sizeBytes": 2742,
+          "byteIdentical": true
+        },
+        "ops-panel.svg": {
+          "version": 2,
+          "sha256": "470092fc8377e590ab7ea23306a0286fe7603784daf9f834397da2e20f53f7d0",
+          "sizeBytes": 2760,
+          "byteIdentical": true
+        },
+        "router-core-01-telemetry.json": {
+          "version": 4,
+          "sha256": "aea0d85596e823bad63670aef60bb47ed6832c80324287e8e3aff9802a747979",
+          "sizeBytes": 613,
+          "byteIdentical": true
+        },
+        "router-core-01.dtpack": {
+          "version": 4,
+          "sha256": "73d669eeff502ba647fe00847f30701c43e746355dc5744a550860a85b12e718",
+          "sizeBytes": 2395,
+          "byteIdentical": true
+        },
+        "router-core-01.svg": {
+          "version": 4,
+          "sha256": "0828c100a15be4c4babe29f352677fd8656ad4265355b5cd73212d62a2dc7def",
+          "sizeBytes": 5017,
+          "byteIdentical": true
+        },
+        "router-edge-02.svg": {
+          "version": 4,
+          "sha256": "5d8d591759ab27bbb9fa624462056546387d063949db71979d8cd154b8ca1190",
+          "sizeBytes": 5019,
+          "byteIdentical": true
+        },
+        "server-app-01.svg": {
+          "version": 2,
+          "sha256": "feb5942503227b1bb079db082e01b693b1675422cc649479186bd790f61692b1",
+          "sizeBytes": 4445,
+          "byteIdentical": true
+        },
+        "status-beacon.svg": {
+          "version": 2,
+          "sha256": "49b09681da43f1ab7ce5ad60bc13990fbf71e6cf621c50e406cf85f207faab44",
+          "sizeBytes": 2267,
+          "byteIdentical": true
+        },
+        "switch-tor-01.svg": {
+          "version": 2,
+          "sha256": "3dc96690b45274de8e5027600d34ffd491ac87bbbb2f8a9ccd4b07fa99045059",
+          "sizeBytes": 4224,
+          "byteIdentical": true
+        },
+        "traffic-indicator.svg": {
+          "version": 2,
+          "sha256": "c5acb377d199a0300077957f5f4a54e40125cf6fb2accc25a344fdd83dfcf3fc",
+          "sizeBytes": 2814,
+          "byteIdentical": true
+        }
+      },
+      "compareCheck": {
+        "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+        "versionA": 4,
+        "versionB": 5,
+        "httpStatus": 200,
+        "summary": {
+          "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+          "versionA": 4,
+          "versionB": 5,
+          "scriptChanged": false,
+          "skillVerChanged": false,
+          "outputChanged": true,
+          "paramChanges": {
+            "height": [
+              200,
+              240
+            ],
+            "overrides": [
+              {
+                "accentColor": "#10b981",
+                "label": "CPU LOAD",
+                "speed": 2,
+                "value": 64
+              },
+              {
+                "accentColor": "#f59e0b",
+                "label": "CORE CPU",
+                "speed": 1,
+                "value": 91
+              }
+            ],
+            "width": [
+              200,
+              240
+            ]
+          },
+          "outputHashA": "f0dafa8606a95b009258dc9da9e83da07dbc03e4659d1798503eab520e1b4a49",
+          "outputHashB": "afb4a69bf20ff6fb28b26d2d4166730d0a6be9c12c3a6a98ccdbd9519b771651",
+          "outputBytesA": 3010,
+          "outputBytesB": 3025
+        }
+      },
+      "restoreRoundTrip": {
+        "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+        "restoredToPriorVersion": 4,
+        "restoredPriorSha256": "f0dafa8606a95b009258dc9da9e83da07dbc03e4659d1798503eab520e1b4a49",
+        "restoredBackToLatestVersion": 5,
+        "restoredLatestSha256": "afb4a69bf20ff6fb28b26d2d4166730d0a6be9c12c3a6a98ccdbd9519b771651",
+        "verified": true
+      }
+    }
+  },
+  "observations": [
+    "Live skill discovery revealed asset placement skill ID is 'asset.place_svg' (whereas markdown docs 02/03 refer to 'asset.place').",
+    "POST /rerun expects selective scopes (subproject:/stage:/task:/component:) and returns HTTP 422 for scope:'full'; full reruns use POST /execute with approved:true and supersedeApproved:true.",
+    "When exporting .dtpack and dt_telemetry_manifest alongside component.instantiate in the same stage, setting standalone:false after canvas.configure populates the active stage scene so telemetry-bindings JSON contains instances and node/lite counts.",
+    "In Revision C, cpu-gauge-primary.svg had animationState:'nominal' alongside overrides.accentColor:'#f59e0b', which styled the outer hex shell stroke in #f59e0b while the nominal preset kept the ring arc stroke at the emerald theme accent (#10b981) until updated via live telemetry controls."
+  ]
+}

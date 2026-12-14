@@ -1,0 +1,294 @@
+{
+  "id": "comp-1",
+  "componentId": "cmp-hex-gauge-c9275e76",
+  "namespace": "network",
+  "qualifiedName": "network.hex-gauge",
+  "version": "1.0.0",
+  "name": "hex-gauge",
+  "description": "Hexagonal sci-fi telemetry gauge with ring meter and configurable label, value, accentColor, and speed",
+  "category": "telemetry",
+  "contentHash": "23a4bf62ac59f3e839f0a09c8726b6c953c58765718ed3e8a0b566a8ccda9911",
+  "createdAt": "2026-12-14T15:22:30Z",
+  "updatedAt": "2026-12-14T15:22:30Z",
+  "widthPct": 93,
+  "heightPct": 93,
+  "centerXPct": 50,
+  "centerYPct": 50,
+  "baseWidthPx": 200,
+  "baseHeightPx": 200,
+  "authorCanvasW": 200,
+  "authorCanvasH": 200,
+  "payload": {
+    "format": "svg-animator-clipboard",
+    "version": "1.0.0",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "hex-shell",
+        "shape": "primitive:regular-polygon",
+        "label": "Node 1",
+        "text": "Node 1",
+        "x": 50,
+        "y": 50,
+        "width": 186,
+        "height": 186,
+        "primitive": {
+          "kind": "regular-polygon",
+          "sides": 6,
+          "innerRatio": 0.5,
+          "startAngleDeg": -90,
+          "endAngleDeg": 180,
+          "projectionKind": "dodecahedron-2d"
+        },
+        "fill": "#0a1924",
+        "fillColor": "#0a1924",
+        "fillOpacity": 0.95,
+        "stroke": "#10b981",
+        "strokeColor": "#10b981",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "textColor": "#f8fafc",
+        "fontSize": 15,
+        "opacity": 1,
+        "animation": "none",
+        "anim": "none",
+        "locked": false
+      }
+    ],
+    "liteEffects": [
+      {
+        "id": "1",
+        "name": "ring-gauge",
+        "kind": "gauge-lite",
+        "variant": "ring",
+        "x": 100,
+        "y": 92,
+        "width": 120,
+        "height": 120,
+        "radius": 28,
+        "color": "#10b981",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "segments": 10,
+        "direction": "forward",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "showGuide": true,
+        "value": 64,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#1e293b",
+        "warnThreshold": 70,
+        "warnColor": "#f59e0b",
+        "critThreshold": 90,
+        "critColor": "#ef4444",
+        "thresholds": [
+          {
+            "enabled": false,
+            "value": 40,
+            "color": "#22c55e"
+          },
+          {
+            "enabled": false,
+            "value": 60,
+            "color": "#eab308"
+          },
+          {
+            "enabled": false,
+            "value": 70,
+            "color": "#f59e0b"
+          },
+          {
+            "enabled": false,
+            "value": 90,
+            "color": "#ef4444"
+          }
+        ],
+        "unit": "%",
+        "fontSize": 15,
+        "play": true,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "2",
+        "name": "gauge-label",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 100,
+        "y": 164,
+        "width": 130,
+        "height": 24,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#f8fafc",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "TELEMETRY",
+        "fontFamily": "modern-sans",
+        "fontSize": 12,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": false,
+        "visible": true,
+        "locked": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "group-1",
+        "name": "hex-gauge",
+        "compositeId": "comp-1",
+        "componentId": "cmp-hex-gauge-c9275e76",
+        "componentVersion": "1.0.0",
+        "members": [
+          {
+            "type": "lite",
+            "id": "1"
+          },
+          {
+            "type": "lite",
+            "id": "2"
+          },
+          {
+            "type": "node",
+            "id": "1"
+          }
+        ],
+        "slots": {
+          "gauge": {
+            "type": "lite",
+            "id": "1"
+          },
+          "label": {
+            "type": "lite",
+            "id": "2"
+          },
+          "shell": {
+            "type": "node",
+            "id": "1"
+          }
+        },
+        "versionPolicy": "follow_compatible"
+      }
+    ]
+  },
+  "componentParameters": [
+    {
+      "name": "label",
+      "type": "string",
+      "default": "TELEMETRY",
+      "bindings": [
+        {
+          "slot": "label",
+          "property": "text"
+        }
+      ]
+    },
+    {
+      "name": "value",
+      "type": "number",
+      "default": 64,
+      "min": 0,
+      "max": 100,
+      "bindings": [
+        {
+          "slot": "gauge",
+          "property": "value"
+        }
+      ]
+    },
+    {
+      "name": "accentColor",
+      "type": "color",
+      "default": "#10b981",
+      "bindings": [
+        {
+          "slot": "shell",
+          "property": "stroke"
+        },
+        {
+          "slot": "gauge",
+          "property": "color"
+        }
+      ]
+    },
+    {
+      "name": "speed",
+      "type": "number",
+      "default": 2,
+      "min": 0.2,
+      "max": 15,
+      "bindings": [
+        {
+          "slot": "gauge",
+          "property": "speed"
+        }
+      ]
+    }
+  ],
+  "slotOrder": [
+    "gauge",
+    "label",
+    "shell"
+  ],
+  "animationPresets": [
+    {
+      "name": "nominal",
+      "actions": [
+        {
+          "slot": "gauge",
+          "play": true,
+          "speed": 2,
+          "color": "#10b981"
+        }
+      ]
+    },
+    {
+      "name": "warning",
+      "actions": [
+        {
+          "slot": "gauge",
+          "play": true,
+          "speed": 1.2,
+          "color": "#fbbf24"
+        }
+      ]
+    },
+    {
+      "name": "critical",
+      "actions": [
+        {
+          "slot": "gauge",
+          "play": true,
+          "speed": 0.7,
+          "color": "#ef4444"
+        }
+      ]
+    }
+  ]
+}

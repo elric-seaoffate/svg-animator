@@ -1,0 +1,28 @@
+<svg id="alertcrit__sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 76" width="260" height="76">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-tr-id-1 { animation: sva-tracer-cw 1s linear infinite; }
+.sva-le-id-3 { transform-box: fill-box; transform-origin: center; animation: sva-flash 2s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="alertcrit__canvas-bg" x="0" y="0" width="260" height="76" fill="#040c12"/>
+  <svg id="alertcrit__crit-icon" x="24.60" y="21" width="34" height="34" viewBox="0 0 64 64" opacity="1" data-semantic-target="image-image-1" data-semantic-name="crit-icon"><polygon points="32,8 58,52 6,52" fill="#24150a" stroke="#f59e0b" stroke-width="3" stroke-linejoin="round"></polygon><polygon points="32,16 50,47 14,47" fill="#140c06" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"></polygon><line x1="32" y1="24" x2="32" y2="37" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"></line><circle cx="32" cy="43" r="2.6" fill="#f8fafc"></circle></svg>
+  <g id="alertcrit__crit-frame" transform="translate(130,38)" opacity="1" data-semantic-target="node-1" data-semantic-name="crit-frame"><polygon points="-110,-31 122,-31 122,19 110,31 -122,31 -122,-19" fill="#0a1924" fill-opacity="0.95" stroke="#ef4444" stroke-width="2.50"/></g>
+  <g id="alertcrit__crit-tracer" opacity="1" data-lite-kind="perimeter-tracer" data-semantic-target="lite-1" data-semantic-name="crit-tracer"><path id="alertcrit__crit-tracer-guide" d="M 11 10 L 249 10 L 249 66 L 11 66 Z" fill="none" stroke="#ef4444" stroke-width="1.20" opacity="0.22"/><path id="alertcrit__crit-tracer-tracer" class="sva-tr-id-1" d="M 11 10 L 249 10 L 249 66 L 11 66 Z" pathLength="1000" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="220 780" stroke-linecap="round"/></g>
+  <g id="alertcrit__crit-text" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-2" data-semantic-name="crit-text"><text id="alertcrit__crit-text-text" x="145.60" y="42.20" text-anchor="middle" fill="#ef4444" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700">CRIT: PACKET LOSS</text></g>
+  <g id="alertcrit__crit-flash" opacity="1" data-lite-kind="flash" data-semantic-target="lite-3" data-semantic-name="crit-flash"><circle id="alertcrit__crit-flash-shape" class="sva-le-id-3" cx="234" cy="38" r="6" fill="#ef4444" opacity="0.88"/></g>
+</svg>

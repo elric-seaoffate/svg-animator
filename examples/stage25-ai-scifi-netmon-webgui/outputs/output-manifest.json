@@ -1,0 +1,2374 @@
+{
+  "schemaVersion": "1.0.0",
+  "projectId": "scifi-netmon-webgui",
+  "updatedAt": "2026-12-14T15:22:33Z",
+  "components": [
+    "network.firewall-widget@1.0.0",
+    "network.hex-gauge@1.0.0",
+    "network.nav-button@1.0.0",
+    "network.router-widget@1.1.0",
+    "network.router-widget@1.0.0",
+    "network.server-widget@1.0.0",
+    "network.switch-widget@1.0.0"
+  ],
+  "entries": [
+    {
+      "taskKey": "chrome/header/export-dashboard-header",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "export-dashboard-header",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/header/export-dashboard-header/v2/dashboard-header.svg",
+          "sha256": "e628fa4239773e6595d229604ee04cf59353e101b1a558386dcecb2b5ce12a6e",
+          "sizeBytes": 3267,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 1200 92",
+        "width": 1200,
+        "height": 92,
+        "aspectRatio": "13.043",
+        "dataBindingTargets": [
+          "hdr__sva-scene-root",
+          "hdr__canvas-bg",
+          "hdr__header-frame",
+          "hdr__header-radar",
+          "hdr__header-radar-shape",
+          "hdr__header-title",
+          "hdr__header-title-text",
+          "hdr__header-subtitle",
+          "hdr__header-subtitle-text",
+          "hdr__header-live-dot",
+          "hdr__header-live-dot-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/header/header-canvas",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/header/header-frame",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/header/header-pulse",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-pulse",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/header/header-radar",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-radar",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/header/header-subtitle",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-subtitle",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/header/header-title",
+      "subprojectId": "chrome",
+      "stageId": "header",
+      "taskId": "header-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/navigation/canvas-nav-alerts",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "canvas-nav-alerts",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/navigation/canvas-nav-dashboard",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "canvas-nav-dashboard",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/navigation/canvas-nav-settings",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "canvas-nav-settings",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/navigation/canvas-nav-topology",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "canvas-nav-topology",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/navigation/inst-nav-alerts",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "inst-nav-alerts",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/navigation/inst-nav-alerts/v4/nav-alerts.svg",
+          "sha256": "83a748bc3453794b0eb6dc5a34f8febecd85d20df2994d1721be5194c312a0ae",
+          "sizeBytes": 2734,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-nav-button-a571c99f",
+        "componentName": "network.nav-button",
+        "componentVersion": "1.0.0",
+        "instanceName": "nav-alerts",
+        "viewBox": "0 0 240 68",
+        "width": 240,
+        "height": 68,
+        "aspectRatio": "3.529",
+        "slots": [
+          "frame",
+          "label",
+          "status-dot"
+        ],
+        "visualStates": [
+          "nominal",
+          "active",
+          "warning"
+        ],
+        "parameters": [
+          "label",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "nav-alerts-group",
+          "nav-frame-Copy",
+          "nav-label-Copy",
+          "nav-label-Copy-text",
+          "status-dot-Copy",
+          "status-dot-Copy-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/navigation/inst-nav-dashboard",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "inst-nav-dashboard",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/navigation/inst-nav-dashboard/v4/nav-dashboard.svg",
+          "sha256": "ff672088de9c66b9e044476620721be3de11d001325ef29f336b1cfe060a896a",
+          "sizeBytes": 2745,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-nav-button-a571c99f",
+        "componentName": "network.nav-button",
+        "componentVersion": "1.0.0",
+        "instanceName": "nav-dashboard",
+        "viewBox": "0 0 240 68",
+        "width": 240,
+        "height": 68,
+        "aspectRatio": "3.529",
+        "slots": [
+          "frame",
+          "label",
+          "status-dot"
+        ],
+        "visualStates": [
+          "nominal",
+          "active",
+          "warning"
+        ],
+        "parameters": [
+          "label",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "nav-dashboard-group",
+          "nav-frame-Copy",
+          "nav-label-Copy",
+          "nav-label-Copy-text",
+          "status-dot-Copy",
+          "status-dot-Copy-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/navigation/inst-nav-settings",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "inst-nav-settings",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/navigation/inst-nav-settings/v4/nav-settings.svg",
+          "sha256": "25dbbc033a06e49347bb6dfcd7600eb4e6ccba9c3164cebae6d6b964823ceb8c",
+          "sizeBytes": 2742,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-nav-button-a571c99f",
+        "componentName": "network.nav-button",
+        "componentVersion": "1.0.0",
+        "instanceName": "nav-settings",
+        "viewBox": "0 0 240 68",
+        "width": 240,
+        "height": 68,
+        "aspectRatio": "3.529",
+        "slots": [
+          "frame",
+          "label",
+          "status-dot"
+        ],
+        "visualStates": [
+          "nominal",
+          "active",
+          "warning"
+        ],
+        "parameters": [
+          "label",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "nav-settings-group",
+          "nav-frame-Copy",
+          "nav-label-Copy",
+          "nav-label-Copy-text",
+          "status-dot-Copy",
+          "status-dot-Copy-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/navigation/inst-nav-topology",
+      "subprojectId": "chrome",
+      "stageId": "navigation",
+      "taskId": "inst-nav-topology",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/navigation/inst-nav-topology/v4/nav-topology.svg",
+          "sha256": "f2f8189bfb6747120683e508b34eb4864aedc653188bee876a2f3a569eae0854",
+          "sizeBytes": 2742,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-nav-button-a571c99f",
+        "componentName": "network.nav-button",
+        "componentVersion": "1.0.0",
+        "instanceName": "nav-topology",
+        "viewBox": "0 0 240 68",
+        "width": 240,
+        "height": 68,
+        "aspectRatio": "3.529",
+        "slots": [
+          "frame",
+          "label",
+          "status-dot"
+        ],
+        "visualStates": [
+          "nominal",
+          "active",
+          "warning"
+        ],
+        "parameters": [
+          "label",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "nav-topology-group",
+          "nav-frame-Copy",
+          "nav-label-Copy",
+          "nav-label-Copy-text",
+          "status-dot-Copy",
+          "status-dot-Copy-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/panel/export-ops-panel",
+      "subprojectId": "chrome",
+      "stageId": "panel",
+      "taskId": "export-ops-panel",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/chrome/panel/export-ops-panel/v2/ops-panel.svg",
+          "sha256": "470092fc8377e590ab7ea23306a0286fe7603784daf9f834397da2e20f53f7d0",
+          "sizeBytes": 2760,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 480 240",
+        "width": 480,
+        "height": 240,
+        "aspectRatio": "2.000",
+        "dataBindingTargets": [
+          "opspanel__sva-scene-root",
+          "opspanel__canvas-bg",
+          "opspanel__ops-panel-frame",
+          "opspanel__ops-panel-tracer",
+          "opspanel__ops-panel-tracer-guide",
+          "opspanel__ops-panel-tracer-tracer",
+          "opspanel__ops-panel-title",
+          "opspanel__ops-panel-title-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "chrome/panel/panel-canvas",
+      "subprojectId": "chrome",
+      "stageId": "panel",
+      "taskId": "panel-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/panel/panel-outer",
+      "subprojectId": "chrome",
+      "stageId": "panel",
+      "taskId": "panel-outer",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/panel/panel-title",
+      "subprojectId": "chrome",
+      "stageId": "panel",
+      "taskId": "panel-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "chrome/panel/panel-tracer",
+      "subprojectId": "chrome",
+      "stageId": "panel",
+      "taskId": "panel-tracer",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "components/def-firewall-widget/asm-fw",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "asm-fw",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/canvas-fw-def",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "canvas-fw-def",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/define-firewall-widget",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "define-firewall-widget",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.firewall-widget@1.0.0.json",
+          "sha256": "b720b3e5f278ccfbee894fc7aa79faca96732f7ce99cb5e78bf67f0beca83e85",
+          "sizeBytes": 8680,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-firewall-widget/fw-frame",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "fw-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/fw-icon-place",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "fw-icon-place",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/fw-sub",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "fw-sub",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/fw-title",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "fw-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/fw-tracer",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "fw-tracer",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-firewall-widget/preset-fw-nominal",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "preset-fw-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.firewall-widget@1.0.0.json",
+          "sha256": "4e222f264325c76e0c06e91e3f45938ddc37718611e29e732e21698448c09ae7",
+          "sizeBytes": 8903,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-firewall-widget/publish-firewall-widget",
+      "subprojectId": "components",
+      "stageId": "def-firewall-widget",
+      "taskId": "publish-firewall-widget",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/asm-hex-gauge",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "asm-hex-gauge",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/canvas-hex-gauge",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "canvas-hex-gauge",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/define-hex-gauge",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "define-hex-gauge",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.hex-gauge@1.0.0.json",
+          "sha256": "20edb1a40466994927066e78a312202ab1b27852c328f562810ec9e23a76952f",
+          "sizeBytes": 5896,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-hex-gauge/hex-gauge-label",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "hex-gauge-label",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/hex-ring-gauge",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "hex-ring-gauge",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/hex-shell",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "hex-shell",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-hex-gauge/preset-gauge-critical",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "preset-gauge-critical",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.hex-gauge@1.0.0.json",
+          "sha256": "d9535dc0946966fd045665efe365d04a2f716391ab3bde477eb2a231668e4fb6",
+          "sizeBytes": 6490,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-hex-gauge/preset-gauge-nominal",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "preset-gauge-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.hex-gauge@1.0.0.json",
+          "sha256": "c95053e3d03e4fcfaa89bd7b48c4e02083375bcd197162ad59ba00740b1b7b85",
+          "sizeBytes": 6111,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-hex-gauge/preset-gauge-warning",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "preset-gauge-warning",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.hex-gauge@1.0.0.json",
+          "sha256": "dea708eb2001da4e679511cad6dfd4c820214a2db9a582db4a24733b021cc752",
+          "sizeBytes": 6300,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-hex-gauge/publish-hex-gauge",
+      "subprojectId": "components",
+      "stageId": "def-hex-gauge",
+      "taskId": "publish-hex-gauge",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/asm-nav-btn",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "asm-nav-btn",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/canvas-nav-btn",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "canvas-nav-btn",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/define-nav-button",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "define-nav-button",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.nav-button@1.0.0.json",
+          "sha256": "051122d14d91faf7d1780a223a19ea59626fc67ae3680a4860b8b5617e3acd6e",
+          "sizeBytes": 4968,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-nav-button/nav-btn-dot",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "nav-btn-dot",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/nav-btn-frame",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "nav-btn-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/nav-btn-label",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "nav-btn-label",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-nav-button/preset-nav-active",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "preset-nav-active",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.nav-button@1.0.0.json",
+          "sha256": "b870e6ad67051bd1b1393ad3f97b297bf99b6806e7af8c775a4d8fc10ab5e314",
+          "sizeBytes": 5383,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-nav-button/preset-nav-nominal",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "preset-nav-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.nav-button@1.0.0.json",
+          "sha256": "a58670055bf005bf8ff2ffc15ee58317a239c90b295ec259720622535663ff41",
+          "sizeBytes": 5190,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-nav-button/preset-nav-warning",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "preset-nav-warning",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.nav-button@1.0.0.json",
+          "sha256": "3288c1fcb40d23925b2817f9a1bedc5b805d23cabc78af92b62053b188690f41",
+          "sizeBytes": 5577,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-nav-button/publish-nav-button",
+      "subprojectId": "components",
+      "stageId": "def-nav-button",
+      "taskId": "publish-nav-button",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/asm-router",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "asm-router",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/canvas-router-def",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "canvas-router-def",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/define-router-widget",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "define-router-widget",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.router-widget@1.1.0.json",
+          "sha256": "6129ff7133ed534927bc0130165ba1a8357078754a1d76aa2ffb9a662777b56c",
+          "sizeBytes": 10229,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-router-widget/preset-router-critical",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "preset-router-critical",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.router-widget@1.1.0.json",
+          "sha256": "ee8e5db9c1ea5784f53930213410ae26398dbdffbcba2a5211d2c65fc535ef34",
+          "sizeBytes": 11216,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-router-widget/preset-router-nominal",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "preset-router-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.router-widget@1.1.0.json",
+          "sha256": "40b7cf5e905dd4f8624d70628c671781bda312c5eaab74e9ebcd2fa15764f4c7",
+          "sizeBytes": 10575,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-router-widget/preset-router-warning",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "preset-router-warning",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.router-widget@1.1.0.json",
+          "sha256": "14c70550eb6c4ad4a46812536fd603bedb771ad5d8eb3cf71c6b759c0302d38f",
+          "sizeBytes": 10895,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-router-widget/publish-router-widget",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "publish-router-widget",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-frame",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-icon-place",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-icon-place",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-led",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-led",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-role",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-role",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-title",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-router-widget/router-tracer",
+      "subprojectId": "components",
+      "stageId": "def-router-widget",
+      "taskId": "router-tracer",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/asm-server",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "asm-server",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/canvas-server-def",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "canvas-server-def",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/define-server-widget",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "define-server-widget",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.server-widget@1.0.0.json",
+          "sha256": "4c0df4ed05163deebecb251ae283bc1c330dba7115b2b439ea932eab9436860d",
+          "sizeBytes": 9101,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-server-widget/preset-server-nominal",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "preset-server-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.server-widget@1.0.0.json",
+          "sha256": "da488a41b95108cad0ae78638a9dfd69a8c3921685096e108025dc57375d61d2",
+          "sizeBytes": 9323,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-server-widget/preset-server-warning",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "preset-server-warning",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.server-widget@1.0.0.json",
+          "sha256": "1a5fd8fe4f93efc81b646bcf0fe2a75ab11867e533a568e155a9541aab7ccf29",
+          "sizeBytes": 9515,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-server-widget/publish-server-widget",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "publish-server-widget",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/server-bar",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "server-bar",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/server-frame",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "server-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/server-icon-place",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "server-icon-place",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/server-led",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "server-led",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-server-widget/server-title",
+      "subprojectId": "components",
+      "stageId": "def-server-widget",
+      "taskId": "server-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/asm-switch",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "asm-switch",
+      "skill": "assembly.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/canvas-switch-def",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "canvas-switch-def",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/define-switch-widget",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "define-switch-widget",
+      "skill": "component.define",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.switch-widget@1.0.0.json",
+          "sha256": "a96f1035d7fec9b8c360f83a00a518e09bc1ceb7251eb3fdccbf3b6c49dddb8b",
+          "sizeBytes": 8817,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-switch-widget/preset-switch-nominal",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "preset-switch-nominal",
+      "skill": "component.define_anim_preset",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "components/network.switch-widget@1.0.0.json",
+          "sha256": "c783987164350ee6ad31553373f67d38b0ae94c37f0e544f359b29c7e1d42b3f",
+          "sizeBytes": 9037,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "components/def-switch-widget/publish-switch-widget",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "publish-switch-widget",
+      "skill": "library.publish",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/switch-frame",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "switch-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/switch-icon-place",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "switch-icon-place",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/switch-led",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "switch-led",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/switch-sub",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "switch-sub",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "components/def-switch-widget/switch-title",
+      "subprojectId": "components",
+      "stageId": "def-switch-widget",
+      "taskId": "switch-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "devices/routers/canvas-router-core-01",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "canvas-router-core-01",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "devices/routers/canvas-router-edge-02",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "canvas-router-edge-02",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "devices/routers/export-router-core-01-dtpack",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "export-router-core-01-dtpack",
+      "skill": "export.dtpack",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "outputs/devices/routers/export-router-core-01-dtpack/v4/router-core-01.dtpack",
+          "sha256": "73d669eeff502ba647fe00847f30701c43e746355dc5744a550860a85b12e718",
+          "sizeBytes": 2395,
+          "mimeType": "application/vnd.dt-pack+zip"
+        }
+      ]
+    },
+    {
+      "taskKey": "devices/routers/export-router-core-01-telemetry",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "export-router-core-01-telemetry",
+      "skill": "export.dt_telemetry_manifest",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "outputs/devices/routers/export-router-core-01-telemetry/v4/router-core-01-telemetry.json",
+          "sha256": "aea0d85596e823bad63670aef60bb47ed6832c80324287e8e3aff9802a747979",
+          "sizeBytes": 613,
+          "mimeType": "application/json"
+        }
+      ]
+    },
+    {
+      "taskKey": "devices/routers/inst-router-core-01",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "inst-router-core-01",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "outputs/devices/routers/inst-router-core-01/v4/router-core-01.svg",
+          "sha256": "0828c100a15be4c4babe29f352677fd8656ad4265355b5cd73212d62a2dc7def",
+          "sizeBytes": 5017,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-router-widget-f268f02c",
+        "componentName": "network.router-widget",
+        "componentVersion": "1.1.0",
+        "instanceName": "router-core-01",
+        "viewBox": "0 0 360 230",
+        "width": 360,
+        "height": 230,
+        "aspectRatio": "1.565",
+        "slots": [
+          "frame",
+          "icon",
+          "status-led",
+          "subtitle",
+          "title",
+          "tracer"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning",
+          "critical"
+        ],
+        "parameters": [
+          "title",
+          "subtitle",
+          "accentColor",
+          "speed"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "router-core-01-group",
+          "router-frame-Copy",
+          "icon-Copy",
+          "router-led-Copy",
+          "router-led-Copy-shape",
+          "router-subtitle-Copy",
+          "router-subtitle-Copy-text",
+          "router-title-Copy",
+          "router-title-Copy-text",
+          "router-tracer-Copy",
+          "router-tracer-Copy-guide",
+          "router-tracer-Copy-tracer"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "devices/routers/inst-router-edge-02",
+      "subprojectId": "devices",
+      "stageId": "routers",
+      "taskId": "inst-router-edge-02",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "outputs/devices/routers/inst-router-edge-02/v4/router-edge-02.svg",
+          "sha256": "5d8d591759ab27bbb9fa624462056546387d063949db71979d8cd154b8ca1190",
+          "sizeBytes": 5019,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-router-widget-f268f02c",
+        "componentName": "network.router-widget",
+        "componentVersion": "1.1.0",
+        "instanceName": "router-edge-02",
+        "viewBox": "0 0 360 230",
+        "width": 360,
+        "height": 230,
+        "aspectRatio": "1.565",
+        "slots": [
+          "frame",
+          "icon",
+          "status-led",
+          "subtitle",
+          "title",
+          "tracer"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning",
+          "critical"
+        ],
+        "parameters": [
+          "title",
+          "subtitle",
+          "accentColor",
+          "speed"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "router-edge-02-group",
+          "router-frame-Copy",
+          "icon-Copy",
+          "router-led-Copy",
+          "router-led-Copy-shape",
+          "router-subtitle-Copy",
+          "router-subtitle-Copy-text",
+          "router-title-Copy",
+          "router-title-Copy-text",
+          "router-tracer-Copy",
+          "router-tracer-Copy-guide",
+          "router-tracer-Copy-tracer"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "devices/servers/inst-server-app-01",
+      "subprojectId": "devices",
+      "stageId": "servers",
+      "taskId": "inst-server-app-01",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/devices/servers/inst-server-app-01/v2/server-app-01.svg",
+          "sha256": "feb5942503227b1bb079db082e01b693b1675422cc649479186bd790f61692b1",
+          "sizeBytes": 4445,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-server-widget-f6e608aa",
+        "componentName": "network.server-widget",
+        "componentVersion": "1.0.0",
+        "instanceName": "server-app-01",
+        "viewBox": "0 0 432 270",
+        "width": 432,
+        "height": 270,
+        "aspectRatio": "1.600",
+        "slots": [
+          "frame",
+          "icon",
+          "status-bar",
+          "status-led",
+          "title"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning"
+        ],
+        "parameters": [
+          "title",
+          "load",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "server-app-01-group",
+          "server-frame-Copy",
+          "icon-Copy",
+          "server-load-Copy",
+          "server-load-Copy-track",
+          "server-load-Copy-bar",
+          "server-load-Copy-value",
+          "server-led-Copy",
+          "server-led-Copy-shape",
+          "server-title-Copy",
+          "server-title-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "devices/switching/inst-firewall-dmz-01",
+      "subprojectId": "devices",
+      "stageId": "switching",
+      "taskId": "inst-firewall-dmz-01",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/devices/switching/inst-firewall-dmz-01/v2/firewall-dmz-01.svg",
+          "sha256": "6b363e69b7933711217b673a7f64865ee0c6bc4f412c58b2e377fb44713f24cd",
+          "sizeBytes": 4205,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-firewall-widget-52e25fe4",
+        "componentName": "network.firewall-widget",
+        "componentVersion": "1.0.0",
+        "instanceName": "firewall-dmz-01",
+        "viewBox": "0 0 432 270",
+        "width": 432,
+        "height": 270,
+        "aspectRatio": "1.600",
+        "slots": [
+          "frame",
+          "icon",
+          "shield-tracer",
+          "subtitle",
+          "title"
+        ],
+        "visualStates": [
+          "nominal"
+        ],
+        "parameters": [
+          "title",
+          "subtitle",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "firewall-dmz-01-group",
+          "firewall-frame-Copy",
+          "icon-Copy",
+          "shield-tracer-Copy",
+          "shield-tracer-Copy-guide",
+          "shield-tracer-Copy-tracer",
+          "fw-sub-Copy",
+          "fw-sub-Copy-text",
+          "fw-title-Copy",
+          "fw-title-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "devices/switching/inst-switch-tor-01",
+      "subprojectId": "devices",
+      "stageId": "switching",
+      "taskId": "inst-switch-tor-01",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/devices/switching/inst-switch-tor-01/v2/switch-tor-01.svg",
+          "sha256": "3dc96690b45274de8e5027600d34ffd491ac87bbbb2f8a9ccd4b07fa99045059",
+          "sizeBytes": 4224,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-switch-widget-e4a8742c",
+        "componentName": "network.switch-widget",
+        "componentVersion": "1.0.0",
+        "instanceName": "switch-tor-01",
+        "viewBox": "0 0 432 270",
+        "width": 432,
+        "height": 270,
+        "aspectRatio": "1.600",
+        "slots": [
+          "frame",
+          "icon",
+          "port-led",
+          "subtitle",
+          "title"
+        ],
+        "visualStates": [
+          "nominal"
+        ],
+        "parameters": [
+          "title",
+          "subtitle",
+          "accentColor"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "switch-tor-01-group",
+          "switch-frame-Copy",
+          "icon-Copy",
+          "port-led-Copy",
+          "port-led-Copy-shape",
+          "switch-sub-Copy",
+          "switch-sub-Copy-text",
+          "switch-title-Copy",
+          "switch-title-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/cpu-gauge/canvas-cpu-compact",
+      "subprojectId": "telemetry",
+      "stageId": "cpu-gauge",
+      "taskId": "canvas-cpu-compact",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream telemetry/cpu-gauge/inst-cpu-gauge-primary restored to v5"
+    },
+    {
+      "taskKey": "telemetry/cpu-gauge/canvas-cpu-primary",
+      "subprojectId": "telemetry",
+      "stageId": "cpu-gauge",
+      "taskId": "canvas-cpu-primary",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 4,
+      "status": "completed",
+      "stale": false
+    },
+    {
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-compact",
+      "subprojectId": "telemetry",
+      "stageId": "cpu-gauge",
+      "taskId": "inst-cpu-gauge-compact",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 5,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream telemetry/cpu-gauge/inst-cpu-gauge-primary restored to v5",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-compact/v5/cpu-gauge-compact.svg",
+          "sha256": "960981bf4288cea3d0542099eed679d7a5e7aacb993c824bbe05b7c96ac60227",
+          "sizeBytes": 3010,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-hex-gauge-c9275e76",
+        "componentName": "network.hex-gauge",
+        "componentVersion": "1.0.0",
+        "instanceName": "cpu-gauge-compact",
+        "viewBox": "0 0 150 150",
+        "width": 150,
+        "height": 150,
+        "aspectRatio": "1.000",
+        "slots": [
+          "gauge",
+          "label",
+          "shell"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning",
+          "critical"
+        ],
+        "parameters": [
+          "label",
+          "value",
+          "accentColor",
+          "speed"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "cpu-gauge-compact-group",
+          "hex-shell-Copy",
+          "ring-gauge-Copy",
+          "ring-gauge-Copy-track",
+          "ring-gauge-Copy-arc",
+          "ring-gauge-Copy-value",
+          "gauge-label-Copy",
+          "gauge-label-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/cpu-gauge/inst-cpu-gauge-primary",
+      "subprojectId": "telemetry",
+      "stageId": "cpu-gauge",
+      "taskId": "inst-cpu-gauge-primary",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 5,
+      "status": "completed",
+      "stale": false,
+      "outputs": [
+        {
+          "path": "outputs/telemetry/cpu-gauge/inst-cpu-gauge-primary/v5/cpu-gauge-primary.svg",
+          "sha256": "afb4a69bf20ff6fb28b26d2d4166730d0a6be9c12c3a6a98ccdbd9519b771651",
+          "sizeBytes": 3025,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-hex-gauge-c9275e76",
+        "componentName": "network.hex-gauge",
+        "componentVersion": "1.0.0",
+        "instanceName": "cpu-gauge-primary",
+        "viewBox": "0 0 280 280",
+        "width": 280,
+        "height": 280,
+        "aspectRatio": "1.000",
+        "slots": [
+          "gauge",
+          "label",
+          "shell"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning",
+          "critical"
+        ],
+        "parameters": [
+          "label",
+          "value",
+          "accentColor",
+          "speed"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "cpu-gauge-primary-group",
+          "hex-shell-Copy",
+          "ring-gauge-Copy",
+          "ring-gauge-Copy-track",
+          "ring-gauge-Copy-arc",
+          "ring-gauge-Copy-value",
+          "gauge-label-Copy",
+          "gauge-label-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-canvas",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-flash",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-flash",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-frame",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-icon",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-icon",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-text",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-text",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-crit-tracer",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-crit-tracer",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-warn-canvas",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-warn-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-warn-flash",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-warn-flash",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-warn-frame",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-warn-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-warn-icon",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-warn-icon",
+      "skill": "asset.place_svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/alert-warn-text",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "alert-warn-text",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/beacon-canvas",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "beacon-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/beacon-core",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "beacon-core",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/beacon-radar",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "beacon-radar",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/export-alert-critical",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "export-alert-critical",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/indicators/export-alert-critical/v2/alert-critical.svg",
+          "sha256": "32cdab1f28a2713abdcb8f20e7dd37abdc792d420736196627ae2f41b3d4468a",
+          "sizeBytes": 3614,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 260 76",
+        "width": 260,
+        "height": 76,
+        "aspectRatio": "3.421",
+        "dataBindingTargets": [
+          "alertcrit__sva-scene-root",
+          "alertcrit__canvas-bg",
+          "alertcrit__crit-icon",
+          "alertcrit__crit-frame",
+          "alertcrit__crit-tracer",
+          "alertcrit__crit-tracer-guide",
+          "alertcrit__crit-tracer-tracer",
+          "alertcrit__crit-text",
+          "alertcrit__crit-text-text",
+          "alertcrit__crit-flash",
+          "alertcrit__crit-flash-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/export-alert-warning",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "export-alert-warning",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/indicators/export-alert-warning/v2/alert-warning.svg",
+          "sha256": "3ea3d80045e524ec357144dce00dbb7adebbd426b4431a43aa4647f24e5ebf2e",
+          "sizeBytes": 3048,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 260 76",
+        "width": 260,
+        "height": 76,
+        "aspectRatio": "3.421",
+        "dataBindingTargets": [
+          "alertwarn__sva-scene-root",
+          "alertwarn__canvas-bg",
+          "alertwarn__warn-icon",
+          "alertwarn__warn-frame",
+          "alertwarn__warn-text",
+          "alertwarn__warn-text-text",
+          "alertwarn__warn-pulse",
+          "alertwarn__warn-pulse-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/export-link-tracer",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "export-link-tracer",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/indicators/export-link-tracer/v2/link-tracer.svg",
+          "sha256": "654db3fc993914138d3d823a3706f306bd8abdcda05fc919179331affc23d514",
+          "sizeBytes": 2438,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 420 70",
+        "width": 420,
+        "height": 70,
+        "aspectRatio": "6.000",
+        "dataBindingTargets": [
+          "linktracer__sva-scene-root",
+          "linktracer__canvas-bg",
+          "linktracer__link-src",
+          "linktracer__link-dst",
+          "linktracer__uplink-tracer",
+          "linktracer__uplink-tracer-flow"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/export-status-beacon",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "export-status-beacon",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/indicators/export-status-beacon/v2/status-beacon.svg",
+          "sha256": "49b09681da43f1ab7ce5ad60bc13990fbf71e6cf621c50e406cf85f207faab44",
+          "sizeBytes": 2267,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 120 120",
+        "width": 120,
+        "height": 120,
+        "aspectRatio": "1.000",
+        "dataBindingTargets": [
+          "beacon__sva-scene-root",
+          "beacon__canvas-bg",
+          "beacon__beacon-radar",
+          "beacon__beacon-radar-shape",
+          "beacon__beacon-core",
+          "beacon__beacon-core-shape"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/export-traffic-indicator",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "export-traffic-indicator",
+      "skill": "export.svg",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/indicators/export-traffic-indicator/v2/traffic-indicator.svg",
+          "sha256": "c5acb377d199a0300077957f5f4a54e40125cf6fb2accc25a344fdd83dfcf3fc",
+          "sizeBytes": 2814,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "viewBox": "0 0 360 140",
+        "width": 360,
+        "height": 140,
+        "aspectRatio": "2.571",
+        "dataBindingTargets": [
+          "traffic__sva-scene-root",
+          "traffic__canvas-bg",
+          "traffic__traffic-frame",
+          "traffic__traffic-wave",
+          "traffic__traffic-wave-bg",
+          "traffic__traffic-wave-wave",
+          "traffic__traffic-label",
+          "traffic__traffic-label-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    },
+    {
+      "taskKey": "telemetry/indicators/link-canvas",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "link-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/link-flow",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "link-flow",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/link-node-a",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "link-node-a",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/link-node-b",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "link-node-b",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/traffic-canvas",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "traffic-canvas",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/traffic-frame",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "traffic-frame",
+      "skill": "primitive.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/traffic-title",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "traffic-title",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/indicators/traffic-wave",
+      "subprojectId": "telemetry",
+      "stageId": "indicators",
+      "taskId": "traffic-wave",
+      "skill": "lite.create",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/mem-gauge/canvas-mem-primary",
+      "subprojectId": "telemetry",
+      "stageId": "mem-gauge",
+      "taskId": "canvas-mem-primary",
+      "skill": "canvas.configure",
+      "skillVersion": "1.0.0",
+      "version": 2,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013"
+    },
+    {
+      "taskKey": "telemetry/mem-gauge/inst-mem-gauge-primary",
+      "subprojectId": "telemetry",
+      "stageId": "mem-gauge",
+      "taskId": "inst-mem-gauge-primary",
+      "skill": "component.instantiate",
+      "skillVersion": "1.0.0",
+      "version": 3,
+      "status": "completed",
+      "stale": true,
+      "staleReason": "upstream scope \"stage:components/def-router-widget\" updated in run run-1797261751701895013",
+      "outputs": [
+        {
+          "path": "outputs/telemetry/mem-gauge/inst-mem-gauge-primary/v3/mem-gauge-primary.svg",
+          "sha256": "bbd5feb13f708beb060148655ee43bb6ee84fb43326728de1f5740f985f914b0",
+          "sizeBytes": 3008,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "widget": {
+        "componentId": "cmp-hex-gauge-c9275e76",
+        "componentName": "network.hex-gauge",
+        "componentVersion": "1.0.0",
+        "instanceName": "mem-gauge-primary",
+        "viewBox": "0 0 280 280",
+        "width": 280,
+        "height": 280,
+        "aspectRatio": "1.000",
+        "slots": [
+          "gauge",
+          "label",
+          "shell"
+        ],
+        "visualStates": [
+          "nominal",
+          "warning",
+          "critical"
+        ],
+        "parameters": [
+          "label",
+          "value",
+          "accentColor",
+          "speed"
+        ],
+        "dataBindingTargets": [
+          "canvas-bg",
+          "mem-gauge-primary-group",
+          "hex-shell-Copy",
+          "ring-gauge-Copy",
+          "ring-gauge-Copy-track",
+          "ring-gauge-Copy-arc",
+          "ring-gauge-Copy-value",
+          "gauge-label-Copy",
+          "gauge-label-Copy-text"
+        ],
+        "reducedMotionSupported": true,
+        "accessibilityGuidance": "Wrap decorative SVG in native interactive HTML (\u003cbutton\u003e, \u003ca\u003e, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text."
+      }
+    }
+  ]
+}

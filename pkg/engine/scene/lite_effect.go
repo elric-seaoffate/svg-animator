@@ -1025,7 +1025,9 @@ func (s *Scene) CreateLiteEffect(initial LiteEffect) LiteEffect {
 
 	s.liteEffects[initial.ID] = initial
 	s.liteEffectOrder = append(s.liteEffectOrder, initial.ID)
-	s.layers = append(s.layers, LayerEntry{Type: SelectionLite, ID: initial.ID})
+	if len(s.layers) > 0 {
+		s.layers = append(s.layers, LayerEntry{Type: SelectionLite, ID: initial.ID})
+	}
 	s.revision++
 	return initial
 }

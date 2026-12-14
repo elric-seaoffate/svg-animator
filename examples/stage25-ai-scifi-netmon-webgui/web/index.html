@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="emerald-gold" data-reduced-motion="false">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AETHER NETMON // Sci-Fi Network Monitoring Web GUI</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main dashboard</a>
+
+  <div class="app-shell">
+    <!-- Top Header Banner + Global Controls -->
+    <header class="top-header" role="banner">
+      <div class="header-banner-wrap">
+        <div id="mount-dashboard-header" class="svg-mount banner-mount" data-widget-file="dashboard-header.svg"></div>
+        <h1 class="sr-only">Aether NetMon Tactical Network Operations Command</h1>
+      </div>
+
+      <div class="toolbar-strip" aria-label="Display and simulation controls">
+        <div class="beacon-cluster">
+          <div id="mount-status-beacon" class="svg-mount beacon-mount" data-widget-file="status-beacon.svg"></div>
+          <div class="beacon-meta">
+            <span class="badge-label">NOC STREAM</span>
+            <span id="noc-status-readout" class="status-pill status-nominal" aria-live="polite">NOMINAL // ALL LINKS UP</span>
+          </div>
+        </div>
+
+        <div class="control-pills">
+          <button type="button" id="btn-theme-toggle" class="ctrl-btn" aria-pressed="false">
+            <span class="ctrl-dot"></span>
+            Theme: <strong id="theme-label">Emerald-Gold</strong>
+          </button>
+          <button type="button" id="btn-motion-toggle" class="ctrl-btn" aria-pressed="false">
+            Reduced Motion: <strong id="motion-label">Off</strong>
+          </button>
+          <button type="button" id="btn-alert-sim" class="ctrl-btn ctrl-warn" aria-pressed="false">
+            Alert Sim: <strong id="alert-sim-label">Normal</strong>
+          </button>
+        </div>
+      </div>
+
+      <!-- Primary Semantic Navigation wrapping SVG Nav Widgets -->
+      <nav class="primary-nav" aria-label="Primary dashboard views">
+        <button type="button" class="nav-widget-btn is-active" data-view="dashboard" aria-label="Dashboard Overview" aria-pressed="true">
+          <span id="mount-nav-dashboard" class="svg-mount nav-mount" data-widget-file="nav-dashboard.svg"></span>
+          <span class="sr-only">Dashboard</span>
+        </button>
+        <button type="button" class="nav-widget-btn" data-view="topology" aria-label="Network Topology & Links" aria-pressed="false">
+          <span id="mount-nav-topology" class="svg-mount nav-mount" data-widget-file="nav-topology.svg"></span>
+          <span class="sr-only">Topology</span>
+        </button>
+        <button type="button" class="nav-widget-btn" data-view="alerts" aria-label="Active Security & Latency Alerts" aria-pressed="false">
+          <span id="mount-nav-alerts" class="svg-mount nav-mount" data-widget-file="nav-alerts.svg"></span>
+          <span class="sr-only">Alerts</span>
+        </button>
+        <button type="button" class="nav-widget-btn" data-view="settings" aria-label="Widget Manifest & Settings" aria-pressed="false">
+          <span id="mount-nav-settings" class="svg-mount nav-mount" data-widget-file="nav-settings.svg"></span>
+          <span class="sr-only">Settings</span>
+        </button>
+      </nav>
+    </header>
+
+    <main id="main-content" class="dashboard-main" tabindex="-1">
+      <!-- Live Telemetry & Interactive Gauges Section -->
+      <section class="panel-section telemetry-section" aria-labelledby="heading-telemetry">
+        <div class="section-head">
+          <h2 id="heading-telemetry">Live Telemetry &amp; Data-Bound Gauges</h2>
+          <span class="section-meta" id="manifest-summary">Loading output-manifest.json...</span>
+        </div>
+
+        <div class="telemetry-grid">
+          <!-- CPU Primary + Compact -->
+          <article class="telemetry-card">
+            <div class="gauge-pair">
+              <div class="gauge-primary-box">
+                <div id="mount-cpu-gauge-primary" class="svg-mount gauge-mount" data-widget-file="cpu-gauge-primary.svg"></div>
+              </div>
+              <div class="gauge-compact-box">
+                <div id="mount-cpu-gauge-compact" class="svg-mount compact-mount" data-widget-file="cpu-gauge-compact.svg"></div>
+                <span class="compact-caption">Compact 120px</span>
+              </div>
+            </div>
+            <div class="slider-control">
+              <label for="slider-cpu">
+                Simulated CPU Load
+                <output id="readout-cpu" for="slider-cpu" aria-live="polite">64%</output>
+              </label>
+              <input id="slider-cpu" type="range" min="0" max="100" value="64" step="1">
+            </div>
+          </article>
+
+          <!-- Memory Primary -->
+          <article class="telemetry-card">
+            <div class="gauge-single-box">
+              <div id="mount-mem-gauge-primary" class="svg-mount gauge-mount" data-widget-file="mem-gauge-primary.svg"></div>
+            </div>
+            <div class="slider-control">
+              <label for="slider-mem">
+                Simulated Memory Utilization
+                <output id="readout-mem" for="slider-mem" aria-live="polite">52%</output>
+              </label>
+              <input id="slider-mem" type="range" min="0" max="100" value="52" step="1">
+            </div>
+          </article>
+
+          <!-- Throughput, Link Tracer & Alert Badges -->
+          <article class="telemetry-card indicators-card">
+            <div class="indicator-block">
+              <h3 class="sub-heading">Backbone Throughput Waveform</h3>
+              <div id="mount-traffic-indicator" class="svg-mount wide-mount" data-widget-file="traffic-indicator.svg"></div>
+            </div>
+            <div class="indicator-block">
+              <h3 class="sub-heading">Core-to-Edge Optical Uplink Tracer</h3>
+              <div id="mount-link-tracer" class="svg-mount wide-mount" data-widget-file="link-tracer.svg"></div>
+            </div>
+            <div class="alerts-row" id="alerts-strip" aria-live="polite">
+              <div class="alert-slot" id="alert-warn-slot">
+                <div id="mount-alert-warning" class="svg-mount alert-mount" data-widget-file="alert-warning.svg"></div>
+                <span class="sr-only">Warning Alert: Latency Spike</span>
+              </div>
+              <div class="alert-slot" id="alert-crit-slot">
+                <div id="mount-alert-critical" class="svg-mount alert-mount" data-widget-file="alert-critical.svg"></div>
+                <span class="sr-only">Critical Alert: Packet Loss</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Network Device Fleet + Interactive Inspector -->
+      <section class="panel-section devices-section" aria-labelledby="heading-devices">
+        <div class="section-head">
+          <h2 id="heading-devices">Network Infrastructure Fleet</h2>
+          <span class="section-meta">Select any device card to inspect live widget metadata &amp; SHA-256 provenance</span>
+        </div>
+
+        <div class="fleet-workspace">
+          <div class="device-grid" role="group" aria-label="Managed network devices">
+            <button type="button" class="device-card-btn is-selected" data-device="router-core-01" aria-label="Inspect Core Router 01 (Primary BGP Backbone)" aria-pressed="true">
+              <span id="mount-router-core-01" class="svg-mount device-mount" data-widget-file="router-core-01.svg"></span>
+              <span class="device-caption">
+                <strong>CORE-RTR-01</strong>
+                <span class="chip chip-ok">NOMINAL</span>
+              </span>
+            </button>
+
+            <button type="button" class="device-card-btn" data-device="router-edge-02" aria-label="Inspect Edge Router 02 (Uplink Peering Gateway)" aria-pressed="false">
+              <span id="mount-router-edge-02" class="svg-mount device-mount" data-widget-file="router-edge-02.svg"></span>
+              <span class="device-caption">
+                <strong>EDGE-RTR-02</strong>
+                <span class="chip chip-warn">WARNING</span>
+              </span>
+            </button>
+
+            <button type="button" class="device-card-btn" data-device="server-app-01" aria-label="Inspect Application Server 01" aria-pressed="false">
+              <span id="mount-server-app-01" class="svg-mount device-mount" data-widget-file="server-app-01.svg"></span>
+              <span class="device-caption">
+                <strong>APP-SRV-01</strong>
+                <span class="chip chip-ok">NOMINAL</span>
+              </span>
+            </button>
+
+            <button type="button" class="device-card-btn" data-device="switch-tor-01" aria-label="Inspect Top-of-Rack Switch 01" aria-pressed="false">
+              <span id="mount-switch-tor-01" class="svg-mount device-mount" data-widget-file="switch-tor-01.svg"></span>
+              <span class="device-caption">
+                <strong>TOR-SW-01</strong>
+                <span class="chip chip-ok">NOMINAL</span>
+              </span>
+            </button>
+
+            <button type="button" class="device-card-btn" data-device="firewall-dmz-01" aria-label="Inspect DMZ Firewall 01" aria-pressed="false">
+              <span id="mount-firewall-dmz-01" class="svg-mount device-mount" data-widget-file="firewall-dmz-01.svg"></span>
+              <span class="device-caption">
+                <strong>DMZ-FW-01</strong>
+                <span class="chip chip-ok">NOMINAL</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Device Inspector Drawer -->
+          <aside class="inspector-panel" aria-labelledby="inspector-title" aria-live="polite">
+            <h3 id="inspector-title">Device Inspector: CORE-RTR-01</h3>
+            <dl class="inspector-dl" id="inspector-details">
+              <dt>Role</dt><dd id="insp-role">Primary BGP Backbone</dd>
+              <dt>Status</dt><dd id="insp-status">Nominal (99.998% Uptime)</dd>
+              <dt>Component</dt><dd id="insp-component">network.router-widget</dd>
+              <dt>Version</dt><dd id="insp-version">v1</dd>
+              <dt>ViewBox</dt><dd id="insp-viewbox">—</dd>
+              <dt>SHA-256</dt><dd id="insp-sha" class="mono">—</dd>
+              <dt>DT Exports</dt><dd id="insp-dt">—</dd>
+            </dl>
+            <div class="ops-frame-preview">
+              <span class="sub-heading">Reusable Operations Sector Frame (ops-panel.svg)</span>
+              <div id="mount-ops-panel" class="svg-mount panel-mount" data-widget-file="ops-panel.svg"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Live Manifest Inventory Table -->
+      <section class="panel-section manifest-section" aria-labelledby="heading-manifest">
+        <div class="section-head">
+          <h2 id="heading-manifest">Mounted Widget Manifest Inventory</h2>
+          <span class="section-meta" id="view-indicator">Active View: DASHBOARD</span>
+        </div>
+        <div class="table-wrap">
+          <table class="manifest-table">
+            <thead>
+              <tr>
+                <th scope="col">Artifact</th>
+                <th scope="col">Component</th>
+                <th scope="col">Ver</th>
+                <th scope="col">Size</th>
+                <th scope="col">SHA-256 (prefix)</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="manifest-tbody">
+              <tr><td colspan="6">Loading manifest...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Built with <strong>SVG Animator Studio</strong> public Workflow API &amp; <code>output-manifest.json</code> contract · Zero hard-coded asset versions · WCAG 2.1 AA keyboard &amp; reduced-motion accessible.</p>
+    </footer>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

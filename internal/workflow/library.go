@@ -175,6 +175,9 @@ func atomicWriteJSON(baseRoot, fullPath string, v any) ([]byte, error) {
 
 // PublishComponent stores an immutable versioned component definition in libName with compatibility checking and provenance.
 func (s *SharedLibraryStore) PublishComponent(libName, sourceProject string, def scene.CompositeDef, force bool) (*LibraryPublishResult, error) {
+	if err := ValidateUntrustedComponentDef(def); err != nil {
+		return nil, err
+	}
 	meta, dir, err := s.loadOrInitIndex(libName)
 	if err != nil {
 		return nil, err
@@ -217,16 +220,20 @@ func (s *SharedLibraryStore) PublishComponent(libName, sourceProject string, def
 		}
 	}
 
-	// Extract child component dependencies
+	// Extract child component dependencies by canonical QualifiedName (DEF-S25-001)
 	depSet := make(map[string]bool)
 	for _, ch := range def.ChildComponents {
 		if cn := strings.TrimSpace(ch.ComponentRef); cn != "" {
 			depSet[cn] = true
 		}
 	}
-	for _, d := range def.Dependencies {
-		if cn := strings.TrimSpace(d.ComponentID); cn != "" {
-			depSet[cn] = true
+	if len(depSet) == 0 {
+		for _, d := range def.Dependencies {
+			if cn := strings.TrimSpace(d.ComponentID); cn != "" {
+				if _, exists := meta.Components[cn]; exists {
+					depSet[cn] = true
+				}
+			}
 		}
 	}
 	deps := make([]string, 0, len(depSet))
@@ -320,6 +327,9 @@ func (s *SharedLibraryStore) ImportComponent(libName, qualifiedName, version str
 	var def scene.CompositeDef
 	if err := json.Unmarshal(raw, &def); err != nil {
 		return scene.CompositeDef{}, LibraryComponentVersion{}, fmt.Errorf("decoding component %s@%s: %w", qualifiedName, wantVer, err)
+	}
+	if err := ValidateUntrustedComponentDef(def); err != nil {
+		return scene.CompositeDef{}, LibraryComponentVersion{}, err
 	}
 	return def, *found, nil
 }

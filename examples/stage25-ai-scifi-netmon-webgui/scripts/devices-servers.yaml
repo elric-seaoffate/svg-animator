@@ -1,0 +1,24 @@
+schemaVersion: "1.0.0"
+id: "devices-servers"
+name: "Server Device Instances"
+version: "1.0.0"
+tasks:
+  - id: "inst-server-app-01"
+    name: "Instantiate server-app-01"
+    skill: "component.instantiate"
+    outputPath: "server-app-01.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.server-widget"
+      instanceName: "server-app-01"
+      width: 320
+      height: 200
+      animationState: "nominal"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides:
+        title: "APP-SRV-01"
+        load: 58
+        accentColor: "${theme.palette.accent}"

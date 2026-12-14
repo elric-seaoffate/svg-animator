@@ -1,0 +1,24 @@
+<svg id="traffic__sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140" width="360" height="140">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+</style>
+  </defs>
+  <rect id="traffic__canvas-bg" x="0" y="0" width="360" height="140" fill="#040c12"/>
+  <g id="traffic__traffic-frame" transform="translate(180,70)" opacity="1" data-semantic-target="node-1" data-semantic-name="traffic-frame"><polygon points="-158,-62 172,-62 172,48 158,62 -172,62 -172,-48" fill="#0a1924" fill-opacity="0.95" stroke="#10b981" stroke-width="2"/></g>
+  <g id="traffic__traffic-wave" opacity="1" data-lite-kind="oscilloscope-lite" data-semantic-target="lite-1" data-semantic-name="traffic-wave"><rect id="traffic__traffic-wave-bg" x="30" y="47.20" width="300" height="68" rx="6" fill="#0b1220" stroke="#334155" stroke-width="1.5"/><path id="traffic__traffic-wave-wave" d="M 36 81.20 L 48 92.08 L 60 100.04 L 72 102.96 L 84 100.04 L 96 92.08 L 108 81.20 L 120 70.32 L 132 62.36 L 144 59.44 L 156 62.36 L 168 70.32 L 180 81.20 L 192 92.08 L 204 100.04 L 216 102.96 L 228 100.04 L 240 92.08 L 252 81.20 L 264 70.32 L 276 62.36 L 288 59.44 L 300 62.36 L 312 70.32 L 324 81.20" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round"/></g>
+  <g id="traffic__traffic-label" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-2" data-semantic-name="traffic-label"><text id="traffic__traffic-label-text" x="180" y="32.20" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="700">THROUGHPUT // 4.82 GBPS</text></g>
+</svg>

@@ -1,0 +1,142 @@
+schemaVersion: "1.0.0"
+id: "comp-nav-button"
+name: "Define network.nav-button"
+version: "1.0.0"
+tasks:
+  - id: "canvas-nav-btn"
+    name: "Configure Nav Button Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 220
+      height: 56
+      bgColor: "${theme.palette.bg}"
+      duration: 4
+  - id: "nav-btn-frame"
+    name: "Create Chamfered Nav Frame"
+    skill: "primitive.create"
+    dependsOn: ["canvas-nav-btn"]
+    params:
+      kind: "chamfered-panel"
+      name: "nav-frame"
+      slot: "frame"
+      x: 50
+      y: 50
+      width: 204
+      height: 44
+      chamferTL: 12
+      chamferBR: 12
+      chamferTR: 4
+      chamferBL: 4
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: "nav-btn-dot"
+    name: "Create Nav Status Dot"
+    skill: "lite.create"
+    dependsOn: ["nav-btn-frame"]
+    params:
+      kind: "pulse"
+      name: "status-dot"
+      slot: "status-dot"
+      x: 16
+      y: 50
+      radius: 6
+      color: "${theme.palette.accent}"
+      speed: 2.4
+      play: true
+  - id: "nav-btn-label"
+    name: "Create Nav Button Label"
+    skill: "lite.create"
+    dependsOn: ["nav-btn-dot"]
+    params:
+      kind: "text-lite"
+      name: "nav-label"
+      slot: "label"
+      x: 56
+      y: 50
+      width: 140
+      height: 30
+      text: "DASHBOARD"
+      fontSize: 15
+      color: "${theme.palette.text}"
+      play: false
+  - id: "asm-nav-btn"
+    name: "Assemble Nav Button"
+    skill: "assembly.create"
+    dependsOn: ["nav-btn-label"]
+    params:
+      name: "nav-button-asm"
+      slots: ["frame", "status-dot", "label"]
+  - id: "define-nav-button"
+    name: "Define network.nav-button"
+    skill: "component.define"
+    dependsOn: ["asm-nav-btn"]
+    params:
+      assembly: "nav-button-asm"
+      namespace: "network"
+      name: "nav-button"
+      qualifiedName: "network.nav-button"
+      version: "1.0.0"
+      description: "Chamfered sci-fi navigation button with status pulse dot and label"
+      category: "chrome"
+      baseWidthPx: 220
+      baseHeightPx: 56
+      parameters:
+        - name: "label"
+          type: "string"
+          default: "DASHBOARD"
+          bindings:
+            - slot: "label"
+              property: "text"
+        - name: "accentColor"
+          type: "color"
+          default: "${theme.palette.accent}"
+          bindings:
+            - slot: "frame"
+              property: "stroke"
+            - slot: "status-dot"
+              property: "color"
+  - id: "preset-nav-nominal"
+    name: "Nav Nominal State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["define-nav-button"]
+    params:
+      component: "network.nav-button"
+      name: "nominal"
+      actions:
+        - slot: "status-dot"
+          play: true
+          speed: 2.4
+          color: "${theme.palette.accent}"
+  - id: "preset-nav-active"
+    name: "Nav Active State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-nav-nominal"]
+    params:
+      component: "network.nav-button"
+      name: "active"
+      actions:
+        - slot: "status-dot"
+          play: true
+          speed: 1.1
+          color: "${theme.palette.accent}"
+  - id: "preset-nav-warning"
+    name: "Nav Warning State"
+    skill: "component.define_anim_preset"
+    dependsOn: ["preset-nav-active"]
+    params:
+      component: "network.nav-button"
+      name: "warning"
+      actions:
+        - slot: "status-dot"
+          play: true
+          speed: 0.8
+          color: "${theme.palette.warning}"
+  - id: "publish-nav-button"
+    name: "Publish network.nav-button"
+    skill: "library.publish"
+    dependsOn: ["preset-nav-warning"]
+    params:
+      library: "scifi-netmon-lib"
+      component: "network.nav-button"
+      version: "1.0.0"

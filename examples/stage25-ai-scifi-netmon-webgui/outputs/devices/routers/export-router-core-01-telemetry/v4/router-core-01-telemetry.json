@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "dt-telemetry-bindings-v1",
+  "dtCompatTarget": "0.5.0-rc1",
+  "sceneKey": "router-core-01",
+  "sceneTitle": "Aether Core Router 01",
+  "generatedAt": "2026-12-14T15:22:32Z",
+  "canvasWidth": 360,
+  "canvasHeight": 230,
+  "durationSec": 6,
+  "nodeCount": 1,
+  "liteEffectCount": 4,
+  "instances": [
+    {
+      "instanceId": "group-1",
+      "instanceName": "router-core-01",
+      "componentName": "network.router-widget",
+      "componentVersion": "1.1.0",
+      "animationState": "nominal",
+      "semanticTarget": "group-group-1"
+    }
+  ],
+  "bindings": [],
+  "safeSvgCompatible": true
+}

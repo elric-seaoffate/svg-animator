@@ -1,0 +1,44 @@
+schemaVersion: "1.0.0"
+id: "devices-switching"
+name: "Switch & Firewall Device Instances"
+version: "1.0.0"
+tasks:
+  - id: "inst-switch-tor-01"
+    name: "Instantiate switch-tor-01"
+    skill: "component.instantiate"
+    outputPath: "switch-tor-01.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.switch-widget"
+      instanceName: "switch-tor-01"
+      width: 320
+      height: 200
+      animationState: "nominal"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides:
+        title: "TOR-SW-01"
+        subtitle: "48x10G LEAF FABRIC"
+        accentColor: "${theme.palette.accent}"
+  - id: "inst-firewall-dmz-01"
+    name: "Instantiate firewall-dmz-01"
+    skill: "component.instantiate"
+    dependsOn: ["inst-switch-tor-01"]
+    outputPath: "firewall-dmz-01.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      component: "network.firewall-widget"
+      instanceName: "firewall-dmz-01"
+      width: 320
+      height: 200
+      animationState: "nominal"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides:
+        title: "DMZ-FW-01"
+        subtitle: "ZERO-TRUST IDS SHIELD"
+        accentColor: "${theme.palette.accent}"

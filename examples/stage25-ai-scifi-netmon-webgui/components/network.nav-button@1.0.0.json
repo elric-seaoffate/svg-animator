@@ -1,0 +1,246 @@
+{
+  "id": "comp-1",
+  "componentId": "cmp-nav-button-a571c99f",
+  "namespace": "network",
+  "qualifiedName": "network.nav-button",
+  "version": "1.0.0",
+  "name": "nav-button",
+  "description": "Chamfered sci-fi navigation button with status pulse dot and label",
+  "category": "chrome",
+  "contentHash": "c55c406d5ca6749f6089d738b859071764f43bb1b0226d70c4909610466b3882",
+  "createdAt": "2026-12-14T15:22:28Z",
+  "updatedAt": "2026-12-14T15:22:28Z",
+  "widthPct": 116.73,
+  "heightPct": 214.29,
+  "centerXPct": 38,
+  "centerYPct": 50,
+  "baseWidthPx": 220,
+  "baseHeightPx": 56,
+  "authorCanvasW": 220,
+  "authorCanvasH": 56,
+  "payload": {
+    "format": "svg-animator-clipboard",
+    "version": "1.0.0",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "nav-frame",
+        "shape": "primitive:chamfered-panel",
+        "label": "Node 1",
+        "text": "Node 1",
+        "x": 50,
+        "y": 50,
+        "width": 204,
+        "height": 44,
+        "primitive": {
+          "kind": "chamfered-panel",
+          "sides": 6,
+          "innerRatio": 0.5,
+          "startAngleDeg": -90,
+          "endAngleDeg": 180,
+          "chamferTL": 12,
+          "chamferTR": 4,
+          "chamferBR": 12,
+          "chamferBL": 4,
+          "projectionKind": "dodecahedron-2d"
+        },
+        "fill": "#0a1924",
+        "fillColor": "#0a1924",
+        "fillOpacity": 0.95,
+        "stroke": "#10b981",
+        "strokeColor": "#10b981",
+        "strokeWidth": 2,
+        "strokeStyle": "solid",
+        "textColor": "#f8fafc",
+        "fontSize": 15,
+        "opacity": 1,
+        "animation": "none",
+        "anim": "none",
+        "locked": false
+      }
+    ],
+    "liteEffects": [
+      {
+        "id": "2",
+        "name": "nav-label",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 123.20000000000002,
+        "y": 28,
+        "width": 140,
+        "height": 30,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#f8fafc",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "DASHBOARD",
+        "fontFamily": "modern-sans",
+        "fontSize": 15,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": false,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "1",
+        "name": "status-dot",
+        "kind": "pulse",
+        "variant": "circle",
+        "x": 35.2,
+        "y": 28,
+        "width": 160,
+        "height": 120,
+        "radius": 6,
+        "color": "#10b981",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "speed": 2.4,
+        "period": 2.4,
+        "intensity": 0.85,
+        "armThickness": 3,
+        "originMode": "center",
+        "maintainAspectRatio": true,
+        "minScale": 0.85,
+        "maxScale": 1.15,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "fontSize": 15,
+        "play": true,
+        "visible": true,
+        "locked": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "group-1",
+        "name": "nav-button",
+        "compositeId": "comp-1",
+        "componentId": "cmp-nav-button-a571c99f",
+        "componentVersion": "1.0.0",
+        "members": [
+          {
+            "type": "node",
+            "id": "1"
+          },
+          {
+            "type": "lite",
+            "id": "2"
+          },
+          {
+            "type": "lite",
+            "id": "1"
+          }
+        ],
+        "slots": {
+          "frame": {
+            "type": "node",
+            "id": "1"
+          },
+          "label": {
+            "type": "lite",
+            "id": "2"
+          },
+          "status-dot": {
+            "type": "lite",
+            "id": "1"
+          }
+        },
+        "versionPolicy": "follow_compatible"
+      }
+    ]
+  },
+  "componentParameters": [
+    {
+      "name": "label",
+      "type": "string",
+      "default": "DASHBOARD",
+      "bindings": [
+        {
+          "slot": "label",
+          "property": "text"
+        }
+      ]
+    },
+    {
+      "name": "accentColor",
+      "type": "color",
+      "default": "#10b981",
+      "bindings": [
+        {
+          "slot": "frame",
+          "property": "stroke"
+        },
+        {
+          "slot": "status-dot",
+          "property": "color"
+        }
+      ]
+    }
+  ],
+  "slotOrder": [
+    "frame",
+    "label",
+    "status-dot"
+  ],
+  "animationPresets": [
+    {
+      "name": "nominal",
+      "actions": [
+        {
+          "slot": "status-dot",
+          "play": true,
+          "speed": 2.4,
+          "color": "#10b981"
+        }
+      ]
+    },
+    {
+      "name": "active",
+      "actions": [
+        {
+          "slot": "status-dot",
+          "play": true,
+          "speed": 1.1,
+          "color": "#10b981"
+        }
+      ]
+    },
+    {
+      "name": "warning",
+      "actions": [
+        {
+          "slot": "status-dot",
+          "play": true,
+          "speed": 0.8,
+          "color": "#fbbf24"
+        }
+      ]
+    }
+  ]
+}

@@ -22,20 +22,13 @@ func (s *Scene) ensureLayersInitializedLocked() {
 		}
 	}
 
-	// If uninitialized or missing objects, append in canonical legacy order
-	// Default legacy SVG stacking order: Ripples (bottom) -> Glows -> Flows -> Images -> Nodes (top)
+	// If uninitialized or missing objects, append in canonical SVG stacking order:
+	// Ripples (bottom) -> Glows -> Flows -> Images -> Nodes -> Low-Load Effects / Overlays (top, DEF-S25-002)
 	for _, id := range s.rippleIDs {
 		key := "ripple:" + string(id)
 		if !existingKeys[key] {
 			existingKeys[key] = true
 			validEntries = append(validEntries, LayerEntry{Type: SelectionRipple, ID: id})
-		}
-	}
-	for _, id := range s.liteEffectOrder {
-		key := "lite:" + string(id)
-		if !existingKeys[key] {
-			existingKeys[key] = true
-			validEntries = append(validEntries, LayerEntry{Type: SelectionLite, ID: id})
 		}
 	}
 	for _, id := range s.glowIDs {
@@ -64,6 +57,13 @@ func (s *Scene) ensureLayersInitializedLocked() {
 		if !existingKeys[key] {
 			existingKeys[key] = true
 			validEntries = append(validEntries, LayerEntry{Type: SelectionNode, ID: id})
+		}
+	}
+	for _, id := range s.liteEffectOrder {
+		key := "lite:" + string(id)
+		if !existingKeys[key] {
+			existingKeys[key] = true
+			validEntries = append(validEntries, LayerEntry{Type: SelectionLite, ID: id})
 		}
 	}
 
@@ -94,13 +94,6 @@ func (s *Scene) getLayersSnapshotLocked() []LayerEntry {
 			validEntries = append(validEntries, LayerEntry{Type: SelectionRipple, ID: id})
 		}
 	}
-	for _, id := range s.liteEffectOrder {
-		key := "lite:" + string(id)
-		if !existingKeys[key] {
-			existingKeys[key] = true
-			validEntries = append(validEntries, LayerEntry{Type: SelectionLite, ID: id})
-		}
-	}
 	for _, id := range s.glowIDs {
 		key := "glow:" + string(id)
 		if !existingKeys[key] {
@@ -127,6 +120,13 @@ func (s *Scene) getLayersSnapshotLocked() []LayerEntry {
 		if !existingKeys[key] {
 			existingKeys[key] = true
 			validEntries = append(validEntries, LayerEntry{Type: SelectionNode, ID: id})
+		}
+	}
+	for _, id := range s.liteEffectOrder {
+		key := "lite:" + string(id)
+		if !existingKeys[key] {
+			existingKeys[key] = true
+			validEntries = append(validEntries, LayerEntry{Type: SelectionLite, ID: id})
 		}
 	}
 
