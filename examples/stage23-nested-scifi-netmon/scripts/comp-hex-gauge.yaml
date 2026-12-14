@@ -1,0 +1,142 @@
+schemaVersion: "1.0.0"
+id: comp-hex-gauge
+name: Child Component - Hex Telemetry Gauge
+version: "1.1.0"
+tasks:
+  - id: canvas-hex
+    name: Configure Hex Gauge Canvas
+    skill: canvas.configure
+    params:
+      width: 200
+      height: 200
+      bgColor: "${theme.palette.bg}"
+  - id: hex-outer-body
+    name: Hexagonal Outer Frame
+    skill: primitive.create
+    dependsOn: [canvas-hex]
+    params:
+      kind: regular-polygon
+      sides: 6
+      name: hex-outer-body
+      slot: outer-body
+      x: 50
+      y: 50
+      width: 170
+      height: 170
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: hex-inner-ring
+    name: Decorative Inner HUD Ring
+    skill: primitive.create
+    dependsOn: [hex-outer-body]
+    params:
+      kind: ring
+      name: hud-inner-ring
+      slot: hud-inner-ring
+      x: 50
+      y: 50
+      width: 144
+      height: 144
+      innerRatio: 0.86
+      fill: "${theme.palette.accent}"
+      fillOpacity: 0.22
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 1.5
+  - id: hex-perimeter
+    name: Polygonal Perimeter Tracer
+    skill: lite.create
+    dependsOn: [hex-inner-ring]
+    params:
+      kind: perimeter-tracer
+      variant: polygon
+      sides: 6
+      name: hex-perimeter
+      slot: perimeter-ring
+      x: 50
+      y: 50
+      width: 178
+      height: 178
+      color: "${theme.palette.accent}"
+      strokeWidth: 2.5
+      speed: 3.0
+      play: true
+  - id: hex-ring-gauge
+    name: Ring Telemetry Gauge
+    skill: lite.create
+    dependsOn: [hex-perimeter]
+    params:
+      kind: gauge-lite
+      gaugeStyle: ring
+      name: hex-ring-gauge
+      slot: ring-gauge
+      x: 50
+      y: 46
+      width: 112
+      height: 112
+      value: 50
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+  - id: hex-label
+    name: Gauge Label
+    skill: lite.create
+    dependsOn: [hex-ring-gauge]
+    params:
+      kind: text-lite
+      name: hex-gauge-label
+      slot: gauge-label
+      x: 50
+      y: 80
+      width: 120
+      height: 24
+      text: "HEX-01"
+      fontSize: 12
+      color: "${theme.palette.text}"
+  - id: assemble-hex
+    name: Assemble Hex Telemetry Gauge
+    skill: assembly.create
+    dependsOn: [hex-label]
+    params:
+      name: hex-telemetry-gauge-asm
+      slots: [outer-body, hud-inner-ring, perimeter-ring, ring-gauge, gauge-label]
+  - id: define-hex-gauge
+    name: Define network.hex-telemetry-gauge v1.1.0
+    skill: component.define
+    dependsOn: [assemble-hex]
+    params:
+      assembly: hex-telemetry-gauge-asm
+      namespace: network
+      name: hex-telemetry-gauge
+      version: "1.1.0"
+      description: Hexagonal outer frame with inner HUD ring, polygonal perimeter tracer, ring gauge, and label
+      baseWidthPx: 180
+      baseHeightPx: 180
+      parameters:
+        - name: label
+          type: string
+          default: "HEX-01"
+          bindings:
+            - slot: gauge-label
+              property: text
+        - name: utilization
+          type: number
+          default: 50
+          min: 0
+          max: 100
+          bindings:
+            - slot: ring-gauge
+              property: value
+        - name: accent
+          type: color
+          default: "#22d3ee"
+          bindings:
+            - slot: outer-body
+              property: stroke
+            - slot: hud-inner-ring
+              property: stroke
+            - slot: perimeter-ring
+              property: color
+            - slot: ring-gauge
+              property: color

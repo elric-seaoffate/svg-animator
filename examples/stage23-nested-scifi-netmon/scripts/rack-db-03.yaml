@@ -1,0 +1,51 @@
+schemaVersion: "1.0.0"
+id: rack-db-03-script
+name: Placed Rack Card rack-db-03
+version: "1.0.0"
+tasks:
+  - id: canvas-rack-db-03
+    name: Configure rack-db-03 Canvas
+    skill: canvas.configure
+    params:
+      width: 520
+      height: 210
+      bgColor: "${theme.palette.bg}"
+  - id: inst-rack-db-03
+    name: Instantiate rack-db-03
+    skill: component.instantiate
+    dependsOn: [canvas-rack-db-03]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: rack-db-03
+      x: 50
+      y: 50
+      standalone: false
+      overrides:
+        nodeCode: "DB-CLUSTER-03"
+        cpuLoad: 95
+        accentColor: "#ef4444"
+  - id: resize-rack-db-03
+    name: Resize rack-db-03 to 520x210
+    skill: component.resize
+    dependsOn: [inst-rack-db-03]
+    params:
+      instance: rack-db-03
+      width: 520
+      height: 210
+  - id: anim-rack-db-03
+    name: Set rack-db-03 Animation State to critical
+    skill: component.set_anim_state
+    dependsOn: [resize-rack-db-03]
+    params:
+      instance: rack-db-03
+      state: "critical"
+  - id: export-rack-db-03
+    name: Export rack-db-03 DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [anim-rack-db-03]
+    outputPath: rack-db-03.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

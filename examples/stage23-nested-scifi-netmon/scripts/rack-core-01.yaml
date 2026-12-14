@@ -1,0 +1,51 @@
+schemaVersion: "1.0.0"
+id: rack-core-01-script
+name: Placed Rack Card rack-core-01
+version: "1.0.0"
+tasks:
+  - id: canvas-rack-core-01
+    name: Configure rack-core-01 Canvas
+    skill: canvas.configure
+    params:
+      width: 380
+      height: 180
+      bgColor: "${theme.palette.bg}"
+  - id: inst-rack-core-01
+    name: Instantiate rack-core-01
+    skill: component.instantiate
+    dependsOn: [canvas-rack-core-01]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: rack-core-01
+      x: 50
+      y: 50
+      standalone: false
+      overrides:
+        nodeCode: "CORE-RTR-01"
+        cpuLoad: 34
+        accentColor: "#22d3ee"
+  - id: resize-rack-core-01
+    name: Resize rack-core-01 to 380x180
+    skill: component.resize
+    dependsOn: [inst-rack-core-01]
+    params:
+      instance: rack-core-01
+      width: 380
+      height: 180
+  - id: anim-rack-core-01
+    name: Set rack-core-01 Animation State to nominal
+    skill: component.set_anim_state
+    dependsOn: [resize-rack-core-01]
+    params:
+      instance: rack-core-01
+      state: "nominal"
+  - id: export-rack-core-01
+    name: Export rack-core-01 DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [anim-rack-core-01]
+    outputPath: rack-core-01.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

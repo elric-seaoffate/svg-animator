@@ -513,6 +513,26 @@ func selectScopeTasks(ws *Workspace, g *enginewf.ExecutionGraph, scope string) (
 						setupOnly[k2] = true
 					}
 				}
+				// Also include intra-stage downstream tasks within the same scene (stopping at any
+				// canvas.configure scene-reset boundary) so a single component:<name> rerun refreshes
+				// component.resize -> component.set_anim_state -> export.* automatically without
+				// touching unrelated widgets in the same stage (DEF-S23-003).
+				downstream := make(map[string]bool)
+				for _, dsKey := range g.DownstreamTasks(k) {
+					downstream[dsKey] = true
+				}
+				for _, k2 := range g.Order {
+					n2 := g.Nodes[k2]
+					if n2.SubprojectID != n.SubprojectID || n2.StageID != n.StageID || n2.DeclIndex <= n.DeclIndex {
+						continue
+					}
+					if n2.Task.Skill == "canvas.configure" {
+						break
+					}
+					if downstream[k2] {
+						targets[k2] = true
+					}
+				}
 			}
 		}
 	default:

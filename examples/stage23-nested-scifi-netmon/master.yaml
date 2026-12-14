@@ -1,0 +1,61 @@
+schemaVersion: "1.0.0"
+project:
+  id: s23-nested-scifi-netmon
+  name: Stage 23 Nested Sci-Fi Network Monitor
+  version: "1.0.0"
+  description: Independent external client evaluation of Stage 23 visual design and nested component authoring
+theme:
+  name: scifi-hud-dark
+  version: "1.0.0"
+  palette:
+    bg: "#050814"
+    panel: "#0f172a"
+    accent: "#22d3ee"
+    warning: "#f59e0b"
+    critical: "#ef4444"
+    text: "#f8fafc"
+failurePolicy: stop
+approvalRequired: true
+subprojects:
+  - id: components
+    name: Reusable Component Library
+    stages:
+      - id: hex-telemetry-gauge
+        name: Child Component - Hex Telemetry Gauge
+        scriptRef: scripts/comp-hex-gauge.yaml
+      - id: status-beacon
+        name: Child Component - Status Beacon
+        scriptRef: scripts/comp-status-beacon.yaml
+      - id: rack-telemetry-card
+        name: Parent Nested Component - Rack Telemetry Card
+        dependsOn: [hex-telemetry-gauge, status-beacon]
+        scriptRef: scripts/comp-rack-card.yaml
+  - id: rack-cards
+    name: Placed Nested Rack Telemetry Cards
+    dependsOn: [components]
+    stages:
+      - id: rack-core-01
+        name: Placed Instance rack-core-01
+        scriptRef: scripts/rack-core-01.yaml
+      - id: rack-edge-02
+        name: Placed Instance rack-edge-02
+        scriptRef: scripts/rack-edge-02.yaml
+      - id: rack-db-03
+        name: Placed Instance rack-db-03
+        scriptRef: scripts/rack-db-03.yaml
+      - id: rack-gw-04
+        name: Placed Instance rack-gw-04
+        scriptRef: scripts/rack-gw-04.yaml
+  - id: standalone-widgets
+    name: Standalone Masked Reticle Widget
+    stages:
+      - id: masked-reticle
+        name: Masked HUD Reticle
+        scriptRef: scripts/masked-reticle.yaml
+  - id: topology-scene
+    name: Full 1280x720 Topology Scene
+    dependsOn: [components]
+    stages:
+      - id: netmon-overview
+        name: Sci-Fi NetMon Topology Overview
+        scriptRef: scripts/topology-scene.yaml

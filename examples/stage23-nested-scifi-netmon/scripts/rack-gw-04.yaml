@@ -1,0 +1,51 @@
+schemaVersion: "1.0.0"
+id: rack-gw-04-script
+name: Placed Rack Card rack-gw-04
+version: "1.0.0"
+tasks:
+  - id: canvas-rack-gw-04
+    name: Configure rack-gw-04 Canvas
+    skill: canvas.configure
+    params:
+      width: 420
+      height: 190
+      bgColor: "${theme.palette.bg}"
+  - id: inst-rack-gw-04
+    name: Instantiate rack-gw-04
+    skill: component.instantiate
+    dependsOn: [canvas-rack-gw-04]
+    params:
+      component: network.rack-telemetry-card
+      instanceName: rack-gw-04
+      x: 50
+      y: 50
+      standalone: false
+      overrides:
+        nodeCode: "UPLINK-GW-04"
+        cpuLoad: 21
+        accentColor: "#10b981"
+  - id: resize-rack-gw-04
+    name: Resize rack-gw-04 to 420x190
+    skill: component.resize
+    dependsOn: [inst-rack-gw-04]
+    params:
+      instance: rack-gw-04
+      width: 420
+      height: 190
+  - id: anim-rack-gw-04
+    name: Set rack-gw-04 Animation State to nominal
+    skill: component.set_anim_state
+    dependsOn: [resize-rack-gw-04]
+    params:
+      instance: rack-gw-04
+      state: "nominal"
+  - id: export-rack-gw-04
+    name: Export rack-gw-04 DT-Safe SVG
+    skill: export.dt_svg
+    dependsOn: [anim-rack-gw-04]
+    outputPath: rack-gw-04.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true
