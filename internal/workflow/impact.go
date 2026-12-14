@@ -121,7 +121,7 @@ func PlanImpact(ws *Workspace, opts ImpactOptions) (*ImpactReport, error) {
 			}
 		} else if strings.HasPrefix(gn.Task.Skill, "component.use:") {
 			compSet[strings.TrimPrefix(gn.Task.Skill, "component.use:")] = true
-		} else if gn.Task.Skill == "component.instantiate" {
+		} else if gn.Task.Skill == "component.instantiate" || gn.Task.Skill == "library.import" || gn.Task.Skill == "library.publish" {
 			if c := pStr(gn.ResolvedParams, "component", ""); c != "" {
 				compSet[c] = true
 			}

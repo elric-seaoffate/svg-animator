@@ -882,6 +882,90 @@ func buildSkillCatalogue() map[string]SkillSpec {
 				Params: map[string]any{"category": "palette", "tokens": map[string]any{"accent": "#f59e0b"}, "applyNow": true},
 			}},
 		},
+		// Stage 24 — Shared Versioned Component & Theme Libraries + Digital Twin Telemetry Bindings
+		{
+			ID: "library.publish", Version: "1.0.0", Category: "libraries",
+			Summary:     "Publish a workspace reusable component to a cross-project versioned shared library.",
+			Description: "Publishes an immutable versioned CompositeDef (with upgrade compatibility verification, SHA-256 integrity hash, and dependency provenance) into <WorkflowsRoot>/_libraries/<library>/.",
+			Parameters: []ParameterSchema{
+				{Name: "library", Type: ParamString, Required: true, Description: "Shared library identifier (e.g. scifi-netmon-lib)."},
+				{Name: "component", Type: ParamString, Required: true, Description: "Workspace component qualifiedName to publish (e.g. network.hex-telemetry-gauge)."},
+				{Name: "version", Type: ParamString, Required: false, Description: "Optional explicit SemVer override (e.g. 1.1.0)."},
+				{Name: "force", Type: ParamBoolean, Required: false, Default: false, Description: "Allow publishing even if upgrade compatibility detects breaking parameter removals."},
+			},
+			Outputs: []string{"library.component"}, Errors: []string{"COMPONENT_NOT_FOUND", "INCOMPATIBLE_UPGRADE", "INVALID_LIBRARY"},
+			Permissions: []PermissionScope{ScopeModify, ScopeExecute}, MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "publish-hex-gauge", Name: "Publish hex gauge to shared library", Skill: "library.publish",
+				Params: map[string]any{"library": "scifi-netmon-lib", "component": "network.hex-telemetry-gauge", "version": "1.0.0"},
+			}},
+		},
+		{
+			ID: "library.import", Version: "1.0.0", Category: "libraries",
+			Summary:     "Import a version-pinned reusable component (and its dependencies) from a shared library.",
+			Description: "Verifies SHA-256 integrity of a published shared library component, imports it (and optionally its transitive child component dependencies) into the workspace components/ registry, and loads it into the active stage scene.",
+			Parameters: []ParameterSchema{
+				{Name: "library", Type: ParamString, Required: true, Description: "Shared library identifier (e.g. scifi-netmon-lib)."},
+				{Name: "component", Type: ParamString, Required: true, Description: "Component qualifiedName in the shared library."},
+				{Name: "version", Type: ParamString, Required: false, Description: "Optional pinned SemVer (empty imports the library's active version)."},
+				{Name: "includeDependencies", Type: ParamBoolean, Required: false, Default: true, Description: "Also import transitive child component dependencies from the same library."},
+			},
+			Outputs: []string{"scene.component"}, Errors: []string{"LIBRARY_NOT_FOUND", "COMPONENT_NOT_FOUND", "HASH_MISMATCH"},
+			Permissions: []PermissionScope{ScopeExecute}, MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "import-hex-gauge", Name: "Import shared hex gauge v1.0.0", Skill: "library.import",
+				Params: map[string]any{"library": "scifi-netmon-lib", "component": "network.hex-telemetry-gauge", "version": "1.0.0", "includeDependencies": true},
+			}},
+		},
+		{
+			ID: "library.publish_theme", Version: "1.0.0", Category: "libraries",
+			Summary:     "Publish the current project theme configuration to a shared versioned theme library.",
+			Description: "Stores an immutable SHA-256 verified ThemeConfig snapshot in <WorkflowsRoot>/_libraries/<library>/themes/ for reuse across projects.",
+			Parameters: []ParameterSchema{
+				{Name: "library", Type: ParamString, Required: true, Description: "Shared library identifier."},
+				{Name: "name", Type: ParamString, Required: false, Description: "Optional theme name override (defaults to master theme name)."},
+				{Name: "version", Type: ParamString, Required: false, Description: "Optional SemVer override (defaults to master theme version)."},
+			},
+			Outputs: []string{"library.theme"}, Errors: []string{"INVALID_LIBRARY", "INVALID_THEME"},
+			Permissions: []PermissionScope{ScopeModify, ScopeExecute}, MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "publish-aether-theme", Name: "Publish Aether Dark theme", Skill: "library.publish_theme",
+				Params: map[string]any{"library": "scifi-netmon-lib", "name": "aether-dark", "version": "1.0.0"},
+			}},
+		},
+		{
+			ID: "library.import_theme", Version: "1.0.0", Category: "libraries",
+			Summary:     "Import a version-pinned shared theme and apply its tokens to the current stage scene.",
+			Description: "Loads a SHA-256 verified ThemeConfig from a shared library and updates Scene.Theme palette and typography tokens.",
+			Parameters: []ParameterSchema{
+				{Name: "library", Type: ParamString, Required: true, Description: "Shared library identifier."},
+				{Name: "theme", Type: ParamString, Required: true, Description: "Theme name inside the shared library."},
+				{Name: "version", Type: ParamString, Required: false, Description: "Optional pinned SemVer (empty imports active version)."},
+				{Name: "applyNow", Type: ParamBoolean, Required: false, Default: true, Description: "Immediately apply resolved tokens to bound scene objects."},
+			},
+			Outputs: []string{"scene.theme"}, Errors: []string{"LIBRARY_NOT_FOUND", "THEME_NOT_FOUND", "HASH_MISMATCH"},
+			Permissions: []PermissionScope{ScopeExecute}, MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "import-aether-theme", Name: "Import shared Aether Dark theme", Skill: "library.import_theme",
+				Params: map[string]any{"library": "scifi-netmon-lib", "theme": "aether-dark", "version": "1.0.0", "applyNow": true},
+			}},
+		},
+		{
+			ID: "export.dt_telemetry_manifest", Version: "1.0.0", Category: "export",
+			Summary:     "Export a versioned Digital Twin telemetry-binding manifest (dt-telemetry-bindings-v1) for the current scene.",
+			Description: "Emits a machine-readable JSON manifest mapping placed component instances, semantic SVG targets, and exposed widget parameters to suggested Digital Twin telemetry topics alongside DT 0.5.0-rc1 Safe-SVG compatibility verification.",
+			Parameters: []ParameterSchema{
+				{Name: "sceneKey", Type: ParamString, Required: true, Description: "Unique DT scene key (e.g. scifi-rack-telemetry)."},
+				{Name: "sceneTitle", Type: ParamString, Required: true, Description: "Human-readable DT scene title."},
+			},
+			Outputs: []string{"application/json"}, Errors: []string{"EXPORT_FAILED"},
+			Permissions: []PermissionScope{ScopeExecute, ScopeArtifact}, MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "export-telemetry-manifest", Name: "Export DT Telemetry Binding Manifest", Skill: "export.dt_telemetry_manifest",
+				OutputPath: "outputs/telemetry-bindings.json",
+				Params:     map[string]any{"sceneKey": "scifi-rack-telemetry", "sceneTitle": "Sci-Fi Rack Telemetry"},
+			}},
+		},
 	}
 
 	cat := make(map[string]SkillSpec, len(skills))

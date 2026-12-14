@@ -431,7 +431,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				}
 			}
 			if execErr == nil {
-				execOut, execErr = executeSkill(ws, loaded, st, gn, params, nextVer, isTarget)
+				execOut, execErr = executeSkill(ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
 			}
 			if !isTarget {
 				break
@@ -766,7 +766,7 @@ type skillExecOutput struct {
 	primaryBytes []byte
 }
 
-func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error) {
+func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
 	var out skillExecOutput
 	s := st.scene
 	skill := strings.TrimSpace(gn.Task.Skill)
@@ -1642,6 +1642,145 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 		}
 		if _, _, err := s.UpdateThemeTokens(pStr(p, "category", "palette"), toks, pBool(p, "applyNow", true)); err != nil {
 			return out, err
+		}
+
+	case "library.publish":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		compName := pStr(p, "component", "")
+		def, ok := ws.LoadComponent(compName, "")
+		if !ok {
+			def, ok = s.FindComponentByNameOrID(compName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: component %q not found in workspace or stage scene", compName)
+		}
+		if explicitVer := pStr(p, "version", ""); explicitVer != "" {
+			def.Version = explicitVer
+		}
+		pubRes, err := libStore.PublishComponent(pStr(p, "library", ""), loaded.Master.Project.ID, def, pBool(p, "force", false))
+		if err != nil {
+			return out, err
+		}
+		rawRes, _ := json.MarshalIndent(pubRes, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "library.import":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		libName := pStr(p, "library", "")
+		compName := pStr(p, "component", "")
+		ver := pStr(p, "version", "")
+		includeDeps := pBool(p, "includeDependencies", true)
+		importedList, err := libStore.ImportComponentWithDeps(libName, compName, ver, ws, includeDeps)
+		if err != nil {
+			return out, err
+		}
+		// Load imported component (and dependencies) into current stage scene immediately
+		if def, ok := ws.LoadComponent(compName, ver); ok {
+			_ = importComponentWithDeps(ws, s, def, 0)
+		}
+		rawSummary, _ := json.MarshalIndent(map[string]any{
+			"library":  libName,
+			"imported": importedList,
+		}, "", "  ")
+		out.primaryBytes = rawSummary
+
+	case "library.publish_theme":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		th := gn.ResolvedTheme
+		if nm := pStr(p, "name", ""); nm != "" {
+			th.Name = nm
+		}
+		if ver := pStr(p, "version", ""); ver != "" {
+			th.Version = ver
+		}
+		if th.Name == "" {
+			th.Name = "default-theme"
+		}
+		pubVer, err := libStore.PublishTheme(pStr(p, "library", ""), loaded.Master.Project.ID, th)
+		if err != nil {
+			return out, err
+		}
+		rawRes, _ := json.MarshalIndent(pubVer, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "library.import_theme":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		th, metaVer, err := libStore.ImportTheme(pStr(p, "library", ""), pStr(p, "theme", ""), pStr(p, "version", ""))
+		if err != nil {
+			return out, err
+		}
+		applyNow := pBool(p, "applyNow", true)
+		if len(th.Palette) > 0 {
+			_, _, _ = s.UpdateThemeTokens("palette", th.Palette, applyNow)
+		}
+		if len(th.Typography) > 0 {
+			typo := make(map[string]string, len(th.Typography))
+			for k, v := range th.Typography {
+				typo[k] = fmt.Sprintf("%v", v)
+			}
+			_, _, _ = s.UpdateThemeTokens("typography", typo, applyNow)
+		}
+		if len(th.Spacing) > 0 {
+			sp := make(map[string]string, len(th.Spacing))
+			for k, v := range th.Spacing {
+				sp[k] = fmt.Sprintf("%v", v)
+			}
+			_, _, _ = s.UpdateThemeTokens("spacing", sp, applyNow)
+		}
+		rawRes, _ := json.MarshalIndent(map[string]any{
+			"library": pStr(p, "library", ""),
+			"theme":   th.Name,
+			"version": metaVer.Version,
+			"sha256":  metaVer.FileSHA256,
+		}, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "export.dt_telemetry_manifest":
+		sceneKey := pStr(p, "sceneKey", loaded.Master.Project.ID)
+		sceneTitle := pStr(p, "sceneTitle", loaded.Master.Project.Name)
+		_, rawJSON, err := BuildDTTelemetryManifest(s, sceneKey, sceneTitle)
+		if err != nil {
+			return out, err
+		}
+		out.primaryBytes = rawJSON
+		if writeOutputs {
+			outPath := strings.TrimSpace(gn.Task.OutputPath)
+			if outPath == "" {
+				outPath = sceneKey + ".telemetry.json"
+			}
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, outPath, rawJSON, "application/json")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
 		}
 
 	default:
