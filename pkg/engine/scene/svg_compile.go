@@ -212,6 +212,11 @@ func (s *Scene) ComposeNodesBoolean(op string, nodeAID, nodeBID StringID, result
 			Kind:     "path",
 			PathD:    localD,
 			FillRule: fillRule,
+			BooleanSource: &geometry.BooleanSourceSpec{
+				Op:      strings.ToLower(strings.TrimSpace(op)),
+				NodeAID: string(nodeAID),
+				NodeBID: string(nodeBID),
+			},
 		},
 	}, nil, false)
 	s.RecordHistory()
@@ -344,16 +349,44 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 		liteMap[le.ID] = le
 	}
 
-	// Build clipPath defs for any nodes referenced by ClipTargetID
+	// Build clipPath and mask defs for any nodes referenced by ClipTargetID / MaskTargetID (Stage 23)
 	clipDefMap := make(map[string]string)
+	maskDefMap := make(map[string]string)
 	for _, n := range snap.Nodes {
 		if strings.TrimSpace(n.ClipTargetID) != "" {
-			if targetNode, ok := nodeMap[StringID(n.ClipTargetID)]; ok {
-				cid := allocID("clip-" + string(targetNode.ID))
-				clipDefMap[n.ClipTargetID] = cid
-				cx, cy := (targetNode.X/100.0)*cw, (targetNode.Y/100.0)*ch
-				defsBuf.WriteString(fmt.Sprintf(`<clipPath id="%s"><g transform="translate(%s,%s)">%s</g></clipPath>`,
-					cid, fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "", "", 0)))
+			if _, already := clipDefMap[n.ClipTargetID]; !already {
+				if targetNode, ok := nodeMap[StringID(n.ClipTargetID)]; ok {
+					cid := allocID("clip-" + string(targetNode.ID))
+					clipDefMap[n.ClipTargetID] = cid
+					cx, cy := (targetNode.X/100.0)*cw, (targetNode.Y/100.0)*ch
+					defsBuf.WriteString(fmt.Sprintf(`<clipPath id="%s"><g transform="translate(%s,%s)">%s</g></clipPath>`,
+						cid, fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "", "", 0)))
+				}
+			}
+		}
+		if strings.TrimSpace(n.MaskTargetID) != "" {
+			mode := strings.ToLower(strings.TrimSpace(n.MaskMode))
+			if mode == "" {
+				mode = "luminance"
+			}
+			mKey := n.MaskTargetID + "|" + mode
+			if _, already := maskDefMap[mKey]; !already {
+				if targetNode, ok := nodeMap[StringID(n.MaskTargetID)]; ok {
+					mid := allocID("mask-" + string(targetNode.ID))
+					maskDefMap[mKey] = mid
+					cx, cy := (targetNode.X/100.0)*cw, (targetNode.Y/100.0)*ch
+					maskTypeAttr := ""
+					if mode == "alpha" {
+						maskTypeAttr = ` mask-type="alpha"`
+					}
+					if mode == "invert" {
+						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><rect x="0" y="0" width="%s" height="%s" fill="#ffffff"/><g transform="translate(%s,%s)">%s</g></mask>`,
+							mid, maskTypeAttr, fmtSVGNum(cw), fmtSVGNum(ch), fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "#000000", "#000000", 0)))
+					} else {
+						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><g transform="translate(%s,%s)">%s</g></mask>`,
+							mid, maskTypeAttr, fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "#ffffff", "#ffffff", 0)))
+					}
+				}
 			}
 		}
 	}
@@ -386,7 +419,7 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 			if !ok || !n.IsVisible() {
 				return ""
 			}
-			return renderCompiledNode(n, cw, ch, allocID, clipDefMap, indent)
+			return renderCompiledNode(n, cw, ch, allocID, clipDefMap, maskDefMap, indent)
 		case SelectionFlow:
 			f, ok := flowMap[id]
 			if !ok || !f.IsVisible() {
@@ -449,6 +482,68 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 		}
 	}
 
+	memberPaintRank := func(t SelectionType) int {
+		switch t {
+		case SelectionGlow:
+			return 0
+		case SelectionNode:
+			return 1
+		case SelectionImage:
+			return 2
+		case SelectionFlow:
+			return 3
+		case SelectionRipple:
+			return 4
+		case SelectionLite:
+			return 5
+		default:
+			return 6
+		}
+	}
+
+	var renderGroup func(gid StringID, indent string)
+	renderGroup = func(gid StringID, indent string) {
+		if renderedGroups[gid] {
+			return
+		}
+		renderedGroups[gid] = true
+		grp, ok := groupMap[gid]
+		if !ok || !grp.IsVisible() {
+			return
+		}
+		domGrpID := allocID(defaultNonEmpty(grp.Name, string(grp.ID)) + "-group")
+		semObj := sanitizeDOMID(defaultNonEmpty(grp.Name, string(grp.ID)), string(grp.ID))
+		bodyBuf.WriteString(fmt.Sprintf(`%s<g id="%s" class="scene-group" data-group-id="%s" data-semantic-target="%s" data-semantic-name="%s" data-semantic-object="%s"`,
+			indent, domGrpID, html.EscapeString(string(grp.ID)), html.EscapeString(string(grp.ID)), html.EscapeString(grp.Name), semObj))
+		if grp.ComponentID != "" {
+			bodyBuf.WriteString(fmt.Sprintf(` data-component-id="%s" data-component-version="%s"`, html.EscapeString(grp.ComponentID), html.EscapeString(grp.ComponentVersion)))
+		}
+		if grp.ParentGroupID != "" {
+			bodyBuf.WriteString(fmt.Sprintf(` data-parent-group-id="%s"`, html.EscapeString(string(grp.ParentGroupID))))
+		}
+		if grp.ActiveAnimationState != "" {
+			bodyBuf.WriteString(fmt.Sprintf(` data-animation-state="%s"`, html.EscapeString(grp.ActiveAnimationState)))
+		}
+		bodyBuf.WriteString(">\n")
+		orderedMembers := make([]GroupMember, len(grp.Members))
+		copy(orderedMembers, grp.Members)
+		sort.SliceStable(orderedMembers, func(i, j int) bool {
+			return memberPaintRank(orderedMembers[i].Type) < memberPaintRank(orderedMembers[j].Type)
+		})
+		for _, m := range orderedMembers {
+			mk := string(m.Type) + ":" + string(m.ID)
+			if renderedItems[mk] {
+				continue
+			}
+			renderedItems[mk] = true
+			bodyBuf.WriteString(renderItem(m.Type, m.ID, indent+"  "))
+		}
+		for _, childGID := range grp.ChildGroupIDs {
+			renderGroup(childGID, indent+"  ")
+		}
+		bodyBuf.WriteString(indent + "</g>\n")
+	}
+
 	for _, ent := range entries {
 		if ent.Visible != nil && !*ent.Visible {
 			continue
@@ -458,54 +553,18 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 			continue
 		}
 		if gid, grouped := memberGroup[key]; grouped {
-			if renderedGroups[gid] {
-				continue
-			}
-			renderedGroups[gid] = true
-			grp := groupMap[gid]
-			if !grp.IsVisible() {
-				continue
-			}
-			domGrpID := allocID(defaultNonEmpty(grp.Name, string(grp.ID)) + "-group")
-			semObj := sanitizeDOMID(defaultNonEmpty(grp.Name, string(grp.ID)), string(grp.ID))
-			bodyBuf.WriteString(fmt.Sprintf(`  <g id="%s" class="scene-group" data-group-id="%s" data-semantic-target="%s" data-semantic-name="%s" data-semantic-object="%s"`,
-				domGrpID, html.EscapeString(string(grp.ID)), html.EscapeString(string(grp.ID)), html.EscapeString(grp.Name), semObj))
-			if grp.ComponentID != "" {
-				bodyBuf.WriteString(fmt.Sprintf(` data-component-id="%s" data-component-version="%s"`, html.EscapeString(grp.ComponentID), html.EscapeString(grp.ComponentVersion)))
-			}
-			bodyBuf.WriteString(">\n")
-			orderedMembers := make([]GroupMember, len(grp.Members))
-			copy(orderedMembers, grp.Members)
-			memberPaintRank := func(t SelectionType) int {
-				switch t {
-				case SelectionGlow:
-					return 0
-				case SelectionNode:
-					return 1
-				case SelectionImage:
-					return 2
-				case SelectionFlow:
-					return 3
-				case SelectionRipple:
-					return 4
-				case SelectionLite:
-					return 5
-				default:
-					return 6
+			// Walk up to outermost root parent group so nested child groups render inside their parent <g>
+			rootGID := gid
+			for depth := 0; depth <= MaxComponentNestingDepth; depth++ {
+				if g, ok := groupMap[rootGID]; ok && g.ParentGroupID != "" {
+					if _, pExists := groupMap[g.ParentGroupID]; pExists {
+						rootGID = g.ParentGroupID
+						continue
+					}
 				}
+				break
 			}
-			sort.SliceStable(orderedMembers, func(i, j int) bool {
-				return memberPaintRank(orderedMembers[i].Type) < memberPaintRank(orderedMembers[j].Type)
-			})
-			for _, m := range orderedMembers {
-				mk := string(m.Type) + ":" + string(m.ID)
-				if renderedItems[mk] {
-					continue
-				}
-				renderedItems[mk] = true
-				bodyBuf.WriteString(renderItem(m.Type, m.ID, "    "))
-			}
-			bodyBuf.WriteString("  </g>\n")
+			renderGroup(rootGID, "  ")
 			continue
 		}
 		renderedItems[key] = true
@@ -573,7 +632,7 @@ func renderNodeShapeElements(n Node, fill, stroke string, strokeW float64) strin
 	return b.String()
 }
 
-func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, clipDefs map[string]string, indent string) string {
+func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, clipDefs, maskDefs map[string]string, indent string) string {
 	cx := (n.X / 100.0) * cw
 	cy := (n.Y / 100.0) * ch
 	fill := defaultNonEmpty(n.Fill, defaultNonEmpty(n.FillColor, "#1e293b"))
@@ -619,10 +678,20 @@ func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, cli
 	if cid, ok := clipDefs[n.ClipTargetID]; ok {
 		clipAttr = fmt.Sprintf(` clip-path="url(#%s)"`, cid)
 	}
+	maskAttr := ""
+	if strings.TrimSpace(n.MaskTargetID) != "" {
+		mode := strings.ToLower(strings.TrimSpace(n.MaskMode))
+		if mode == "" {
+			mode = "luminance"
+		}
+		if mid, ok := maskDefs[n.MaskTargetID+"|"+mode]; ok {
+			maskAttr = fmt.Sprintf(` mask="url(#%s)"`, mid)
+		}
+	}
 
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf(`%s<g id="%s"%s transform="%s" opacity="%s" data-semantic-target="node-%s" data-semantic-name="%s"%s>`,
-		indent, domID, animClass, transform, fmtSVGNum(opacity), html.EscapeString(string(n.ID)), html.EscapeString(n.Name), clipAttr))
+	b.WriteString(fmt.Sprintf(`%s<g id="%s"%s transform="%s" opacity="%s" data-semantic-target="node-%s" data-semantic-name="%s"%s%s>`,
+		indent, domID, animClass, transform, fmtSVGNum(opacity), html.EscapeString(string(n.ID)), html.EscapeString(n.Name), clipAttr, maskAttr))
 	b.WriteString(renderNodeShapeElements(n, fill, stroke, strokeW))
 
 	// Render text label if non-empty (skip auto-generated "Node N" placeholder on parametric primitives)

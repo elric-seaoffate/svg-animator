@@ -40,13 +40,25 @@ type GroupPropertyMapping struct {
 	Targets     []GroupTargetBinding `json:"targets"` // 1 or more member property bindings
 }
 
-// AssemblyAnchor defines a relative placement constraint for a named child slot inside an Assembly/Component.
+// AssemblyAnchor defines a relative placement & active layout constraint for a named child slot inside an Assembly/Component (Stage 22–23).
 type AssemblyAnchor struct {
-	Slot        string  `json:"slot"`
-	XPctOffset  float64 `json:"xPctOffset,omitempty"`
-	YPctOffset  float64 `json:"yPctOffset,omitempty"`
-	WidthRatio  float64 `json:"widthRatio,omitempty"`
-	HeightRatio float64 `json:"heightRatio,omitempty"`
+	Slot           string  `json:"slot"`
+	XPctOffset     float64 `json:"xPctOffset,omitempty"`
+	YPctOffset     float64 `json:"yPctOffset,omitempty"`
+	WidthRatio     float64 `json:"widthRatio,omitempty"`
+	HeightRatio    float64 `json:"heightRatio,omitempty"`
+	PinLeft        bool    `json:"pinLeft,omitempty"`
+	PinRight       bool    `json:"pinRight,omitempty"`
+	PinTop         bool    `json:"pinTop,omitempty"`
+	PinBottom      bool    `json:"pinBottom,omitempty"`
+	CenterX        bool    `json:"centerX,omitempty"`
+	CenterY        bool    `json:"centerY,omitempty"`
+	PreserveSize   bool    `json:"preserveSize,omitempty"`
+	PreserveAspect bool    `json:"preserveAspect,omitempty"`
+	MarginLeft     float64 `json:"marginLeft,omitempty"`
+	MarginRight    float64 `json:"marginRight,omitempty"`
+	MarginTop      float64 `json:"marginTop,omitempty"`
+	MarginBottom   float64 `json:"marginBottom,omitempty"`
 }
 
 // Group represents a persistent named visual object group entity (also serving as Level-2 Assembly and Level-4 Component Instance).
@@ -57,8 +69,10 @@ type Group struct {
 	ComponentID       string                    `json:"componentId,omitempty"`       // Stable logical reusable Component Definition ID
 	ComponentVersion  string                    `json:"componentVersion,omitempty"`  // Pinned SemVer revision of the Component Definition
 	InstanceID        string                    `json:"instanceId,omitempty"`        // Stable per-instance identity distinct from Group.ID
-	ParentGroupID     StringID                  `json:"parentGroupId,omitempty"`     // Optional parent group/component ID for nested composition
-	Members           []GroupMember             `json:"members"`
+	ParentGroupID        StringID                  `json:"parentGroupId,omitempty"`        // Optional parent group/component ID for nested composition
+	ChildGroupIDs        []StringID                `json:"childGroupIds,omitempty"`        // Concrete nested child component instance groups (Stage 23)
+	ActiveAnimationState string                    `json:"activeAnimationState,omitempty"` // Active component-local animation preset state (Stage 23)
+	Members              []GroupMember             `json:"members"`
 	Slots             map[string]GroupMember    `json:"slots,omitempty"`             // Stable named child slot IDs (Stage 22)
 	LayoutAnchors     map[string]AssemblyAnchor `json:"layoutAnchors,omitempty"`     // Relative child layout anchors (Stage 22)
 	InstanceOverrides map[string]any            `json:"instanceOverrides,omitempty"` // Explicit per-instance parameter overrides (Stage 22)

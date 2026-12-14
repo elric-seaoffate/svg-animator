@@ -10,17 +10,20 @@ import (
 
 // ParametricComponentOpts configures creating or revising a Level-3 parametric Component Definition.
 type ParametricComponentOpts struct {
-	ComponentID         string              `json:"componentId,omitempty"`
-	Namespace           string              `json:"namespace,omitempty"`
-	Name                string              `json:"name"`
-	QualifiedName       string              `json:"qualifiedName,omitempty"`
-	Version             string              `json:"version,omitempty"`
-	Description         string              `json:"description,omitempty"`
-	Category            string              `json:"category,omitempty"`
-	Tags                []string            `json:"tags,omitempty"`
-	BaseWidthPx         float64             `json:"baseWidthPx,omitempty"`
-	BaseHeightPx        float64             `json:"baseHeightPx,omitempty"`
-	ComponentParameters []ComponentParamDef `json:"componentParameters,omitempty"`
+	ComponentID         string                     `json:"componentId,omitempty"`
+	Namespace           string                     `json:"namespace,omitempty"`
+	Name                string                     `json:"name"`
+	QualifiedName       string                     `json:"qualifiedName,omitempty"`
+	Version             string                     `json:"version,omitempty"`
+	Description         string                     `json:"description,omitempty"`
+	Category            string                     `json:"category,omitempty"`
+	Tags                []string                   `json:"tags,omitempty"`
+	BaseWidthPx         float64                    `json:"baseWidthPx,omitempty"`
+	BaseHeightPx        float64                    `json:"baseHeightPx,omitempty"`
+	ComponentParameters []ComponentParamDef        `json:"componentParameters,omitempty"`
+	LayoutAnchors       map[string]AssemblyAnchor  `json:"layoutAnchors,omitempty"`
+	ChildComponents     []NestedComponentSlot      `json:"childComponents,omitempty"`
+	AnimationPresets    []ComponentAnimationPreset `json:"animationPresets,omitempty"`
 }
 
 // CreateAssembly constructs a Level-2 named Assembly (persistent Group) with stable named slots
@@ -182,6 +185,18 @@ func (s *Scene) DefineParametricComponent(groupID StringID, opts ParametricCompo
 		baseH = math.Max(16, (def.HeightPct/100.0)*ch)
 	}
 
+	// Copy layout anchors from source group plus any explicit opts overrides
+	mergedAnchors := make(map[string]AssemblyAnchor)
+	for k, a := range srcGrp.LayoutAnchors {
+		mergedAnchors[k] = a
+	}
+	for k, a := range opts.LayoutAnchors {
+		if a.Slot == "" {
+			a.Slot = k
+		}
+		mergedAnchors[k] = a
+	}
+
 	s.mu.Lock()
 	stored := s.composites[def.ID]
 	stored.Namespace = ns
@@ -192,11 +207,25 @@ func (s *Scene) DefineParametricComponent(groupID StringID, opts ParametricCompo
 	stored.AuthorCanvasH = ch
 	stored.SlotOrder = memberSlotNames
 	stored.ComponentParameters = append([]ComponentParamDef(nil), opts.ComponentParameters...)
+	if len(mergedAnchors) > 0 {
+		stored.LayoutAnchors = mergedAnchors
+	}
+	if len(opts.AnimationPresets) > 0 {
+		stored.AnimationPresets = append([]ComponentAnimationPreset(nil), opts.AnimationPresets...)
+	}
 	stored.ContentHash = ComputeComponentContentHash(stored)
 	s.composites[def.ID] = stored
 	out := DeepCopyCompositeDef(stored)
 	s.revision++
 	s.mu.Unlock()
+
+	for _, child := range opts.ChildComponents {
+		updatedDef, cErr := s.AttachNestedChildComponent(out.ComponentID, child)
+		if cErr != nil {
+			return CompositeDef{}, cErr
+		}
+		out = updatedDef
+	}
 
 	return out, nil
 }
@@ -224,7 +253,23 @@ func ValidateComponentOverrides(def CompositeDef, overrides map[string]any) (map
 			resolved[p.Name] = p.Default
 		}
 	}
+	childSlots := make(map[string]bool, len(def.ChildComponents))
+	for _, cc := range def.ChildComponents {
+		childSlots[cc.Slot] = true
+	}
 	for k, v := range overrides {
+		// Allow dotted nested child slot overrides ("childSlot.paramName") validated when child is instantiated
+		if dot := strings.Index(k, "."); dot > 0 && childSlots[k[:dot]] {
+			resolved[k] = v
+			continue
+		}
+		if k == "animationState" {
+			if _, ok := v.(string); !ok {
+				return nil, fmt.Errorf("parameter %q must be a string", k)
+			}
+			resolved[k] = v
+			continue
+		}
 		p, ok := paramByName[k]
 		if !ok {
 			return nil, fmt.Errorf("unknown component parameter %q for component %q", k, def.QualifiedName)
@@ -283,9 +328,16 @@ func validateParamDefValue(p ComponentParamDef, v any) error {
 }
 
 // InstantiateParametricComponent creates a concrete Level-4 Component Instance at (xPct, yPct),
-// remaps all named Slots to the newly cloned member objects, persists explicit InstanceOverrides,
-// and applies all bound structural & visual properties deterministically.
+// remaps all named Slots to the newly cloned member objects, materializes any nested ChildComponents
+// (up to MaxComponentNestingDepth), persists explicit InstanceOverrides, and applies all bound properties deterministically.
 func (s *Scene) InstantiateParametricComponent(qualifiedOrCompID, instanceName string, xPct, yPct float64, overrides map[string]any) (Group, error) {
+	return s.instantiateParametricComponentDepth(qualifiedOrCompID, instanceName, xPct, yPct, overrides, 0)
+}
+
+func (s *Scene) instantiateParametricComponentDepth(qualifiedOrCompID, instanceName string, xPct, yPct float64, overrides map[string]any, depth int) (Group, error) {
+	if depth > MaxComponentNestingDepth {
+		return Group{}, fmt.Errorf("component nesting depth exceeded maximum (%d)", MaxComponentNestingDepth)
+	}
 	def, found := s.FindComponentByNameOrID(qualifiedOrCompID)
 	if !found {
 		return Group{}, fmt.Errorf("component %q not found in scene", qualifiedOrCompID)
@@ -344,6 +396,12 @@ func (s *Scene) InstantiateParametricComponent(qualifiedOrCompID, instanceName s
 			liteIdx++
 		}
 	}
+	if len(def.LayoutAnchors) > 0 {
+		stored.LayoutAnchors = make(map[string]AssemblyAnchor, len(def.LayoutAnchors))
+		for k, a := range def.LayoutAnchors {
+			stored.LayoutAnchors[k] = a
+		}
+	}
 	stored.InstanceOverrides = deepCopyMetadata(overrides)
 	if stored.InstanceOverrides == nil {
 		stored.InstanceOverrides = map[string]any{}
@@ -356,6 +414,67 @@ func (s *Scene) InstantiateParametricComponent(qualifiedOrCompID, instanceName s
 
 	if err := s.applyParametricBindings(grp.ID, def, resolved); err != nil {
 		return Group{}, err
+	}
+
+	// Materialize nested ChildComponents (Stage 23)
+	if len(def.ChildComponents) > 0 {
+		childIDs := make([]StringID, 0, len(def.ChildComponents))
+		for _, cc := range def.ChildComponents {
+			childOv := deepCopyMetadata(cc.DefaultOverrides)
+			if childOv == nil {
+				childOv = make(map[string]any)
+			}
+			// Apply parent -> child parameter forwarding
+			for childParam, parentParam := range cc.ParamBindings {
+				if pVal, ok := resolved[parentParam]; ok {
+					childOv[childParam] = pVal
+				}
+			}
+			// Apply explicit dotted overrides ("childSlot.paramName") with highest precedence
+			prefix := cc.Slot + "."
+			for k, v := range overrides {
+				if strings.HasPrefix(k, prefix) {
+					childOv[strings.TrimPrefix(k, prefix)] = v
+				}
+			}
+
+			childXPct := ((targetCenterX + cc.X) / cw) * 100.0
+			childYPct := ((targetCenterY + cc.Y) / ch) * 100.0
+			childName := fmt.Sprintf("%s-%s", defaultNonEmpty(stored.Name, string(grp.ID)), cc.Slot)
+			childGrp, cErr := s.instantiateParametricComponentDepth(cc.ComponentRef, childName, childXPct, childYPct, childOv, depth+1)
+			if cErr != nil {
+				return Group{}, fmt.Errorf("instantiating nested child %q (%s): %w", cc.Slot, cc.ComponentRef, cErr)
+			}
+			if cc.Width >= 16 && cc.Height >= 16 {
+				if resized, rErr := s.ResizeComponentInstance(childGrp.ID, cc.Width, cc.Height); rErr == nil {
+					childGrp = resized
+				}
+			}
+			s.mu.Lock()
+			if cg, ok := s.groups[childGrp.ID]; ok {
+				cg.ParentGroupID = grp.ID
+				if cg.Metadata == nil {
+					cg.Metadata = make(map[string]any)
+				}
+				cg.Metadata["nestedSlot"] = cc.Slot
+				s.groups[childGrp.ID] = cg
+			}
+			s.mu.Unlock()
+			childIDs = append(childIDs, childGrp.ID)
+		}
+		s.mu.Lock()
+		if pg, ok := s.groups[grp.ID]; ok {
+			pg.ChildGroupIDs = childIDs
+			s.groups[grp.ID] = pg
+		}
+		s.mu.Unlock()
+	}
+
+	// Apply active animation state if explicitly provided in overrides
+	if animState, ok := resolved["animationState"].(string); ok && strings.TrimSpace(animState) != "" {
+		if _, aErr := s.SetComponentInstanceAnimationState(grp.ID, animState); aErr != nil {
+			return Group{}, aErr
+		}
 	}
 
 	s.mu.RLock()
@@ -399,6 +518,47 @@ func (s *Scene) ApplyInstanceOverrides(groupID StringID, overrides map[string]an
 	if err := s.applyParametricBindings(groupID, def, resolved); err != nil {
 		return Group{}, err
 	}
+
+	// Forward updated ParamBindings and dotted child overrides to concrete nested child instances (Stage 23)
+	if len(def.ChildComponents) > 0 && len(grp.ChildGroupIDs) > 0 {
+		for _, cid := range grp.ChildGroupIDs {
+			s.mu.RLock()
+			cg, cok := s.groups[cid]
+			s.mu.RUnlock()
+			if !cok || cg.Metadata == nil {
+				continue
+			}
+			slotName, _ := cg.Metadata["nestedSlot"].(string)
+			for _, cc := range def.ChildComponents {
+				if cc.Slot != slotName {
+					continue
+				}
+				childDelta := make(map[string]any)
+				for childParam, parentParam := range cc.ParamBindings {
+					if _, changed := overrides[parentParam]; changed {
+						childDelta[childParam] = resolved[parentParam]
+					}
+				}
+				prefix := cc.Slot + "."
+				for k, v := range overrides {
+					if strings.HasPrefix(k, prefix) {
+						childDelta[strings.TrimPrefix(k, prefix)] = v
+					}
+				}
+				if len(childDelta) > 0 {
+					if _, cErr := s.ApplyInstanceOverrides(cid, childDelta); cErr != nil {
+						return Group{}, cErr
+					}
+				}
+			}
+		}
+	}
+
+	if animState, ok := overrides["animationState"].(string); ok && strings.TrimSpace(animState) != "" {
+		if _, aErr := s.SetComponentInstanceAnimationState(groupID, animState); aErr != nil {
+			return Group{}, aErr
+		}
+	}
 	s.RecordHistory()
 
 	s.mu.RLock()
@@ -435,11 +595,16 @@ func (s *Scene) UpgradeComponentInstances(qualifiedOrCompID string, newDef Compo
 	}
 
 	type targetInst struct {
-		groupID    StringID
-		name       string
-		instanceID string
-		cx, cy     float64
-		overrides  map[string]any
+		groupID       StringID
+		parentGroupID StringID
+		nestedSlot    string
+		childGroupIDs []StringID
+		name          string
+		instanceID    string
+		animState     string
+		cx, cy        float64
+		curW, curH    float64
+		overrides     map[string]any
 	}
 	var targets []targetInst
 	s.mu.RLock()
@@ -453,11 +618,30 @@ func (s *Scene) UpgradeComponentInstances(qualifiedOrCompID string, newDef Compo
 		if !matches || strings.EqualFold(g.VersionPolicy, "pinned") {
 			continue
 		}
+		nSlot := ""
+		var curW, curH float64
+		if g.Metadata != nil {
+			if sStr, ok := g.Metadata["nestedSlot"].(string); ok {
+				nSlot = sStr
+			}
+			if wv, ok := anyToFloat(g.Metadata["currentWidthPx"]); ok {
+				curW = wv
+			}
+			if hv, ok := anyToFloat(g.Metadata["currentHeightPx"]); ok {
+				curH = hv
+			}
+		}
 		targets = append(targets, targetInst{
-			groupID:    g.ID,
-			name:       g.Name,
-			instanceID: g.InstanceID,
-			overrides:  deepCopyMetadata(g.InstanceOverrides),
+			groupID:       g.ID,
+			parentGroupID: g.ParentGroupID,
+			nestedSlot:    nSlot,
+			childGroupIDs: append([]StringID(nil), g.ChildGroupIDs...),
+			name:          g.Name,
+			instanceID:    g.InstanceID,
+			animState:     g.ActiveAnimationState,
+			curW:          curW,
+			curH:          curH,
+			overrides:     deepCopyMetadata(g.InstanceOverrides),
 		})
 	}
 	s.mu.RUnlock()
@@ -474,15 +658,53 @@ func (s *Scene) UpgradeComponentInstances(qualifiedOrCompID string, newDef Compo
 
 	upgraded := make([]Group, 0, len(targets))
 	for _, t := range targets {
+		// Cleanly delete any nested child groups owned by this target before re-instantiating
+		for _, oldChildID := range t.childGroupIDs {
+			_ = s.DeleteGroup(oldChildID, true)
+		}
 		_ = s.DeleteGroup(t.groupID, true)
 		newGrp, err := s.InstantiateParametricComponent(imported.ComponentID, t.name, t.cx, t.cy, t.overrides)
 		if err != nil {
 			return upgraded, report, err
 		}
+		if t.curW >= 16 && t.curH >= 16 {
+			if resized, rErr := s.ResizeComponentInstance(newGrp.ID, t.curW, t.curH); rErr == nil {
+				newGrp = resized
+			}
+		}
+		if t.animState != "" {
+			if styled, aErr := s.SetComponentInstanceAnimationState(newGrp.ID, t.animState); aErr == nil {
+				newGrp = styled
+			}
+		}
 		s.mu.Lock()
 		if st, ok := s.groups[newGrp.ID]; ok {
 			if t.instanceID != "" {
 				st.InstanceID = t.instanceID
+			}
+			if t.parentGroupID != "" {
+				st.ParentGroupID = t.parentGroupID
+				if st.Metadata == nil {
+					st.Metadata = make(map[string]any)
+				}
+				if t.nestedSlot != "" {
+					st.Metadata["nestedSlot"] = t.nestedSlot
+				}
+				// Re-link parent's ChildGroupIDs slice from old t.groupID -> newGrp.ID
+				if pg, pok := s.groups[t.parentGroupID]; pok {
+					replaced := false
+					for idx, cid := range pg.ChildGroupIDs {
+						if cid == t.groupID {
+							pg.ChildGroupIDs[idx] = newGrp.ID
+							replaced = true
+							break
+						}
+					}
+					if !replaced {
+						pg.ChildGroupIDs = append(pg.ChildGroupIDs, newGrp.ID)
+					}
+					s.groups[t.parentGroupID] = pg
+				}
 			}
 			s.groups[newGrp.ID] = st
 			newGrp = DeepCopyGroup(st)

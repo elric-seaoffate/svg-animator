@@ -15,6 +15,36 @@ type ComponentDepRef struct {
 	Version     string `json:"version,omitempty"`
 }
 
+// NestedComponentSlot embeds a reusable child Component Definition inside a parent Component Definition (Stage 23).
+type NestedComponentSlot struct {
+	Slot             string            `json:"slot"`                       // Unique slot name inside parent (e.g. "primary-gauge")
+	ComponentRef     string            `json:"componentRef"`               // Qualified name or ComponentID (e.g. "network.hex-status-gauge")
+	X                float64           `json:"x,omitempty"`                // Offset X in px relative to parent center (authored base)
+	Y                float64           `json:"y,omitempty"`                // Offset Y in px relative to parent center (authored base)
+	Width            float64           `json:"width,omitempty"`            // Optional target width in px
+	Height           float64           `json:"height,omitempty"`           // Optional target height in px
+	Anchor           *AssemblyAnchor   `json:"anchor,omitempty"`           // Optional active layout constraint inside parent
+	ParamBindings    map[string]string `json:"paramBindings,omitempty"`    // childParamName -> parentParamName
+	DefaultOverrides map[string]any    `json:"defaultOverrides,omitempty"` // Static default overrides for this child slot
+}
+
+// ComponentSlotAnimAction defines one slot-level visual/animation mutation applied by a component-local animation state (Stage 23).
+type ComponentSlotAnimAction struct {
+	Slot         string   `json:"slot"`                   // Direct slot name or "childSlot.innerSlot" or "childSlot"
+	Play         *bool    `json:"play,omitempty"`
+	Speed        *float64 `json:"speed,omitempty"`
+	Color        string   `json:"color,omitempty"`
+	Opacity      *float64 `json:"opacity,omitempty"`
+	PlaybackMode string   `json:"playbackMode,omitempty"` // "once", "loop", "pingpong"
+}
+
+// ComponentAnimationPreset defines a named component-local animation state (e.g. "nominal", "warning", "critical", "idle") (Stage 23).
+type ComponentAnimationPreset struct {
+	Name        string                    `json:"name"`
+	Description string                    `json:"description,omitempty"`
+	Actions     []ComponentSlotAnimAction `json:"actions"`
+}
+
 // ComponentSlotBinding maps a component-level exposed parameter to a named internal slot's structural or visual property.
 type ComponentSlotBinding struct {
 	Slot     string `json:"slot"`     // Named slot in Group.Slots (e.g. "outer-body", "inner-gauge", "label", "outer-tracer", "glow-effect") or "component" for whole-component width/height
@@ -60,8 +90,11 @@ type CompositeDef struct {
 	Mappings            []GroupPropertyMapping `json:"mappings,omitempty"`            // Canonical semantic property mappings
 	Parameters          []WidgetParameter      `json:"parameters,omitempty"`          // Explicitly exposed runtime widget parameters
 	ComponentParameters []ComponentParamDef    `json:"componentParameters,omitempty"` // Stage 22 typed parametric component parameters
-	SlotOrder           []string               `json:"slotOrder,omitempty"`           // Ordered member slot names matching Payload.Groups[0].Members
-	Dependencies        []ComponentDepRef      `json:"dependencies,omitempty"`        // Direct nested child component dependencies
+	SlotOrder           []string                   `json:"slotOrder,omitempty"`           // Ordered member slot names matching Payload.Groups[0].Members
+	LayoutAnchors       map[string]AssemblyAnchor  `json:"layoutAnchors,omitempty"`       // Active slot layout constraints preserved from authoring assembly (Stage 23)
+	ChildComponents     []NestedComponentSlot      `json:"childComponents,omitempty"`     // True nested child component definitions (Stage 23)
+	AnimationPresets    []ComponentAnimationPreset `json:"animationPresets,omitempty"`    // Component-local animation state controls (Stage 23)
+	Dependencies        []ComponentDepRef          `json:"dependencies,omitempty"`        // Direct nested child component dependencies
 }
 
 var reTrailingInstanceNumber = regexp.MustCompile(`^(.*?)[-_ ]*(\d+)$`)

@@ -23,12 +23,41 @@ func deepCopyMetadata(m map[string]any) map[string]any {
 	return cp
 }
 
+// deepCopyStringMap returns an isolated copy of a string->string map.
+func deepCopyStringMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	cp := make(map[string]string, len(m))
+	for k, v := range m {
+		cp[k] = v
+	}
+	return cp
+}
+
+// DeepCopyTheme creates an isolated deep copy of ThemeConfig.
+func DeepCopyTheme(t *ThemeConfig) *ThemeConfig {
+	if t == nil {
+		return nil
+	}
+	return &ThemeConfig{
+		Name:              t.Name,
+		Version:           t.Version,
+		Palette:           deepCopyStringMap(t.Palette),
+		Typography:        deepCopyStringMap(t.Typography),
+		Spacing:           deepCopyStringMap(t.Spacing),
+		Radii:             deepCopyStringMap(t.Radii),
+		AnimationDefaults: deepCopyStringMap(t.AnimationDefaults),
+	}
+}
+
 // DeepCopyNode creates an isolated deep copy of a Node.
 func DeepCopyNode(n Node) Node {
 	cp := n
 	cp.Play = deepCopyBoolPtr(n.Play)
 	cp.Visible = deepCopyBoolPtr(n.Visible)
 	cp.Metadata = deepCopyMetadata(n.Metadata)
+	cp.TokenBindings = deepCopyStringMap(n.TokenBindings)
 	if n.Primitive != nil {
 		pr := *n.Primitive
 		if n.Primitive.Points != nil {
@@ -38,6 +67,14 @@ func DeepCopyNode(n Node) Node {
 		if n.Primitive.Segments != nil {
 			pr.Segments = make([]geometry.BezierSegment, len(n.Primitive.Segments))
 			copy(pr.Segments, n.Primitive.Segments)
+		}
+		if n.Primitive.Anchors != nil {
+			pr.Anchors = make([]geometry.BezierAnchor, len(n.Primitive.Anchors))
+			copy(pr.Anchors, n.Primitive.Anchors)
+		}
+		if n.Primitive.BooleanSource != nil {
+			bs := *n.Primitive.BooleanSource
+			pr.BooleanSource = &bs
 		}
 		cp.Primitive = &pr
 	}
@@ -112,6 +149,9 @@ func DeepCopyGroup(g Group) Group {
 		}
 	}
 	cp.InstanceOverrides = deepCopyMetadata(g.InstanceOverrides)
+	if g.ChildGroupIDs != nil {
+		cp.ChildGroupIDs = append([]StringID(nil), g.ChildGroupIDs...)
+	}
 	if g.Mappings != nil {
 		cp.Mappings = make([]GroupPropertyMapping, len(g.Mappings))
 		for i, m := range g.Mappings {
@@ -203,6 +243,7 @@ func DeepCopyLiteEffect(l LiteEffect) LiteEffect {
 	cp.LockOnOff = deepCopyBoolPtr(l.LockOnOff)
 	cp.TypeRepeat = deepCopyBoolPtr(l.TypeRepeat)
 	cp.Play = deepCopyBoolPtr(l.Play)
+	cp.TokenBindings = deepCopyStringMap(l.TokenBindings)
 	if l.Thresholds != nil {
 		cp.Thresholds = make([]GaugeThresholdBand, len(l.Thresholds))
 		copy(cp.Thresholds, l.Thresholds)
@@ -317,6 +358,42 @@ func DeepCopyCompositeDef(c CompositeDef) CompositeDef {
 	if c.SlotOrder != nil {
 		cp.SlotOrder = append([]string(nil), c.SlotOrder...)
 	}
+	if c.LayoutAnchors != nil {
+		cp.LayoutAnchors = make(map[string]AssemblyAnchor, len(c.LayoutAnchors))
+		for k, v := range c.LayoutAnchors {
+			cp.LayoutAnchors[k] = v
+		}
+	}
+	if c.ChildComponents != nil {
+		cp.ChildComponents = make([]NestedComponentSlot, len(c.ChildComponents))
+		for i, ch := range c.ChildComponents {
+			chCopy := ch
+			if ch.Anchor != nil {
+				a := *ch.Anchor
+				chCopy.Anchor = &a
+			}
+			chCopy.ParamBindings = deepCopyStringMap(ch.ParamBindings)
+			chCopy.DefaultOverrides = deepCopyMetadata(ch.DefaultOverrides)
+			cp.ChildComponents[i] = chCopy
+		}
+	}
+	if c.AnimationPresets != nil {
+		cp.AnimationPresets = make([]ComponentAnimationPreset, len(c.AnimationPresets))
+		for i, ap := range c.AnimationPresets {
+			apCopy := ap
+			if ap.Actions != nil {
+				apCopy.Actions = make([]ComponentSlotAnimAction, len(ap.Actions))
+				for j, act := range ap.Actions {
+					actCopy := act
+					actCopy.Play = deepCopyBoolPtr(act.Play)
+					actCopy.Speed = deepCopyFloatPtr(act.Speed)
+					actCopy.Opacity = deepCopyFloatPtr(act.Opacity)
+					apCopy.Actions[j] = actCopy
+				}
+			}
+			cp.AnimationPresets[i] = apCopy
+		}
+	}
 	if c.ComponentParameters != nil {
 		cp.ComponentParameters = make([]ComponentParamDef, len(c.ComponentParameters))
 		for i, p := range c.ComponentParameters {
@@ -367,6 +444,7 @@ func DeepCopySnapshot(snap Snapshot) Snapshot {
 	cp.Camera = DeepCopyCamera(snap.Camera)
 	cp.Optical = DeepCopyOptical(snap.Optical)
 	cp.Presentation = DeepCopyPresentation(snap.Presentation)
+	cp.Theme = DeepCopyTheme(snap.Theme)
 
 	if snap.Nodes != nil {
 		cp.Nodes = make([]Node, len(snap.Nodes))
