@@ -175,6 +175,9 @@ func atomicWriteJSON(baseRoot, fullPath string, v any) ([]byte, error) {
 
 // PublishComponent stores an immutable versioned component definition in libName with compatibility checking and provenance.
 func (s *SharedLibraryStore) PublishComponent(libName, sourceProject string, def scene.CompositeDef, force bool) (*LibraryPublishResult, error) {
+	if err := ValidateUntrustedComponentDef(def); err != nil {
+		return nil, err
+	}
 	meta, dir, err := s.loadOrInitIndex(libName)
 	if err != nil {
 		return nil, err
@@ -320,6 +323,9 @@ func (s *SharedLibraryStore) ImportComponent(libName, qualifiedName, version str
 	var def scene.CompositeDef
 	if err := json.Unmarshal(raw, &def); err != nil {
 		return scene.CompositeDef{}, LibraryComponentVersion{}, fmt.Errorf("decoding component %s@%s: %w", qualifiedName, wantVer, err)
+	}
+	if err := ValidateUntrustedComponentDef(def); err != nil {
+		return scene.CompositeDef{}, LibraryComponentVersion{}, err
 	}
 	return def, *found, nil
 }

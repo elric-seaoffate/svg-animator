@@ -52,11 +52,16 @@ type workflowAPIState struct {
 	cfg           ServerConfig
 	workspaceRoot string
 	tokens        *appwf.TokenManager
+	rateLimiter   *APIRateLimiter
 	runsMu        sync.RWMutex
 	runs          map[string]*workflowRunTrack
 }
 
 func newWorkflowAPIState(cfg ServerConfig) *workflowAPIState {
+	return newWorkflowAPIStateWithRateLimit(cfg, 600, time.Minute)
+}
+
+func newWorkflowAPIStateWithRateLimit(cfg ServerConfig, maxReq int, window time.Duration) *workflowAPIState {
 	dataDir := strings.TrimSpace(cfg.DataDir)
 	if dataDir == "" {
 		dataDir = "."
@@ -73,11 +78,15 @@ func newWorkflowAPIState(cfg ServerConfig) *workflowAPIState {
 		cfg:           cfg,
 		workspaceRoot: wsRoot,
 		tokens:        tm,
+		rateLimiter:   NewAPIRateLimiter(maxReq, window),
 		runs:          make(map[string]*workflowRunTrack),
 	}
 }
 
 func (s *workflowAPIState) authorize(w http.ResponseWriter, r *http.Request, requiredScope enginewf.PermissionScope) bool {
+	if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+		return false
+	}
 	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
 	if authHdr != "" {
 		if !strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
@@ -125,7 +134,10 @@ func writeWFError(w http.ResponseWriter, status int, code, msg string) {
 }
 
 func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
-	st := newWorkflowAPIState(cfg)
+	registerWorkflowRoutesWithState(mux, cfg, newWorkflowAPIState(cfg))
+}
+
+func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *workflowAPIState) {
 
 	// 1. Capabilities Discovery
 	mux.HandleFunc("/api/workflow/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
@@ -339,8 +351,9 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			writeWFJSON(w, http.StatusOK, map[string]any{"tokens": st.tokens.List()})
 		case http.MethodPost:
 			var body struct {
-				Label  string                     `json:"label"`
-				Scopes []enginewf.PermissionScope `json:"scopes"`
+				Label      string                     `json:"label"`
+				Scopes     []enginewf.PermissionScope `json:"scopes"`
+				TTLSeconds int64                      `json:"ttlSeconds,omitempty"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -349,7 +362,11 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			if len(body.Scopes) == 0 {
 				body.Scopes = enginewf.AllPermissionScopes()
 			}
-			plain, rec, err := st.tokens.CreateToken(body.Label, body.Scopes)
+			var ttl time.Duration
+			if body.TTLSeconds > 0 {
+				ttl = time.Duration(body.TTLSeconds) * time.Second
+			}
+			plain, rec, err := st.tokens.CreateTokenWithTTL(body.Label, body.Scopes, ttl)
 			if err != nil {
 				writeWFError(w, http.StatusBadRequest, "CREATE_TOKEN_FAILED", err.Error())
 				return
@@ -369,6 +386,53 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
+	})
+
+	// 7b. Token Rotation & Path-Based Revocation (/api/workflow/v1/tokens/rotate, DELETE /api/workflow/v1/tokens/{id})
+	mux.HandleFunc("/api/workflow/v1/tokens/", func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackRemote(r.RemoteAddr) || !checkSameOrigin(r) {
+			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires loopback same-origin Studio GUI")
+			return
+		}
+		if st.tokens == nil {
+			writeWFError(w, http.StatusInternalServerError, "TOKEN_STORE_ERROR", "Token manager not initialized")
+			return
+		}
+		sub := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/tokens/"), "/")
+		if sub == "rotate" && r.Method == http.MethodPost {
+			var body struct {
+				TokenID    string `json:"tokenId"`
+				TTLSeconds int64  `json:"ttlSeconds,omitempty"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			var ttl time.Duration
+			if body.TTLSeconds > 0 {
+				ttl = time.Duration(body.TTLSeconds) * time.Second
+			}
+			plain, rec, err := st.tokens.RotateToken(strings.TrimSpace(body.TokenID), ttl)
+			if err != nil {
+				writeWFError(w, http.StatusBadRequest, "ROTATE_TOKEN_FAILED", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"token":       plain,
+				"record":      rec,
+				"rotatedFrom": body.TokenID,
+			})
+			return
+		}
+		if r.Method == http.MethodDelete && sub != "" {
+			if err := st.tokens.Revoke(sub); err != nil {
+				writeWFError(w, http.StatusNotFound, "TOKEN_NOT_FOUND", err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"revoked": sub})
+			return
+		}
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
 	// 8. Stateless Dry-Run Validation
@@ -1487,10 +1551,16 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// NewHandlerForTest constructs an http.Handler with all Stage 22 workflow routes registered
-// for external integration and end-to-end verification harnesses.
+// NewHandlerForTest constructs an http.Handler with all Stage 22–25 workflow routes registered.
 func NewHandlerForTest(cfg ServerConfig) http.Handler {
 	mux := http.NewServeMux()
 	registerWorkflowRoutes(mux, cfg)
+	return mux
+}
+
+// NewHandlerWithRateLimitForTest constructs an http.Handler with an explicit sliding-window rate limit for security tests.
+func NewHandlerWithRateLimitForTest(cfg ServerConfig, maxReq int, window time.Duration) http.Handler {
+	mux := http.NewServeMux()
+	registerWorkflowRoutesWithState(mux, cfg, newWorkflowAPIStateWithRateLimit(cfg, maxReq, window))
 	return mux
 }
