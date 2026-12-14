@@ -355,6 +355,9 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 
 				resolvedParams := ResolveTaskParams(ms.Defaults, st.cDefaults, stg.ParamOverrides, tsk.Params, subTheme, assetMap)
 				validateTaskSpec(tsk, resolvedParams, st.scriptPath, sub.ID, stg.ID, assetMap, extraSkills, &errs)
+				if strings.HasPrefix(strings.TrimSpace(tsk.OutputPath), "outputs/") {
+					warns = append(warns, fmt.Sprintf("task %s/%s/%s outputPath %q begins with 'outputs/' (already nested under outputs/<subproject>/<stage>/<task>/vN/); prefer %q for new scripts", sub.ID, stg.ID, tsk.ID, tsk.OutputPath, strings.TrimPrefix(strings.TrimSpace(tsk.OutputPath), "outputs/")))
+				}
 			}
 		}
 	}

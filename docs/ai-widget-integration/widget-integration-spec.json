@@ -1,0 +1,89 @@
+{
+  "specVersion": "1.0.0",
+  "engine": "svg-animator",
+  "minEngineVersion": "1.4.0-rc1",
+  "macroSchemaVersion": "1.0.0",
+  "authoringFormats": ["yaml", "json"],
+  "discovery": {
+    "rest": {
+      "basePath": "/api/workflow/v1",
+      "capabilities": "GET /api/workflow/v1/capabilities",
+      "schemas": "GET /api/workflow/v1/schemas",
+      "skills": "GET /api/workflow/v1/skills",
+      "projectSkills": "GET /api/workflow/v1/skills?projectId={id}",
+      "examples": "GET /api/workflow/v1/examples",
+      "libraries": "GET /api/workflow/v1/libraries"
+    },
+    "mcp": {
+      "transport": "stdio-jsonrpc-2.0",
+      "command": "svg-animator -workflow-mcp -workflow-root <workspacesDir>",
+      "toolCount": 19,
+      "resources": [
+        "workflow://capabilities",
+        "workflow://schemas",
+        "workflow://skills",
+        "workflow://libraries",
+        "workflow://projects/{id}/manifest",
+        "workflow://projects/{id}/artifacts/{relPath}"
+      ]
+    },
+    "cli": {
+      "discover": "svg-animator -workflow-discover capabilities|schemas|skills|examples|<skillId>",
+      "validate": "svg-animator -workflow-validate <workspaceDir>",
+      "impact": "svg-animator -workflow-impact <workspaceDir> -workflow-target <scope>",
+      "execute": "svg-animator -workflow-run <workspaceDir> -workflow-approve",
+      "recover": "svg-animator -workflow-recover <workspaceDir>",
+      "resume": "svg-animator -workflow-resume <runId> -workflow-root <workspaceDir> -workflow-approve",
+      "libraries": "svg-animator -workflow-lib-list -workflow-root <workflowsRoot>"
+    }
+  },
+  "authentication": {
+    "scheme": "Bearer",
+    "scopes": [
+      "workflow:discover",
+      "workflow:validate",
+      "workflow:execute",
+      "workflow:artifacts:read",
+      "workflow:modify",
+      "workflow:restore"
+    ],
+    "tokenLifecycle": {
+      "create": "POST /api/workflow/v1/tokens",
+      "rotate": "POST /api/workflow/v1/tokens/rotate",
+      "revoke": "DELETE /api/workflow/v1/tokens/{tokenId}",
+      "ttlSupported": true
+    }
+  },
+  "widgetManifestContract": {
+    "manifestPath": "outputs/output-manifest.json",
+    "requiredEntryFields": ["taskKey", "skill", "version", "status", "outputs"],
+    "widgetMetadataFields": [
+      "componentId",
+      "componentName",
+      "componentVersion",
+      "instanceName",
+      "viewBox",
+      "width",
+      "height",
+      "aspectRatio",
+      "slots",
+      "visualStates",
+      "parameters",
+      "dataBindingTargets",
+      "dependencies",
+      "reducedMotionSupported",
+      "accessibilityGuidance"
+    ],
+    "dtTelemetryManifestSchema": "dt-telemetry-bindings-v1",
+    "dtCompatTarget": "0.5.0-rc1"
+  },
+  "revisionProtocol": {
+    "atomicBatchUpdate": "POST /api/workflow/v1/projects/{id}/scripts/batch",
+    "dryRunImpact": "POST /api/workflow/v1/projects/{id}/impact",
+    "approvalGateStatus": 428,
+    "selectiveRerun": "POST /api/workflow/v1/projects/{id}/rerun",
+    "compareVersions": "GET /api/workflow/v1/projects/{id}/compare?taskKey={k}&versionA={a}&versionB={b}",
+    "restoreTaskVersion": "POST /api/workflow/v1/projects/{id}/restore",
+    "restoreLibraryVersion": "POST /api/workflow/v1/libraries/components/restore"
+  }
+}

@@ -330,6 +330,25 @@ func BuildSQLiteDSN(path string) string {
 	return appruntime.BuildSQLiteDSN(path)
 }
 
+// WidgetContractMetadata exposes machine-readable external web/GUI integration metadata for exported widgets (Stage 25).
+type WidgetContractMetadata struct {
+	ComponentID            string   `json:"componentId,omitempty"`
+	ComponentName          string   `json:"componentName,omitempty"`
+	ComponentVersion       string   `json:"componentVersion,omitempty"`
+	InstanceName           string   `json:"instanceName,omitempty"`
+	ViewBox                string   `json:"viewBox,omitempty"`
+	Width                  float64  `json:"width,omitempty"`
+	Height                 float64  `json:"height,omitempty"`
+	AspectRatio            string   `json:"aspectRatio,omitempty"`
+	Slots                  []string `json:"slots,omitempty"`
+	VisualStates           []string `json:"visualStates,omitempty"`
+	Parameters             []string `json:"parameters,omitempty"`
+	DataBindingTargets     []string `json:"dataBindingTargets,omitempty"`
+	Dependencies           []string `json:"dependencies,omitempty"`
+	ReducedMotionSupported bool     `json:"reducedMotionSupported"`
+	AccessibilityGuidance  string   `json:"accessibilityGuidance,omitempty"`
+}
+
 // OutputManifestEntry maps one active workflow task to its active versioned output artifact.
 type OutputManifestEntry struct {
 	TaskKey      string                    `json:"taskKey"`
@@ -343,6 +362,7 @@ type OutputManifestEntry struct {
 	Stale        bool                      `json:"stale"`
 	StaleReason  string                    `json:"staleReason,omitempty"`
 	Outputs      []enginewf.ArtifactRecord `json:"outputs,omitempty"`
+	Widget       *WidgetContractMetadata   `json:"widget,omitempty"`
 }
 
 // OutputManifest is the canonical outputs/output-manifest.json published by a workflow workspace.
@@ -485,6 +505,7 @@ func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
 		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
 		Entries:       make([]OutputManifestEntry, 0, len(actives)),
 	}
+	compByName := make(map[string]scene.CompositeDef)
 	seenComp := make(map[string]bool)
 	for _, c := range w.ListWorkspaceComponents() {
 		key := fmt.Sprintf("%s@%s", c.QualifiedName, c.Version)
@@ -492,9 +513,12 @@ func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
 			seenComp[key] = true
 			mf.Components = append(mf.Components, key)
 		}
+		if _, exists := compByName[c.QualifiedName]; !exists {
+			compByName[c.QualifiedName] = c
+		}
 	}
 	for _, a := range actives {
-		mf.Entries = append(mf.Entries, OutputManifestEntry{
+		entry := OutputManifestEntry{
 			TaskKey:      a.TaskKey,
 			SubprojectID: a.SubprojectID,
 			StageID:      a.StageID,
@@ -506,7 +530,9 @@ func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
 			Stale:        a.Stale,
 			StaleReason:  a.StaleReason,
 			Outputs:      a.Outputs,
-		})
+		}
+		entry.Widget = w.extractWidgetMetadata(a, compByName)
+		mf.Entries = append(mf.Entries, entry)
 	}
 	raw, err := json.MarshalIndent(mf, "", "  ")
 	if err != nil {
@@ -532,4 +558,92 @@ func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
 		return nil, fmt.Errorf("refusing non-regular file or symlink %q", fullPath)
 	}
 	return os.ReadFile(fullPath)
+}
+
+func (w *Workspace) extractWidgetMetadata(a enginewf.TaskExecutionRecord, compByName map[string]scene.CompositeDef) *WidgetContractMetadata {
+	hasSVG := false
+	svgRel := ""
+	for _, o := range a.Outputs {
+		if strings.EqualFold(o.MimeType, "image/svg+xml") || strings.HasSuffix(strings.ToLower(o.Path), ".svg") {
+			hasSVG = true
+			svgRel = o.Path
+			break
+		}
+	}
+	compName := ""
+	if strings.HasPrefix(a.Skill, "component.use:") {
+		compName = strings.TrimPrefix(a.Skill, "component.use:")
+	} else if a.Skill == "component.instantiate" {
+		if c, ok := a.ResolvedParams["component"].(string); ok {
+			compName = c
+		}
+	}
+	if !hasSVG && compName == "" {
+		return nil
+	}
+	wm := &WidgetContractMetadata{
+		ComponentName:          compName,
+		ReducedMotionSupported: true,
+		AccessibilityGuidance:  "Wrap decorative SVG in native interactive HTML (<button>, <a>, or role='region' with aria-label) and set aria-hidden='true' on purely decorative artwork; expose live telemetry values via aria-live or semantic text.",
+	}
+	if inst, ok := a.ResolvedParams["instanceName"].(string); ok && inst != "" {
+		wm.InstanceName = inst
+	}
+	if def, ok := compByName[compName]; ok {
+		wm.ComponentID = def.ComponentID
+		wm.ComponentVersion = def.Version
+		wm.Slots = append([]string{}, def.SlotOrder...)
+		for _, ap := range def.AnimationPresets {
+			wm.VisualStates = append(wm.VisualStates, ap.Name)
+		}
+		for _, cp := range def.ComponentParameters {
+			wm.Parameters = append(wm.Parameters, cp.Name)
+		}
+		for _, ch := range def.ChildComponents {
+			if ch.ComponentRef != "" {
+				wm.Dependencies = append(wm.Dependencies, ch.ComponentRef)
+			}
+		}
+	}
+	if hasSVG && svgRel != "" {
+		if raw, err := ReadRegularFileSafe(w.RootDir, filepath.Join(w.RootDir, filepath.FromSlash(svgRel))); err == nil {
+			s := string(raw)
+			if idx := strings.Index(s, `viewBox="`); idx >= 0 {
+				rest := s[idx+9:]
+				if end := strings.Index(rest, `"`); end > 0 {
+					wm.ViewBox = rest[:end]
+					parts := strings.Fields(wm.ViewBox)
+					if len(parts) == 4 {
+						var vx, vy, vw, vh float64
+						if _, err := fmt.Sscanf(wm.ViewBox, "%f %f %f %f", &vx, &vy, &vw, &vh); err == nil && vw > 0 && vh > 0 {
+							wm.Width = vw
+							wm.Height = vh
+							wm.AspectRatio = fmt.Sprintf("%.3f", vw/vh)
+						}
+					}
+				}
+			}
+			// Extract semantic target IDs (id="...") suitable for external data binding (capped at 40)
+			scan := s
+			seen := make(map[string]bool)
+			for len(wm.DataBindingTargets) < 40 {
+				pos := strings.Index(scan, ` id="`)
+				if pos < 0 {
+					break
+				}
+				scan = scan[pos+5:]
+				end := strings.Index(scan, `"`)
+				if end <= 0 {
+					break
+				}
+				idVal := scan[:end]
+				if idVal != "" && !seen[idVal] && !strings.HasPrefix(idVal, "sva-scene-root") {
+					seen[idVal] = true
+					wm.DataBindingTargets = append(wm.DataBindingTargets, idVal)
+				}
+				scan = scan[end+1:]
+			}
+		}
+	}
+	return wm
 }

@@ -83,3 +83,29 @@ func TestValidateDTSafeSceneSVG_RejectsUnsafeConstructs(t *testing.T) {
 		}
 	}
 }
+
+func TestStage25UngroupedLitePaintsAboveNode(t *testing.T) {
+	s := NewScene()
+	s.SetCanvas(CanvasConfig{Width: 360, Height: 110, BgColor: "#070b14", Duration: 6})
+	s.CreateNode(Node{
+		Name: "ops-banner-frame", X: 50, Y: 50, Width: 340, Height: 92,
+		Fill: "#0b132b", FillColor: "#0b132b", Stroke: "#22d3ee", StrokeColor: "#22d3ee", StrokeWidth: 2,
+		Primitive: &geometry.PrimitiveSpec{Kind: "chamfered-panel", ChamferTL: 16, ChamferBR: 16},
+	}, nil, false)
+	s.CreateLiteEffect(LiteEffect{
+		Name: "ops-banner-title", Kind: "text-lite", X: 144, Y: 55, Width: 210, Height: 44,
+		LabelText: "NETOPS WATCH", Color: "#f8fafc", FontSize: 18, Opacity: 1.0,
+	})
+	svgStr, err := s.CompileSVG(SVGCompileOptions{WidgetIsolated: true, DTSafeMode: true, IncludeBgRect: true})
+	if err != nil {
+		t.Fatalf("CompileSVG failed: %v", err)
+	}
+	idxFrame := strings.Index(svgStr, "ops-banner-frame")
+	idxTitle := strings.Index(svgStr, "NETOPS WATCH")
+	if idxFrame < 0 || idxTitle < 0 {
+		t.Fatalf("missing frame or title in compiled SVG")
+	}
+	if idxTitle < idxFrame {
+		t.Fatalf("DEF-S25-002 regression: ungrouped text-lite (idx=%d) painted BEFORE node frame (idx=%d), burying text!", idxTitle, idxFrame)
+	}
+}

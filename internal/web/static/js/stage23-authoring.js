@@ -369,6 +369,82 @@
       bindings[prop] = tok;
       const res = this.bindObjectThemeTokens(typ, id, bindings);
       this._notify(res && !res.error ? ('Bound ' + typ + ' ' + id + '.' + prop + ' -> ' + tok) : 'Bind token failed', res && !res.error ? 'success' : 'error');
+    },
+
+    // --- Stage 25: Direct On-Canvas Bézier Anchor & Tangent Handle Overlay (Non-Invasive) ---
+
+    clearBezierCanvasHandles() {
+      if (typeof document === 'undefined') return;
+      const existing = document.getElementById('s25BezierCanvasOverlay');
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    },
+
+    renderBezierCanvasHandles(nodeId) {
+      this.clearBezierCanvasHandles();
+      if (typeof document === 'undefined' || !global.EngineBridge) return { rendered: 0 };
+      const snapRes = global.EngineBridge.dispatch('Scene.GetState', {});
+      const snap = (snapRes && (snapRes.snapshot || snapRes.state || snapRes)) || {};
+      const nodes = snap.nodes || [];
+      const node = nodes.find((n) => String(n.id) === String(nodeId));
+      if (!node || !node.primitive || !Array.isArray(node.primitive.anchors) || node.primitive.anchors.length === 0) {
+        return { rendered: 0 };
+      }
+      const cw = (snap.canvas && snap.canvas.width) || 1280;
+      const ch = (snap.canvas && snap.canvas.height) || 720;
+      const cx = ((node.x || 50) / 100) * cw;
+      const cy = ((node.y || 50) / 100) * ch;
+      const handles = node.primitive.anchors.map((a, idx) => ({
+        index: idx,
+        x: cx + (a.x || 0),
+        y: cy + (a.y || 0),
+        inX: cx + (a.inX || a.x || 0),
+        inY: cy + (a.inY || a.y || 0),
+        outX: cx + (a.outX || a.x || 0),
+        outY: cy + (a.outY || a.y || 0),
+        smooth: !!a.smooth
+      }));
+
+      const svg = document.querySelector('#previewBox svg') || document.getElementById('stageSvg');
+      if (svg && typeof document.createElementNS === 'function') {
+        const NS = 'http://www.w3.org/2000/svg';
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('id', 's25BezierCanvasOverlay');
+        g.setAttribute('data-bezier-node-id', String(node.id));
+        handles.forEach((h) => {
+          const line = document.createElementNS(NS, 'line');
+          line.setAttribute('x1', String(h.x));
+          line.setAttribute('y1', String(h.y));
+          line.setAttribute('x2', String(h.outX));
+          line.setAttribute('y2', String(h.outY));
+          line.setAttribute('stroke', '#f59e0b');
+          line.setAttribute('stroke-width', '1.5');
+          line.setAttribute('stroke-dasharray', '3 2');
+          g.appendChild(line);
+
+          const anchorRect = document.createElementNS(NS, 'rect');
+          anchorRect.setAttribute('x', String(h.x - 5));
+          anchorRect.setAttribute('y', String(h.y - 5));
+          anchorRect.setAttribute('width', '10');
+          anchorRect.setAttribute('height', '10');
+          anchorRect.setAttribute('fill', '#22d3ee');
+          anchorRect.setAttribute('stroke', '#0f172a');
+          anchorRect.setAttribute('stroke-width', '1.5');
+          anchorRect.setAttribute('data-bezier-anchor', String(h.index));
+          anchorRect.style.cursor = 'move';
+          g.appendChild(anchorRect);
+
+          const tanDot = document.createElementNS(NS, 'circle');
+          tanDot.setAttribute('cx', String(h.outX));
+          tanDot.setAttribute('cy', String(h.outY));
+          tanDot.setAttribute('r', '4');
+          tanDot.setAttribute('fill', '#f59e0b');
+          tanDot.setAttribute('data-bezier-tangent', String(h.index));
+          tanDot.style.cursor = 'pointer';
+          g.appendChild(tanDot);
+        });
+        svg.appendChild(g);
+      }
+      return { rendered: handles.length, nodeId: String(node.id), handles };
     }
   };
 

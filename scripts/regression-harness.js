@@ -14927,6 +14927,40 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 120 PASS: Stage 24 Shared Component & Theme Library Formatter verified.');
 
+  // ===========================================================================
+  // SCENARIO 121: Stage 25 Ungrouped Text/Lite Z-Order (DEF-S25-002) & Direct Bézier Handle Overlay
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 121: Stage 25 Ungrouped Lite Z-Order & Direct Bézier Handle Overlay...');
+  {
+    window.ProjectManager.resetToNewProject();
+    window.WorkflowStudio.createPrimitive({ kind: 'chamfered-panel' }, { name: 'OpsFrame', width: 320, height: 100, fill: '#0b132b', stroke: '#22d3ee' });
+    window.EngineBridge.dispatch('Lite.Create', {
+      initial: {
+        name: 'OpsTitle', kind: 'text-lite', x: 160, y: 50, width: 200, height: 40,
+        labelText: 'NETOPS WATCH', color: '#f8fafc', fontSize: 18, opacity: 1.0
+      }
+    });
+    const svgRes = window.WorkflowStudio.compileDTSafeSVG();
+    assert.ok(svgRes && svgRes.svg, 'S25-01a: CompileSVG succeeds');
+    const idxFrame = svgRes.svg.indexOf('OpsFrame');
+    const idxText = svgRes.svg.indexOf('NETOPS WATCH');
+    assert.ok(idxFrame >= 0 && idxText > idxFrame, 'S25-01b: DEF-S25-002 ungrouped text-lite paints above chamfered-panel node');
+
+    const bNode = window.WorkflowStudio.createPrimitive({
+      kind: 'bezier',
+      anchors: [
+        { x: -60, y: 0, outX: -20, outY: -35, smooth: true },
+        { x: 60, y: 0, inX: 20, inY: 35, smooth: true }
+      ]
+    }, { name: 'HudArc', width: 140, height: 90 });
+    assert.ok(bNode && bNode.node, 'S25-01c: Bezier node created');
+    const ov = window.Stage23Authoring.renderBezierCanvasHandles(bNode.node.id);
+    assert.strictEqual(ov.rendered, 2, 'S25-01d: Direct on-canvas Bézier handle overlay computes 2 interactive anchors');
+    window.Stage23Authoring.clearBezierCanvasHandles();
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 121 PASS: Stage 25 Ungrouped Lite Z-Order & Direct Bézier Handle Overlay verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 
