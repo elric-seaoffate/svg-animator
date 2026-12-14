@@ -1,18 +1,20 @@
-# Stage 24 Programme Status — Resilient AI Project Orchestration, Shared Component Libraries & Automation
+# Stage 24 — Resilient AI Project Orchestration, Shared Component Libraries and Automation — Status
 
-**Branch:** `stage24-resilient-orchestration` (branched from verified merged `main` `32267a2`, CI Run `49306613069` `success`)  
-**Policy:** Larger Autonomous Delivery Stages (one consolidated acceptance package)  
-**Protected Baselines:** `main` (`32267a2`), `release/v1.3.0/` (8/8 SHA-256 OK), Kiwiberry (`192.168.100.40:8088`), `nigel/digital-twin` remotes.  
-**Last Updated:** 2026-12-14T14:20:00Z
+**Branch:** `stage24-resilient-orchestration` (branched from verified `main` `32267a2`)  
+**Status:** **COMPLETE — AWAITING OWNER ACCEPTANCE & MERGE APPROVAL**  
+**Date:** 2026-12-14  
 
-## Workstream Progress
-- [ ] **S24-WS1 — Durable Mid-Run Checkpoint Recovery & Intelligent Dry-Run Impact Planning:**
-  - Persistent SQLite `workflow_checkpoints` + on-disk scene snapshot checkpoints (`checkpoints/<runId>/<stageKey>.scene.json`), artifact hash reconciliation (`RecoverAndReconcileRuns`), `ResumeRunID` continuation skipping already-verified completed tasks, retry policies, and `PlanImpact` dry-run analyzer.
-- [ ] **S24-WS2 — Shared Versioned Component & Theme Libraries + DT Telemetry-Binding Manifest:**
-  - Cross-project sandboxed library registry (`<WorkflowsRoot>/_libraries/`), version pinning, provenance, content hashes, compatibility validation, safe update, previous-version restore, 5 new macro skills (`library.publish`, `library.import`, `library.publish_theme`, `library.import_theme`, `export.dt_telemetry_manifest` → 41 built-in skills).
-- [ ] **S24-WS3 — Expanded REST API, Atomic Multi-Script Transactions, 18-Tool MCP + Resources & CLI:**
-  - Atomic `POST /scripts/batch` (validate-before-swap rollback), `/impact`, `/resume`, `/recover`, `/checkpoints`, `/libraries/*`, `/artifacts/*`, MCP `resources/list` + `resources/read` + 18 tools, and Stage 24 CLI flags.
-- [ ] **S24-WS4 — Studio Workflow GUI Expansion & Node/WASM Regression Scenarios (117–120):**
-  - Thin JS browser adapter (`js/stage24-orchestration.js`) + Studio modal panels for checkpoints, interrupted-run recovery & resume, dry-run impact viewer, shared component/theme library browser/publisher/restorer, history, and retry controls + `120/120` Node/WASM PASS.
-- [ ] **S24-WS5 — Mandatory Real External-AI Crash-Resume + Shared-Library Demo, Security Review, Endurance, DT Compat, Windows CI & Hazelnut Visual Acceptance:**
-  - Blind external-AI subagent over live REST + MCP building multi-subproject nested project from shared library, real process kill + restart + durable checkpoint resume, atomic batch shared-component revision + dry-run impact + selective regeneration + restore, real DT `0.5.0-rc1`, Hazelnut Windows 11 CLI crash-resume + Chrome PNG visual inspection, Windows CI, and BookStack log.
+## Workstream Completion Summary
+
+| Workstream | Objective | Status | Checkpoint Commit |
+|---|---|---|---|
+| **S24-WS1** | Durable mid-run checkpoints (`workflow_checkpoints` SQLite + atomic scene snapshots), crash-recovery reconciliation (`RecoverAndReconcileRuns`), verified-prefix `ResumeRun`, per-task retries, and dry-run `PlanImpact` | **VERIFIED** | `f4de1b4` |
+| **S24-WS2** | Shared versioned component & theme libraries (`SharedLibraryStore` under `_libraries/`, compatibility check incl. `ComponentParameters`, SHA-256 verification, previous-version restore), DT telemetry manifest (`dt-telemetry-bindings-v1`), and 5 new built-in macro skills (**41 total**) | **VERIFIED** | `df38b1b` |
+| **S24-WS3** | Atomic multi-script validate-before-swap batch updates (`ApplyAtomicScriptBatch`), expanded REST orchestration & library endpoints, **19 MCP tools + `resources/list` & `resources/read`**, and CLI flags (`-workflow-impact`, `-workflow-recover`, `-workflow-resume`, `-workflow-lib-list`) | **VERIFIED** | `68067b5` |
+| **S24-WS4** | Studio workflow GUI tabs (**Recovery, Checkpoints & Impact** + **Shared Libraries**), thin JS browser adapter (`stage24-orchestration.js`), WASM rebuild (`9.1M`), and **120 / 120** Node/WASM regression scenarios | **VERIFIED** | `6d7c0a5` |
+| **S24-WS5** | Blind External AI Orchestrator demo (REST + live MCP), real OS `SIGKILL` mid-run crash + restart + durable resume proof, `DEF-S24-001` & `DEF-S24-002` fixes, real Digital Twin `0.5.0-rc1` (`68a0e4a`) import + Safe-SVG verification, Hazelnut Windows 11 CLI + Chrome PNG visual inspection, `-race` + Linux/Windows `go vet`, and Windows GitHub Actions CI | **VERIFIED** | HEAD |
+
+## Pending Owner Decision
+
+- Stage 24 is **NOT merged into `main`** and no release tag has been published.
+- Ready for consolidated owner review and explicit merge approval into `main`.

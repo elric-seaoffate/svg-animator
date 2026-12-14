@@ -1,0 +1,12 @@
+{
+  "name": "aether-dark",
+  "version": "1.0.0",
+  "palette": {
+    "accent": "#22d3ee",
+    "bg": "#050914",
+    "critical": "#ef4444",
+    "panel": "#0b132b",
+    "text": "#f8fafc",
+    "warning": "#f59e0b"
+  }
+}

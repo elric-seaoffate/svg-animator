@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "1.0.0",
+  "libraryName": "scifi-netmon-lib",
+  "updatedAt": "2026-12-14T14:43:55Z",
+  "components": {
+    "network.hex-telemetry-gauge": {
+      "qualifiedName": "network.hex-telemetry-gauge",
+      "activeVersion": "1.1.0",
+      "description": "Reusable hexagonal sci-fi telemetry utilisation gauge (v1.1.0 enhanced stroke + glowAccent)",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "contentHash": "cc4a57dbdc98d94c43ab52dcde6b414241a2acd37e42b9cc4791fa47fb96661e",
+          "fileSha256": "91b9f063b85adcecf02163785e4a1ee1bb60b328ab584f5b33f82c975048cef8",
+          "filePath": "components/network.hex-telemetry-gauge@1.0.0.json",
+          "sourceProject": "s24-lib-seed",
+          "publishedAt": "2026-12-14T14:37:42Z",
+          "compatibleWithPrevious": true
+        },
+        {
+          "version": "1.1.0",
+          "contentHash": "a14d70763add27191bd187e14eea7de6507ee44aeac81a7aebdb4026b3b8b0cb",
+          "fileSha256": "58a725147c887b56f15aa7241cf6c83d82fb006b9b4ff0172d9b5752df730352",
+          "filePath": "components/network.hex-telemetry-gauge@1.1.0.json",
+          "sourceProject": "s24-lib-seed",
+          "publishedAt": "2026-12-14T14:43:23Z",
+          "compatibleWithPrevious": true,
+          "compatibilityNotes": [
+            "added params: glowAccent"
+          ]
+        }
+      ]
+    },
+    "network.status-beacon": {
+      "qualifiedName": "network.status-beacon",
+      "activeVersion": "1.0.0",
+      "description": "Animated circular status alert beacon",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "contentHash": "500b3e800b99954f984143cdc42178677a0f51f1ecdd76784296a7607a868e3a",
+          "fileSha256": "09362ef62c841b9516f9aec70b326314c177ad30a007445dc1ce3e36e2736187",
+          "filePath": "components/network.status-beacon@1.0.0.json",
+          "sourceProject": "s24-lib-seed",
+          "publishedAt": "2026-12-14T14:37:42Z",
+          "compatibleWithPrevious": true
+        }
+      ]
+    }
+  },
+  "themes": {
+    "aether-dark": {
+      "name": "aether-dark",
+      "activeVersion": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "fileSha256": "4eae51b862afb54025a86121b99beba47af86f223f6b01779c3d9606ab522af1",
+          "filePath": "themes/aether-dark@1.0.0.json",
+          "sourceProject": "s24-lib-seed",
+          "publishedAt": "2026-12-14T14:43:23Z"
+        }
+      ]
+    }
+  }
+}

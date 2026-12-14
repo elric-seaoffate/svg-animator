@@ -1,7 +1,11 @@
-# Stage 24 Session Recovery & Handoff
+# Stage 24 — Context Recovery Handoff
 
-**Last Updated:** 2026-12-14T14:20:00Z  
-**Branch:** `stage24-resilient-orchestration`  
-**Base Commit (`main`):** `32267a2` (Stage 23 merged via `2f6ad84`, Windows CI Run `49306613069` `success`)  
-**Active Task:** `S24-WS1` — Durable checkpoint recovery & dry-run impact planner.  
-**User Approval Required:** NO during Stage 24 implementation; YES after complete Stage 24 acceptance package is delivered (before merging Stage 24 into `main` or starting Stage 25).
+**Last Verified Branch:** `stage24-resilient-orchestration`  
+**Base Main Commit:** `32267a2`  
+**Stage 24 State:** COMPLETE — Ready for Owner Acceptance & Merge Approval  
+
+## Next Step After Owner Approval
+
+1. Upon explicit owner approval, merge `stage24-resilient-orchestration` into `main` using `git merge --no-ff`.
+2. Re-run full post-merge Go, WASM, Node (120/120), DT `0.5.0-rc1`, and Windows GitHub Actions CI verification on merged `main`.
+3. Proceed to Stage 25 (Integrated Reliability and Release Readiness) only when authorised.

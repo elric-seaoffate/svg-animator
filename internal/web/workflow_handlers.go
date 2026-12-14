@@ -185,6 +185,7 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				"POST /api/workflow/v1/projects/{id}/resume":          map[string]string{"runId": "string (required)", "approved": "bool", "supersedeApproved": "bool", "maxRetries": "int", "async": "bool"},
 				"GET  /api/workflow/v1/projects/{id}/checkpoints":     map[string]string{"query": "?runId=<optional>"},
 				"POST /api/workflow/v1/projects/{id}/rerun":           map[string]string{"scope": "task:...|stage:...|subproject:...|component:...", "approved": "bool", "supersedeApproved": "bool", "paramOverrides": "object"},
+				"GET  /api/workflow/v1/projects/{id}/compare":         map[string]string{"query": "?taskKey=<key>&versionA=<int>&versionB=<int> (aliases vA, vB also accepted)"},
 				"POST /api/workflow/v1/projects/{id}/restore":         map[string]string{"taskKey": "subproject/stage/task", "version": "int"},
 				"GET  /api/workflow/v1/projects/{id}/artifacts/{path}": map[string]string{"note": "Reads a sandboxed artifact file for closed-loop inspection"},
 				"POST /api/workflow/v1/projects/{id}/dt-export":       map[string]string{"svgArtifactPath": "outputs/.../scene.svg", "sceneKey": "string", "sceneTitle": "string", "svgFilename": "scene.svg"},
@@ -857,8 +858,16 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				return
 			}
 			taskKey := strings.TrimSpace(r.URL.Query().Get("taskKey"))
-			vA, _ := strconv.Atoi(r.URL.Query().Get("vA"))
-			vB, _ := strconv.Atoi(r.URL.Query().Get("vB"))
+			rawA := r.URL.Query().Get("vA")
+			if rawA == "" {
+				rawA = r.URL.Query().Get("versionA")
+			}
+			rawB := r.URL.Query().Get("vB")
+			if rawB == "" {
+				rawB = r.URL.Query().Get("versionB")
+			}
+			vA, _ := strconv.Atoi(rawA)
+			vB, _ := strconv.Atoi(rawB)
 			ws, err := appwf.InitWorkspace(wsDir)
 			if err != nil {
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
@@ -1224,6 +1233,41 @@ func registerWorkflowRoutes(mux *http.ServeMux, cfg ServerConfig) {
 		trk, ok := st.runs[runID]
 		st.runsMu.RUnlock()
 		if !ok {
+			// DEF-S24-001: Durable SQLite fallback for GET /runs/{runId} after process restart
+			if sub == "" {
+				if entries, rErr := os.ReadDir(st.workspaceRoot); rErr == nil {
+					for _, ent := range entries {
+						if !ent.IsDir() || appwf.ValidateProjectSlug(ent.Name()) != nil {
+							continue
+						}
+						wsDir := filepath.Join(st.workspaceRoot, ent.Name())
+						if !fileExists(filepath.Join(wsDir, "workflow.db")) {
+							continue
+						}
+						ws, wErr := appwf.InitWorkspace(wsDir)
+						if wErr != nil {
+							continue
+						}
+						runRec, gErr := ws.Store.GetRun(runID)
+						var cps []appwf.TaskCheckpointRecord
+						if gErr == nil && runRec != nil {
+							cps, _ = ws.Store.ListRunCheckpoints(runID)
+						}
+						_ = ws.Close()
+						if runRec != nil {
+							writeWFJSON(w, http.StatusOK, map[string]any{
+								"runId":       runRec.RunID,
+								"projectId":   runRec.ProjectID,
+								"done":        runRec.Status == enginewf.StatusCompleted || runRec.Status == enginewf.StatusFailed || runRec.Status == enginewf.StatusCancelled,
+								"durable":     true,
+								"run":         runRec,
+								"checkpoints": cps,
+							})
+							return
+						}
+					}
+				}
+			}
 			writeWFError(w, http.StatusNotFound, "RUN_NOT_FOUND", fmt.Sprintf("Run %q not found", runID))
 			return
 		}

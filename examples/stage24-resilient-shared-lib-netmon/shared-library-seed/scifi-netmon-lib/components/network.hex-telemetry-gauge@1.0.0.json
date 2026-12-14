@@ -1,0 +1,248 @@
+{
+  "id": "comp-1",
+  "componentId": "cmp-hex-telemetry-gauge-4c8b51c1",
+  "namespace": "network",
+  "qualifiedName": "network.hex-telemetry-gauge",
+  "version": "1.0.0",
+  "name": "hex-telemetry-gauge",
+  "description": "Reusable hexagonal sci-fi telemetry utilisation gauge",
+  "category": "components",
+  "contentHash": "cc4a57dbdc98d94c43ab52dcde6b414241a2acd37e42b9cc4791fa47fb96661e",
+  "createdAt": "2026-12-14T14:37:42Z",
+  "updatedAt": "2026-12-14T14:37:42Z",
+  "widthPct": 88.89,
+  "heightPct": 109.33,
+  "centerXPct": 50,
+  "centerYPct": 64.67,
+  "baseWidthPx": 180,
+  "baseHeightPx": 180,
+  "authorCanvasW": 180,
+  "authorCanvasH": 180,
+  "payload": {
+    "format": "svg-animator-clipboard",
+    "version": "1.0.0",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Hex Shell",
+        "shape": "primitive:regular-polygon",
+        "label": "Node 1",
+        "text": "Node 1",
+        "x": 50,
+        "y": 50,
+        "width": 144,
+        "height": 144,
+        "primitive": {
+          "kind": "regular-polygon",
+          "rx": 8,
+          "cornerRadius": 8,
+          "sides": 6,
+          "innerRatio": 0.5,
+          "startAngleDeg": -90,
+          "endAngleDeg": 180,
+          "projectionKind": "dodecahedron-2d"
+        },
+        "fill": "#0b132b",
+        "fillColor": "#0b132b",
+        "fillOpacity": 0.95,
+        "stroke": "#22d3ee",
+        "strokeColor": "#22d3ee",
+        "strokeWidth": 3,
+        "strokeStyle": "solid",
+        "textColor": "#f8fafc",
+        "fontSize": 15,
+        "opacity": 1,
+        "animation": "none",
+        "anim": "none",
+        "locked": false
+      }
+    ],
+    "liteEffects": [
+      {
+        "id": "2",
+        "name": "Gauge Label",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 90,
+        "y": 154.8,
+        "width": 160,
+        "height": 120,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#f8fafc",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "LOAD",
+        "fontFamily": "modern-sans",
+        "fontSize": 12,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": true,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "1",
+        "name": "Meter Ring",
+        "kind": "gauge-lite",
+        "variant": "ring",
+        "x": 90,
+        "y": 90,
+        "width": 102,
+        "height": 102,
+        "radius": 28,
+        "color": "#22d3ee",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "segments": 10,
+        "direction": "forward",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "showGuide": true,
+        "value": 64,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#1e293b",
+        "warnThreshold": 70,
+        "warnColor": "#f59e0b",
+        "critThreshold": 90,
+        "critColor": "#ef4444",
+        "thresholds": [
+          {
+            "enabled": false,
+            "value": 40,
+            "color": "#22c55e"
+          },
+          {
+            "enabled": false,
+            "value": 60,
+            "color": "#eab308"
+          },
+          {
+            "enabled": false,
+            "value": 70,
+            "color": "#f59e0b"
+          },
+          {
+            "enabled": false,
+            "value": 90,
+            "color": "#ef4444"
+          }
+        ],
+        "unit": "%",
+        "fontSize": 15,
+        "play": true,
+        "visible": true,
+        "locked": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "group-1",
+        "name": "hex-telemetry-gauge",
+        "compositeId": "comp-1",
+        "componentId": "cmp-hex-telemetry-gauge-4c8b51c1",
+        "componentVersion": "1.0.0",
+        "members": [
+          {
+            "type": "lite",
+            "id": "2"
+          },
+          {
+            "type": "node",
+            "id": "1"
+          },
+          {
+            "type": "lite",
+            "id": "1"
+          }
+        ],
+        "slots": {
+          "gauge-label": {
+            "type": "lite",
+            "id": "2"
+          },
+          "hex-shell": {
+            "type": "node",
+            "id": "1"
+          },
+          "meter-ring": {
+            "type": "lite",
+            "id": "1"
+          }
+        },
+        "versionPolicy": "follow_compatible"
+      }
+    ]
+  },
+  "componentParameters": [
+    {
+      "name": "accentColor",
+      "type": "color",
+      "default": "#22d3ee",
+      "bindings": [
+        {
+          "slot": "hex-shell",
+          "property": "stroke"
+        },
+        {
+          "slot": "meter-ring",
+          "property": "color"
+        }
+      ]
+    },
+    {
+      "name": "utilization",
+      "type": "number",
+      "default": 64,
+      "min": 0,
+      "max": 100,
+      "bindings": [
+        {
+          "slot": "meter-ring",
+          "property": "value"
+        }
+      ]
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "default": "LOAD",
+      "bindings": [
+        {
+          "slot": "gauge-label",
+          "property": "text"
+        }
+      ]
+    }
+  ],
+  "slotOrder": [
+    "gauge-label",
+    "hex-shell",
+    "meter-ring"
+  ]
+}

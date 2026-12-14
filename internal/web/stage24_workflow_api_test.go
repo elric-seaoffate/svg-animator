@@ -176,6 +176,20 @@ tasks:
 		t.Fatalf("unexpected resume result: skipped=%d status=%s", resumeRes.SkippedVerifiedTasks, resumeRes.Run.Status)
 	}
 
+	// DEF-S24-001: Verify GET /runs/{runId} works across process restart via durable SQLite fallback
+	hRestarted := NewHandlerForTest(ServerConfig{
+		DataDir:    dataDir,
+		ConfigPath: cfgPath,
+		Version:    "1.3.0-stage24",
+	})
+	runReq := httptest.NewRequest("GET", "/api/workflow/v1/runs/"+execRes.Run.RunID, nil)
+	runReq.Header.Set("Authorization", "Bearer "+fullTok)
+	runRR := httptest.NewRecorder()
+	hRestarted.ServeHTTP(runRR, runReq)
+	if runRR.Code != http.StatusOK || !strings.Contains(runRR.Body.String(), `"durable":true`) {
+		t.Fatalf("DEF-S24-001 durable /runs/{runId} fallback after restart failed (%d): %s", runRR.Code, runRR.Body.String())
+	}
+
 	// Read generated artifact via GET /artifacts/{relPath}
 	artPath := resumeRes.TaskResults[0].Outputs[0].Path
 	artRR := doReq("GET", "/api/workflow/v1/projects/rest-s24/artifacts/"+artPath, fullTok, nil)
