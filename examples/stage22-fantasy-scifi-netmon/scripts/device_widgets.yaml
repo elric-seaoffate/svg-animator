@@ -1,0 +1,71 @@
+schemaVersion: "1.0.0"
+id: "device-widgets-script"
+name: "Device Status Cards, Gauges, Warning & Traffic Indicators"
+version: "1.0.0"
+tasks:
+  - id: "router-status-widget"
+    name: "Router Status Widget"
+    skill: "component.instantiate"
+    outputPath: "router-status-widget.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "router-status-widget"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "CORE ROUTER :: ONLINE", accentColor: "#22c55e", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "server-status-widget"
+    name: "Server Status Widget"
+    skill: "component.instantiate"
+    outputPath: "server-status-widget.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "server-status-widget"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "COMPUTE NODE :: 64%", accentColor: "#38bdf8", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "switch-status-widget"
+    name: "Switch Status Widget"
+    skill: "component.instantiate"
+    outputPath: "switch-status-widget.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "switch-status-widget"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "CORE SWITCH :: 48P", accentColor: "#06b6d4", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "firewall-status-widget"
+    name: "Firewall Status Widget"
+    skill: "component.instantiate"
+    outputPath: "firewall-status-widget.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "firewall-status-widget"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "FIREWALL :: ARMED", accentColor: "#f59e0b", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "warning-indicator"
+    name: "Warning Beacon Indicator"
+    skill: "component.instantiate"
+    outputPath: "warning-indicator.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "warning-indicator"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "WARN :: LINK LATENCY", accentColor: "#ef4444", fillColor: "#1e1215", active: true }
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "traffic-indicator"
+    name: "Traffic Flow Indicator"
+    skill: "component.instantiate"
+    outputPath: "traffic-indicator.svg"
+    params:
+      component: "scifi.angled-panel"
+      instanceName: "traffic-indicator"
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      overrides: { label: "UPLINK :: 8.4 Gbps", accentColor: "#818cf8", fillColor: "#0f172a", active: true }
+    validations: [{ type: "dt_safe_svg" }]

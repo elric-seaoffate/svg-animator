@@ -1429,6 +1429,8 @@ async function runHarness() {
   loadProductionScript('still-export-modal.js');
   loadProductionScript('export-modal.js');
   loadProductionScript('presentation.js');
+  loadProductionScript('ai-assistant.js');
+  loadProductionScript('workflow-studio.js');
 
   const stillCfg = window.StillExportStudio.buildStillRenderConfig(fullState, {
     width: 1920,
@@ -2243,7 +2245,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 30, 'index.html must contain exactly 30 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 32, 'index.html must contain exactly 32 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2274,9 +2276,11 @@ async function runHarness() {
     'js/widget-export-modal.js',
     'js/still-export-modal.js',
     'js/export-modal.js',
-    'js/presentation.js'
+    'js/presentation.js',
+    'js/ai-assistant.js',
+    'js/workflow-studio.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '30 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '32 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9176,8 +9180,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 30, 'Test 1: index.html must declare exactly 30 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 30, 'Test 1: Harness must load exactly 30 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 32, 'Test 1: index.html must declare exactly 32 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 32, 'Test 1: Harness must load exactly 32 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -14437,6 +14441,235 @@ async function runHarness() {
     window.ProjectManager.resetToNewProject();
   }
   console.log('[HARNESS] Scenario 106 PASS: Stage 19-M2 Presentation Storyboard & Production Workflow verified.');
+
+  // =========================================================================
+  // Scenario 107: Stage 21-M2 AI-Assisted Scene Creation, Atomic Apply,
+  // Stale-Plan Rejection, Selection-Aware Edit, Undo/Redo & .sva Round-Trip
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 107: Stage 21-M2 AI-Assisted Scene Creation & Atomic Undo/Redo...');
+  {
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+
+    const baseNode = window.DiagramNodes.createNode({ shape: 'rounded', x: 20, y: 50, text: 'Edge Router', width: 150, height: 68 });
+    window.EngineBridge.dispatch('History.Record', {});
+    const baseRev = window.EngineBridge.getSceneRevision();
+    assert.ok(baseRev > 0, 'S21M2-01: Go scene revision must be positive');
+
+    const m2Plan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Add Backend node, animated flow, update selected Edge Router, add pulse & zoom',
+      actions: [
+        { type: 'node.create', description: 'Create Backend node', params: { shape: 'rounded', text: 'Backend API', x: 75, y: 50, width: 160, height: 68, fill: '#0f172a', stroke: '#22c55e' } },
+        { type: 'flow.create', description: 'Connect Edge Router to Backend', params: { from: String(baseNode.id), to: '$ref:0', color: '#38bdf8', speed: 1.8 } },
+        { type: 'node.update', target: String(baseNode.id), description: 'Highlight selected Edge Router', params: { text: 'Edge Router (Active)', animation: 'pulse-border' } },
+        { type: 'lite.create', description: 'Add pulse effect', params: { kind: 'pulse', x: 75, y: 50, color: '#22c55e', speed: 2.0 } },
+        { type: 'camera.update', description: 'Add Ken Burns zoom', params: { motion: 'ken-burns', startZoom: 1.0, endZoom: 1.2, camDuration: 5.0 } }
+      ]
+    };
+
+    // 1. Unapproved apply must be rejected
+    const unapp = window.EngineBridge.applyAIPlan(m2Plan, baseRev, false);
+    assert.strictEqual(unapp.success, false, 'S21M2-02: Unapproved AI plan must be rejected');
+
+    // 2. Stale revision must be rejected without modifying scene
+    const staleRes = window.EngineBridge.applyAIPlan(m2Plan, baseRev - 1, true);
+    assert.ok(!staleRes || staleRes.error || staleRes.success === false, 'S21M2-03: Stale AI plan must be rejected');
+
+    // 3. Approved apply succeeds atomically
+    const appRes = window.EngineBridge.applyAIPlan(m2Plan, baseRev, true);
+    assert.ok(appRes && appRes.result && appRes.result.applied === true && appRes.result.appliedActions === 5, 'S21M2-04: Approved AI plan applied atomically');
+    assert.strictEqual(appRes.snapshot.nodes.length, 2, 'S21M2-04b: 2 nodes present after apply');
+    assert.strictEqual(appRes.snapshot.flows.length, 1, 'S21M2-04c: 1 flow present after apply');
+    assert.strictEqual(appRes.snapshot.liteEffects.length, 1, 'S21M2-04d: 1 lite effect present after apply');
+
+    // 4. Single Undo restores exact pre-plan state; single Redo reapplies exact plan
+    const undoRes = window.EngineBridge.dispatch('History.Undo', {});
+    assert.ok(undoRes && undoRes.snapshot && undoRes.snapshot.nodes.length === 1 && undoRes.snapshot.flows.length === 0, 'S21M2-05: Single Undo restores prior scene');
+    const redoRes = window.EngineBridge.dispatch('History.Redo', {});
+    assert.ok(redoRes && redoRes.snapshot && redoRes.snapshot.nodes.length === 2 && redoRes.snapshot.flows.length === 1, 'S21M2-06: Single Redo reapplies exact approved plan');
+
+    // 5. .sva encode/decode round-trip preserves AI-created objects
+    const svaEnc = window.EngineBridge.encodeSVA('Stage21M2Test', JSON.stringify(redoRes.snapshot));
+    assert.ok(svaEnc && svaEnc.success && svaEnc.dataB64, 'S21M2-07a: .sva encode succeeded');
+    const svaDec = window.EngineBridge.decodeSVA(svaEnc.dataB64);
+    assert.ok(svaDec && svaDec.success && svaDec.state && svaDec.state.nodes.length === 2, 'S21M2-07b: .sva decode preserved AI-created objects');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 107 PASS: Stage 21-M2 AI-Assisted Scene Creation, Atomic Undo/Redo & .sva Compatibility verified.');
+
+  // =========================================================================
+  // Scenario 108: Stage 21-M3 AI-Generated Editable Animated Slide Presentation
+  // =========================================================================
+  console.log('[HARNESS] Running Scenario 108: Stage 21-M3 AI-Generated Editable Animated Presentation...');
+  {
+    window.__svaSkipUnsavedPrompt = true;
+    window.ProjectManager.resetToNewProject();
+    window.EngineBridge.dispatch('History.Record', {});
+    const baseRev = window.EngineBridge.getSceneRevision();
+
+    const presPlan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Generate 3-slide editable presentation with Camera Rig & flows',
+      actions: [
+        { type: 'canvas.update', params: { width: 1280, height: 720, bgColor: '#0f172a', duration: 15 } },
+        { type: 'node.create', params: { shape: 'rounded', text: 'Ingress', x: 20, y: 50, stroke: '#38bdf8', animation: 'pulse-border' } },
+        { type: 'node.create', params: { shape: 'rounded', text: 'Core DB', x: 80, y: 50, stroke: '#22c55e' } },
+        { type: 'flow.create', params: { from: '$ref:1', to: '$ref:2', color: '#38bdf8', speed: 2.0 } },
+        { type: 'lite.create', params: { kind: 'pulse', x: 50, y: 50, color: '#38bdf8', speed: 2.0 } },
+        { type: 'presentation.configure', params: { title: 'AI Deck Demo', enabled: true, showCaptions: true, defaultHoldDur: 4.0, replaceExistingSlides: true } },
+        { type: 'presentation.slide.add', params: { title: 'Overview', notes: 'Full system', transitionType: 'crossfade', transitionDur: 1.0, holdDur: 3.5, camera: { mode: 'overview', x: 50, y: 50, zoom: 1.0 } } },
+        { type: 'presentation.slide.add', params: { title: 'Ingress Focus', notes: 'Traffic entry', transitionType: 'camera-fly', transitionDur: 1.0, holdDur: 3.5, opticalPreset: 'spotlight-target', spotlightTarget: '$ref:1', camera: { mode: 'target', targetType: 'node', targetId: '$ref:1', zoom: 1.5 } } },
+        { type: 'presentation.slide.add', params: { title: 'Core DB Focus', notes: 'Storage tier', transitionType: 'zoom-fade', transitionDur: 1.0, holdDur: 3.5, camera: { mode: 'target', targetType: 'node', targetId: '$ref:2', zoom: 1.5 } } }
+      ]
+    };
+
+    const res = window.EngineBridge.applyAIPlan(presPlan, baseRev, true);
+    assert.ok(res && res.result && res.result.applied === true && res.result.appliedActions === 9, 'S21M3-01: 9-action presentation plan applied atomically');
+    assert.strictEqual(res.snapshot.nodes.length, 2, 'S21M3-02a: 2 editable SVG nodes created');
+    assert.strictEqual(res.snapshot.flows.length, 1, 'S21M3-02b: 1 animated flow created');
+    assert.strictEqual(res.snapshot.presentation.slides.length, 3, 'S21M3-02c: 3 editable storyboard slides created');
+    assert.ok(res.snapshot.presentation.slides[1].camera.targetId && !res.snapshot.presentation.slides[1].camera.targetId.startsWith('$ref:'), 'S21M3-02d: Slide camera $ref resolved to real node ID');
+
+    // Deterministic timeline evaluation of generated presentation
+    const evalT = window.EngineBridge.evaluatePresentationAtTime(6.0, 1280, 720);
+    assert.ok(evalT && evalT.hasSlides && evalT.activeSlideIndex >= 1, 'S21M3-03: Generated presentation evaluates deterministically across slides');
+
+    // Single Undo & Redo
+    const undoR = window.EngineBridge.dispatch('History.Undo', {});
+    assert.strictEqual(((undoR.snapshot.presentation && undoR.snapshot.presentation.slides) || []).length, 0, 'S21M3-05a: Single Undo removes all generated slides');
+    assert.strictEqual((undoR.snapshot.nodes || []).length, 0, 'S21M3-05b: Single Undo removes all generated nodes');
+    const redoR = window.EngineBridge.dispatch('History.Redo', {});
+    assert.strictEqual(redoR.snapshot.presentation.slides.length, 3, 'S21M3-06: Single Redo restores all 3 generated slides');
+
+    // .sva save/reopen compatibility
+    const svaEnc = window.EngineBridge.encodeSVA('AI-Presentation-M3', JSON.stringify(redoR.snapshot));
+    assert.ok(svaEnc && svaEnc.success && svaEnc.dataB64, 'S21M3-04a: Presentation .sva encode succeeded');
+    const svaDec = window.EngineBridge.decodeSVA(svaEnc.dataB64);
+    assert.ok(svaDec && svaDec.success && svaDec.state.presentation && svaDec.state.presentation.slides.length === 3, 'S21M3-04b: Presentation slides & nodes survive .sva round-trip');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 108 PASS: Stage 21-M3 AI-Generated Editable Animated Presentation verified.');
+
+  // ===========================================================================
+  // SCENARIO 109: Stage 22 Go/WASM Parametric Primitives, 2D Booleans,
+  // Four-Level Parametric Components & DT-Safe Scene.CompileSVG Parity
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 109: Stage 22 Go/WASM Parametric Primitives, 2D Booleans & Components...');
+  {
+    window.ProjectManager.resetToNewProject();
+
+    // 1. Primitive.Describe & Primitive.Create across regular-polygon, chamfered-panel, projected-polyhedron
+    const descHex = window.EngineBridge.dispatch('Primitive.Describe', {
+      primitive: { kind: 'regular-polygon', sides: 6, cornerRadius: 6 },
+      width: 180,
+      height: 180
+    });
+    assert.ok(descHex && Array.isArray(descHex.elements) && descHex.elements.length >= 1, 'S22-01a: Primitive.Describe regular-polygon returns deterministic SVG elements');
+
+    const pA = window.EngineBridge.dispatch('Primitive.Create', {
+      node: {
+        name: 'HexBody', x: 50, y: 50, width: 160, height: 160,
+        fill: '#0f172a', stroke: '#38bdf8', strokeWidth: 3,
+        primitive: { kind: 'regular-polygon', sides: 6, cornerRadius: 4 }
+      }
+    });
+    assert.ok(pA && pA.node && pA.node.id, 'S22-01b: Primitive.Create regular-polygon succeeded');
+
+    const pB = window.EngineBridge.dispatch('Primitive.Create', {
+      node: {
+        name: 'InnerRing', x: 50, y: 50, width: 110, height: 110,
+        fill: '#f59e0b', stroke: 'none',
+        primitive: { kind: 'ring', innerRatio: 0.78 }
+      }
+    });
+    assert.ok(pB && pB.node && pB.node.id, 'S22-01c: Primitive.Create ring succeeded');
+
+    const pPoly = window.EngineBridge.dispatch('Primitive.Create', {
+      node: {
+        name: 'Dodeca2D', x: 20, y: 20, width: 80, height: 80,
+        fill: '#1e293b', stroke: '#7dd3fc', strokeWidth: 1.5,
+        primitive: { kind: 'projected-polyhedron', projectionKind: 'dodecahedron-2d', viewYawDeg: 25, viewPitchDeg: 18 }
+      }
+    });
+    assert.ok(pPoly && pPoly.node && pPoly.node.id, 'S22-01d: Primitive.Create projected-polyhedron (2D) succeeded');
+
+    // 2. 2D Boolean composition
+    const boolRes = window.EngineBridge.dispatch('Primitive.ComposeBoolean', {
+      op: 'union', nodeAId: pA.node.id, nodeBId: pB.node.id, resultName: 'HexRingUnion'
+    });
+    assert.ok(boolRes && boolRes.node && boolRes.node.primitive && boolRes.node.primitive.kind === 'path', 'S22-02: Primitive.ComposeBoolean union returns valid path node');
+
+    // 3. Four-Level Assembly -> Parametric Component Definition -> Instances + Override Isolation
+    const asmRes = window.EngineBridge.dispatch('Assembly.Create', {
+      name: 'hex-hud-asm',
+      slots: {
+        'outer-body': { type: 'node', id: pA.node.id },
+        'inner-ring': { type: 'node', id: pB.node.id }
+      }
+    });
+    assert.ok(asmRes && asmRes.group && asmRes.group.id, 'S22-03a: Assembly.Create succeeded');
+
+    const defRes = window.EngineBridge.dispatch('Component.DefineParametric', {
+      groupId: asmRes.group.id,
+      options: {
+        namespace: 'network',
+        name: 'hex-hud',
+        qualifiedName: 'network.hex-hud',
+        version: '1.0.0',
+        baseWidthPx: 180,
+        baseHeightPx: 180,
+        componentParameters: [
+          { name: 'ringColor', type: 'color', default: '#38bdf8', bindings: [{ slot: 'outer-body', property: 'stroke' }] }
+        ]
+      }
+    });
+    assert.ok(defRes && defRes.component && defRes.component.qualifiedName === 'network.hex-hud', 'S22-03b: Component.DefineParametric succeeded');
+
+    const inst1 = window.EngineBridge.dispatch('Component.InstantiateParametric', {
+      component: 'network.hex-hud', instanceName: 'hud-01', x: 30, y: 50, overrides: { ringColor: '#22c55e' }
+    });
+    const inst2 = window.EngineBridge.dispatch('Component.InstantiateParametric', {
+      component: 'network.hex-hud', instanceName: 'hud-02', x: 70, y: 50, overrides: { ringColor: '#ef4444' }
+    });
+    assert.ok(inst1 && inst1.group && inst2 && inst2.group && inst1.group.id !== inst2.group.id, 'S22-03c: Independent parametric instances created');
+
+    const ovRes = window.EngineBridge.dispatch('Component.ApplyOverrides', {
+      groupId: inst1.group.id, overrides: { ringColor: '#f59e0b' }
+    });
+    assert.ok(ovRes && ovRes.group && ovRes.group.instanceOverrides.ringColor === '#f59e0b', 'S22-03d: Component.ApplyOverrides updates single instance');
+
+    // 4. Pure-Go Scene.CompileSVG (DT-Safe mode)
+    const compSVG = window.EngineBridge.dispatch('Scene.CompileSVG', { dtSafeMode: true, widgetIsolated: true, includeBgRect: true });
+    assert.ok(compSVG && typeof compSVG.svg === 'string' && compSVG.svg.includes('<svg') && !compSVG.svg.includes('<script') && !compSVG.svg.includes('<animate'), 'S22-04: Scene.CompileSVG emits valid DT-safe SVG');
+
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 109 PASS: Stage 22 Go/WASM Parametric Primitives, 2D Booleans, Components & DT-Safe CompileSVG verified.');
+
+  // ===========================================================================
+  // SCENARIO 110: Stage 22 WorkflowStudio Browser Adapter Lifecycle
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 110: Stage 22 WorkflowStudio Browser Adapter Lifecycle...');
+  {
+    assert.ok(window.WorkflowStudio && typeof window.WorkflowStudio.init === 'function', 'S22-UI-01: window.WorkflowStudio loaded');
+    window.WorkflowStudio.init();
+    window.WorkflowStudio.open('primitives');
+    assert.strictEqual(window.WorkflowStudio._open, true, 'S22-UI-02: WorkflowStudio opens cleanly');
+    assert.strictEqual(window.WorkflowStudio._activeTab, 'primitives', 'S22-UI-03: WorkflowStudio switches tabs cleanly');
+    const createdViaUI = window.WorkflowStudio.createPrimitive({ kind: 'chamfered-panel', chamferTL: 12, chamferBR: 12 }, { name: 'SciFiBtn', width: 200, height: 64 });
+    assert.ok(createdViaUI && createdViaUI.node && createdViaUI.node.id, 'S22-UI-04: WorkflowStudio.createPrimitive dispatches directly to Go WASM');
+    const dtOut = window.WorkflowStudio.compileDTSafeSVG();
+    assert.ok(dtOut && typeof dtOut.svg === 'string' && dtOut.svg.includes('<svg'), 'S22-UI-05: WorkflowStudio.compileDTSafeSVG delegates to Go Scene.CompileSVG');
+    window.WorkflowStudio.close();
+    assert.strictEqual(window.WorkflowStudio._open, false, 'S22-UI-06: WorkflowStudio closes cleanly');
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 110 PASS: Stage 22 WorkflowStudio Browser Adapter verified.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

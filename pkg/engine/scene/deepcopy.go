@@ -29,6 +29,18 @@ func DeepCopyNode(n Node) Node {
 	cp.Play = deepCopyBoolPtr(n.Play)
 	cp.Visible = deepCopyBoolPtr(n.Visible)
 	cp.Metadata = deepCopyMetadata(n.Metadata)
+	if n.Primitive != nil {
+		pr := *n.Primitive
+		if n.Primitive.Points != nil {
+			pr.Points = make([]geometry.Point, len(n.Primitive.Points))
+			copy(pr.Points, n.Primitive.Points)
+		}
+		if n.Primitive.Segments != nil {
+			pr.Segments = make([]geometry.BezierSegment, len(n.Primitive.Segments))
+			copy(pr.Segments, n.Primitive.Segments)
+		}
+		cp.Primitive = &pr
+	}
 	return cp
 }
 
@@ -87,6 +99,19 @@ func DeepCopyGroup(g Group) Group {
 		cp.Members = make([]GroupMember, len(g.Members))
 		copy(cp.Members, g.Members)
 	}
+	if g.Slots != nil {
+		cp.Slots = make(map[string]GroupMember, len(g.Slots))
+		for k, v := range g.Slots {
+			cp.Slots[k] = v
+		}
+	}
+	if g.LayoutAnchors != nil {
+		cp.LayoutAnchors = make(map[string]AssemblyAnchor, len(g.LayoutAnchors))
+		for k, v := range g.LayoutAnchors {
+			cp.LayoutAnchors[k] = v
+		}
+	}
+	cp.InstanceOverrides = deepCopyMetadata(g.InstanceOverrides)
 	if g.Mappings != nil {
 		cp.Mappings = make([]GroupPropertyMapping, len(g.Mappings))
 		for i, m := range g.Mappings {
@@ -288,6 +313,24 @@ func DeepCopyCompositeDef(c CompositeDef) CompositeDef {
 	}
 	if c.Dependencies != nil {
 		cp.Dependencies = append([]ComponentDepRef(nil), c.Dependencies...)
+	}
+	if c.SlotOrder != nil {
+		cp.SlotOrder = append([]string(nil), c.SlotOrder...)
+	}
+	if c.ComponentParameters != nil {
+		cp.ComponentParameters = make([]ComponentParamDef, len(c.ComponentParameters))
+		for i, p := range c.ComponentParameters {
+			pCopy := p
+			pCopy.Min = deepCopyFloatPtr(p.Min)
+			pCopy.Max = deepCopyFloatPtr(p.Max)
+			if p.Options != nil {
+				pCopy.Options = append([]string(nil), p.Options...)
+			}
+			if p.Bindings != nil {
+				pCopy.Bindings = append([]ComponentSlotBinding(nil), p.Bindings...)
+			}
+			cp.ComponentParameters[i] = pCopy
+		}
 	}
 	return cp
 }

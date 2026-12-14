@@ -21,6 +21,8 @@
         <button type="button" class="history-btn" id="btnRedo" disabled title="Redo change (Ctrl+Y / Ctrl+Shift+Z)">&#x21B7; Redo</button>
         <button type="button" class="history-btn" id="btnLaunchPresenter" style="border-color: rgba(56,189,248,0.55); color: #58a6ff;" title="Launch Fullscreen Presentation Mode (F5)">&#x25B6; Present</button>
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
+        <button type="button" class="history-btn" id="btnHeaderAiAssistant" style="border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Open Optional Read-Only AI Studio Assistant (Works 100% Offline)">🤖 AI Assistant</button>
+        <button type="button" class="history-btn" id="btnHeaderWorkflowStudio" style="border-color: rgba(56,189,248,0.5); color: #79c0ff;" title="Open Stage 22 Scriptable Workflows, Primitives &amp; Parametric Components">⚙️ Workflows</button>
         <button type="button" class="history-btn" id="btnDesktopQuit" style="display: none; border-color: rgba(248,81,73,0.55); color: #ff7b72;" title="Stop the local SVG Animator Studio desktop server cleanly">⏻ Quit</button>
       </div>
       <label class="solo-toggle-label" title="When enabled, opening a panel automatically collapses other panels in the same sidebar">
@@ -5983,6 +5985,182 @@
     </div>
   </div>
 
+  <!-- Stage 21-M1: Optional Read-Only AI Studio Assistant & Provider Privacy Modal -->
+  <div id="aiAssistantModal" class="modal-overlay" style="display: none; z-index: 2710;" role="dialog" aria-modal="true" aria-labelledby="aiAssistantTitle">
+    <div class="modal-card" style="width: 700px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.85);">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #161b22; border-bottom: 1px solid #30363d;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <h3 id="aiAssistantTitle" style="margin: 0; font-size: 0.98rem; color: #e6edf3; font-weight: 700;">🤖 Studio AI Assistant (Stage 21)</h3>
+          <span id="aiModeStatusBadge" style="font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; font-weight: 600;">Offline Built-In Guidance</span>
+        </div>
+        <button type="button" id="btnAiModalClose" style="background: transparent; border: none; color: #8b949e; font-size: 1.35rem; cursor: pointer; line-height: 1;" title="Close">&times;</button>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; background: #161b22; border-bottom: 1px solid #21262d;">
+        <button type="button" id="aiTabBtn_author" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">✨ Create / Edit Scene</button>
+        <button type="button" id="aiTabBtn_presentation" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">📽️ Presentation Generator</button>
+        <button type="button" id="aiTabBtn_guidance" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">💬 Studio Guidance</button>
+        <button type="button" id="aiTabBtn_settings" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">⚙ Provider &amp; Privacy</button>
+        <button type="button" id="aiTabBtn_validator" class="btn btn-sm" style="font-size: 0.75rem; padding: 5px 10px; border: 1px solid #30363d;">🛡 Plan Validator</button>
+      </div>
+
+      <div style="padding: 16px 18px; overflow-y: auto; flex: 1;">
+        <!-- Tab M3: AI-Generated Editable Animated Slide Presentation -->
+        <div id="aiTabPane_presentation" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Generate a complete, <strong>editable</strong> animated Stage 19 storyboard presentation using real Studio SVG objects, flows, low-load effects, Camera Rig stops, and transitions. Preview all slides before approving.</div>
+          <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px;">
+            <div>
+              <label for="aiPresTopicInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Presentation Topic</label>
+              <input type="text" id="aiPresTopicInput" placeholder="e.g. Zero-Trust Cloud Architecture" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+            <div>
+              <label for="aiPresAudienceInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Target Audience</label>
+              <input type="text" id="aiPresAudienceInput" placeholder="e.g. Engineering Leadership" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+              <label for="aiPresSlideCountInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Slide Count (1–20)</label>
+              <input type="number" id="aiPresSlideCountInput" min="1" max="20" value="4" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+            <div>
+              <label for="aiPresDurationInput" style="display: block; font-size: 0.74rem; color: #c9d1d9; margin-bottom: 3px;">Approx. Total Duration (s)</label>
+              <input type="number" id="aiPresDurationInput" min="5" max="180" value="20" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <textarea id="aiPresDescInput" rows="2" placeholder="Optional visual style, key points, or camera focus instructions..." style="width: 100%; padding: 7px 9px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.8rem; resize: vertical;"></textarea>
+          <div id="aiPresRemoteConsentRow" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.75rem;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="aiPresExplicitConsentChk"> I explicitly consent to sending this presentation brief/context to the configured remote AI endpoint.
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiGeneratePres" class="btn btn-primary btn-sm" style="padding: 6px 14px; font-size: 0.78rem;">📽️ Generate Presentation Proposal</button>
+          </div>
+          <div id="aiPresPreviewBox" style="display: none; flex-direction: column; gap: 8px; padding: 10px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong id="aiPresPreviewTitle" style="font-size: 0.82rem; color: #e6edf3;">Storyboard Preview</strong>
+              <span id="aiPresPreviewMeta" style="font-size: 0.72rem; color: #79c0ff;"></span>
+            </div>
+            <div id="aiPresPreviewBody" style="font-size: 0.76rem; color: #c9d1d9; line-height: 1.5; max-height: 210px; overflow-y: auto;"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #21262d; padding-top: 8px;">
+              <button type="button" id="btnAiRejectPres" class="btn btn-secondary btn-sm" style="font-size: 0.76rem;">✕ Reject</button>
+              <button type="button" id="btnAiApprovePres" class="btn btn-primary btn-sm" style="font-size: 0.76rem; background: #238636; border-color: #2ea043;">✓ Approve &amp; Build Presentation</button>
+            </div>
+          </div>
+          <div id="aiPresStatusOutput" style="font-size: 0.76rem; color: #8b949e;"></div>
+        </div>
+
+        <!-- Tab 0: Stage 21-M2 Create / Edit Scene (Describe -> Propose -> Preview -> Approve/Reject -> Apply -> Undo/Redo) -->
+        <div id="aiTabPane_author" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Describe what to create or edit (e.g. <em>"Create a 3-node network diagram with flows"</em> or <em>"Highlight selected node with pulse"</em>). Nothing changes until you inspect the preview and click <strong>Approve &amp; Apply</strong>. All applied changes are atomic and undoable.</div>
+          <div id="aiSelectionSummaryBar" style="font-size: 0.73rem; color: #79c0ff; background: rgba(56,189,248,0.09); border: 1px solid rgba(56,189,248,0.3); border-radius: 5px; padding: 5px 9px;">Selection: None (new objects will be created on the canvas)</div>
+          <textarea id="aiAuthorPromptInput" rows="3" placeholder="Describe the diagram, animation, or edit to selected objects..." style="width: 100%; padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.82rem; resize: vertical;"></textarea>
+          <div id="aiAuthorRemoteConsentRow" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.75rem;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="aiAuthorExplicitConsentChk"> I explicitly consent to sending my project/selection summary to the configured remote AI endpoint.
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" id="btnAiGenerateProposal" class="btn btn-primary btn-sm" style="padding: 6px 14px; font-size: 0.78rem;">✨ Generate Proposal</button>
+          </div>
+          <div id="aiProposalPreviewBox" style="display: none; flex-direction: column; gap: 8px; padding: 10px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong id="aiProposalTitle" style="font-size: 0.82rem; color: #e6edf3;">Proposed Changes Preview</strong>
+              <span id="aiProposalMeta" style="font-size: 0.72rem; color: #8b949e;"></span>
+            </div>
+            <div id="aiProposalDiffList" style="font-size: 0.77rem; color: #c9d1d9; line-height: 1.5; max-height: 190px; overflow-y: auto;"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #21262d; padding-top: 8px;">
+              <button type="button" id="btnAiRejectProposal" class="btn btn-secondary btn-sm" style="font-size: 0.76rem;">✕ Reject Proposal</button>
+              <button type="button" id="btnAiApproveApply" class="btn btn-primary btn-sm" style="font-size: 0.76rem; background: #238636; border-color: #2ea043;">✓ Approve &amp; Apply Atomically</button>
+            </div>
+          </div>
+          <div id="aiAuthorStatusOutput" style="font-size: 0.76rem; color: #8b949e;"></div>
+        </div>
+
+        <!-- Tab 1: Read-Only Guidance -->
+        <div id="aiTabPane_guidance" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Ask how to use SVG Animator Studio features. M1 Guidance is strictly <strong>read-only</strong> and never modifies your canvas. Works 100% offline even when no AI provider is configured.</div>
+          <textarea id="aiQuestionInput" rows="3" placeholder="e.g. How do I export MP4 or create a Presentation Storyboard with Camera Rig?" style="width: 100%; padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.82rem; resize: vertical;"></textarea>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #c9d1d9; cursor: pointer;">
+            <input type="checkbox" id="aiIncludeContextChk"> Include read-only project summary (canvas size &amp; object counts only)
+          </label>
+          <div id="aiRemoteConsentPromptRow" style="display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.6); background: rgba(210,153,34,0.12); color: #e3b341; font-size: 0.75rem;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="aiExplicitRemoteConsentChk"> I explicitly consent to sending this project summary to the configured remote AI endpoint.
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiAskGuidance" class="btn btn-primary btn-sm" style="padding: 6px 14px; font-size: 0.78rem;">Ask Read-Only Assistant</button>
+          </div>
+          <div id="aiGuidanceOutput" style="min-height: 120px; padding: 10px 12px; background: #161b22; border: 1px solid #21262d; border-radius: 6px; color: #c9d1d9; font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap;">Ask a question above to get grounded SVG Animator Studio guidance.</div>
+        </div>
+
+        <!-- Tab 2: Provider & Privacy Settings -->
+        <div id="aiTabPane_settings" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">AI is completely optional. Settings are stored in your OS config folder (never inside <code>.sva</code> files). API keys are stored in OS credential storage.</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <label for="aiProviderTypeSelect" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">AI Provider Mode</label>
+              <select id="aiProviderTypeSelect" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+                <option value="disabled">Disabled (100% Offline Built-In Guidance)</option>
+                <option value="local_ollama">Local OpenAI-Compatible (Ollama / LM Studio)</option>
+                <option value="openai_compatible">Custom / Remote OpenAI-Compatible Endpoint</option>
+              </select>
+            </div>
+            <div>
+              <label for="aiModelInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Model Name</label>
+              <input type="text" id="aiModelInput" placeholder="e.g. llama3.2 or qwen2.5" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
+            <div>
+              <label for="aiEndpointInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Endpoint Base URL</label>
+              <input type="text" id="aiEndpointInput" placeholder="http://127.0.0.1:11434/v1" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem; font-family: ui-monospace, monospace;">
+            </div>
+            <div>
+              <label for="aiTimeoutInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Timeout (5–120s)</label>
+              <input type="number" id="aiTimeoutInput" min="5" max="120" value="30" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            </div>
+          </div>
+          <div>
+            <label for="aiApiKeyInput" style="display: block; font-size: 0.75rem; color: #c9d1d9; margin-bottom: 4px;">Optional API Key (Stored in OS Credential Store — never echoed back)</label>
+            <input type="password" id="aiApiKeyInput" autocomplete="off" placeholder="Leave blank to keep existing key" style="width: 100%; padding: 6px 8px; background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; font-size: 0.8rem;">
+            <div id="aiKeyStatusLabel" style="font-size: 0.72rem; color: #8b949e; margin-top: 4px;"></div>
+          </div>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #e3b341; cursor: pointer;">
+            <input type="checkbox" id="aiRemoteConsentChk"> Allow sending user-approved project summaries to non-local (remote) endpoints
+          </label>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px;">
+            <span id="aiSettingsSaveStatus" style="font-size: 0.75rem; color: #8b949e;"></span>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" id="btnAiClearKey" class="btn btn-secondary btn-sm" style="font-size: 0.76rem;">Clear Stored Key</button>
+              <button type="button" id="btnAiSaveConfig" class="btn btn-primary btn-sm" style="font-size: 0.76rem;">Save AI Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Go Schema Validator Preview -->
+        <div id="aiTabPane_validator" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 0.76rem; color: #8b949e;">Inspect and validate a Stage 21 v1.0.0 JSON authoring plan against the Go-authoritative schema and preview its Scene Diff (read-only in M1; atomic apply arrives in M2).</div>
+          <textarea id="aiPlanJsonInput" rows="7" style="width: 100%; padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.76rem; font-family: ui-monospace, monospace;">{
+  "schemaVersion": "1.0.0",
+  "mode": "proposal",
+  "summary": "Add a Gateway node and update canvas to 1280x720",
+  "actions": [
+    {"type": "node.create", "description": "Create Gateway rounded node", "params": {"shape": "rounded", "text": "Gateway", "x": 200, "y": 240}},
+    {"type": "canvas.update", "description": "Set 720p canvas", "params": {"width": 1280, "height": 720}}
+  ]
+}</textarea>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" id="btnAiValidatePlan" class="btn btn-primary btn-sm" style="font-size: 0.76rem;">Validate Plan &amp; Preview Diff</button>
+          </div>
+          <div id="aiPlanValidationOutput" style="min-height: 90px; padding: 10px 12px; background: #161b22; border: 1px solid #21262d; border-radius: 6px; color: #c9d1d9; font-size: 0.78rem; white-space: pre-wrap; font-family: ui-monospace, monospace;">Click "Validate Plan &amp; Preview Diff" to test the Go schema validator.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Studio Non-Blocking Notification / Toast Container -->
   <div id="studioNotificationContainer" class="studio-notification-container" aria-live="polite"></div>
 
@@ -6038,8 +6216,87 @@
     </div>
   </div>
 
+  <!-- Stage 22: Scriptable Workflows, Parametric Primitives & Component Library Modal -->
+  <div id="workflowStudioModal" class="modal-overlay" style="display: none; z-index: 2180;" role="dialog" aria-label="Stage 22 Workflow and Component Studio">
+    <div class="wf-studio-modal">
+      <div class="wf-studio-header">
+        <h2>⚙️ Workflows, Parametric Primitives &amp; Components (Stage 22)</h2>
+        <button type="button" class="history-btn" id="btnCloseWorkflowStudio">✕ Close</button>
+      </div>
+      <div class="wf-tab-bar">
+        <button type="button" class="wf-tab-btn active" data-wf-tab="workflows">Projects &amp; Reruns</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="primitives">Primitives &amp; Booleans</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="components">Component Library &amp; DT</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="tokens">AI API &amp; MCP</button>
+      </div>
+      <div id="wfStudioStatus" class="wf-studio-status">Ready — Go engine authoritative.</div>
+      <div id="wfTabPane-workflows" class="wf-tab-pane">
+        <div class="wf-row">
+          <select id="wfProjectSelect"></select>
+          <button type="button" class="history-btn" id="wfBtnRefreshProjects">↻ Refresh</button>
+          <input type="text" id="wfScopeInput" placeholder="Scope: full | task:s/st/t | component:name" value="full">
+          <button type="button" class="history-btn" id="wfBtnRunProject">▶ Run</button>
+          <button type="button" class="history-btn" id="wfBtnRerunScope">⟳ Selective Rerun</button>
+          <button type="button" class="history-btn" id="wfBtnPauseRun">⏸</button>
+          <button type="button" class="history-btn" id="wfBtnResumeRun">▶</button>
+          <button type="button" class="history-btn" id="wfBtnCancelRun">■</button>
+        </div>
+        <div id="wfTaskTree" class="wf-tree-box">No workspace selected.</div>
+      </div>
+      <div id="wfTabPane-primitives" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <select id="wfPrimKind">
+            <option value="regular-polygon">Regular Polygon (3..64 sides)</option>
+            <option value="star">Star</option>
+            <option value="ring">Ring</option>
+            <option value="chamfered-panel">Sci-Fi Chamfered Panel</option>
+            <option value="notched-panel">Notched Panel</option>
+            <option value="arc">Arc</option>
+            <option value="sector">Sector</option>
+            <option value="annular-sector">Annular Sector</option>
+            <option value="projected-polyhedron">Projected Polyhedron (2D)</option>
+          </select>
+          <input type="text" id="wfPrimName" placeholder="Name" value="HexPanel">
+          <input type="number" id="wfPrimSides" min="3" max="64" value="6" title="Sides">
+          <input type="number" id="wfPrimWidth" min="16" max="2400" value="180" title="Width px">
+          <input type="number" id="wfPrimHeight" min="16" max="2400" value="180" title="Height px">
+          <input type="number" id="wfPrimInnerRatio" min="0.05" max="0.95" step="0.05" value="0.55" title="Inner Ratio">
+          <input type="number" id="wfPrimCornerRadius" min="0" max="200" value="6" title="Corner Radius">
+          <input type="number" id="wfPrimChamfer" min="0" max="200" value="14" title="Chamfer px">
+          <select id="wfPrimProjection"><option value="dodecahedron-2d">Dodecahedron (2D)</option><option value="icosahedron-2d">Icosahedron (2D)</option><option value="cube-isometric-2d">Isometric Cube (2D)</option><option value="octahedron-2d">Octahedron (2D)</option></select>
+          <input type="color" id="wfPrimFill" value="#0f172a">
+          <input type="color" id="wfPrimStroke" value="#38bdf8">
+          <button type="button" class="history-btn" id="wfBtnCreatePrimitive">＋ Create Primitive</button>
+        </div>
+        <div class="wf-row">
+          <select id="wfBoolOp"><option value="union">Union</option><option value="difference">Difference</option><option value="intersection">Intersection</option><option value="exclusion">Exclusion</option></select>
+          <input type="text" id="wfBoolNodeA" placeholder="Node A ID (e.g. 1)">
+          <input type="text" id="wfBoolNodeB" placeholder="Node B ID (e.g. 2)">
+          <button type="button" class="history-btn" id="wfBtnComposeBoolean">⧉ Compose 2D Boolean</button>
+        </div>
+      </div>
+      <div id="wfTabPane-components" class="wf-tab-pane" style="display:none;">
+        <div id="wfComponentList" class="wf-tree-box">No workspace components loaded.</div>
+        <div class="wf-row" style="margin-top:8px;">
+          <button type="button" class="history-btn" id="wfBtnCompileDTSVG">✓ Compile DT-Safe SVG Preview</button>
+        </div>
+        <textarea id="wfDTSVGPreviewOut" class="wf-code-box" readonly placeholder="DT-Safe SVG output appears here..."></textarea>
+      </div>
+      <div id="wfTabPane-tokens" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <input type="text" id="wfTokenLabel" placeholder="Token label (e.g. antigrav-local)" value="antigrav-local">
+          <button type="button" class="history-btn" id="wfBtnCreateToken">🔑 Mint Scoped Bearer Token</button>
+        </div>
+        <input type="text" id="wfTokenOutput" class="wf-code-input" readonly placeholder="Newly minted token appears once here...">
+        <p style="font-size:0.8rem;color:#8b949e;margin-top:8px;">MCP Stdio Command: <code>svg-animator -workflow-mcp -workflow-root &lt;workspaces-dir&gt;</code></p>
+      </div>
+    </div>
+  </div>
+
   <script src="js/still-export-modal.js?v=6.0"></script>
   <script src="js/export-modal.js?v=6.0"></script>
   <script src="js/presentation.js?v=6.0"></script>
+  <script src="js/ai-assistant.js?v=6.0"></script>
+  <script src="js/workflow-studio.js?v=6.0"></script>
 </body>
 </html>

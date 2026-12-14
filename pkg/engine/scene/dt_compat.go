@@ -6,11 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Digital Twin 840ae5d importer ceilings (Section 3.1–3.4 of DT Consumer Requirements).
@@ -327,4 +330,138 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 	}
 
 	return rep
+}
+
+var (
+	dtSceneFragmentRefRe = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_.:-]*$`)
+	dtSceneDisallowed    = map[string]struct{}{
+		"script": {}, "foreignobject": {}, "iframe": {}, "frame": {}, "frameset": {},
+		"object": {}, "embed": {}, "applet": {}, "audio": {}, "video": {}, "canvas": {},
+		"portal": {}, "base": {}, "meta": {}, "link": {}, "form": {}, "input": {},
+		"button": {}, "textarea": {}, "select": {}, "set": {}, "animate": {},
+		"animatemotion": {}, "animatetransform": {}, "animatecolor": {}, "handler": {}, "listener": {},
+	}
+)
+
+// ValidateDTSafeSceneSVG validates raw SVG bytes against Digital Twin 0.5.0-rc1's strict
+// dt-presenter/internal/web/svg_validate.go contract (<= 1 MiB, strict XML, zero <script>/SMIL/event attrs,
+// zero CSS url(/data:/expression(/import, and unique IDs).
+func ValidateDTSafeSceneSVG(raw []byte) error {
+	if len(raw) == 0 {
+		return errors.New("SVG is empty")
+	}
+	if len(raw) > DTMaxSVGBytes {
+		return fmt.Errorf("SVG size %d exceeds DT 1 MiB limit (%d)", len(raw), DTMaxSVGBytes)
+	}
+	if bytes.IndexByte(raw, 0) >= 0 {
+		return errors.New("SVG contains NUL byte")
+	}
+	if !utf8.Valid(raw) {
+		return errors.New("SVG is not valid UTF-8")
+	}
+
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	dec.Strict = true
+	seenRoot := false
+	depth := 0
+	styleDepth := 0
+	seenIDs := make(map[string]bool)
+
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("XML parse error: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.Directive:
+			return errors.New("XML directives (DOCTYPE/ENTITY) are not permitted in DT scene SVG")
+		case xml.ProcInst:
+			if depth != 0 || seenRoot || !strings.EqualFold(t.Target, "xml") {
+				return fmt.Errorf("XML processing instruction <?%s?> is not permitted", t.Target)
+			}
+		case xml.CharData:
+			if depth == 0 && len(bytes.TrimSpace(t)) > 0 {
+				return errors.New("unexpected character data outside <svg> root")
+			}
+			if styleDepth > 0 {
+				if err := validateDTSafeCSS(string(t)); err != nil {
+					return err
+				}
+			}
+		case xml.StartElement:
+			elemLower := strings.ToLower(strings.TrimSpace(t.Name.Local))
+			if depth == 0 {
+				if seenRoot {
+					return errors.New("multiple root elements are not permitted")
+				}
+				if elemLower != "svg" {
+					return fmt.Errorf("root element must be <svg>, got <%s>", t.Name.Local)
+				}
+				seenRoot = true
+			}
+			depth++
+			if _, blocked := dtSceneDisallowed[elemLower]; blocked {
+				return fmt.Errorf("element <%s> is not permitted in DT scene SVG", t.Name.Local)
+			}
+			if elemLower == "style" {
+				styleDepth++
+			}
+			for _, attr := range t.Attr {
+				space := strings.ToLower(strings.TrimSpace(attr.Name.Space))
+				local := strings.ToLower(strings.TrimSpace(attr.Name.Local))
+				if space != "xmlns" && (strings.HasPrefix(local, "on") || strings.HasPrefix(space, "on")) {
+					return fmt.Errorf("event-handler attribute %q on <%s> is not permitted", attr.Name.Local, t.Name.Local)
+				}
+				switch local {
+				case "href":
+					v := strings.TrimSpace(attr.Value)
+					if !dtSceneFragmentRefRe.MatchString(v) && !(elemLower == "image" && strings.HasPrefix(v, "assets/")) {
+						return fmt.Errorf("disallowed href %q on <%s> in DT scene SVG", attr.Value, t.Name.Local)
+					}
+				case "src", "action", "formaction":
+					return fmt.Errorf("disallowed attribute %q on <%s>", attr.Name.Local, t.Name.Local)
+				case "style":
+					if err := validateDTSafeCSS(attr.Value); err != nil {
+						return fmt.Errorf("unsafe style on <%s>: %w", t.Name.Local, err)
+					}
+				case "id":
+					if space == "" && strings.TrimSpace(attr.Value) != "" {
+						idVal := strings.TrimSpace(attr.Value)
+						if seenIDs[idVal] {
+							return fmt.Errorf("duplicate SVG id %q", idVal)
+						}
+						seenIDs[idVal] = true
+					}
+				}
+			}
+		case xml.EndElement:
+			if strings.EqualFold(t.Name.Local, "style") && styleDepth > 0 {
+				styleDepth--
+			}
+			depth--
+		}
+	}
+	if !seenRoot || depth != 0 {
+		return errors.New("SVG must contain a single balanced <svg>...</svg> root")
+	}
+	return nil
+}
+
+func validateDTSafeCSS(css string) error {
+	var b strings.Builder
+	for _, r := range css {
+		if r > 0x20 && r != 0x7f && r != ' ' && r != '\t' && r != '\n' && r != '\r' {
+			b.WriteRune(r)
+		}
+	}
+	norm := strings.ToLower(b.String())
+	for _, bad := range []string{"url(", "expression(", "@import", "javascript:", "vbscript:", "data:"} {
+		if strings.Contains(norm, bad) {
+			return fmt.Errorf("CSS construct %q is not permitted in DT scene SVG", bad)
+		}
+	}
+	return nil
 }

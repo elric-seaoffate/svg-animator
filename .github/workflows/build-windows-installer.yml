@@ -68,7 +68,7 @@ jobs:
         shell: pwsh
         run: |
           go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator
-          go test -v ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/rasterizer/...
+          go test -v ./pkg/engine/ai/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/rasterizer/...
 
       - name: Build Windows portable ZIP and Inno Setup installer
         shell: pwsh

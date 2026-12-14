@@ -130,6 +130,12 @@ func ValidateLiteEffect(l *LiteEffect) error {
 		if l.PauseVisibility != "" && l.PauseVisibility != "hide" && l.PauseVisibility != "hold" {
 			return fmt.Errorf("unsupported pauseVisibility %q", l.PauseVisibility)
 		}
+		if l.Sides != 0 && (l.Sides < 3 || l.Sides > 64) {
+			return errors.New("perimeter-tracer sides must be between 3 and 64")
+		}
+		if len(l.PathD) > 16384 {
+			return errors.New("perimeter-tracer pathD exceeds 16384 character safety limit")
+		}
 	}
 	if l.Kind == "pulse" {
 		if l.Period <= 0 {

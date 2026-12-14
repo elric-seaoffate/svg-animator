@@ -1,0 +1,258 @@
+schemaVersion: "1.0.0"
+id: topology-exports-script
+name: Animated Network Topology Scene and Export Bundles
+version: "1.0.0"
+tasks:
+  - id: topo-canvas
+    name: Configure 1280x720 Topology Canvas
+    skill: canvas.configure
+    params:
+      width: 1280
+      height: 720
+      bgColor: "${theme.palette.bg}"
+      duration: 8
+  - id: topo-timeline
+    name: Configure Seamless 8s Loop Timeline
+    skill: timeline.configure
+    dependsOn: [topo-canvas]
+    params:
+      duration: 8
+      playbackMode: loop
+      fps: 24
+  - id: topo-hud-frame
+    name: Create Outer Tactical HUD Frame
+    skill: primitive.create
+    dependsOn: [topo-timeline]
+    params:
+      kind: chamfered-panel
+      name: topo-hud-frame
+      x: 50
+      y: 50
+      width: 1232
+      height: 672
+      chamferTL: 26
+      chamferTR: 26
+      chamferBR: 26
+      chamferBL: 26
+      fill: "#081022"
+      fillOpacity: 0.92
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: topo-header-title
+    name: Create Topology Title Header
+    skill: lite.create
+    dependsOn: [topo-hud-frame]
+    params:
+      kind: text-lite
+      name: topo-header-title
+      x: 50
+      y: 8
+      width: 680
+      height: 36
+      text: "AETHER-NET SECTOR 7 // LIVE TELEMETRY TOPOLOGY"
+      color: "${theme.palette.accent}"
+      fontSize: 20
+  - id: topo-icon-router
+    name: Place Core Router Icon
+    skill: asset.place_svg
+    dependsOn: [topo-header-title]
+    assetRefs: [router]
+    params:
+      assetId: router
+      name: topo-core-router
+      x: 18
+      y: 34
+      width: 68
+      height: 68
+  - id: topo-icon-firewall
+    name: Place Edge Firewall Icon
+    skill: asset.place_svg
+    dependsOn: [topo-icon-router]
+    assetRefs: [firewall]
+    params:
+      assetId: firewall
+      name: topo-edge-firewall
+      x: 18
+      y: 68
+      width: 68
+      height: 68
+  - id: topo-icon-switch
+    name: Place Distribution Switch Icon
+    skill: asset.place_svg
+    dependsOn: [topo-icon-firewall]
+    assetRefs: [switch]
+    params:
+      assetId: switch
+      name: topo-dist-switch
+      x: 82
+      y: 34
+      width: 68
+      height: 68
+  - id: topo-icon-server
+    name: Place Compute Server Icon
+    skill: asset.place_svg
+    dependsOn: [topo-icon-switch]
+    assetRefs: [server]
+    params:
+      assetId: server
+      name: topo-compute-server
+      x: 82
+      y: 68
+      width: 68
+      height: 68
+  - id: topo-icon-uplink
+    name: Place Orbital Uplink Icon
+    skill: asset.place_svg
+    dependsOn: [topo-icon-server]
+    assetRefs: [uplink]
+    params:
+      assetId: uplink
+      name: topo-orbital-uplink
+      x: 50
+      y: 22
+      width: 60
+      height: 60
+  - id: topo-icon-alert
+    name: Place Alert Beacon Icon
+    skill: asset.place_svg
+    dependsOn: [topo-icon-uplink]
+    assetRefs: [alert]
+    params:
+      assetId: alert
+      name: topo-alert-beacon
+      x: 88
+      y: 16
+      width: 48
+      height: 48
+  - id: topo-central-hex-gauge
+    name: Place Central Network Hex Status Gauge
+    skill: component.instantiate
+    dependsOn: [topo-icon-alert]
+    params:
+      component: network.hex-status-gauge
+      instanceName: topo-central-core-gauge
+      x: 50
+      y: 52
+      standalone: false
+      overrides:
+        label: "SECTOR-CORE"
+        utilization: 74
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#22d3ee"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 196
+  - id: topo-flow-router-core
+    name: Animated Flow Router to Core
+    skill: flow.create
+    dependsOn: [topo-central-hex-gauge]
+    params:
+      name: flow-router-to-core
+      startX: 22
+      startY: 36
+      endX: 43
+      endY: 48
+      color: "${theme.palette.accent}"
+      speed: 2.0
+      lineWidth: 3
+  - id: topo-flow-core-switch
+    name: Animated Flow Core to Switch
+    skill: flow.create
+    dependsOn: [topo-flow-router-core]
+    params:
+      name: flow-core-to-switch
+      startX: 57
+      startY: 48
+      endX: 78
+      endY: 36
+      color: "${theme.palette.emerald}"
+      speed: 1.8
+      lineWidth: 3
+  - id: topo-flow-fw-server
+    name: Animated Flow Firewall to Server
+    skill: flow.create
+    dependsOn: [topo-flow-core-switch]
+    params:
+      name: flow-fw-to-server
+      startX: 22
+      startY: 68
+      endX: 78
+      endY: 68
+      color: "${theme.palette.amber}"
+      speed: 2.6
+      lineWidth: 2.5
+  - id: topo-oscilloscope
+    name: Telemetry Oscilloscope Waveform
+    skill: lite.create
+    dependsOn: [topo-flow-fw-server]
+    params:
+      kind: oscilloscope-lite
+      name: topo-telemetry-osc
+      waveform: ecg
+      x: 24
+      y: 86
+      width: 320
+      height: 68
+      strokeWidth: 2.5
+      color: "${theme.palette.emerald}"
+      speed: 2.2
+      play: true
+  - id: topo-radar
+    name: Perimeter Threat Radar Ping
+    skill: lite.create
+    dependsOn: [topo-oscilloscope]
+    params:
+      kind: radar-lite
+      name: topo-threat-radar
+      x: 76
+      y: 85
+      radius: 44
+      strokeWidth: 2
+      color: "${theme.palette.violet}"
+      speed: 3.0
+      play: true
+  - id: export-sva
+    name: Save Native SVA Project Archive
+    skill: project.save_sva
+    dependsOn: [topo-radar]
+    outputPath: antigrav-scifi-gui.sva
+    validations:
+      - type: file_exists
+      - type: sha256_recorded
+    params:
+      projectName: "Antigrav Sci-Fi Network Topology"
+  - id: export-widget-zip
+    name: Export Stage 16F Widget Package ZIP
+    skill: export.widget_package
+    dependsOn: [topo-radar]
+    outputPath: antigrav-scifi-gui-widget.zip
+    validations:
+      - type: file_exists
+      - type: sha256_recorded
+    params:
+      widgetName: "Antigrav Sci-Fi Network Topology"
+  - id: export-dt-svg
+    name: Export DT-Safe Topology Scene SVG
+    skill: export.dt_svg
+    dependsOn: [topo-radar]
+    outputPath: antigrav-scifi-gui-dt.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true
+  - id: export-dtpack
+    name: Export Digital Twin DTPack Archive
+    skill: export.dtpack
+    dependsOn: [export-dt-svg]
+    outputPath: antigrav-scifi-gui.dtpack
+    validations:
+      - type: file_exists
+      - type: sha256_recorded
+    params:
+      sceneKey: antigrav-scifi-gui
+      sceneTitle: "Antigrav Sci-Fi Network Monitoring Topology"
+      svgFilename: antigrav-scifi-gui-dt.svg

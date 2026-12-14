@@ -1,0 +1,84 @@
+schemaVersion: "1.0.0"
+id: card-core-router-script
+name: Core Router Telemetry Widget
+version: "1.0.0"
+tasks:
+  - id: router-canvas
+    name: Configure Core Router Card Canvas
+    skill: canvas.configure
+    params:
+      width: 360
+      height: 180
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: router-panel
+    name: Core Router HUD Frame
+    skill: primitive.create
+    dependsOn: [router-canvas]
+    params:
+      kind: chamfered-panel
+      name: router-card-frame
+      x: 50
+      y: 50
+      width: 344
+      height: 164
+      chamferTL: 16
+      chamferTR: 6
+      chamferBR: 16
+      chamferBL: 6
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2
+  - id: router-icon
+    name: Place Core Router SVG Icon
+    skill: asset.place_svg
+    dependsOn: [router-panel]
+    assetRefs: [router]
+    params:
+      assetId: router
+      name: core-router-icon
+      x: 17
+      y: 44
+      width: 56
+      height: 56
+  - id: router-title
+    name: Core Router Title
+    skill: lite.create
+    dependsOn: [router-icon]
+    params:
+      kind: text-lite
+      name: core-router-title
+      x: 34
+      y: 78
+      width: 170
+      height: 28
+      text: "CORE-RTR-01"
+      color: "${theme.palette.text}"
+      fontSize: 15
+  - id: router-gauge
+    name: Core Router Packet Load Gauge
+    skill: lite.create
+    dependsOn: [router-title]
+    params:
+      kind: gauge-lite
+      name: core-router-load
+      gaugeStyle: ring
+      x: 76
+      y: 50
+      width: 112
+      height: 112
+      value: 78
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+  - id: card-core-router
+    name: Export Core Router Widget DT-SVG
+    skill: export.dt_svg
+    dependsOn: [router-gauge]
+    outputPath: card-core-router.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

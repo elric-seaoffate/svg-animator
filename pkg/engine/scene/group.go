@@ -40,21 +40,34 @@ type GroupPropertyMapping struct {
 	Targets     []GroupTargetBinding `json:"targets"` // 1 or more member property bindings
 }
 
-// Group represents a persistent named visual object group entity.
+// AssemblyAnchor defines a relative placement constraint for a named child slot inside an Assembly/Component.
+type AssemblyAnchor struct {
+	Slot        string  `json:"slot"`
+	XPctOffset  float64 `json:"xPctOffset,omitempty"`
+	YPctOffset  float64 `json:"yPctOffset,omitempty"`
+	WidthRatio  float64 `json:"widthRatio,omitempty"`
+	HeightRatio float64 `json:"heightRatio,omitempty"`
+}
+
+// Group represents a persistent named visual object group entity (also serving as Level-2 Assembly and Level-4 Component Instance).
 type Group struct {
-	ID               StringID               `json:"id"`
-	Name             string                 `json:"name,omitempty"`             // User-editable display name
-	CompositeID      StringID               `json:"compositeId,omitempty"`      // Optional project-local composite template provenance (Stage 16E-M3)
-	ComponentID      string                 `json:"componentId,omitempty"`      // Stable logical reusable Component Definition ID
-	ComponentVersion string                 `json:"componentVersion,omitempty"` // Pinned SemVer revision of the Component Definition
-	InstanceID       string                 `json:"instanceId,omitempty"`       // Stable per-instance identity distinct from Group.ID
-	ParentGroupID    StringID               `json:"parentGroupId,omitempty"`    // Optional parent group/component ID for nested composition
-	Members          []GroupMember          `json:"members"`
-	Mappings         []GroupPropertyMapping `json:"mappings,omitempty"`
-	PinToViewport    bool                   `json:"pinToViewport,omitempty"` // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
-	Visible          *bool                  `json:"visible,omitempty"`
-	Locked           bool                   `json:"locked,omitempty"`
-	Metadata         map[string]any         `json:"metadata,omitempty"` // Forward-compatible extension metadata
+	ID                StringID                  `json:"id"`
+	Name              string                    `json:"name,omitempty"`              // User-editable display name
+	CompositeID       StringID                  `json:"compositeId,omitempty"`       // Optional project-local composite template provenance (Stage 16E-M3)
+	ComponentID       string                    `json:"componentId,omitempty"`       // Stable logical reusable Component Definition ID
+	ComponentVersion  string                    `json:"componentVersion,omitempty"`  // Pinned SemVer revision of the Component Definition
+	InstanceID        string                    `json:"instanceId,omitempty"`        // Stable per-instance identity distinct from Group.ID
+	ParentGroupID     StringID                  `json:"parentGroupId,omitempty"`     // Optional parent group/component ID for nested composition
+	Members           []GroupMember             `json:"members"`
+	Slots             map[string]GroupMember    `json:"slots,omitempty"`             // Stable named child slot IDs (Stage 22)
+	LayoutAnchors     map[string]AssemblyAnchor `json:"layoutAnchors,omitempty"`     // Relative child layout anchors (Stage 22)
+	InstanceOverrides map[string]any            `json:"instanceOverrides,omitempty"` // Explicit per-instance parameter overrides (Stage 22)
+	VersionPolicy     string                    `json:"versionPolicy,omitempty"`     // "follow_compatible" (default) or "pinned"
+	Mappings          []GroupPropertyMapping    `json:"mappings,omitempty"`
+	PinToViewport     bool                      `json:"pinToViewport,omitempty"` // Stage 18-M2: Keep stationary in #scene-hud-layer above camera rig and world optics
+	Visible           *bool                     `json:"visible,omitempty"`
+	Locked            bool                      `json:"locked,omitempty"`
+	Metadata          map[string]any            `json:"metadata,omitempty"` // Forward-compatible extension metadata
 }
 
 func (grp Group) IsVisible() bool {

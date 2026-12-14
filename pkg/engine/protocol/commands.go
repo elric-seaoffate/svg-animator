@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
@@ -4806,6 +4807,249 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		}
 		eval := activeScene.EvaluatePresentationAtTime(req.Time, req.CanvasW, req.CanvasH)
 		return json.Marshal(eval)
+
+	case "Scene.GetRevision":
+		return json.Marshal(map[string]any{
+			"revision": activeScene.Revision(),
+		})
+
+	case "AI.ApplyPlan":
+		var req struct {
+			Plan             json.RawMessage `json:"plan"`
+			ExpectedRevision int64           `json:"expectedRevision"`
+			Approved         bool            `json:"approved"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding AI.ApplyPlan: %w", err)
+		}
+		plan, _, err := engineai.ParseAndValidatePlan(req.Plan)
+		if err != nil {
+			return nil, fmt.Errorf("AI.ApplyPlan validation failed: %w", err)
+		}
+		res, err := activeScene.ApplyAIPlan(plan, req.ExpectedRevision, req.Approved)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"result":   res,
+			"snapshot": activeScene.GetSnapshot(),
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.Describe":
+		var req struct {
+			Primitive geometry.PrimitiveSpec `json:"primitive"`
+			Width     float64                `json:"width"`
+			Height    float64                `json:"height"`
+			Text      string                 `json:"text,omitempty"`
+			Subtext   string                 `json:"subtext,omitempty"`
+			FontSize  float64                `json:"fontSize,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Describe: %w", err)
+		}
+		desc, err := geometry.DescribePrimitive(req.Primitive, req.Width, req.Height, req.Text, req.Subtext, req.FontSize)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(desc)
+
+	case "Primitive.Create":
+		var req struct {
+			Node scene.Node `json:"node"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Create: %w", err)
+		}
+		if req.Node.Primitive == nil {
+			return nil, errors.New("Primitive.Create requires node.primitive specification")
+		}
+		if err := geometry.ValidatePrimitiveSpec(*req.Node.Primitive); err != nil {
+			return nil, err
+		}
+		if req.Node.Shape == "" {
+			req.Node.Shape = "primitive:" + req.Node.Primitive.Kind
+		}
+		created := activeScene.CreateNode(req.Node, nil, false)
+		activeScene.RecordHistory()
+		return json.Marshal(map[string]any{
+			"node":     created,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.Update":
+		var req struct {
+			ID        scene.StringID          `json:"id"`
+			Primitive *geometry.PrimitiveSpec `json:"primitive,omitempty"`
+			Width     *float64                `json:"width,omitempty"`
+			Height    *float64                `json:"height,omitempty"`
+			Fill      *string                 `json:"fill,omitempty"`
+			Stroke    *string                 `json:"stroke,omitempty"`
+			Rotation  *float64                `json:"rotation,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.Update: %w", err)
+		}
+		existing := activeScene.GetNode(req.ID)
+		if existing == nil {
+			return nil, fmt.Errorf("primitive node %q not found", req.ID)
+		}
+		updated := *existing
+		if req.Primitive != nil {
+			if err := geometry.ValidatePrimitiveSpec(*req.Primitive); err != nil {
+				return nil, err
+			}
+			pr := *req.Primitive
+			updated.Primitive = &pr
+			updated.Shape = "primitive:" + pr.Kind
+		}
+		if req.Width != nil && *req.Width > 0 {
+			updated.Width = *req.Width
+		}
+		if req.Height != nil && *req.Height > 0 {
+			updated.Height = *req.Height
+		}
+		if req.Fill != nil {
+			updated.Fill = *req.Fill
+			updated.FillColor = *req.Fill
+		}
+		if req.Stroke != nil {
+			updated.Stroke = *req.Stroke
+			updated.StrokeColor = *req.Stroke
+		}
+		if req.Rotation != nil {
+			updated.Rotation = *req.Rotation
+		}
+		activeScene.UpdateNode(updated)
+		activeScene.RecordHistory()
+		return json.Marshal(map[string]any{
+			"node":     updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Primitive.ComposeBoolean":
+		var req struct {
+			Op         string         `json:"op"`
+			NodeAID    scene.StringID `json:"nodeAId"`
+			NodeBID    scene.StringID `json:"nodeBId"`
+			ResultName string         `json:"resultName,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Primitive.ComposeBoolean: %w", err)
+		}
+		created, err := activeScene.ComposeNodesBoolean(req.Op, req.NodeAID, req.NodeBID, req.ResultName)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"node":     created,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Scene.CompileSVG":
+		var req scene.SVGCompileOptions
+		if len(payloadJSON) > 0 {
+			_ = json.Unmarshal(payloadJSON, &req)
+		}
+		svg, err := activeScene.CompileSVG(req)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"svg":      svg,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Assembly.Create":
+		var req struct {
+			Name    string                          `json:"name"`
+			Slots   map[string]scene.GroupMember    `json:"slots"`
+			Anchors map[string]scene.AssemblyAnchor `json:"anchors,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Assembly.Create: %w", err)
+		}
+		grp, err := activeScene.CreateAssembly(req.Name, req.Slots, req.Anchors)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.DefineParametric":
+		var req struct {
+			GroupID scene.StringID                `json:"groupId"`
+			Options scene.ParametricComponentOpts `json:"options"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.DefineParametric: %w", err)
+		}
+		def, err := activeScene.DefineParametricComponent(req.GroupID, req.Options)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"component": def,
+			"revision":  activeScene.Revision(),
+		})
+
+	case "Component.InstantiateParametric":
+		var req struct {
+			Component    string         `json:"component"`
+			InstanceName string         `json:"instanceName,omitempty"`
+			X            float64        `json:"x"`
+			Y            float64        `json:"y"`
+			Overrides    map[string]any `json:"overrides,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.InstantiateParametric: %w", err)
+		}
+		grp, err := activeScene.InstantiateParametricComponent(req.Component, req.InstanceName, req.X, req.Y, req.Overrides)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.ApplyOverrides":
+		var req struct {
+			GroupID   scene.StringID `json:"groupId"`
+			Overrides map[string]any `json:"overrides"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.ApplyOverrides: %w", err)
+		}
+		grp, err := activeScene.ApplyInstanceOverrides(req.GroupID, req.Overrides)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"group":    grp,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Component.UpgradeInstances":
+		var req struct {
+			Component string             `json:"component"`
+			NewDef    scene.CompositeDef `json:"newDef"`
+			Force     bool               `json:"force,omitempty"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Component.UpgradeInstances: %w", err)
+		}
+		upgraded, rep, err := activeScene.UpgradeComponentInstances(req.Component, req.NewDef, req.Force)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"upgraded": upgraded,
+			"report":   rep,
+			"revision": activeScene.Revision(),
+		})
 
 	default:
 		return nil, errors.New("unknown engine command: " + command)

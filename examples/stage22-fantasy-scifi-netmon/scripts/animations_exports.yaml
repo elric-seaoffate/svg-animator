@@ -1,0 +1,76 @@
+schemaVersion: "1.0.0"
+id: "animations-exports-script"
+name: "Animated Network Topology, SVA Project, Widget Package & DT .dtpack"
+version: "1.0.0"
+tasks:
+  - id: "topo-canvas"
+    name: "Configure Topology Scene Canvas"
+    skill: "canvas.configure"
+    params: { width: 1280, height: 720, bgColor: "${theme.palette.bg}", duration: 8 }
+  - id: "topo-router-icon"
+    name: "Place Router Vector Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["topo-canvas"]
+    assetRefs: ["router"]
+    params: { assetId: "router", name: "core-router-icon", x: 18, y: 30, width: 64, height: 64 }
+  - id: "topo-server-icon"
+    name: "Place Server Vector Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["topo-router-icon"]
+    assetRefs: ["server"]
+    params: { assetId: "server", name: "compute-server-icon", x: 82, y: 30, width: 64, height: 64 }
+  - id: "topo-firewall-icon"
+    name: "Place Firewall Vector Icon"
+    skill: "asset.place_svg"
+    dependsOn: ["topo-server-icon"]
+    assetRefs: ["firewall"]
+    params: { assetId: "firewall", name: "perimeter-fw-icon", x: 50, y: 22, width: 64, height: 64 }
+  - id: "topo-hex-center"
+    name: "Place Primary Hex Status Gauge"
+    skill: "component.instantiate"
+    dependsOn: ["topo-firewall-icon"]
+    params:
+      component: "network.hex-status-gauge"
+      instanceName: "topology-core-gauge"
+      x: 50
+      y: 58
+      overrides: { label: "CORE-MESH", utilization: 71, ringColor: "#38bdf8", statusState: "nominal", pulseEnabled: true }
+  - id: "topo-flow-east"
+    name: "Animated Eastbound Telemetry Flow"
+    skill: "flow.create"
+    dependsOn: ["topo-hex-center"]
+    params: { name: "uplink-east", startX: 22, startY: 32, endX: 78, endY: 32, color: "#38bdf8", speed: 2.2, lineWidth: 3 }
+  - id: "topo-oscilloscope"
+    name: "Live Traffic Waveform"
+    skill: "lite.create"
+    dependsOn: ["topo-flow-east"]
+    params: { kind: "oscilloscope-lite", waveform: "sine", name: "traffic-wave", x: 20, y: 74, width: 240, height: 80, color: "#22c55e", speed: 2.0 }
+  - id: "topo-radar"
+    name: "Perimeter Radar Ping"
+    skill: "lite.create"
+    dependsOn: ["topo-oscilloscope"]
+    params: { kind: "radar-lite", name: "perimeter-radar", x: 82, y: 74, width: 120, height: 120, color: "#f59e0b", speed: 2.8 }
+  - id: "save-project-sva"
+    name: "Save Self-Contained .sva Project"
+    skill: "project.save_sva"
+    dependsOn: ["topo-radar"]
+    outputPath: "scifi-netmon-topology.sva"
+    params: { projectName: "Fantasy Sci-Fi Network Monitor" }
+  - id: "export-widget-package"
+    name: "Export Stage 16F Widget Package ZIP"
+    skill: "export.widget_package"
+    dependsOn: ["topo-radar"]
+    outputPath: "scifi-netmon-widget-package.zip"
+    params: { widgetName: "scifi-netmon-hud" }
+  - id: "export-dt-scene-svg"
+    name: "Export DT-Safe Topology SVG"
+    skill: "export.dt_svg"
+    dependsOn: ["topo-radar"]
+    outputPath: "scifi-netmon-dt.svg"
+    validations: [{ type: "dt_safe_svg" }]
+  - id: "export-dtpack"
+    name: "Export Digital Twin 0.5.0-rc1 .dtpack"
+    skill: "export.dtpack"
+    dependsOn: ["export-dt-scene-svg"]
+    outputPath: "scifi-netmon.dtpack"
+    params: { sceneKey: "scifi-netmon", sceneTitle: "Fantasy Sci-Fi Network Monitor", svgFilename: "scifi-netmon.svg" }

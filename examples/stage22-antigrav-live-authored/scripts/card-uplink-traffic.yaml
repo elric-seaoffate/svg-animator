@@ -1,0 +1,83 @@
+schemaVersion: "1.0.0"
+id: card-uplink-traffic-script
+name: Uplink Traffic Telemetry Widget
+version: "1.0.0"
+tasks:
+  - id: uplink-canvas
+    name: Configure Uplink Traffic Canvas
+    skill: canvas.configure
+    params:
+      width: 380
+      height: 180
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+  - id: uplink-panel
+    name: Uplink Traffic HUD Frame
+    skill: primitive.create
+    dependsOn: [uplink-canvas]
+    params:
+      kind: chamfered-panel
+      name: uplink-card-frame
+      x: 50
+      y: 50
+      width: 364
+      height: 164
+      chamferTL: 16
+      chamferTR: 6
+      chamferBR: 16
+      chamferBL: 6
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.violet}"
+      strokeWidth: 2
+  - id: uplink-icon
+    name: Place Uplink SVG Icon
+    skill: asset.place_svg
+    dependsOn: [uplink-panel]
+    assetRefs: [uplink]
+    params:
+      assetId: uplink
+      name: uplink-traffic-icon
+      x: 15
+      y: 44
+      width: 52
+      height: 52
+  - id: uplink-title
+    name: Uplink Traffic Title
+    skill: lite.create
+    dependsOn: [uplink-icon]
+    params:
+      kind: text-lite
+      name: uplink-traffic-title
+      x: 34
+      y: 78
+      width: 180
+      height: 28
+      text: "SAT-UPLINK-100G"
+      color: "${theme.palette.text}"
+      fontSize: 14
+  - id: uplink-osc
+    name: Uplink Throughput Waveform
+    skill: lite.create
+    dependsOn: [uplink-title]
+    params:
+      kind: oscilloscope-lite
+      name: uplink-traffic-wave
+      waveform: sine
+      x: 68
+      y: 46
+      width: 180
+      height: 70
+      strokeWidth: 2.5
+      color: "${theme.palette.violet}"
+      speed: 2.0
+      play: true
+  - id: card-uplink-traffic
+    name: Export Uplink Traffic Widget DT-SVG
+    skill: export.dt_svg
+    dependsOn: [uplink-osc]
+    outputPath: card-uplink-traffic.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      includeBgRect: true

@@ -1,0 +1,293 @@
+schemaVersion: "1.0.0"
+id: hex-fleet-script
+name: Hexagonal Status Gauge Fleet (12 Nodes)
+version: "1.0.0"
+tasks:
+  - id: hex-node-01
+    name: Hex Gauge 01 Core Router
+    skill: component.instantiate
+    outputPath: hex-node-01.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-01
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "CORE-RTR-01"
+        utilization: 78
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#22d3ee"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-02
+    name: Hex Gauge 02 Core Router Backup
+    skill: component.instantiate
+    outputPath: hex-node-02.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-02
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "CORE-RTR-02"
+        utilization: 42
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#10b981"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-03
+    name: Hex Gauge 03 Edge Firewall West
+    skill: component.instantiate
+    outputPath: hex-node-03.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-03
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "EDGE-FW-W1"
+        utilization: 86
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#f59e0b"
+        fillColor: "#181426"
+        statusState: warning
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-04
+    name: Hex Gauge 04 Edge Firewall East
+    skill: component.instantiate
+    outputPath: hex-node-04.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-04
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "EDGE-FW-E2"
+        utilization: 94
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#ef4444"
+        fillColor: "#210e1b"
+        statusState: critical
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-05
+    name: Hex Gauge 05 Dist Switch Alpha
+    skill: component.instantiate
+    outputPath: hex-node-05.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-05
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "DIST-SW-A1"
+        utilization: 35
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#38bdf8"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-06
+    name: Hex Gauge 06 Dist Switch Beta
+    skill: component.instantiate
+    outputPath: hex-node-06.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-06
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "DIST-SW-B2"
+        utilization: 59
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#06b6d4"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-07
+    name: Hex Gauge 07 Compute Blade 01
+    skill: component.instantiate
+    outputPath: hex-node-07.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-07
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "HV-BLADE-01"
+        utilization: 68
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#a855f7"
+        fillColor: "#11102a"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-08
+    name: Hex Gauge 08 Compute Blade 02
+    skill: component.instantiate
+    outputPath: hex-node-08.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-08
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "HV-BLADE-02"
+        utilization: 81
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#fb923c"
+        fillColor: "#1a1324"
+        statusState: warning
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-09
+    name: Hex Gauge 09 Storage SAN Primary
+    skill: component.instantiate
+    outputPath: hex-node-09.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-09
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "SAN-VAULT-01"
+        utilization: 51
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#14b8a6"
+        fillColor: "#0a1726"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-10
+    name: Hex Gauge 10 Orbital Uplink Dish
+    skill: component.instantiate
+    outputPath: hex-node-10.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-10
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "SAT-LINK-10"
+        utilization: 27
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#34d399"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: true
+        size: 176
+  - id: hex-node-11
+    name: Hex Gauge 11 Telemetry Collector
+    skill: component.instantiate
+    outputPath: hex-node-11.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-11
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "TELEM-COL-11"
+        utilization: 19
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#60a5fa"
+        fillColor: "#0b132b"
+        statusState: nominal
+        pulseEnabled: false
+        size: 176
+  - id: hex-node-12
+    name: Hex Gauge 12 Deep-Space Relay
+    skill: component.instantiate
+    outputPath: hex-node-12.svg
+    validations:
+      - type: dt_safe_svg
+      - type: sha256_recorded
+    params:
+      component: network.hex-status-gauge
+      instanceName: hex-node-12
+      standalone: true
+      bgColor: "${theme.palette.bg}"
+      dtSafe: true
+      overrides:
+        label: "RELAY-DS-12"
+        utilization: 97
+        min: 0
+        max: 100
+        unit: "%"
+        ringColor: "#f43f5e"
+        fillColor: "#240d18"
+        statusState: critical
+        pulseEnabled: true
+        size: 176

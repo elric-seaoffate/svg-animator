@@ -1,0 +1,254 @@
+schemaVersion: "1.0.0"
+id: "define-components-script"
+name: "Define Reusable Sci-Fi & Network Parametric Components"
+version: "1.0.0"
+tasks:
+  - id: "comp-canvas"
+    name: "Configure Component Authoring Canvas"
+    skill: "canvas.configure"
+    params:
+      width: 240
+      height: 240
+      bgColor: "${theme.palette.bg}"
+      duration: 6
+
+  # 1. scifi.angled-panel (Navigation & Card Frame)
+  - id: "panel-frame"
+    name: "Angled Sci-Fi Chamfered Frame"
+    skill: "primitive.create"
+    dependsOn: ["comp-canvas"]
+    params:
+      slot: "panel-frame"
+      name: "Angled Frame"
+      kind: "chamfered-panel"
+      x: 50
+      y: 50
+      width: 220
+      height: 68
+      chamferTL: 14
+      chamferBR: 14
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.5
+  - id: "panel-label"
+    name: "Panel Title Label"
+    skill: "lite.create"
+    dependsOn: ["panel-frame"]
+    params:
+      kind: "text-lite"
+      slot: "panel-label"
+      name: "Panel Title"
+      text: "DASHBOARD"
+      x: 50
+      y: 50
+      color: "${theme.palette.text}"
+      fontSize: 16
+  - id: "panel-accent"
+    name: "Panel Status Beacon"
+    skill: "lite.create"
+    dependsOn: ["panel-label"]
+    params:
+      kind: "pulse"
+      slot: "panel-accent"
+      name: "Panel Beacon"
+      x: 16
+      y: 50
+      radius: 8
+      color: "${theme.palette.accent}"
+      speed: 2.4
+  - id: "asm-angled-panel"
+    name: "Assemble scifi.angled-panel"
+    skill: "assembly.create"
+    dependsOn: ["panel-accent"]
+    params:
+      name: "scifi-angled-panel-asm"
+      slots: ["panel-frame", "panel-label", "panel-accent"]
+  - id: "define-angled-panel"
+    name: "Register scifi.angled-panel v1.0.0"
+    skill: "component.define"
+    dependsOn: ["asm-angled-panel"]
+    params:
+      assembly: "scifi-angled-panel-asm"
+      namespace: "scifi"
+      name: "angled-panel"
+      qualifiedName: "scifi.angled-panel"
+      version: "1.0.0"
+      description: "Chamfered fantasy/sci-fi angled HUD panel with animated beacon and title."
+      category: "hud-panels"
+      baseWidthPx: 220
+      baseHeightPx: 68
+      parameters:
+        - name: "label"
+          type: "string"
+          default: "MODULE"
+          bindings: [{ slot: "panel-label", property: "text" }]
+        - name: "accentColor"
+          type: "color"
+          default: "#38bdf8"
+          bindings:
+            - { slot: "panel-frame", property: "stroke" }
+            - { slot: "panel-accent", property: "color" }
+        - name: "fillColor"
+          type: "color"
+          default: "#0f172a"
+          bindings: [{ slot: "panel-frame", property: "fill" }]
+        - name: "active"
+          type: "boolean"
+          default: true
+          bindings: [{ slot: "panel-accent", property: "play" }]
+
+  # 2. network.hex-status-gauge (10 exposed typed parameters)
+  - id: "hex-outer"
+    name: "Hexagonal Outer Body"
+    skill: "primitive.create"
+    dependsOn: ["define-angled-panel"]
+    params:
+      slot: "outer-body"
+      name: "Hex Outer Body"
+      kind: "regular-polygon"
+      sides: 6
+      cornerRadius: 6
+      x: 50
+      y: 50
+      width: 184
+      height: 184
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 3
+  - id: "hex-tracer"
+    name: "Hexagonal Perimeter Tracer"
+    skill: "lite.create"
+    dependsOn: ["hex-outer"]
+    params:
+      kind: "perimeter-tracer"
+      variant: "polygon"
+      sides: 6
+      slot: "outer-tracer"
+      name: "Hex Perimeter Tracer"
+      x: 50
+      y: 50
+      width: 192
+      height: 192
+      color: "${theme.palette.accent}"
+      strokeWidth: 2.5
+      speed: 3.2
+      play: true
+  - id: "hex-gauge"
+    name: "Inner Circular Utilization Gauge"
+    skill: "lite.create"
+    dependsOn: ["hex-tracer"]
+    params:
+      kind: "gauge-lite"
+      gaugeStyle: "ring"
+      slot: "inner-gauge"
+      name: "Utilization Gauge"
+      x: 50
+      y: 50
+      width: 118
+      height: 118
+      value: 64
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      color: "${theme.palette.accent}"
+      strokeWidth: 8
+  - id: "hex-label"
+    name: "Device Identifier Label"
+    skill: "lite.create"
+    dependsOn: ["hex-gauge"]
+    params:
+      kind: "text-lite"
+      slot: "label"
+      name: "Device Label"
+      text: "NODE-01"
+      x: 50
+      y: 80
+      color: "${theme.palette.text}"
+      fontSize: 13
+  - id: "hex-glow"
+    name: "Status Halo Glow"
+    skill: "glow.create"
+    dependsOn: ["hex-label"]
+    params:
+      slot: "glow-effect"
+      name: "Status Glow"
+      x: 50
+      y: 50
+      radius: 42
+      color: "${theme.palette.accent}"
+      intensity: 0.45
+      speed: 2.8
+  - id: "asm-hex-gauge"
+    name: "Assemble network.hex-status-gauge"
+    skill: "assembly.create"
+    dependsOn: ["hex-glow"]
+    params:
+      name: "network-hex-status-gauge-asm"
+      slots: ["outer-body", "outer-tracer", "inner-gauge", "label", "glow-effect"]
+  - id: "define-hex-gauge"
+    name: "Register network.hex-status-gauge v1.0.0"
+    skill: "component.define"
+    dependsOn: ["asm-hex-gauge"]
+    params:
+      assembly: "network-hex-status-gauge-asm"
+      namespace: "network"
+      name: "hex-status-gauge"
+      qualifiedName: "network.hex-status-gauge"
+      version: "1.0.0"
+      description: "Reusable hexagonal sci-fi telemetry status gauge with polygonal perimeter tracer, ring utilization meter, and 10 typed parameters."
+      category: "telemetry-gauges"
+      baseWidthPx: 196
+      baseHeightPx: 196
+      parameters:
+        - name: "label"
+          type: "string"
+          default: "NODE-01"
+          bindings: [{ slot: "label", property: "text" }]
+        - name: "utilization"
+          type: "number"
+          default: 50
+          min: 0
+          max: 100
+          bindings: [{ slot: "inner-gauge", property: "value" }]
+        - name: "min"
+          type: "number"
+          default: 0
+          bindings: [{ slot: "inner-gauge", property: "minValue" }]
+        - name: "max"
+          type: "number"
+          default: 100
+          bindings: [{ slot: "inner-gauge", property: "maxValue" }]
+        - name: "unit"
+          type: "string"
+          default: "%"
+          bindings: [{ slot: "inner-gauge", property: "unit" }]
+        - name: "ringColor"
+          type: "color"
+          default: "#38bdf8"
+          bindings:
+            - { slot: "outer-body", property: "stroke" }
+            - { slot: "outer-tracer", property: "color" }
+            - { slot: "inner-gauge", property: "color" }
+            - { slot: "glow-effect", property: "color" }
+        - name: "fillColor"
+          type: "color"
+          default: "#0f172a"
+          bindings: [{ slot: "outer-body", property: "fill" }]
+        - name: "statusState"
+          type: "enum"
+          default: "nominal"
+          options: ["nominal", "warning", "critical", "offline"]
+        - name: "pulseEnabled"
+          type: "boolean"
+          default: true
+          bindings:
+            - { slot: "outer-tracer", property: "play" }
+            - { slot: "glow-effect", property: "play" }
+        - name: "size"
+          type: "number"
+          default: 184
+          min: 64
+          max: 512
+          bindings:
+            - { slot: "outer-body", property: "width" }
+            - { slot: "outer-body", property: "height" }
