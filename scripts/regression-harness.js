@@ -1431,6 +1431,7 @@ async function runHarness() {
   loadProductionScript('presentation.js');
   loadProductionScript('ai-assistant.js');
   loadProductionScript('workflow-studio.js');
+  loadProductionScript('stage23-authoring.js');
 
   const stillCfg = window.StillExportStudio.buildStillRenderConfig(fullState, {
     width: 1920,
@@ -2245,7 +2246,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 32, 'index.html must contain exactly 32 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 33, 'index.html must contain exactly 33 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2278,7 +2279,8 @@ async function runHarness() {
     'js/export-modal.js',
     'js/presentation.js',
     'js/ai-assistant.js',
-    'js/workflow-studio.js'
+    'js/workflow-studio.js',
+    'js/stage23-authoring.js'
   ];
   assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '32 script tags must be in exact dependency order');
 
@@ -9180,8 +9182,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 32, 'Test 1: index.html must declare exactly 32 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 32, 'Test 1: Harness must load exactly 32 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 33, 'Test 1: index.html must declare exactly 33 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 33, 'Test 1: Harness must load exactly 33 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -14670,6 +14672,163 @@ async function runHarness() {
     window.ProjectManager.resetToNewProject();
   }
   console.log('[HARNESS] Scenario 110 PASS: Stage 22 WorkflowStudio Browser Adapter verified.');
+
+  // ===========================================================================
+  // SCENARIO 111: Stage 23 In-Place Primitive & Editable Bézier Anchor Editing
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 111: Stage 23 In-Place Primitive & Editable Bézier Anchor Editing...');
+  {
+    assert.ok(window.Stage23Authoring && typeof window.Stage23Authoring.init === 'function', 'S23-01a: window.Stage23Authoring loaded');
+    window.Stage23Authoring.init();
+    window.ProjectManager.resetToNewProject();
+
+    const pHex = window.WorkflowStudio.createPrimitive({ kind: 'regular-polygon', sides: 6 }, { name: 'EditHex', width: 160, height: 160 });
+    assert.ok(pHex && pHex.node && pHex.node.id, 'S23-01b: created hex primitive');
+    const pUp = window.Stage23Authoring.updatePrimitive(pHex.node.id, {
+      width: 210, height: 190, stroke: '#f59e0b',
+      primitive: { kind: 'chamfered-panel', chamferTL: 18, chamferBR: 18 }
+    });
+    assert.ok(pUp && pUp.node && pUp.node.id === pHex.node.id && pUp.node.primitive.kind === 'chamfered-panel' && pUp.node.width === 210, 'S23-01c: Primitive.Update edits primitive in place preserving ID');
+
+    const bz = window.WorkflowStudio.createPrimitive({
+      kind: 'bezier',
+      anchors: [
+        { x: -60, y: 0, inX: -60, inY: 0, outX: -20, outY: -25, smooth: true },
+        { x: 60, y: 0, inX: 20, inY: 25, outX: 60, outY: 0, smooth: true }
+      ]
+    }, { name: 'EditableCurve', width: 160, height: 80 });
+    assert.ok(bz && bz.node && bz.node.id, 'S23-01d: created editable Bézier node');
+    const bzAdd = window.Stage23Authoring.editBezier(bz.node.id, 'add', 1, { x: 0, y: -20, outX: 18, outY: -20, smooth: true }, false);
+    assert.ok(bzAdd && bzAdd.node && bzAdd.node.primitive.anchors.length === 3 && Math.abs(bzAdd.node.primitive.anchors[1].inX - (-18)) < 1e-4, 'S23-01e: Bézier add anchor mirrors smooth handles');
+    const bzClosed = window.Stage23Authoring.editBezier(bz.node.id, 'toggle_closed', 0, {}, true);
+    assert.ok(bzClosed && bzClosed.node && bzClosed.node.primitive.closed === true && bzClosed.node.primitive.pathD.endsWith('Z'), 'S23-01f: Bézier toggle_closed emits closed SVG path');
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 111 PASS: Stage 23 In-Place Primitive & Editable Bézier Anchor Editing verified.');
+
+  // ===========================================================================
+  // SCENARIO 112: Stage 23 Non-Destructive Boolean Shape Editing
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 112: Stage 23 Non-Destructive Boolean Shape Editing...');
+  {
+    window.ProjectManager.resetToNewProject();
+    const nA = window.WorkflowStudio.createPrimitive({ kind: 'rect' }, { name: 'BoolRectA', x: 46, y: 50, width: 120, height: 120 });
+    const nB = window.WorkflowStudio.createPrimitive({ kind: 'circle' }, { name: 'BoolCircB', x: 52, y: 50, width: 100, height: 100 });
+    const cUnion = window.WorkflowStudio.composeBoolean('union', nA.node.id, nB.node.id, 'HUDCutout');
+    assert.ok(cUnion && cUnion.node && cUnion.node.primitive.booleanSource && cUnion.node.primitive.booleanSource.op === 'union', 'S23-02a: BooleanSource recorded');
+    const unionPath = cUnion.node.primitive.pathD;
+    const cDiff = window.Stage23Authoring.updateBoolean(cUnion.node.id, 'difference');
+    assert.ok(cDiff && cDiff.node && cDiff.node.id === cUnion.node.id && cDiff.node.primitive.booleanSource.op === 'difference' && cDiff.node.primitive.fillRule === 'evenodd' && cDiff.node.primitive.pathD !== unionPath, 'S23-02b: Primitive.UpdateBoolean switches op non-destructively preserving ID');
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 112 PASS: Stage 23 Non-Destructive Boolean Shape Editing verified.');
+
+  // ===========================================================================
+  // SCENARIO 113: Stage 23 SVG Clip & Mask Pairing + DT-Safe CompileSVG
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 113: Stage 23 SVG Clip & Mask Pairing + DT-Safe CompileSVG...');
+  {
+    window.ProjectManager.resetToNewProject();
+    const subj = window.WorkflowStudio.createPrimitive({ kind: 'chamfered-panel', chamferTL: 14, chamferBR: 14 }, { name: 'MaskSubject', width: 220, height: 140 });
+    const mask = window.WorkflowStudio.createPrimitive({ kind: 'regular-polygon', sides: 6 }, { name: 'MaskShape', width: 120, height: 120 });
+    const paired = window.Stage23Authoring.setClipMask(subj.node.id, '', mask.node.id, 'invert');
+    assert.ok(paired && paired.node && paired.node.maskTargetId === String(mask.node.id) && paired.node.maskMode === 'invert', 'S23-03a: Node.SetClipMask pairs invert mask');
+    const compiled = window.WorkflowStudio.compileDTSafeSVG();
+    assert.ok(compiled && compiled.svg && compiled.svg.includes('<mask id=') && compiled.svg.includes('mask="url(#'), 'S23-03b: Scene.CompileSVG emits DT-safe <mask> def & mask attribute');
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 113 PASS: Stage 23 SVG Clip & Mask Pairing + DT-Safe CompileSVG verified.');
+
+  // ===========================================================================
+  // SCENARIO 114: Stage 23 Nested Components, Layout Constraints & Resize
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 114: Stage 23 Nested Components, Layout Constraints & Resize...');
+  {
+    window.ProjectManager.resetToNewProject();
+    const cBody = window.WorkflowStudio.createPrimitive({ kind: 'regular-polygon', sides: 6 }, { name: 'ChildHex', width: 120, height: 120 });
+    const cAsm = window.EngineBridge.dispatch('Assembly.Create', { name: 'child-asm', slots: { 'hex-body': { type: 'node', id: cBody.node.id } } });
+    const cDef = window.EngineBridge.dispatch('Component.DefineParametric', {
+      groupId: cAsm.group.id,
+      options: {
+        namespace: 'network', name: 'nested-hex', qualifiedName: 'network.nested-hex', version: '1.0.0', baseWidthPx: 120, baseHeightPx: 120,
+        componentParameters: [{ name: 'accent', type: 'color', default: '#22d3ee', bindings: [{ slot: 'hex-body', property: 'stroke' }] }]
+      }
+    });
+    assert.ok(cDef && cDef.component, 'S23-04a: child component defined');
+
+    const pFrame = window.WorkflowStudio.createPrimitive({ kind: 'chamfered-panel', chamferTL: 12, chamferBR: 12 }, { name: 'ParentFrame', width: 320, height: 160 });
+    const pBadge = window.WorkflowStudio.createPrimitive({ kind: 'circle' }, { name: 'PinnedBadge', x: 38, y: 42, width: 20, height: 20 });
+    const pAsm = window.EngineBridge.dispatch('Assembly.Create', {
+      name: 'parent-asm',
+      slots: { frame: { type: 'node', id: pFrame.node.id }, badge: { type: 'node', id: pBadge.node.id } },
+      anchors: {
+        frame: { slot: 'frame', pinLeft: true, pinRight: true, pinTop: true, pinBottom: true, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 },
+        badge: { slot: 'badge', pinLeft: true, pinTop: true, preserveSize: true, marginLeft: 18, marginTop: 18 }
+      }
+    });
+    const pDef = window.EngineBridge.dispatch('Component.DefineParametric', {
+      groupId: pAsm.group.id,
+      options: {
+        namespace: 'network', name: 'nested-rack', qualifiedName: 'network.nested-rack', version: '1.0.0', baseWidthPx: 320, baseHeightPx: 160,
+        componentParameters: [{ name: 'accentColor', type: 'color', default: '#22d3ee', bindings: [{ slot: 'frame', property: 'stroke' }] }]
+      }
+    });
+    const attached = window.Stage23Authoring.attachChildComponent('network.nested-rack', {
+      slot: 'gauge', componentRef: 'network.nested-hex', x: 80, y: 0, width: 100, height: 100,
+      anchor: { slot: 'gauge', pinRight: true, centerY: true, preserveSize: true, marginRight: 16 },
+      paramBindings: { accent: 'accentColor' }
+    });
+    assert.ok(attached && attached.component && attached.component.childComponents.length === 1, 'S23-04b: Component.AttachChild embeds nested child');
+
+    const inst = window.EngineBridge.dispatch('Component.InstantiateParametric', {
+      component: 'network.nested-rack', instanceName: 'rack-01', x: 50, y: 50, overrides: { accentColor: '#f59e0b' }
+    });
+    assert.ok(inst && inst.group && inst.group.childGroupIds && inst.group.childGroupIds.length === 1, 'S23-04c: nested parent instance materializes concrete child group');
+
+    const resized = window.Stage23Authoring.resizeInstance(inst.group.id, 480, 220);
+    assert.ok(resized && resized.group && resized.group.metadata && resized.group.metadata.currentWidthPx === 480, 'S23-04d: Component.ResizeInstance applies active layout constraints');
+
+    // Scenario 115 check inline on same nested component: define & activate component-local animation preset
+    const presetRes = window.Stage23Authoring.defineAnimationPreset('network.nested-rack', {
+      name: 'critical',
+      actions: [
+        { slot: 'frame', color: '#ef4444' },
+        { slot: 'gauge.hex-body', color: '#ef4444' }
+      ]
+    });
+    assert.ok(presetRes && presetRes.component && presetRes.component.animationPresets.length === 1, 'S23-05a: Component.DefineAnimationPreset registers preset');
+    const animRes = window.Stage23Authoring.setAnimationState(inst.group.id, 'critical');
+    assert.ok(animRes && animRes.group && animRes.group.activeAnimationState === 'critical', 'S23-05b: Component.SetAnimationState activates critical preset across parent + nested child');
+
+    const nestedSVG = window.WorkflowStudio.compileDTSafeSVG();
+    assert.ok(nestedSVG && nestedSVG.svg.includes('data-parent-group-id=') && nestedSVG.svg.includes('data-animation-state="critical"'), 'S23-05c: DT-safe SVG emits nested parent-group-id and animation-state');
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 114 & 115 PASS: Stage 23 Nested Components, Layout Constraints & Component-Local Animation States verified.');
+
+  // ===========================================================================
+  // SCENARIO 116: Stage 23 Scene Theme Token Studio & Adapter Tabs
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 116: Stage 23 Scene Theme Token Studio & Adapter Tabs...');
+  {
+    window.ProjectManager.resetToNewProject();
+    window.WorkflowStudio.open('authoring');
+    assert.strictEqual(window.WorkflowStudio._activeTab, 'authoring', 'S23-06a: WorkflowStudio switches to authoring tab');
+    window.WorkflowStudio.switchTab('theme');
+    assert.strictEqual(window.WorkflowStudio._activeTab, 'theme', 'S23-06b: WorkflowStudio switches to theme tab');
+
+    const tNode = window.WorkflowStudio.createPrimitive({ kind: 'chamfered-panel' }, { name: 'ThemedBox', width: 180, height: 100, stroke: '#111111' });
+    const initTheme = window.Stage23Authoring.getTheme();
+    assert.ok(initTheme && initTheme.theme && initTheme.theme.palette && initTheme.theme.palette.accent, 'S23-06c: Theme.Get returns default palette');
+    const bound = window.Stage23Authoring.bindObjectThemeTokens('node', tNode.node.id, { stroke: '${theme.palette.accent}' });
+    assert.ok(bound && !bound.error, 'S23-06d: Theme.BindObject attaches token binding');
+    const updated = window.Stage23Authoring.updateThemeTokens('palette', { accent: '#ec4899' }, true);
+    assert.ok(updated && updated.theme && updated.theme.palette.accent === '#ec4899' && updated.updated >= 1, 'S23-06e: Theme.UpdateTokens refreshes bound objects live');
+
+    window.WorkflowStudio.close();
+    window.ProjectManager.resetToNewProject();
+  }
+  console.log('[HARNESS] Scenario 116 PASS: Stage 23 Scene Theme Token Studio & Adapter Tabs verified.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

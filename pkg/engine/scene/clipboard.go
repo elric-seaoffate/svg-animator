@@ -560,7 +560,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 			}
 		}
 
-		if len(remappedMembers) >= 2 {
+		if len(remappedMembers) >= 2 || ((g.CompositeID != "" || g.ComponentID != "") && len(remappedMembers) >= 1) {
 			groupIDMap[g.ID] = newGID
 			var remappedMappings []GroupPropertyMapping
 			for _, m := range g.Mappings {
