@@ -220,16 +220,20 @@ func (s *SharedLibraryStore) PublishComponent(libName, sourceProject string, def
 		}
 	}
 
-	// Extract child component dependencies
+	// Extract child component dependencies by canonical QualifiedName (DEF-S25-001)
 	depSet := make(map[string]bool)
 	for _, ch := range def.ChildComponents {
 		if cn := strings.TrimSpace(ch.ComponentRef); cn != "" {
 			depSet[cn] = true
 		}
 	}
-	for _, d := range def.Dependencies {
-		if cn := strings.TrimSpace(d.ComponentID); cn != "" {
-			depSet[cn] = true
+	if len(depSet) == 0 {
+		for _, d := range def.Dependencies {
+			if cn := strings.TrimSpace(d.ComponentID); cn != "" {
+				if _, exists := meta.Components[cn]; exists {
+					depSet[cn] = true
+				}
+			}
 		}
 	}
 	deps := make([]string, 0, len(depSet))
