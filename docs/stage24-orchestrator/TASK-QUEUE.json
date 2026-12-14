@@ -1,0 +1,13 @@
+{
+  "stage": "Stage 24 — Resilient AI Project Orchestration, Shared Component Libraries and Automation",
+  "branch": "stage24-resilient-orchestration",
+  "baseMainCommit": "32267a2",
+  "status": "READY_FOR_OWNER_ACCEPTANCE",
+  "tasks": [
+    {"id": "S24-WS1", "title": "Durable mid-run checkpoints, crash reconciliation, resume & dry-run impact", "status": "VERIFIED", "commit": "f4de1b4"},
+    {"id": "S24-WS2", "title": "Shared versioned component & theme libraries, DT telemetry manifest & 5 macro skills", "status": "VERIFIED", "commit": "df38b1b"},
+    {"id": "S24-WS3", "title": "Atomic batch updates, expanded REST API, 19 MCP tools + resources & CLI flags", "status": "VERIFIED", "commit": "68067b5"},
+    {"id": "S24-WS4", "title": "Studio workflow GUI tabs, thin JS adapter, WASM rebuild & 120/120 Node regressions", "status": "VERIFIED", "commit": "6d7c0a5"},
+    {"id": "S24-WS5", "title": "Blind external-AI demo, real SIGKILL recovery, DEF-S24-001/002, DT 0.5.0-rc1, Hazelnut Win11 & Windows CI", "status": "VERIFIED"}
+  ]
+}

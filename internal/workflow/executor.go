@@ -19,14 +19,20 @@ import (
 
 // ExecuteOptions controls deterministic macro execution behavior and approval gates.
 type ExecuteOptions struct {
-	Scope             string            // "full", "subproject:<id>", "stage:<sub/stg>", "task:<sub/stg/tsk>", "component:<qualifiedName>"
-	Approved          bool              // Must be true when master/stage/task declares approvalRequired: true
-	SupersedeApproved bool              // Must be true to replace an already Approved active artifact
-	EngineVersion     string            // Recorded on every TaskExecutionRecord
-	RunID             string            // Optional caller-supplied durable RunID
-	ParamOverrides    map[string]any    // Optional task-level overrides applied to targeted scope
-	Capabilities      map[string]bool   // Optional override map for allowlisted capability.* conditions
-	Controller        *RunController    // Optional pause/resume/cancel controller
+	Scope               string          // "full", "subproject:<id>", "stage:<sub/stg>", "task:<sub/stg/tsk>", "component:<qualifiedName>"
+	Approved            bool            // Must be true when master/stage/task declares approvalRequired: true
+	SupersedeApproved   bool            // Must be true to replace an already Approved active artifact
+	EngineVersion       string          // Recorded on every TaskExecutionRecord
+	RunID               string          // Optional caller-supplied durable RunID
+	ResumeRunID         string          // Stage 24: resume an interrupted/paused/failed run from durable checkpoints
+	MaxRetries          int             // Stage 24: optional retry attempts on transient task failures (0..5)
+	RetryBackoffMs      int             // Stage 24: optional backoff between retries in ms (0..2000)
+	InterruptAfterTasks int             // Stage 24: optional deterministic pause after N executed target tasks (for testing)
+	TaskDelayMs         int             // Stage 24: optional per-task pacing delay in ms (0..2000, for live crash-recovery testing)
+	LibraryRoot         string          // Stage 24: optional shared library root override (defaults to <WorkflowsRoot>/_libraries)
+	ParamOverrides      map[string]any  // Optional task-level overrides applied to targeted scope
+	Capabilities        map[string]bool // Optional override map for allowlisted capability.* conditions
+	Controller          *RunController  // Optional pause/resume/cancel controller
 }
 
 // RunController enables thread-safe Pause, Resume, and Cancel on a running macro job.
@@ -97,11 +103,15 @@ func (rc *RunController) waitOrCancel(ctx context.Context) error {
 
 // ExecuteResult summarizes a completed, paused, cancelled, or failed macro execution run.
 type ExecuteResult struct {
-	Run            enginewf.ExecutionRunRecord    `json:"run"`
-	TaskResults    []enginewf.TaskExecutionRecord `json:"taskResults"`
-	ManifestPath   string                         `json:"manifestPath,omitempty"`
-	StaleMarked    int                            `json:"staleMarked,omitempty"`
-	Logs           []string                       `json:"logs,omitempty"`
+	Run                  enginewf.ExecutionRunRecord    `json:"run"`
+	TaskResults          []enginewf.TaskExecutionRecord `json:"taskResults"`
+	ManifestPath         string                         `json:"manifestPath,omitempty"`
+	StaleMarked          int                            `json:"staleMarked,omitempty"`
+	ResumedFromRunID     string                         `json:"resumedFromRunId,omitempty"`
+	SkippedVerifiedTasks int                            `json:"skippedVerifiedTasks,omitempty"`
+	SkippedTaskKeys      []string                       `json:"skippedTaskKeys,omitempty"`
+	CheckpointsSaved     int                            `json:"checkpointsSaved,omitempty"`
+	Logs                 []string                       `json:"logs,omitempty"`
 }
 
 // stageRuntimeState holds the authoritative Go Scene and named slot bindings for a stage during execution.
@@ -147,6 +157,10 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 		engVer = "1.3.0"
 	}
 	runID := strings.TrimSpace(opts.RunID)
+	isResume := strings.TrimSpace(opts.ResumeRunID) != ""
+	if isResume {
+		runID = strings.TrimSpace(opts.ResumeRunID)
+	}
 	if runID == "" {
 		runID = fmt.Sprintf("run-%d", time.Now().UTC().UnixNano())
 	}
@@ -183,11 +197,73 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 		TotalTasks:         len(targetSet),
 		StartedAt:          time.Now().UTC().Format(time.RFC3339),
 	}
-	if err := ws.Store.CreateRun(runRec); err != nil {
-		return nil, err
+
+	// Stage 24: Load verified checkpoints when resuming an interrupted/paused/failed run.
+	// Only tasks forming a contiguous verified prefix within each stage (where every preceding
+	// task in that stage also has a verified completed checkpoint) are skipped, and the stage's
+	// authoritative Go scene snapshot is restored from the last verified checkpoint in that prefix.
+	verifiedSkipSet := make(map[string]TaskCheckpointRecord)
+	stageStates := make(map[string]*stageRuntimeState)
+	if isResume {
+		if existingRun, gErr := ws.Store.GetRun(runID); gErr == nil && existingRun != nil {
+			runRec = *existingRun
+			runRec.Status = enginewf.StatusRunning
+			runRec.TotalTasks = len(targetSet)
+			runRec.ErrorSummary = ""
+		}
+		if err := ws.Store.UpdateRunStatus(runID, enginewf.StatusRunning, 0, 0, ""); err != nil {
+			return nil, err
+		}
+		cps, cpErr := ws.Store.ListRunCheckpoints(runID)
+		if cpErr != nil {
+			return nil, cpErr
+		}
+		cpByTask := make(map[string]TaskCheckpointRecord, len(cps))
+		for _, cp := range cps {
+			cpByTask[cp.TaskKey] = cp
+		}
+		stagePrefixBroken := make(map[string]bool)
+		stageLastCP := make(map[string]string)
+		for _, taskKey := range loaded.Graph.Order {
+			if !targetSet[taskKey] && !setupOnlySet[taskKey] {
+				continue
+			}
+			gn := loaded.Graph.Nodes[taskKey]
+			stageKey := gn.SubprojectID + "/" + gn.StageID
+			if stagePrefixBroken[stageKey] {
+				continue
+			}
+			if !targetSet[taskKey] {
+				continue
+			}
+			cp, ok := cpByTask[taskKey]
+			if !ok || cp.Status != "completed" {
+				stagePrefixBroken[stageKey] = true
+				continue
+			}
+			verifiedSkipSet[taskKey] = cp
+			if cp.SceneCheckpointPath != "" {
+				stageLastCP[stageKey] = cp.SceneCheckpointPath
+			}
+		}
+		for stageKey, cpPath := range stageLastCP {
+			if restored, rErr := LoadStageCheckpoint(ws, cpPath); rErr == nil && restored != nil {
+				stageStates[stageKey] = restored
+			} else {
+				// Checkpoint scene file could not be loaded: do not skip any task in this stage
+				for tk, cp := range verifiedSkipSet {
+					if cp.StageKey == stageKey {
+						delete(verifiedSkipSet, tk)
+					}
+				}
+			}
+		}
+	} else {
+		if err := ws.Store.CreateRun(runRec); err != nil {
+			return nil, err
+		}
 	}
 
-	stageStates := make(map[string]*stageRuntimeState)
 	getStageState := func(subID, stgID string) *stageRuntimeState {
 		key := subID + "/" + stgID
 		st, ok := stageStates[key]
@@ -198,13 +274,36 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 		return st
 	}
 
+	maxRetries := opts.MaxRetries
+	if maxRetries < 0 {
+		maxRetries = 0
+	} else if maxRetries > 5 {
+		maxRetries = 5
+	}
+	retryBackoffMs := opts.RetryBackoffMs
+	if retryBackoffMs < 0 {
+		retryBackoffMs = 0
+	} else if retryBackoffMs > 2000 {
+		retryBackoffMs = 2000
+	}
+	taskDelayMs := opts.TaskDelayMs
+	if taskDelayMs < 0 {
+		taskDelayMs = 0
+	} else if taskDelayMs > 2000 {
+		taskDelayMs = 2000
+	}
+
 	res := &ExecuteResult{Run: runRec}
+	if isResume {
+		res.ResumedFromRunID = runID
+	}
 	completedCount := 0
 	failedCount := 0
+	executedNow := 0
 	skippedByDep := make(map[string]bool)
 	staleDownstream := make(map[string]bool)
 
-	for _, taskKey := range loaded.Graph.Order {
+	for idx, taskKey := range loaded.Graph.Order {
 		isTarget := targetSet[taskKey]
 		isSetup := setupOnlySet[taskKey]
 		if !isTarget && !isSetup {
@@ -220,8 +319,20 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 		}
 
 		gn := loaded.Graph.Nodes[taskKey]
+		stageKey := gn.SubprojectID + "/" + gn.StageID
 		if skippedByDep[taskKey] {
 			continue
+		}
+
+		// Stage 24: Skip tasks already verified in a durable checkpoint during resume.
+		if isTarget && isResume {
+			if cp, ok := verifiedSkipSet[taskKey]; ok {
+				completedCount++
+				res.SkippedVerifiedTasks++
+				res.SkippedTaskKeys = append(res.SkippedTaskKeys, taskKey)
+				res.Logs = append(res.Logs, fmt.Sprintf("[RESUME-SKIP] %s v%d verified checkpoint (sha256=%s)", taskKey, cp.Version, cp.ArtifactSHA256))
+				continue
+			}
 		}
 
 		// Merge optional single-run ParamOverrides onto target task
@@ -262,7 +373,8 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 		}
 
 		st := getStageState(gn.SubprojectID, gn.StageID)
-		startedAt := time.Now().UTC().Format(time.RFC3339)
+		taskStartTime := time.Now()
+		startedAt := taskStartTime.UTC().Format(time.RFC3339)
 
 		// Determine next version number for artifact path if this is a target task
 		nextVer := 1
@@ -289,8 +401,59 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			}
 		}
 
-		// Execute skill against authoritative Go Scene
-		execOut, execErr := executeSkill(ws, loaded, st, gn, params, nextVer, isTarget)
+		// Stage 24: Execute with optional retry loop and durable pre-execution checkpoint
+		var execOut skillExecOutput
+		var execErr error
+		var valOutcomes []enginewf.TaskValidationOutcome
+		attempts := 1
+		if isTarget {
+			attempts = 1 + maxRetries
+		}
+		lastAttempt := 1
+		for attempt := 1; attempt <= attempts; attempt++ {
+			lastAttempt = attempt
+			if isTarget {
+				_ = ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
+					RunID:     runID,
+					ProjectID: loaded.Master.Project.ID,
+					TaskKey:   gn.Key,
+					StageKey:  stageKey,
+					Status:    "running",
+					Attempt:   attempt,
+					Version:   nextVer,
+				})
+			}
+			if taskDelayMs > 0 && isTarget {
+				select {
+				case <-ctx.Done():
+					execErr = ctx.Err()
+				case <-time.After(time.Duration(taskDelayMs) * time.Millisecond):
+				}
+			}
+			if execErr == nil {
+				execOut, execErr = executeSkill(ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
+			}
+			if !isTarget {
+				break
+			}
+			if execErr == nil {
+				valOutcomes, execErr = runPostTaskValidations(gn.Task.Validations, st.scene, execOut.primaryBytes, execOut.artifacts)
+			}
+			if execErr == nil {
+				break
+			}
+			if attempt < attempts {
+				res.Logs = append(res.Logs, fmt.Sprintf("[RETRY] %s attempt %d/%d failed: %s", gn.Key, attempt, attempts, execErr.Error()))
+				if retryBackoffMs > 0 {
+					select {
+					case <-ctx.Done():
+						break
+					case <-time.After(time.Duration(retryBackoffMs) * time.Millisecond):
+					}
+				}
+				execErr = nil
+			}
+		}
 
 		// If setup-only replay for an upstream task inside the same stage, don't write new DB version records
 		if !isTarget {
@@ -300,10 +463,9 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			continue
 		}
 
-		// Run declared post-task validation checks before marking completed
-		var valOutcomes []enginewf.TaskValidationOutcome
-		if execErr == nil {
-			valOutcomes, execErr = runPostTaskValidations(gn.Task.Validations, st.scene, execOut.primaryBytes, execOut.artifacts)
+		durationMs := time.Since(taskStartTime).Milliseconds()
+		if durationMs <= 0 {
+			durationMs = 1
 		}
 
 		// Record exact asset versions used
@@ -371,9 +533,32 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			return res, recErr
 		}
 		res.TaskResults = append(res.TaskResults, rec)
+		executedNow++
 
 		if status == enginewf.StatusCompleted {
 			completedCount++
+			artPath := ""
+			artSHA := ""
+			if len(execOut.artifacts) > 0 {
+				artPath = execOut.artifacts[0].Path
+				artSHA = execOut.artifacts[0].SHA256
+			}
+			sceneCPPath, _ := SaveStageCheckpoint(ws, runID, stageKey, gn.Key, st)
+			_ = ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
+				RunID:               runID,
+				ProjectID:           loaded.Master.Project.ID,
+				TaskKey:             gn.Key,
+				StageKey:            stageKey,
+				Status:              "completed",
+				Attempt:             lastAttempt,
+				Version:             rec.Version,
+				ArtifactPath:        artPath,
+				ArtifactSHA256:      artSHA,
+				SceneCheckpointPath: sceneCPPath,
+				DurationMs:          durationMs,
+			})
+			res.CheckpointsSaved++
+			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusRunning, completedCount, failedCount, "")
 			res.Logs = append(res.Logs, fmt.Sprintf("[PASS] %s v%d (%s)", gn.Key, rec.Version, gn.Task.Skill))
 			// For selective reruns (scope != "full"), collect downstream dependents outside targetSet to mark stale!
 			if scope != "full" {
@@ -383,8 +568,39 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 					}
 				}
 			}
+
+			// Stage 24: Optional deterministic interruption hook for crash/pause recovery testing
+			if opts.InterruptAfterTasks > 0 && executedNow >= opts.InterruptAfterTasks {
+				hasRemainingTargets := false
+				for _, remKey := range loaded.Graph.Order[idx+1:] {
+					if targetSet[remKey] {
+						hasRemainingTargets = true
+						break
+					}
+				}
+				if hasRemainingTargets {
+					_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusPaused, completedCount, failedCount, fmt.Sprintf("interrupted after %d executed tasks; resumable", executedNow))
+					res.Run.Status = enginewf.StatusPaused
+					res.Run.CompletedTasks = completedCount
+					res.Run.FailedTasks = failedCount
+					res.Run.ErrorSummary = fmt.Sprintf("interrupted after %d executed tasks; resumable", executedNow)
+					res.Logs = append(res.Logs, fmt.Sprintf("[INTERRUPTED] run %s paused cleanly after %d tasks (checkpointsSaved=%d)", runID, executedNow, res.CheckpointsSaved))
+					return res, nil
+				}
+			}
 		} else {
 			failedCount++
+			_ = ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
+				RunID:        runID,
+				ProjectID:    loaded.Master.Project.ID,
+				TaskKey:      gn.Key,
+				StageKey:     stageKey,
+				Status:       "failed",
+				Attempt:      lastAttempt,
+				Version:      nextVer,
+				DurationMs:   durationMs,
+				ErrorDetails: errDetails,
+			})
 			res.Logs = append(res.Logs, fmt.Sprintf("[FAIL] %s: %s", gn.Key, errDetails))
 			switch gn.FailurePolicy {
 			case enginewf.FailurePolicyContinue:
@@ -550,7 +766,7 @@ type skillExecOutput struct {
 	primaryBytes []byte
 }
 
-func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error) {
+func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
 	var out skillExecOutput
 	s := st.scene
 	skill := strings.TrimSpace(gn.Task.Skill)
@@ -1426,6 +1642,145 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 		}
 		if _, _, err := s.UpdateThemeTokens(pStr(p, "category", "palette"), toks, pBool(p, "applyNow", true)); err != nil {
 			return out, err
+		}
+
+	case "library.publish":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		compName := pStr(p, "component", "")
+		def, ok := ws.LoadComponent(compName, "")
+		if !ok {
+			def, ok = s.FindComponentByNameOrID(compName)
+		}
+		if !ok {
+			return out, fmt.Errorf("COMPONENT_NOT_FOUND: component %q not found in workspace or stage scene", compName)
+		}
+		if explicitVer := pStr(p, "version", ""); explicitVer != "" {
+			def.Version = explicitVer
+		}
+		pubRes, err := libStore.PublishComponent(pStr(p, "library", ""), loaded.Master.Project.ID, def, pBool(p, "force", false))
+		if err != nil {
+			return out, err
+		}
+		rawRes, _ := json.MarshalIndent(pubRes, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "library.import":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		libName := pStr(p, "library", "")
+		compName := pStr(p, "component", "")
+		ver := pStr(p, "version", "")
+		includeDeps := pBool(p, "includeDependencies", true)
+		importedList, err := libStore.ImportComponentWithDeps(libName, compName, ver, ws, includeDeps)
+		if err != nil {
+			return out, err
+		}
+		// Load imported component (and dependencies) into current stage scene immediately
+		if def, ok := ws.LoadComponent(compName, ver); ok {
+			_ = importComponentWithDeps(ws, s, def, 0)
+		}
+		rawSummary, _ := json.MarshalIndent(map[string]any{
+			"library":  libName,
+			"imported": importedList,
+		}, "", "  ")
+		out.primaryBytes = rawSummary
+
+	case "library.publish_theme":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		th := gn.ResolvedTheme
+		if nm := pStr(p, "name", ""); nm != "" {
+			th.Name = nm
+		}
+		if ver := pStr(p, "version", ""); ver != "" {
+			th.Version = ver
+		}
+		if th.Name == "" {
+			th.Name = "default-theme"
+		}
+		pubVer, err := libStore.PublishTheme(pStr(p, "library", ""), loaded.Master.Project.ID, th)
+		if err != nil {
+			return out, err
+		}
+		rawRes, _ := json.MarshalIndent(pubVer, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "library.import_theme":
+		libRoot := strings.TrimSpace(libraryRoot)
+		if libRoot == "" {
+			libRoot = DefaultLibraryRootForWorkspace(ws)
+		}
+		libStore, err := NewSharedLibraryStore(libRoot)
+		if err != nil {
+			return out, err
+		}
+		th, metaVer, err := libStore.ImportTheme(pStr(p, "library", ""), pStr(p, "theme", ""), pStr(p, "version", ""))
+		if err != nil {
+			return out, err
+		}
+		applyNow := pBool(p, "applyNow", true)
+		if len(th.Palette) > 0 {
+			_, _, _ = s.UpdateThemeTokens("palette", th.Palette, applyNow)
+		}
+		if len(th.Typography) > 0 {
+			typo := make(map[string]string, len(th.Typography))
+			for k, v := range th.Typography {
+				typo[k] = fmt.Sprintf("%v", v)
+			}
+			_, _, _ = s.UpdateThemeTokens("typography", typo, applyNow)
+		}
+		if len(th.Spacing) > 0 {
+			sp := make(map[string]string, len(th.Spacing))
+			for k, v := range th.Spacing {
+				sp[k] = fmt.Sprintf("%v", v)
+			}
+			_, _, _ = s.UpdateThemeTokens("spacing", sp, applyNow)
+		}
+		rawRes, _ := json.MarshalIndent(map[string]any{
+			"library": pStr(p, "library", ""),
+			"theme":   th.Name,
+			"version": metaVer.Version,
+			"sha256":  metaVer.FileSHA256,
+		}, "", "  ")
+		out.primaryBytes = rawRes
+
+	case "export.dt_telemetry_manifest":
+		sceneKey := pStr(p, "sceneKey", loaded.Master.Project.ID)
+		sceneTitle := pStr(p, "sceneTitle", loaded.Master.Project.Name)
+		_, rawJSON, err := BuildDTTelemetryManifest(s, sceneKey, sceneTitle)
+		if err != nil {
+			return out, err
+		}
+		out.primaryBytes = rawJSON
+		if writeOutputs {
+			outPath := strings.TrimSpace(gn.Task.OutputPath)
+			if outPath == "" {
+				outPath = sceneKey + ".telemetry.json"
+			}
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, outPath, rawJSON, "application/json")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
 		}
 
 	default:

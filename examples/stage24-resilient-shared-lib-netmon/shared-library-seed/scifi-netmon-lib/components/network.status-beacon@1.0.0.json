@@ -1,0 +1,207 @@
+{
+  "id": "comp-1",
+  "componentId": "cmp-status-beacon-591de835",
+  "namespace": "network",
+  "qualifiedName": "network.status-beacon",
+  "version": "1.0.0",
+  "name": "status-beacon",
+  "description": "Animated circular status alert beacon",
+  "category": "components",
+  "contentHash": "500b3e800b99954f984143cdc42178677a0f51f1ecdd76784296a7607a868e3a",
+  "createdAt": "2026-12-14T14:37:42Z",
+  "updatedAt": "2026-12-14T14:37:42Z",
+  "widthPct": 145.45,
+  "heightPct": 109.09,
+  "centerXPct": 50,
+  "centerYPct": 50,
+  "baseWidthPx": 110,
+  "baseHeightPx": 110,
+  "authorCanvasW": 110,
+  "authorCanvasH": 110,
+  "payload": {
+    "format": "svg-animator-clipboard",
+    "version": "1.0.0",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Beacon Ring",
+        "shape": "primitive:ring",
+        "label": "Node 1",
+        "text": "Node 1",
+        "x": 50,
+        "y": 50,
+        "width": 74,
+        "height": 74,
+        "primitive": {
+          "kind": "ring",
+          "sides": 6,
+          "innerRatio": 0.72,
+          "startAngleDeg": -90,
+          "endAngleDeg": 180,
+          "projectionKind": "dodecahedron-2d"
+        },
+        "fill": "#22d3ee",
+        "fillColor": "#22d3ee",
+        "fillOpacity": 0.95,
+        "stroke": "#38bdf8",
+        "strokeColor": "#38bdf8",
+        "strokeWidth": 2,
+        "strokeStyle": "solid",
+        "textColor": "#f8fafc",
+        "fontSize": 15,
+        "opacity": 1,
+        "animation": "none",
+        "anim": "none",
+        "locked": false
+      }
+    ],
+    "liteEffects": [
+      {
+        "id": "1",
+        "name": "Beacon Pulse",
+        "kind": "radar-lite",
+        "variant": "multi",
+        "x": 55,
+        "y": 55,
+        "width": 84,
+        "height": 84,
+        "radius": 28,
+        "color": "#22d3ee",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "rings": 3,
+        "speed": 1.8,
+        "period": 1.8,
+        "originMode": "center",
+        "maintainAspectRatio": true,
+        "minScale": 0.15,
+        "maxScale": 1,
+        "showGuide": true,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "fontSize": 15,
+        "play": true,
+        "visible": true,
+        "locked": false
+      },
+      {
+        "id": "2",
+        "name": "Beacon Text",
+        "kind": "text-lite",
+        "variant": "rounded",
+        "x": 55,
+        "y": 55,
+        "width": 160,
+        "height": 120,
+        "radius": 28,
+        "cornerRadius": 8,
+        "color": "#f8fafc",
+        "opacity": 1,
+        "strokeWidth": 3,
+        "direction": "forward",
+        "playbackMode": "loop",
+        "speed": 2,
+        "period": 2,
+        "originMode": "center",
+        "maintainAspectRatio": false,
+        "showGuide": false,
+        "value": 65,
+        "minValue": 0,
+        "maxValue": 100,
+        "bgColor": "#0f172a",
+        "bgOpacity": 0,
+        "borderColor": "#38bdf8",
+        "labelText": "OK",
+        "fontFamily": "modern-sans",
+        "fontSize": 13,
+        "fontWeight": "600",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textAnim": "none",
+        "scrollSpeed": 90,
+        "linesPerSec": 1.2,
+        "lineSpacing": 1.25,
+        "wordWrap": true,
+        "typeSpeed": 14,
+        "lockOnOff": false,
+        "typeMode": "hold",
+        "typeRepeat": false,
+        "play": true,
+        "visible": true,
+        "locked": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "group-1",
+        "name": "status-beacon",
+        "compositeId": "comp-1",
+        "componentId": "cmp-status-beacon-591de835",
+        "componentVersion": "1.0.0",
+        "members": [
+          {
+            "type": "lite",
+            "id": "1"
+          },
+          {
+            "type": "node",
+            "id": "1"
+          },
+          {
+            "type": "lite",
+            "id": "2"
+          }
+        ],
+        "slots": {
+          "beacon-pulse": {
+            "type": "lite",
+            "id": "1"
+          },
+          "beacon-ring": {
+            "type": "node",
+            "id": "1"
+          },
+          "beacon-text": {
+            "type": "lite",
+            "id": "2"
+          }
+        },
+        "versionPolicy": "follow_compatible"
+      }
+    ]
+  },
+  "componentParameters": [
+    {
+      "name": "beaconColor",
+      "type": "color",
+      "default": "#22d3ee",
+      "bindings": [
+        {
+          "slot": "beacon-ring",
+          "property": "fill"
+        },
+        {
+          "slot": "beacon-pulse",
+          "property": "color"
+        }
+      ]
+    },
+    {
+      "name": "statusText",
+      "type": "string",
+      "default": "OK",
+      "bindings": [
+        {
+          "slot": "beacon-text",
+          "property": "text"
+        }
+      ]
+    }
+  ],
+  "slotOrder": [
+    "beacon-pulse",
+    "beacon-ring",
+    "beacon-text"
+  ]
+}

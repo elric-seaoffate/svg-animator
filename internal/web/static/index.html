@@ -6220,11 +6220,13 @@
   <div id="workflowStudioModal" class="modal-overlay" style="display: none; z-index: 2180;" role="dialog" aria-label="Stage 22 Workflow and Component Studio">
     <div class="wf-studio-modal">
       <div class="wf-studio-header">
-        <h2>⚙️ Workflows, Visual Authoring &amp; Nested Components (Stage 22–23)</h2>
+        <h2>⚙️ Workflows, Resilient Orchestration &amp; Shared Libraries (Stage 22–24)</h2>
         <button type="button" class="history-btn" id="btnCloseWorkflowStudio">✕ Close</button>
       </div>
       <div class="wf-tab-bar">
         <button type="button" class="wf-tab-btn active" data-wf-tab="workflows">Projects &amp; Reruns</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="orchestration">Recovery, Checkpoints &amp; Impact</button>
+        <button type="button" class="wf-tab-btn" data-wf-tab="libraries">Shared Libraries</button>
         <button type="button" class="wf-tab-btn" data-wf-tab="primitives">Primitives, Bézier, Booleans &amp; Masks</button>
         <button type="button" class="wf-tab-btn" data-wf-tab="authoring">Nested Components, Layout &amp; Anim States</button>
         <button type="button" class="wf-tab-btn" data-wf-tab="theme">Theme Token Studio</button>
@@ -6244,6 +6246,35 @@
           <button type="button" class="history-btn" id="wfBtnCancelRun">■</button>
         </div>
         <div id="wfTaskTree" class="wf-tree-box">No workspace selected.</div>
+      </div>
+      <div id="wfTabPane-orchestration" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <button type="button" class="history-btn" id="s24BtnPlanImpact">📊 Plan Dry-Run Impact</button>
+          <button type="button" class="history-btn" id="s24BtnRefreshCheckpoints">↻ Refresh Checkpoints</button>
+          <button type="button" class="history-btn" id="s24BtnRecoverRuns">🩺 Recover Interrupted Runs</button>
+        </div>
+        <div class="wf-row">
+          <input type="text" id="s24ResumeRunId" placeholder="Interrupted Run ID (e.g. run-...)">
+          <input type="number" id="s24MaxRetries" min="0" max="5" value="2" title="Max Task Retries">
+          <button type="button" class="history-btn" id="s24BtnResumeRun">▶ Resume From Checkpoints</button>
+        </div>
+        <pre id="s24ImpactOutput" class="wf-tree-box" style="white-space:pre-wrap;">Click "Plan Dry-Run Impact" to preview created/updated/rerun/unchanged tasks and superseded approvals.</pre>
+        <pre id="s24CheckpointsList" class="wf-tree-box" style="white-space:pre-wrap;margin-top:8px;">No checkpoints loaded.</pre>
+      </div>
+      <div id="wfTabPane-libraries" class="wf-tab-pane" style="display:none;">
+        <div class="wf-row">
+          <button type="button" class="history-btn" id="s24BtnRefreshLibraries">↻ Refresh Shared Libraries</button>
+          <input type="text" id="s24LibName" placeholder="Library ID (e.g. scifi-netmon-lib)" value="scifi-netmon-lib">
+          <input type="text" id="s24LibProjectId" placeholder="Source Project ID (blank = active)">
+          <input type="text" id="s24LibCompName" placeholder="Component (e.g. network.hex-gauge)">
+          <input type="text" id="s24LibVersion" placeholder="Version (e.g. 1.0.0)">
+          <button type="button" class="history-btn" id="s24BtnPublishComp">⬆ Publish Component</button>
+        </div>
+        <div class="wf-row">
+          <input type="text" id="s24LibRestoreVer" placeholder="Restore Version (e.g. 1.0.0)">
+          <button type="button" class="history-btn" id="s24BtnRestoreLibComp">↺ Restore Previous Library Version</button>
+        </div>
+        <pre id="s24LibraryList" class="wf-tree-box" style="white-space:pre-wrap;">Click "Refresh Shared Libraries" to browse cross-project versioned components and themes.</pre>
       </div>
       <div id="wfTabPane-primitives" class="wf-tab-pane" style="display:none;">
         <div class="wf-row">
@@ -6390,5 +6421,6 @@
   <script src="js/ai-assistant.js?v=6.0"></script>
   <script src="js/workflow-studio.js?v=6.0"></script>
   <script src="js/stage23-authoring.js?v=6.0"></script>
+  <script src="js/stage24-orchestration.js?v=6.0"></script>
 </body>
 </html>

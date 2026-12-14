@@ -1,0 +1,42 @@
+schemaVersion: "1.0.0"
+id: edge-node-script
+name: Edge Node Telemetry Card Instance
+version: "1.0.0"
+tasks:
+  - id: edge-canvas
+    name: Configure Edge Node Canvas
+    skill: canvas.configure
+    params:
+      width: 460
+      height: 210
+      bgColor: "#070b14"
+      duration: 6
+  - id: instantiate-edge-node
+    name: Instantiate rack-edge-02 Card
+    skill: component.instantiate
+    dependsOn: [edge-canvas]
+    params:
+      component: network.rack-telemetry-card
+      version: "1.0.0"
+      instanceName: rack-edge-02
+      x: 50
+      y: 50
+      width: 460
+      height: 210
+      animationState: critical
+      standalone: false
+      overrides:
+        title: "RACK-EDGE-02"
+        cpuLoad: 92
+        accentColor: "#ef4444"
+  - id: export-edge-svg
+    name: Export rack-edge-02 SVG
+    skill: export.svg
+    dependsOn: [instantiate-edge-node]
+    outputPath: outputs/rack-edge-02.svg
+    params:
+      widgetIsolated: true
+    validations:
+      - type: valid_svg
+      - type: dt_safe_svg
+      - type: sha256_recorded

@@ -111,6 +111,24 @@ func OpenStore(dbPath string) (*Store, error) {
 
 	CREATE INDEX IF NOT EXISTS idx_wf_task_key ON workflow_task_executions(project_id, task_key, version DESC);
 	CREATE INDEX IF NOT EXISTS idx_wf_task_active ON workflow_task_executions(project_id, task_key, active);
+
+	CREATE TABLE IF NOT EXISTS workflow_checkpoints (
+		run_id TEXT NOT NULL,
+		project_id TEXT NOT NULL,
+		task_key TEXT NOT NULL,
+		stage_key TEXT NOT NULL,
+		status TEXT NOT NULL,
+		attempt INTEGER NOT NULL DEFAULT 1,
+		version INTEGER NOT NULL DEFAULT 0,
+		artifact_path TEXT NOT NULL DEFAULT '',
+		artifact_sha256 TEXT NOT NULL DEFAULT '',
+		scene_checkpoint_path TEXT NOT NULL DEFAULT '',
+		duration_ms INTEGER NOT NULL DEFAULT 0,
+		error_details TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL,
+		PRIMARY KEY (run_id, task_key)
+	);
+	CREATE INDEX IF NOT EXISTS idx_wf_cp_run ON workflow_checkpoints(run_id, status);
 	`
 	if _, err := conn.Exec(schemaSQL); err != nil {
 		_ = conn.Close()
@@ -472,6 +490,137 @@ func (s *Store) RecoverInterruptedRuns() (int, error) {
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// TaskCheckpointRecord captures durable mid-run task execution state for crash/restart recovery (Stage 24).
+type TaskCheckpointRecord struct {
+	RunID               string `json:"runId"`
+	ProjectID           string `json:"projectId"`
+	TaskKey             string `json:"taskKey"`
+	StageKey            string `json:"stageKey"`
+	Status              string `json:"status"` // "running", "completed", "failed", "needs_retry"
+	Attempt             int    `json:"attempt"`
+	Version             int    `json:"version"`
+	ArtifactPath        string `json:"artifactPath,omitempty"`
+	ArtifactSHA256      string `json:"artifactSha256,omitempty"`
+	SceneCheckpointPath string `json:"sceneCheckpointPath,omitempty"`
+	DurationMs          int64  `json:"durationMs"`
+	ErrorDetails        string `json:"errorDetails,omitempty"`
+	UpdatedAt           string `json:"updatedAt"`
+}
+
+// RecoveryReport summarizes interrupted runs and reconciled task checkpoints after a restart (Stage 24).
+type RecoveryReport struct {
+	RecoveredRuns       int      `json:"recoveredRuns"`
+	ResumableRunIDs     []string `json:"resumableRunIds"`
+	VerifiedCheckpoints int      `json:"verifiedCheckpoints"`
+	ReconciledForRetry  int      `json:"reconciledForRetry"`
+	Details             []string `json:"details,omitempty"`
+}
+
+// UpsertCheckpoint durably records or updates a task checkpoint in SQLite.
+func (s *Store) UpsertCheckpoint(cp TaskCheckpointRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cp.UpdatedAt == "" {
+		cp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if cp.Attempt <= 0 {
+		cp.Attempt = 1
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO workflow_checkpoints (run_id, project_id, task_key, stage_key, status, attempt, version, artifact_path, artifact_sha256, scene_checkpoint_path, duration_ms, error_details, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(run_id, task_key) DO UPDATE SET
+			status = excluded.status,
+			attempt = excluded.attempt,
+			version = excluded.version,
+			artifact_path = excluded.artifact_path,
+			artifact_sha256 = excluded.artifact_sha256,
+			scene_checkpoint_path = excluded.scene_checkpoint_path,
+			duration_ms = excluded.duration_ms,
+			error_details = excluded.error_details,
+			updated_at = excluded.updated_at`,
+		cp.RunID, cp.ProjectID, cp.TaskKey, cp.StageKey, cp.Status, cp.Attempt, cp.Version,
+		cp.ArtifactPath, cp.ArtifactSHA256, cp.SceneCheckpointPath, cp.DurationMs, cp.ErrorDetails, cp.UpdatedAt,
+	)
+	return err
+}
+
+// ListRunCheckpoints returns all durable task checkpoints for runID ordered deterministically.
+func (s *Store) ListRunCheckpoints(runID string) ([]TaskCheckpointRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`
+		SELECT run_id, project_id, task_key, stage_key, status, attempt, version,
+		       artifact_path, artifact_sha256, scene_checkpoint_path, duration_ms, error_details, updated_at
+		FROM workflow_checkpoints
+		WHERE run_id = ?
+		ORDER BY updated_at ASC, task_key ASC
+	`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TaskCheckpointRecord
+	for rows.Next() {
+		var cp TaskCheckpointRecord
+		if err := rows.Scan(
+			&cp.RunID, &cp.ProjectID, &cp.TaskKey, &cp.StageKey, &cp.Status, &cp.Attempt, &cp.Version,
+			&cp.ArtifactPath, &cp.ArtifactSHA256, &cp.SceneCheckpointPath, &cp.DurationMs, &cp.ErrorDetails, &cp.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, cp)
+	}
+	return out, rows.Err()
+}
+
+// ListLatestRuns returns recent execution runs for projectID (most recent first).
+func (s *Store) ListLatestRuns(projectID string, limit int) ([]enginewf.ExecutionRunRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.db.Query(`
+		SELECT run_id, project_id, macro_schema_version, master_sha256, engine_version, scope, status,
+		       total_tasks, completed_tasks, failed_tasks, started_at, completed_at, error_summary
+		FROM workflow_runs
+		WHERE project_id = ?
+		ORDER BY started_at DESC, run_id DESC
+		LIMIT ?
+	`, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []enginewf.ExecutionRunRecord
+	for rows.Next() {
+		var r enginewf.ExecutionRunRecord
+		var status string
+		if err := rows.Scan(
+			&r.RunID, &r.ProjectID, &r.MacroSchemaVersion, &r.MasterSHA256, &r.EngineVersion, &r.Scope, &status,
+			&r.TotalTasks, &r.CompletedTasks, &r.FailedTasks, &r.StartedAt, &r.CompletedAt, &r.ErrorSummary,
+		); err != nil {
+			return nil, err
+		}
+		r.Status = enginewf.TaskStatus(status)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// AverageSkillDurationMs returns historical mean duration in milliseconds for a task_key (or skill fallback) if evidence exists.
+func (s *Store) AverageTaskDurationMs(projectID, taskKey string) (int64, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var avg sql.NullFloat64
+	err := s.db.QueryRow(`SELECT AVG(duration_ms) FROM workflow_checkpoints WHERE project_id = ? AND task_key = ? AND status = 'completed' AND duration_ms > 0`, projectID, taskKey).Scan(&avg)
+	if err == nil && avg.Valid && avg.Float64 > 0 {
+		return int64(avg.Float64), true
+	}
+	return 0, false
 }
 
 // ListAllActiveExecutions returns all currently active task executions for projectID ordered by task_key.

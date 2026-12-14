@@ -1,0 +1,73 @@
+schemaVersion: "1.0.0"
+id: standalone-ops-script
+name: Standalone Ops Banner Script
+version: "1.0.0"
+tasks:
+  - id: ops-canvas
+    name: Configure Ops Banner Canvas
+    skill: canvas.configure
+    params:
+      width: 360
+      height: 110
+      bgColor: "#070b14"
+      duration: 6
+  - id: ops-frame
+    name: Create Chamfered Ops Banner Frame
+    skill: primitive.create
+    dependsOn: [ops-canvas]
+    params:
+      kind: chamfered-panel
+      name: ops-banner-frame
+      slot: ops-frame
+      x: 50
+      y: 50
+      width: 340
+      height: 92
+      chamferTL: 16
+      chamferTR: 6
+      chamferBR: 16
+      chamferBL: 6
+      fill: "#0b132b"
+      stroke: "#22d3ee"
+      strokeWidth: 2
+  - id: ops-title
+    name: Create Ops Banner Title Text
+    skill: lite.create
+    dependsOn: [ops-frame]
+    params:
+      kind: text-lite
+      name: ops-banner-title
+      slot: ops-title
+      x: 40
+      y: 50
+      width: 210
+      height: 44
+      text: "NETOPS WATCH"
+      color: "#f8fafc"
+      fontSize: 18
+  - id: ops-radar
+    name: Create Ops Radar Ping
+    skill: lite.create
+    dependsOn: [ops-title]
+    params:
+      kind: radar-lite
+      name: ops-banner-radar
+      slot: ops-radar
+      x: 84
+      y: 50
+      width: 56
+      height: 56
+      radius: 22
+      color: "#22d3ee"
+      speed: 2.0
+      play: true
+  - id: export-ops-badge
+    name: Export Standalone Ops Badge SVG
+    skill: export.svg
+    dependsOn: [ops-radar]
+    outputPath: outputs/standalone-ops-badge.svg
+    params:
+      widgetIsolated: true
+    validations:
+      - type: valid_svg
+      - type: sha256_recorded

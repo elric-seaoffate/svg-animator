@@ -725,6 +725,46 @@ func CheckComponentUpgradeCompatibility(oldDef, newDef CompositeDef) ComponentUp
 		}
 	}
 
+	// Also check Stage 22/23 typed ComponentParameters for breaking removals, type changes, or removed enum options
+	oldCompMap := make(map[string]ComponentParamDef, len(oldDef.ComponentParameters))
+	for _, p := range oldDef.ComponentParameters {
+		oldCompMap[p.Name] = p
+	}
+	newCompMap := make(map[string]ComponentParamDef, len(newDef.ComponentParameters))
+	for _, p := range newDef.ComponentParameters {
+		newCompMap[p.Name] = p
+	}
+	for name, oldP := range oldCompMap {
+		newP, exists := newCompMap[name]
+		if !exists {
+			rep.Compatible = false
+			rep.BreakingChanges = append(rep.BreakingChanges, fmt.Sprintf("component parameter %q was removed", name))
+			continue
+		}
+		if oldP.Type != newP.Type {
+			rep.Compatible = false
+			rep.BreakingChanges = append(rep.BreakingChanges, fmt.Sprintf("component parameter %q changed type from %q to %q", name, oldP.Type, newP.Type))
+			continue
+		}
+		if len(oldP.Options) > 0 {
+			newOpts := make(map[string]bool, len(newP.Options))
+			for _, o := range newP.Options {
+				newOpts[o] = true
+			}
+			for _, o := range oldP.Options {
+				if !newOpts[o] {
+					rep.Compatible = false
+					rep.BreakingChanges = append(rep.BreakingChanges, fmt.Sprintf("component parameter %q removed option %q", name, o))
+				}
+			}
+		}
+	}
+	for name := range newCompMap {
+		if _, existed := oldCompMap[name]; !existed {
+			rep.AddedParams = append(rep.AddedParams, name)
+		}
+	}
+
 	sort.Strings(rep.BreakingChanges)
 	sort.Strings(rep.AddedParams)
 

@@ -229,8 +229,14 @@ func main() {
 	workflowDTOutFlag := flag.String("workflow-dt-out", "", "Output path for -workflow-dt-export (.dtpack)")
 	workflowTokenCreateFlag := flag.String("workflow-token-create", "", "Create a scoped Bearer token for external AI workflow API access (label)")
 	workflowScopesFlag := flag.String("workflow-scopes", "", "Comma-separated permission scopes for -workflow-token-create")
-	workflowMCPFlag := flag.Bool("workflow-mcp", false, "Run the Stage 22 JSON-RPC 2.0 MCP stdio server")
-	workflowRootFlag := flag.String("workflow-root", "", "Workspace directory or sandbox root for Stage 22 CLI / MCP operations")
+	workflowMCPFlag := flag.Bool("workflow-mcp", false, "Run the Stage 22/24 JSON-RPC 2.0 MCP stdio server")
+	workflowRootFlag := flag.String("workflow-root", "", "Workspace directory or sandbox root for Stage 22/24 CLI / MCP operations")
+	workflowImpactFlag := flag.String("workflow-impact", "", "Stage 24 dry-run impact analysis for a workflow workspace directory")
+	workflowRecoverFlag := flag.String("workflow-recover", "", "Stage 24 crash-recovery checkpoint reconciliation for a workflow workspace directory")
+	workflowResumeFlag := flag.String("workflow-resume", "", "Stage 24 resume an interrupted run by runId (requires -workflow-root)")
+	workflowInterruptAfterFlag := flag.Int("workflow-interrupt-after", 0, "Stage 24 optional deterministic pause after N executed tasks (for testing recovery)")
+	workflowMaxRetriesFlag := flag.Int("workflow-max-retries", 0, "Stage 24 optional per-task retry count on transient failure (0..5)")
+	workflowLibListFlag := flag.Bool("workflow-lib-list", false, "Stage 24 list shared versioned component and theme libraries")
 
 	flag.Parse()
 
@@ -251,10 +257,22 @@ func main() {
 		os.Exit(runWorkflowInitCLI(*workflowInitFlag))
 	}
 	if strings.TrimSpace(*workflowRunFlag) != "" {
-		os.Exit(runWorkflowExecuteCLI(*workflowRunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag))
+		os.Exit(runWorkflowExecuteCLI(*workflowRunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag, *workflowInterruptAfterFlag, *workflowMaxRetriesFlag))
 	}
 	if strings.TrimSpace(*workflowRerunFlag) != "" {
-		os.Exit(runWorkflowExecuteCLI(*workflowRerunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag))
+		os.Exit(runWorkflowExecuteCLI(*workflowRerunFlag, *workflowTargetFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowOverridesFlag, *workflowInterruptAfterFlag, *workflowMaxRetriesFlag))
+	}
+	if strings.TrimSpace(*workflowImpactFlag) != "" {
+		os.Exit(runWorkflowImpactCLI(*workflowImpactFlag, *workflowTargetFlag, *workflowOverridesFlag))
+	}
+	if strings.TrimSpace(*workflowRecoverFlag) != "" {
+		os.Exit(runWorkflowRecoverCLI(*workflowRecoverFlag))
+	}
+	if strings.TrimSpace(*workflowResumeFlag) != "" {
+		os.Exit(runWorkflowResumeCLI(*workflowRootFlag, *workflowResumeFlag, *workflowApproveFlag, *workflowSupersedeFlag, *workflowMaxRetriesFlag))
+	}
+	if *workflowLibListFlag {
+		os.Exit(runWorkflowLibListCLI(*workflowRootFlag))
 	}
 	if strings.TrimSpace(*workflowHistoryFlag) != "" {
 		tk := ""

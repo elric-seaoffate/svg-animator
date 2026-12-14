@@ -1,0 +1,65 @@
+schemaVersion: "1.0.0"
+id: core-node-script
+name: Core Node Telemetry Card Instance
+version: "1.0.0"
+tasks:
+  - id: core-canvas
+    name: Configure Core Node Canvas
+    skill: canvas.configure
+    params:
+      width: 460
+      height: 210
+      bgColor: "#070b14"
+      duration: 6
+  - id: instantiate-core-node
+    name: Instantiate rack-core-01 Card
+    skill: component.instantiate
+    dependsOn: [core-canvas]
+    params:
+      component: network.rack-telemetry-card
+      version: "1.0.0"
+      instanceName: rack-core-01
+      x: 50
+      y: 50
+      width: 460
+      height: 210
+      animationState: nominal
+      standalone: false
+      overrides:
+        title: "RACK-CORE-01"
+        cpuLoad: 84
+        accentColor: "#22d3ee"
+  - id: export-core-svg
+    name: Export rack-core-01 SVG
+    skill: export.svg
+    dependsOn: [instantiate-core-node]
+    outputPath: outputs/rack-core-01.svg
+    params:
+      widgetIsolated: true
+    validations:
+      - type: valid_svg
+      - type: dt_safe_svg
+      - type: sha256_recorded
+  - id: export-core-dtpack
+    name: Export rack-core-01 DT Pack
+    skill: export.dtpack
+    dependsOn: [export-core-svg]
+    outputPath: outputs/rack-core-01.dtpack
+    params:
+      sceneKey: rack-core-01
+      sceneTitle: "Rack Core 01 Telemetry"
+      svgFilename: rack-core-01.svg
+    validations:
+      - type: file_exists
+      - type: sha256_recorded
+  - id: export-core-telemetry
+    name: Export rack-core-01 Telemetry Manifest
+    skill: export.dt_telemetry_manifest
+    dependsOn: [export-core-dtpack]
+    outputPath: outputs/rack-core-01-telemetry.json
+    params:
+      sceneKey: rack-core-01
+      sceneTitle: "Rack Core 01 Telemetry"
+    validations:
+      - type: non_empty
+      - type: sha256_recorded

@@ -1,0 +1,46 @@
+schemaVersion: "1.0.0"
+approvalRequired: true
+project:
+  id: s24-resilient-netmon
+  name: Stage 24 Resilient Sci-Fi Network Monitor
+  version: "1.0.0"
+  description: Multi-subproject resilient workflow importing shared library theme and components
+theme:
+  name: aether-dark
+  version: "1.0.0"
+  palette:
+    bg: "#070b14"
+    panel: "#0b132b"
+    accent: "#22d3ee"
+    text: "#f8fafc"
+    warning: "#f59e0b"
+    critical: "#ef4444"
+subprojects:
+  - id: standalone-ops
+    name: Standalone Ops Banner
+    description: Independent sci-fi operations badge with zero dependency on rack-assembly
+    stages:
+      - id: ops-banner
+        name: Ops Banner Stage
+        scriptRef: scripts/standalone-ops.yaml
+  - id: rack-assembly
+    name: Rack Telemetry Card Assembly
+    description: Imports shared theme and components and defines reusable network.rack-telemetry-card
+    stages:
+      - id: build-card
+        name: Build Rack Telemetry Card
+        scriptRef: scripts/rack-assembly.yaml
+  - id: rack-instances
+    name: Rack Telemetry Instances
+    description: Instantiates core and edge rack telemetry cards with DT exports
+    dependsOn:
+      - rack-assembly
+    stages:
+      - id: core-node
+        name: Core Node Instance
+        scriptRef: scripts/core-node.yaml
+      - id: edge-node
+        name: Edge Node Instance
+        dependsOn:
+          - rack-instances/core-node
+        scriptRef: scripts/edge-node.yaml
