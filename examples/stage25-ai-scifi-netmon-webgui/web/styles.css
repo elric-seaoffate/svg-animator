@@ -37,6 +37,7 @@ html, body {
   font-family: var(--font-sans);
   line-height: 1.45;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .sr-only {
@@ -226,6 +227,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  min-width: 0;
 }
 
 .section-head {
@@ -267,6 +269,7 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
   gap: 0.85rem;
+  min-width: 0;
 }
 
 .gauge-pair {

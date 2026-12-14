@@ -1,0 +1,16 @@
+{
+  "stage": "Stage 25",
+  "title": "Integrated Reliability, Security Hardening, Windows Acceptance, Release Readiness & AI Website Widget Library",
+  "branch": "stage25-release-readiness",
+  "mainBaseline": "2d90d5b",
+  "status": "READY_FOR_OWNER_APPROVAL",
+  "tasks": [
+    { "id": "S24-MERGE", "title": "Merge Stage 24 into main and verify CI + BookStack", "status": "done", "commit": "2d90d5b" },
+    { "id": "S25-WS1", "title": "Security review, token TTL/rotation/revocation, rate limiting, XSS/symlink defense, 3 Go fuzzers", "status": "done", "commit": "62e47a5" },
+    { "id": "S25-WS2", "title": "Scale & endurance tests (520 objects, 104 nested instances, 5 crash/recover cycles, -race) + DEF-S25-001", "status": "done", "commit": "581a48f" },
+    { "id": "S25-WS3A", "title": "DEF-S25-002 canonical layer stacking fix, direct Bézier handles, WidgetContractMetadata, docs/ai-widget-integration/", "status": "done", "commit": "fa4c3f0" },
+    { "id": "S25-WS3B", "title": "Blind external-AI sci-fi NetMon website, 3 user refinements (A/B/C), DT 0.5.0-rc1 interop, 9 Chrome PNGs, Win RC1 CI", "status": "done", "commit": "d1bdfb0" },
+    { "id": "S25-WS4", "title": "Hazelnut Win11 v1.3.0->v1.4.0-rc1 upgrade, fresh install, MP4/WebP/APNG ffprobe, live Chrome Studio GUI + Website DOM E2E", "status": "done" },
+    { "id": "S25-WS5", "title": "Mobile CSS polish, release/v1.4.0-rc1/ RC package (Linux+Win+docs+SHA256SUMS), docs/stage25-orchestrator/, final CI & BookStack", "status": "done" }
+  ]
+}
