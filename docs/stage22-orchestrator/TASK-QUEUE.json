@@ -1,7 +1,7 @@
 {
   "programme": "SVG Animator Studio — Stage 22 Autonomous Engineering Programme",
   "branch": "stage22-scriptable-skills",
-  "updatedAt": "2026-12-09T17:27:00Z",
+  "updatedAt": "2026-12-14T12:35:00Z",
   "tasks": [
     {
       "taskId": "S22-M1",
@@ -157,7 +157,31 @@
       "lastVerifiedCommit": "ffb9c56",
       "testsRequired": ["Git sync verification (origin/gitea/github)", "BookStack Page 551 API verification"],
       "actualTestOutcomes": "PASS: All orchestrator docs finalised, BookStack Page 551 updated, origin/gitea/github synchronised; stopped at owner merge/release acceptance boundary",
-      "nextAction": "Awaiting consolidated owner acceptance"
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-LIVE-AI-ACCEPTANCE",
+      "objective": "Genuine blind external-AI acceptance exercise via isolated Antigrav client over live REST + MCP stdio + real DT 0.5.0-rc1 + DEF-S22-008/009 fixes + Windows CI",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-WS7-REVIEW-DOCS"],
+      "status": "VERIFIED",
+      "relevantFiles": ["examples/stage22-antigrav-live-authored/", "docs/stage22-orchestrator/15-ANTIGRAV-LIVE-AI-ACCEPTANCE.md", "pkg/engine/workflow/catalogue.go", "internal/workflow/executor.go", "internal/web/workflow_handlers.go"],
+      "lastVerifiedCommit": "3ebd324",
+      "testsRequired": ["Blind Antigrav REST+MCP exercise", "Real DT 0.5.0-rc1 verify", "Windows CI build-windows-installer.yml"],
+      "actualTestOutcomes": "PASS: 88/88 blind tasks, 12/12 hex v1->v2 upgrade with 12/12 unrelated byte-identical v1 SHA-256, DT 5/5 PASS, DEF-S22-008/009 fixed, Windows CI Run 48373836988 success",
+      "nextAction": "Complete"
+    },
+    {
+      "taskId": "S22-RECOVERY-MERGE-READY",
+      "objective": "2026-12-14 post-interruption recovery, focused regression re-verification, archived external-AI project live CLI check (DEF-S22-010 fix), DT re-check & merge-readiness package",
+      "assignedAgent": "Carbon",
+      "dependencies": ["S22-LIVE-AI-ACCEPTANCE"],
+      "status": "VERIFIED",
+      "relevantFiles": ["examples/stage22-antigrav-live-authored/scripts/comp-hud-card.yaml", "docs/stage22-orchestrator/STATUS.md", "docs/stage22-orchestrator/RECOVERY.md", "docs/stage22-orchestrator/DEFECTS.md", "docs/stage22-orchestrator/TEST-RESULTS.md", "docs/stage22-orchestrator/TASK-QUEUE.json", "docs/stage22-orchestrator/13-FINAL-ACCEPTANCE.md"],
+      "lastVerifiedCommit": "3ebd324",
+      "testsRequired": ["go test (12 pkgs)", "Linux/Windows go vet & cross-build", "build-wasm.sh & 110/110 Node", "20/20 E2E", "Archived Antigrav public CLI run+rerun+compare", "Live DT 0.5.0-rc1 cross-repo verify"],
+      "actualTestOutcomes": "PASS: All focused regressions, 110/110 Node, 20/20 E2E, DT 0.5.0-rc1, and 89/89 + selective rerun/compare on fixed archived Antigrav project PASS; DEF-S22-010 resolved",
+      "nextAction": "Awaiting explicit owner merge authorisation into main (7784440)"
     }
   ]
 }

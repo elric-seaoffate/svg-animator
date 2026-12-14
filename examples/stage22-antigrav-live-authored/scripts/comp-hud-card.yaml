@@ -84,20 +84,24 @@ tasks:
         - name: label
           type: string
           default: "OVERVIEW"
-          slot: card-label
-          property: text
+          bindings:
+            - slot: card-label
+              property: text
         - name: accentColor
           type: color
           default: "#22d3ee"
-          slot: card-panel
-          property: stroke
+          bindings:
+            - slot: card-panel
+              property: stroke
         - name: fillColor
           type: color
           default: "#0b132b"
-          slot: card-panel
-          property: fill
+          bindings:
+            - slot: card-panel
+              property: fill
         - name: active
           type: boolean
           default: true
-          slot: card-beacon
-          property: play
+          bindings:
+            - slot: card-beacon
+              property: play
