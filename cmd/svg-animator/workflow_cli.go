@@ -172,7 +172,7 @@ func runWorkflowInitCLI(dir string) int {
 	return 0
 }
 
-func runWorkflowExecuteCLI(dir, scope string, approved, supersede bool, overridesJSON string) int {
+func runWorkflowExecuteCLI(dir, scope string, approved, supersede bool, overridesJSON string, interruptAfter, maxRetries int) int {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	ws, err := appwf.InitWorkspace(dir)
@@ -190,11 +190,13 @@ func runWorkflowExecuteCLI(dir, scope string, approved, supersede bool, override
 		}
 	}
 	opts := appwf.ExecuteOptions{
-		Scope:             scope,
-		Approved:          approved,
-		SupersedeApproved: supersede,
-		EngineVersion:     Version,
-		ParamOverrides:    overrides,
+		Scope:               scope,
+		Approved:            approved,
+		SupersedeApproved:   supersede,
+		EngineVersion:       Version,
+		InterruptAfterTasks: interruptAfter,
+		MaxRetries:          maxRetries,
+		ParamOverrides:      overrides,
 	}
 	var res *appwf.ExecuteResult
 	if scope != "" && scope != "full" {
@@ -207,9 +209,110 @@ func runWorkflowExecuteCLI(dir, scope string, approved, supersede bool, override
 		return 1
 	}
 	_ = enc.Encode(res)
+	if res.Run.Status != enginewf.StatusCompleted && res.Run.Status != enginewf.StatusPaused {
+		return 1
+	}
+	return 0
+}
+
+func runWorkflowImpactCLI(dir, scope, overridesJSON string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	var overrides map[string]any
+	if strings.TrimSpace(overridesJSON) != "" {
+		if err := json.Unmarshal([]byte(overridesJSON), &overrides); err != nil {
+			_ = enc.Encode(map[string]any{"ok": false, "error": "invalid overrides JSON: " + err.Error()})
+			return 1
+		}
+	}
+	rep, err := appwf.PlanImpact(ws, appwf.ImpactOptions{Scope: scope, ParamOverrides: overrides})
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(rep)
+	return 0
+}
+
+func runWorkflowRecoverCLI(dir string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	pid := filepath.Base(ws.RootDir)
+	if loaded, lErr := ws.LoadAndValidate(); lErr == nil && loaded != nil && loaded.Master.Project.ID != "" {
+		pid = loaded.Master.Project.ID
+	}
+	rep, err := ws.RecoverAndReconcileRuns(pid)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(rep)
+	return 0
+}
+
+func runWorkflowResumeCLI(dir, runID string, approved, supersede bool, maxRetries int) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	ws, err := appwf.InitWorkspace(dir)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	defer ws.Close()
+	res, err := appwf.ResumeRun(context.Background(), ws, runID, appwf.ExecuteOptions{
+		Approved:          approved,
+		SupersedeApproved: supersede,
+		MaxRetries:        maxRetries,
+		EngineVersion:     Version,
+	})
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error(), "result": res})
+		return 1
+	}
+	_ = enc.Encode(res)
 	if res.Run.Status != enginewf.StatusCompleted {
 		return 1
 	}
+	return 0
+}
+
+func runWorkflowLibListCLI(root string) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	libRoot := strings.TrimSpace(root)
+	if libRoot == "" {
+		paths := appruntime.ResolvePaths("desktop", "", "")
+		if paths.DataDir != "" {
+			libRoot = filepath.Join(paths.DataDir, "workflows", "_libraries")
+		} else {
+			libRoot = filepath.Join(".", "workflows", "_libraries")
+		}
+	} else if filepath.Base(libRoot) != "_libraries" {
+		libRoot = filepath.Join(libRoot, "_libraries")
+	}
+	store, err := appwf.NewSharedLibraryStore(libRoot)
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	libs, err := store.ListLibraries()
+	if err != nil {
+		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+		return 1
+	}
+	_ = enc.Encode(map[string]any{"libraryRoot": store.RootDir, "count": len(libs), "libraries": libs})
 	return 0
 }
 

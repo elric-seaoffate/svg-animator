@@ -78,8 +78,8 @@ subprojects:
 	}
 	resMap := listResp.Result.(map[string]any)
 	tools := resMap["tools"].([]any)
-	if len(tools) != 12 {
-		t.Fatalf("expected 12 MCP tools, got %d", len(tools))
+	if len(tools) != len(MCPToolCatalog()) || len(tools) < 19 {
+		t.Fatalf("expected %d MCP tools (>=19), got %d", len(MCPToolCatalog()), len(tools))
 	}
 
 	// Verify execute succeeded (response index 6, id 7)

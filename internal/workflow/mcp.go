@@ -148,6 +148,70 @@ func MCPToolCatalog() []mcpToolDef {
 				"version":   map[string]any{"type": "integer"},
 			}},
 		},
+		// Stage 24 — Durable Recovery, Impact Planning, Atomic Multi-Script Updates, Shared Libraries & Artifact Inspection
+		{
+			Name:        "workflow_plan_impact",
+			Description: "Compute a deterministic dry-run impact report (tasks to create/update/rerun/unchanged, affected components, downstream dependencies, superseded approved artifacts, and historical duration estimate) without mutating any state.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId":      map[string]any{"type": "string"},
+				"scope":          map[string]any{"type": "string"},
+				"paramOverrides": map[string]any{"type": "object"},
+			}},
+		},
+		{
+			Name:        "workflow_recover_runs",
+			Description: "Reconcile interrupted runs and in-flight task checkpoints against on-disk artifact SHA-256 hashes after a crash or restart.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_resume_run",
+			Description: "Resume an interrupted, paused, or failed workflow run from durable checkpoints without unnecessarily regenerating already-verified tasks.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId", "runId"}, "properties": map[string]any{
+				"projectId":         map[string]any{"type": "string"},
+				"runId":             map[string]any{"type": "string"},
+				"approved":          map[string]any{"type": "boolean"},
+				"supersedeApproved": map[string]any{"type": "boolean"},
+				"maxRetries":        map[string]any{"type": "integer"},
+			}},
+		},
+		{
+			Name:        "workflow_batch_update_scripts",
+			Description: "Atomically validate and apply multi-file updates to master.yaml, child scripts, and/or SVG assets (rolls back completely with zero live mutations if validation fails).",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId"}, "properties": map[string]any{
+				"projectId":    map[string]any{"type": "string"},
+				"masterScript": map[string]any{"type": "string"},
+				"childScripts": map[string]any{"type": "object"},
+				"assets":       map[string]any{"type": "object"},
+			}},
+		},
+		{
+			Name:        "workflow_list_libraries",
+			Description: "List shared versioned component and theme libraries under <WorkflowsRoot>/_libraries with active versions and provenance hashes.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"library": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "workflow_publish_library_component",
+			Description: "Publish a workspace component definition to a cross-project versioned shared library with upgrade compatibility checking.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"library", "projectId", "component"}, "properties": map[string]any{
+				"library":   map[string]any{"type": "string"},
+				"projectId": map[string]any{"type": "string"},
+				"component": map[string]any{"type": "string"},
+				"version":   map[string]any{"type": "string"},
+				"force":     map[string]any{"type": "boolean"},
+			}},
+		},
+		{
+			Name:        "workflow_read_artifact",
+			Description: "Safely read a sandboxed generated SVG, JSON, YAML, or text artifact from a workflow project workspace for closed-loop structural inspection.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"projectId", "path"}, "properties": map[string]any{
+				"projectId": map[string]any{"type": "string"},
+				"path":      map[string]any{"type": "string"},
+			}},
+		},
 	}
 }
 
@@ -192,15 +256,38 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 		resp.Result = map[string]any{
 			"protocolVersion": "2024-11-05",
 			"capabilities": map[string]any{
-				"tools": map[string]any{"listChanged": false},
+				"tools":     map[string]any{"listChanged": false},
+				"resources": map[string]any{"listChanged": false},
 			},
 			"serverInfo": map[string]any{
 				"name":    "svg-animator-studio-workflow",
-				"version": defaultStr(s.EngineVersion, "1.3.0-stage22"),
+				"version": defaultStr(s.EngineVersion, "1.3.0-stage24"),
 			},
 		}
 	case "ping":
 		resp.Result = map[string]any{}
+	case "resources/list":
+		resp.Result = map[string]any{"resources": s.listMCPResources()}
+	case "resources/read":
+		var rReq struct {
+			URI string `json:"uri"`
+		}
+		if err := json.Unmarshal(req.Params, &rReq); err != nil || strings.TrimSpace(rReq.URI) == "" {
+			resp.Error = &jsonRPCError{Code: -32602, Message: "invalid resources/read params: uri required"}
+			return resp
+		}
+		content, mimeType, err := s.readMCPResource(ctx, rReq.URI)
+		if err != nil {
+			resp.Error = &jsonRPCError{Code: -32002, Message: err.Error()}
+			return resp
+		}
+		resp.Result = map[string]any{
+			"contents": []map[string]any{{
+				"uri":      rReq.URI,
+				"mimeType": mimeType,
+				"text":     content,
+			}},
+		}
 	case "tools/list":
 		resp.Result = map[string]any{"tools": MCPToolCatalog()}
 	case "tools/call":
@@ -476,7 +563,263 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		}
 		return map[string]any{"restored": true, "staleMarked": stale}, nil
 
+	case "workflow_plan_impact":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		overrides, _ := args["paramOverrides"].(map[string]any)
+		return PlanImpact(ws, ImpactOptions{
+			Scope:          pStr(args, "scope", "full"),
+			ParamOverrides: overrides,
+		})
+
+	case "workflow_recover_runs":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		pid := projID
+		if loaded, lErr := ws.LoadAndValidate(); lErr == nil && loaded != nil && loaded.Master.Project.ID != "" {
+			pid = loaded.Master.Project.ID
+		}
+		return ws.RecoverAndReconcileRuns(pid)
+
+	case "workflow_resume_run":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		return ResumeRun(ctx, ws, pStr(args, "runId", ""), ExecuteOptions{
+			Approved:          pBool(args, "approved", false),
+			SupersedeApproved: pBool(args, "supersedeApproved", false),
+			MaxRetries:        int(pFloat(args, "maxRetries", 0)),
+			EngineVersion:     defaultStr(s.EngineVersion, "1.3.0-stage24"),
+		})
+
+	case "workflow_batch_update_scripts":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		var req BatchScriptUpdateRequest
+		if rawMaster, ok := args["masterScript"].(string); ok {
+			req.MasterScript = &rawMaster
+		}
+		if rawChildren, ok := args["childScripts"].(map[string]any); ok {
+			req.ChildScripts = make(map[string]string, len(rawChildren))
+			for k, v := range rawChildren {
+				if sv, ok := v.(string); ok {
+					req.ChildScripts[k] = sv
+				}
+			}
+		}
+		if rawAssets, ok := args["assets"].(map[string]any); ok {
+			req.Assets = make(map[string]string, len(rawAssets))
+			for k, v := range rawAssets {
+				if sv, ok := v.(string); ok {
+					req.Assets[k] = sv
+				}
+			}
+		}
+		return ApplyAtomicScriptBatch(ws, req)
+
+	case "workflow_list_libraries":
+		libStore, err := NewSharedLibraryStore(filepath.Join(s.WorkspaceRoot, "_libraries"))
+		if err != nil {
+			return nil, err
+		}
+		if libName := pStr(args, "library", ""); libName != "" {
+			return libStore.GetLibrary(libName)
+		}
+		libs, err := libStore.ListLibraries()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"libraryRoot": libStore.RootDir, "count": len(libs), "libraries": libs}, nil
+
+	case "workflow_publish_library_component":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		ws, err := InitWorkspace(wsDir)
+		if err != nil {
+			return nil, err
+		}
+		defer ws.Close()
+		compName := pStr(args, "component", "")
+		def, ok := ws.LoadComponent(compName, "")
+		if !ok {
+			return nil, fmt.Errorf("COMPONENT_NOT_FOUND: %q not found in project %q", compName, projID)
+		}
+		if ver := pStr(args, "version", ""); ver != "" {
+			def.Version = ver
+		}
+		libStore, err := NewSharedLibraryStore(filepath.Join(s.WorkspaceRoot, "_libraries"))
+		if err != nil {
+			return nil, err
+		}
+		return libStore.PublishComponent(pStr(args, "library", ""), projID, def, pBool(args, "force", false))
+
+	case "workflow_read_artifact":
+		projID := pStr(args, "projectId", "")
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return nil, err
+		}
+		relPath := pStr(args, "path", "")
+		fullPath, err := ResolveSandboxedSubpath(wsDir, relPath)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := ReadRegularFileSafe(wsDir, fullPath)
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) > 2*1024*1024 {
+			return nil, fmt.Errorf("artifact %q exceeds 2 MB inspection limit (%d bytes)", relPath, len(raw))
+		}
+		return map[string]any{
+			"projectId": projID,
+			"path":      relPath,
+			"sizeBytes": len(raw),
+			"sha256":    enginewf.ContentSHA256(raw),
+			"content":   string(raw),
+		}, nil
+
 	default:
 		return nil, fmt.Errorf("unknown MCP tool %q", name)
 	}
+}
+
+func (s *MCPServer) listMCPResources() []map[string]any {
+	resources := []map[string]any{
+		{"uri": "workflow://capabilities", "name": "Studio Workflow Capabilities", "mimeType": "application/json"},
+		{"uri": "workflow://schemas", "name": "Macro Language JSON Schemas", "mimeType": "application/json"},
+		{"uri": "workflow://skills", "name": "Authoritative Skill Catalogue", "mimeType": "application/json"},
+		{"uri": "workflow://libraries", "name": "Shared Component & Theme Libraries", "mimeType": "application/json"},
+	}
+	entries, err := os.ReadDir(s.WorkspaceRoot)
+	if err == nil {
+		for _, e := range entries {
+			if !e.IsDir() || ValidateProjectSlug(e.Name()) != nil {
+				continue
+			}
+			pid := e.Name()
+			wsDir := filepath.Join(s.WorkspaceRoot, pid)
+			if _, statErr := os.Stat(filepath.Join(wsDir, "outputs", "output-manifest.json")); statErr == nil {
+				resources = append(resources, map[string]any{
+					"uri":      fmt.Sprintf("workflow://projects/%s/manifest", pid),
+					"name":     fmt.Sprintf("Project %s Output Manifest", pid),
+					"mimeType": "application/json",
+				})
+			}
+			if len(resources) >= 100 {
+				break
+			}
+		}
+	}
+	return resources
+}
+
+func (s *MCPServer) readMCPResource(ctx context.Context, uri string) (string, string, error) {
+	u := strings.TrimSpace(uri)
+	switch u {
+	case "workflow://capabilities":
+		obj, err := s.dispatchTool(ctx, "workflow_discover_capabilities", nil)
+		if err != nil {
+			return "", "", err
+		}
+		raw, _ := json.MarshalIndent(obj, "", "  ")
+		return string(raw), "application/json", nil
+	case "workflow://schemas":
+		obj, err := s.dispatchTool(ctx, "workflow_get_schemas", map[string]any{"kind": "all"})
+		if err != nil {
+			return "", "", err
+		}
+		raw, _ := json.MarshalIndent(obj, "", "  ")
+		return string(raw), "application/json", nil
+	case "workflow://skills":
+		obj, err := s.dispatchTool(ctx, "workflow_list_skills", nil)
+		if err != nil {
+			return "", "", err
+		}
+		raw, _ := json.MarshalIndent(obj, "", "  ")
+		return string(raw), "application/json", nil
+	case "workflow://libraries":
+		obj, err := s.dispatchTool(ctx, "workflow_list_libraries", nil)
+		if err != nil {
+			return "", "", err
+		}
+		raw, _ := json.MarshalIndent(obj, "", "  ")
+		return string(raw), "application/json", nil
+	}
+	if strings.HasPrefix(u, "workflow://projects/") {
+		rest := strings.TrimPrefix(u, "workflow://projects/")
+		parts := strings.SplitN(rest, "/", 3)
+		if len(parts) < 2 {
+			return "", "", fmt.Errorf("invalid project resource URI %q", uri)
+		}
+		projID := parts[0]
+		wsDir, err := ResolveSandboxedWorkspace(s.WorkspaceRoot, projID)
+		if err != nil {
+			return "", "", err
+		}
+		if parts[1] == "manifest" {
+			full := filepath.Join(wsDir, "outputs", "output-manifest.json")
+			raw, err := ReadRegularFileSafe(wsDir, full)
+			if err != nil {
+				return "", "", err
+			}
+			return string(raw), "application/json", nil
+		}
+		if parts[1] == "artifacts" && len(parts) == 3 {
+			relPath := parts[2]
+			full, err := ResolveSandboxedSubpath(wsDir, relPath)
+			if err != nil {
+				return "", "", err
+			}
+			raw, err := ReadRegularFileSafe(wsDir, full)
+			if err != nil {
+				return "", "", err
+			}
+			mt := "text/plain"
+			switch strings.ToLower(filepath.Ext(full)) {
+			case ".svg":
+				mt = "image/svg+xml"
+			case ".json":
+				mt = "application/json"
+			case ".yaml", ".yml":
+				mt = "application/yaml"
+			}
+			return string(raw), mt, nil
+		}
+	}
+	return "", "", fmt.Errorf("resource not found: %s", uri)
 }
