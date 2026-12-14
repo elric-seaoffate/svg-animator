@@ -1432,6 +1432,7 @@ async function runHarness() {
   loadProductionScript('ai-assistant.js');
   loadProductionScript('workflow-studio.js');
   loadProductionScript('stage23-authoring.js');
+  loadProductionScript('stage24-orchestration.js');
 
   const stillCfg = window.StillExportStudio.buildStillRenderConfig(fullState, {
     width: 1920,
@@ -2246,7 +2247,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 33, 'index.html must contain exactly 33 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 34, 'index.html must contain exactly 34 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2280,9 +2281,10 @@ async function runHarness() {
     'js/presentation.js',
     'js/ai-assistant.js',
     'js/workflow-studio.js',
-    'js/stage23-authoring.js'
+    'js/stage23-authoring.js',
+    'js/stage24-orchestration.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '32 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '34 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9182,8 +9184,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 33, 'Test 1: index.html must declare exactly 33 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 33, 'Test 1: Harness must load exactly 33 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 34, 'Test 1: index.html must declare exactly 34 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 34, 'Test 1: Harness must load exactly 34 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -14829,6 +14831,101 @@ async function runHarness() {
     window.ProjectManager.resetToNewProject();
   }
   console.log('[HARNESS] Scenario 116 PASS: Stage 23 Scene Theme Token Studio & Adapter Tabs verified.');
+
+  // ===========================================================================
+  // SCENARIO 117: Stage 24 Orchestration & Shared Library Studio Tabs & Adapter Init
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 117: Stage 24 Orchestration & Shared Library Studio Tabs...');
+  {
+    assert.ok(window.Stage24Orchestration, 'S24-01a: window.Stage24Orchestration thin adapter must be defined');
+    window.Stage24Orchestration.init();
+    assert.strictEqual(window.Stage24Orchestration._initialized, true, 'S24-01b: Stage24Orchestration initializes idempotently');
+    window.WorkflowStudio.open('orchestration');
+    assert.strictEqual(window.WorkflowStudio._activeTab, 'orchestration', 'S24-01c: WorkflowStudio switches to orchestration tab');
+    window.WorkflowStudio.switchTab('libraries');
+    assert.strictEqual(window.WorkflowStudio._activeTab, 'libraries', 'S24-01d: WorkflowStudio switches to libraries tab');
+    window.WorkflowStudio.close();
+  }
+  console.log('[HARNESS] Scenario 117 PASS: Stage 24 Orchestration & Shared Library Studio Tabs verified.');
+
+  // ===========================================================================
+  // SCENARIO 118: Stage 24 Dry-Run Impact Report Formatter
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 118: Stage 24 Dry-Run Impact Report Formatter...');
+  {
+    const sampleImpact = {
+      projectId: 's24-netmon',
+      scope: 'component:network.hex-gauge',
+      totalPlannedTasks: 4,
+      tasksToCreate: [],
+      tasksToUpdate: [{ taskKey: 'racks/build/export' }],
+      tasksToRerun: [{ taskKey: 'racks/build/place' }],
+      tasksUnchanged: [{ taskKey: 'standalone/build/export' }],
+      componentsAffected: ['network.hex-gauge', 'network.rack-card'],
+      downstreamDependencies: ['topology/final/export'],
+      outputsToRegenerate: ['racks/build/export -> outputs/rack.svg (v1 -> v2)'],
+      approvedArtifactsSuperseded: ['racks/build/export (v1)'],
+      approvalRequired: true,
+      supersedeApprovalRequired: true,
+      estimatedDurationMs: 420,
+      estimationBasis: 'historical SQLite checkpoint timings (4 measured tasks)',
+    };
+    const formatted = window.Stage24Orchestration.formatImpactReport(sampleImpact);
+    assert.ok(formatted.includes('Create: 0 | Update: 1 | Rerun: 1 | Unchanged: 1'), 'S24-02a: Impact summary counts rendered');
+    assert.ok(formatted.includes('Supersede Approved: YES'), 'S24-02b: Supersede approval warning rendered');
+    assert.ok(formatted.includes('network.hex-gauge'), 'S24-02c: Affected components rendered');
+    assert.ok(formatted.includes('420 ms'), 'S24-02d: Historical workload estimate rendered');
+  }
+  console.log('[HARNESS] Scenario 118 PASS: Stage 24 Dry-Run Impact Report Formatter verified.');
+
+  // ===========================================================================
+  // SCENARIO 119: Stage 24 Checkpoint & Recovery Status Formatter
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 119: Stage 24 Checkpoint & Recovery Status Formatter...');
+  {
+    const cpData = {
+      projectId: 's24-netmon',
+      runId: 'run-crash-99',
+      runs: [{ runId: 'run-crash-99', status: 'paused', completedTasks: 3, totalTasks: 6, scope: 'full' }],
+      checkpoints: [
+        { taskKey: 'panels/build/export', status: 'completed', version: 1, durationMs: 85, artifactSha256: 'abcdef1234567890' },
+        { taskKey: 'racks/build/place', status: 'needs_retry', version: 1, durationMs: 0, artifactSha256: '' },
+      ],
+    };
+    const cpText = window.Stage24Orchestration.formatCheckpointList(cpData);
+    assert.ok(cpText.includes('[RUN] run-crash-99 | status=paused | 3/6 done'), 'S24-03a: Interrupted run summary rendered');
+    assert.ok(cpText.includes('panels/build/export [completed]'), 'S24-03b: Verified checkpoint rendered');
+    assert.ok(cpText.includes('racks/build/place [needs_retry]'), 'S24-03c: Reconciled retry checkpoint rendered');
+  }
+  console.log('[HARNESS] Scenario 119 PASS: Stage 24 Checkpoint & Recovery Status Formatter verified.');
+
+  // ===========================================================================
+  // SCENARIO 120: Stage 24 Shared Component & Theme Library Formatter
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 120: Stage 24 Shared Component & Theme Library Formatter...');
+  {
+    const libData = {
+      count: 1,
+      libraries: [{
+        libraryName: 'scifi-netmon-lib',
+        components: {
+          'network.hex-telemetry-gauge': {
+            qualifiedName: 'network.hex-telemetry-gauge',
+            activeVersion: '1.1.0',
+            versions: [{ version: '1.0.0' }, { version: '1.1.0' }],
+          },
+        },
+        themes: {
+          'aether-dark': { name: 'aether-dark', activeVersion: '1.0.0', versions: [{ version: '1.0.0' }] },
+        },
+      }],
+    };
+    const libText = window.Stage24Orchestration.formatLibraryList(libData);
+    assert.ok(libText.includes('[LIB] scifi-netmon-lib'), 'S24-04a: Shared library name rendered');
+    assert.ok(libText.includes('network.hex-telemetry-gauge (active: 1.1.0; versions: 1.0.0, 1.1.0)'), 'S24-04b: Component versions rendered');
+    assert.ok(libText.includes('theme aether-dark (active: 1.0.0; versions: 1.0.0)'), 'S24-04c: Shared theme versions rendered');
+  }
+  console.log('[HARNESS] Scenario 120 PASS: Stage 24 Shared Component & Theme Library Formatter verified.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

@@ -70,7 +70,7 @@
     },
 
     switchTab(tabId) {
-      const allowed = ['workflows', 'primitives', 'authoring', 'theme', 'components', 'tokens'];
+      const allowed = ['workflows', 'orchestration', 'libraries', 'primitives', 'authoring', 'theme', 'components', 'tokens'];
       if (!allowed.includes(tabId)) return;
       this._activeTab = tabId;
       const buttons = document.querySelectorAll('#workflowStudioModal [data-wf-tab]');
@@ -82,6 +82,11 @@
         const pane = document.getElementById('wfTabPane-' + id);
         if (pane) pane.style.display = id === tabId ? 'block' : 'none';
       });
+      if (tabId === 'orchestration' && global.Stage24Orchestration) {
+        global.Stage24Orchestration.refreshCheckpoints();
+      } else if (tabId === 'libraries' && global.Stage24Orchestration) {
+        global.Stage24Orchestration.refreshLibraries();
+      }
     },
 
     _notify(msg, level) {
