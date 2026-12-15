@@ -26,7 +26,6 @@ import (
 	"unicode"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/generator"
-	"gitea.seaoffate.net/blackgrape/svg-animator/internal/rasterizer"
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
@@ -674,22 +673,12 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	}
 
 	// Optional dependency check BEFORE heavy work when MP4 export is requested.
-	var ffmpegPath, browserPath string
-	hasAnyFrame := false
-	for _, st := range frameStyles {
-		if st != "none" {
-			hasAnyFrame = true
-			break
-		}
-	}
+	var ffmpegPath string
 	if exportMp4 {
 		var ok bool
 		ffmpegPath, _, ok = resolveSlideshowFFmpeg()
 		if !ok || strings.TrimSpace(ffmpegPath) == "" {
 			return out, fmt.Errorf("MISSING_DEPENDENCY (ffmpeg): MP4 slideshow compilation requires optional FFmpeg, which was not found. SVG slide and widget workflows work without FFmpeg; install FFmpeg (e.g. via the SVG Animator Windows installer optional component or 'winget install Gyan.FFmpeg') and retry, or set exportMp4: false to produce standalone SVG slides")
-		}
-		if hasAnyFrame {
-			browserPath, _ = resolveSlideshowBrowser()
 		}
 	}
 
@@ -828,7 +817,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		_ = os.MkdirAll(framesDir, 0o755)
 		_ = os.MkdirAll(clipsDir, 0o755)
 
-		// Cache authentic transparent-aperture SVG Animator Studio mitered frame PNGs per (style, W, H)
+		// Cache deterministic, zero-browser pure-Go mitered picture-frame PNG overlays per (style, W, H).
+		// Using pure Go avoids browser spawn overhead, eliminates stdout noise in CLI JSON output,
+		// and guarantees pixel-identical frames on both Windows and headless Linux.
 		framePNGs := make(map[string]string)
 		for _, li := range loadedImages {
 			if li.style == "none" {
@@ -839,41 +830,12 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 				continue
 			}
 			pngPath := filepath.Join(framesDir, key+".png")
-			renderedWithBrowser := false
-			if strings.TrimSpace(browserPath) != "" {
-				transPNG := makeTransparentPNGBytes(li.targetW, li.targetH)
-				frameSVG := generator.BuildStandaloneSVG(
-					li.targetW, li.targetH, "image/png", base64.StdEncoding.EncodeToString(transPNG),
-					generator.Options{
-						Duration:     "1s",
-						LoopMode:     "once",
-						CameraMotion: "static",
-						StartScale:   1.0,
-						EndScale:     1.0,
-						FrameStyle:   li.style,
-						FrameDepth:   frameDepth,
-						FrameShadow:  frameShadow,
-					},
-				)
-				htmlStr := generator.BuildStandaloneHTMLWithBackground("frame", li.targetW, li.targetH, frameSVG, true, "#000000")
-				htmlPath := filepath.Join(framesDir, key+".html")
-				if werr := os.WriteFile(htmlPath, []byte(htmlStr), 0o644); werr == nil {
-					rCtx, rCancel := context.WithTimeout(ctx, 60*time.Second)
-					rErr := rasterizer.ExportContext(rCtx, htmlPath, pngPath, "apng", 1.0, 1, "once", "", "", nil, li.targetW, li.targetH)
-					rCancel()
-					if rErr == nil {
-						renderedWithBrowser = true
-					}
-				}
+			pngBytes, perr := renderMiteredFramePNGPureGo(li.targetW, li.targetH, li.style, frameDepth, frameShadow)
+			if perr != nil {
+				return out, fmt.Errorf("MEDIA_RENDER_FAILED: pure-Go %s mitered frame overlay: %w", li.style, perr)
 			}
-			if !renderedWithBrowser {
-				pngBytes, perr := renderMiteredFramePNGPureGo(li.targetW, li.targetH, li.style, frameDepth, frameShadow)
-				if perr != nil {
-					return out, fmt.Errorf("MEDIA_RENDER_FAILED: pure-Go %s mitered frame overlay: %w", li.style, perr)
-				}
-				if werr := os.WriteFile(pngPath, pngBytes, 0o644); werr != nil {
-					return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing %s mitered frame overlay: %w", li.style, werr)
-				}
+			if werr := os.WriteFile(pngPath, pngBytes, 0o644); werr != nil {
+				return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing %s mitered frame overlay: %w", li.style, werr)
 			}
 			framePNGs[key] = pngPath
 		}
@@ -939,17 +901,8 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 						canvasW, canvasH, canvasW, canvasH, bgColor, fps,
 					)
 				}
-				fcFile := filepath.Join(clipsDir, fmt.Sprintf("filter_%03d.txt", idx+1))
-				if werr := os.WriteFile(fcFile, []byte(fc), 0o644); werr != nil {
-					errMu.Lock()
-					if firstErr == nil {
-						firstErr = werr
-					}
-					errMu.Unlock()
-					return
-				}
 				args = append(args,
-					"-filter_complex_script", fcFile,
+					"-filter_complex", fc,
 					"-map", "[v]",
 					"-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
 					clipOut,
@@ -1002,44 +955,61 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		fadeOutStart := math.Max(0.0, totalV-fadeOutDur)
 		fgLines = append(fgLines, fmt.Sprintf("[%s]fade=t=in:st=0:d=%.3f,fade=t=out:st=%.4f:d=%.3f,format=yuv420p[vout]", curLabel, fadeInDur, fadeOutStart, fadeOutDur))
 
+		fgStr := strings.Join(fgLines, ";")
 		fgPath := filepath.Join(tmpDir, "assemble_filter.txt")
-		if werr := os.WriteFile(fgPath, []byte(strings.Join(fgLines, ";\n")+"\n"), 0o644); werr != nil {
-			return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing assemble filtergraph: %w", werr)
-		}
-
-		finalArgs := []string{"-y", "-hide_banner", "-loglevel", "error"}
-		for _, cp := range clipPaths {
-			finalArgs = append(finalArgs, "-i", cp)
-		}
-		if absAudioPath != "" {
-			streamLoop := timing.AudioLoops - 1
-			if streamLoop < 0 {
-				streamLoop = 0
+		if len(fgStr) > 12000 {
+			if werr := os.WriteFile(fgPath, []byte(strings.Join(fgLines, ";\n")+"\n"), 0o644); werr != nil {
+				return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing assemble filtergraph: %w", werr)
 			}
-			finalArgs = append(finalArgs, "-stream_loop", strconv.Itoa(streamLoop), "-i", absAudioPath)
 		}
-		finalArgs = append(finalArgs,
-			"-filter_complex_script", fgPath,
-			"-map", "[vout]",
-		)
-		if absAudioPath != "" {
-			finalArgs = append(finalArgs,
-				"-map", fmt.Sprintf("%d:a", len(clipPaths)),
-				"-c:a", "aac", "-b:a", "192k", "-ar", "44100",
-			)
-		}
-		finalMP4Tmp := filepath.Join(tmpDir, mp4Filename)
-		finalArgs = append(finalArgs,
-			"-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-			"-movflags", "+faststart",
-			finalMP4Tmp,
-		)
 
-		aCtx, aCancel := context.WithTimeout(ctx, 10*time.Minute)
-		aCmd := exec.CommandContext(aCtx, ffmpegPath, finalArgs...)
-		appruntime.ConfigureSubprocess(aCmd)
-		aOut, aErr := aCmd.CombinedOutput()
-		aCancel()
+		finalMP4Tmp := filepath.Join(tmpDir, mp4Filename)
+		buildFinalArgs := func(filterFlag, filterVal string) []string {
+			fa := []string{"-y", "-hide_banner", "-loglevel", "error"}
+			for _, cp := range clipPaths {
+				fa = append(fa, "-i", cp)
+			}
+			if absAudioPath != "" {
+				streamLoop := timing.AudioLoops - 1
+				if streamLoop < 0 {
+					streamLoop = 0
+				}
+				fa = append(fa, "-stream_loop", strconv.Itoa(streamLoop), "-i", absAudioPath)
+			}
+			fa = append(fa, filterFlag, filterVal, "-map", "[vout]")
+			if absAudioPath != "" {
+				fa = append(fa,
+					"-map", fmt.Sprintf("%d:a", len(clipPaths)),
+					"-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+				)
+			}
+			fa = append(fa,
+				"-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
+				"-movflags", "+faststart",
+				finalMP4Tmp,
+			)
+			return fa
+		}
+
+		runFinalFFmpeg := func(fa []string) ([]byte, error) {
+			aCtx, aCancel := context.WithTimeout(ctx, 10*time.Minute)
+			defer aCancel()
+			aCmd := exec.CommandContext(aCtx, ffmpegPath, fa...)
+			appruntime.ConfigureSubprocess(aCmd)
+			return aCmd.CombinedOutput()
+		}
+
+		var aOut []byte
+		var aErr error
+		if len(fgStr) <= 12000 {
+			aOut, aErr = runFinalFFmpeg(buildFinalArgs("-filter_complex", fgStr))
+		} else {
+			// FFmpeg 7+/8+ uses -/filter_complex <file>; fall back to legacy -filter_complex_script for FFmpeg 5/6.
+			aOut, aErr = runFinalFFmpeg(buildFinalArgs("-/filter_complex", fgPath))
+			if aErr != nil && strings.Contains(strings.ToLower(string(aOut)), "unrecognized option") {
+				aOut, aErr = runFinalFFmpeg(buildFinalArgs("-filter_complex_script", fgPath))
+			}
+		}
 		if aErr != nil {
 			return out, fmt.Errorf("MEDIA_RENDER_FAILED: assembling final MP4: %v (%s)", aErr, strings.TrimSpace(string(aOut)))
 		}
