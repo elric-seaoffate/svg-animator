@@ -103,6 +103,26 @@ func TestPhase1ArchitecturalInvariants(t *testing.T) {
 	}
 }
 
+func TestStage26AIAssistantApplyAndRunControls(t *testing.T) {
+	indexBytes, err := fs.ReadFile(staticFS, "static/index.html")
+	if err != nil {
+		t.Fatalf("failed to read static/index.html: %v", err)
+	}
+	html := string(indexBytes)
+	required := []string{
+		`id="btnAiApproveApply"`,
+		`id="btnAiApproveApplyAndRun"`,
+		`Apply &amp; Run`,
+		`id="btnAiApprovePres"`,
+		`id="btnAiApprovePresAndRun"`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(html, needle) {
+			t.Errorf("static/index.html missing Stage 26 AI approval control %q", needle)
+		}
+	}
+}
+
 func TestProjectRESTEndpoints(t *testing.T) {
 	tmpDir := t.TempDir()
 	if err := db.InitDB(filepath.Join(tmpDir, "test_web_projects.db")); err != nil {

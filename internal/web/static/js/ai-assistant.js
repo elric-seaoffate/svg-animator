@@ -26,6 +26,100 @@
 
   let pendingProposal = null;
   let pendingPresProposal = null;
+  let isApplyingProposal = false;
+  let isApplyingPresentation = false;
+
+  function setSceneApprovalButtonsDisabled(disabled) {
+    ['btnAiApproveApply', 'btnAiApproveApplyAndRun', 'btnAiRejectProposal', 'btnAiGenerateProposal'].forEach((id) => {
+      const b = el(id);
+      if (b) b.disabled = !!disabled;
+    });
+  }
+
+  function setPresApprovalButtonsDisabled(disabled) {
+    ['btnAiApprovePres', 'btnAiApprovePresAndRun', 'btnAiRejectPres', 'btnAiGeneratePres'].forEach((id) => {
+      const b = el(id);
+      if (b) b.disabled = !!disabled;
+    });
+  }
+
+  function isReducedMotionPreferred() {
+    try {
+      if (document.documentElement && document.documentElement.getAttribute('data-reduced-motion') === 'true') {
+        return true;
+      }
+      if (typeof window.matchMedia === 'function') {
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        if (mq && mq.matches) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function hasPlayableAnimation(plan, snapshot) {
+    const snap = snapshot && typeof snapshot === 'object' ? snapshot : null;
+    if (snap) {
+      if (Array.isArray(snap.liteEffects) && snap.liteEffects.length > 0) return true;
+      if (Array.isArray(snap.flows) && snap.flows.length > 0) return true;
+      if (Array.isArray(snap.glows) && snap.glows.length > 0) return true;
+      if (Array.isArray(snap.ripples) && snap.ripples.length > 0) return true;
+      if (Array.isArray(snap.nodes) && snap.nodes.some((n) => n && ((n.anim && n.anim !== 'none') || (n.animation && n.animation !== 'none')))) return true;
+      if (snap.camera && snap.camera.motion && snap.camera.motion !== 'static' && snap.camera.motion !== 'none') return true;
+      if (snap.presentation && Array.isArray(snap.presentation.slides) && snap.presentation.slides.length > 0) return true;
+    }
+    const actions = (plan && Array.isArray(plan.actions)) ? plan.actions : [];
+    return actions.some((a) => {
+      if (!a || !a.type) return false;
+      const t = String(a.type);
+      if (t.startsWith('lite.') || t.startsWith('flow.') || t.startsWith('glow.') || t.startsWith('ripple.')) return true;
+      if (t === 'camera.update' || t === 'optics.update' || t.startsWith('presentation.')) return true;
+      if ((t === 'node.create' || t === 'node.update') && a.params && (a.params.animation || a.params.anim)) return true;
+      return false;
+    });
+  }
+
+  function startPlaybackIfApplicable(plan, snapshot) {
+    if (isReducedMotionPreferred()) {
+      return { started: false, reason: 'reduced_motion' };
+    }
+    if (!hasPlayableAnimation(plan, snapshot)) {
+      return { started: false, reason: 'no_animation' };
+    }
+    if (window.TimelinePlayer) {
+      if (typeof window.TimelinePlayer.syncFromScene === 'function') {
+        try { window.TimelinePlayer.syncFromScene(); } catch (_) {}
+      }
+      if (typeof window.TimelinePlayer.restart === 'function') {
+        window.TimelinePlayer.restart();
+        return { started: true, reason: 'playing' };
+      }
+      if (typeof window.TimelinePlayer.play === 'function') {
+        window.TimelinePlayer.play();
+        return { started: true, reason: 'playing' };
+      }
+    }
+    return { started: false, reason: 'no_player' };
+  }
+
+  function syncAuthoritativeSnapshot(snapshot) {
+    if (snapshot && window.AppCoordinator && typeof window.AppCoordinator.syncFromGoSnapshot === 'function') {
+      window.AppCoordinator.syncFromGoSnapshot(snapshot);
+    } else {
+      if (snapshot && window.EngineBridge && typeof window.EngineBridge.syncFromEngineSnapshot === 'function') {
+        window.EngineBridge.syncFromEngineSnapshot(snapshot);
+      }
+      if (typeof window.triggerRender === 'function') {
+        window.triggerRender();
+      }
+    }
+    if (window.HistoryManager) {
+      if (typeof window.HistoryManager.updateUI === 'function') {
+        window.HistoryManager.updateUI();
+      } else if (typeof window.HistoryManager.updateButtonsUI === 'function') {
+        window.HistoryManager.updateButtonsUI();
+      }
+    }
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -368,7 +462,7 @@
       if (planJsonBox && pendingProposal.plan) {
         planJsonBox.value = JSON.stringify(pendingProposal.plan, null, 2);
       }
-      if (statusEl) { statusEl.style.color = '#79c0ff'; statusEl.textContent = 'Proposal validated. Review the preview above and click Approve & Apply or Reject.'; }
+      if (statusEl) { statusEl.style.color = '#79c0ff'; statusEl.textContent = 'Proposal validated. Review the preview above and choose Apply & Run, Apply, or Reject.'; }
     } catch (err) {
       if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Proposal failed: ' + err.message; }
     } finally {
@@ -377,6 +471,7 @@
   }
 
   function rejectProposal() {
+    if (isApplyingProposal) return;
     pendingProposal = null;
     renderProposalPreview(null);
     const statusEl = el('aiAuthorStatusOutput');
@@ -386,43 +481,94 @@
     }
   }
 
-  function approveAndApplyProposal() {
+  function executeProposalApply(options) {
+    const runAfterApply = !!(options && options.runAfterApply);
     const statusEl = el('aiAuthorStatusOutput');
+    if (isApplyingProposal) {
+      return { ok: false, duplicateBlocked: true, error: 'An AI proposal apply operation is already in progress.' };
+    }
     if (!pendingProposal || !pendingProposal.plan) {
       if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'No pending proposal to apply.'; }
-      return;
+      return { ok: false, error: 'No pending proposal to apply.' };
     }
     if (!window.EngineBridge || typeof window.EngineBridge.applyAIPlan !== 'function') {
       if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Go/WASM EngineBridge is not available.'; }
-      return;
+      return { ok: false, error: 'Go/WASM EngineBridge is not available.' };
     }
-    const res = window.EngineBridge.applyAIPlan(pendingProposal.plan, pendingProposal.baseRevision, true);
-    if (!res || res.error || res.success === false) {
+
+    isApplyingProposal = true;
+    setSceneApprovalButtonsDisabled(true);
+    try {
+      const appliedPlan = pendingProposal.plan;
+      const res = window.EngineBridge.applyAIPlan(appliedPlan, pendingProposal.baseRevision, true);
+      if (!res || res.error || res.success === false) {
+        if (statusEl) {
+          statusEl.style.color = '#f85149';
+          statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error');
+        }
+        return { ok: false, error: (res && res.error) || 'Unknown error' };
+      }
+
+      // Synchronise authoritative Go scene snapshot with browser BEFORE closing or playing
+      syncAuthoritativeSnapshot(res.snapshot);
+
+      const count = (res.result && res.result.appliedActions) || 0;
+      pendingProposal = null;
+      renderProposalPreview(null);
+
+      if (runAfterApply) {
+        closeModal();
+        if (typeof window.triggerRender === 'function') {
+          window.triggerRender();
+        }
+        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+          try { window.StageViewport.fitToScreen(); } catch (_) {}
+        }
+        const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);
+        if (statusEl) {
+          statusEl.style.color = '#3fb950';
+          statusEl.textContent = playRes.started
+            ? `✅ Applied ${count} action(s) and started playback (rev ${res.revision}). Use Undo (Ctrl+Z) to revert.`
+            : `✅ Applied ${count} action(s) (rev ${res.revision}).${playRes.reason === 'reduced_motion' ? ' Auto-play paused for reduced motion.' : ''}`;
+        }
+        if (typeof window.showStudioToast === 'function') {
+          const msg = playRes.started
+            ? `AI plan applied (${count} actions) & playing — Ctrl+Z to undo`
+            : (playRes.reason === 'reduced_motion'
+              ? `AI plan applied (${count} actions) — playback paused (reduced motion)`
+              : `AI plan applied (${count} actions) — Ctrl+Z to undo`);
+          window.showStudioToast(msg, 'success');
+        }
+        return { ok: true, mode: 'apply_and_run', appliedActions: count, revision: res.revision, playback: playRes };
+      }
+
+      // Apply only: leave AI Assistant dialog open and do NOT start playback
+      if (statusEl) {
+        statusEl.style.color = '#3fb950';
+        statusEl.textContent = `✅ Applied ${count} action(s) atomically (rev ${res.revision}). Dialog kept open; use Undo (Ctrl+Z) to revert or Redo (Ctrl+Y) to reapply.`;
+      }
+      if (typeof window.showStudioToast === 'function') {
+        window.showStudioToast(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
+      }
+      return { ok: true, mode: 'apply', appliedActions: count, revision: res.revision, playback: { started: false, reason: 'apply_only' } };
+    } catch (err) {
       if (statusEl) {
         statusEl.style.color = '#f85149';
-        statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error');
+        statusEl.textContent = '❌ Apply failed (scene unchanged): ' + (err && err.message ? err.message : String(err));
       }
-      return;
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    } finally {
+      isApplyingProposal = false;
+      setSceneApprovalButtonsDisabled(false);
     }
-    if (res.snapshot && window.AppCoordinator && typeof window.AppCoordinator.syncFromGoSnapshot === 'function') {
-      window.AppCoordinator.syncFromGoSnapshot(res.snapshot);
-    }
-    if (typeof window.triggerRender === 'function') {
-      window.triggerRender();
-    }
-    if (window.HistoryManager && typeof window.HistoryManager.updateUI === 'function') {
-      window.HistoryManager.updateUI();
-    }
-    const count = (res.result && res.result.appliedActions) || 0;
-    pendingProposal = null;
-    renderProposalPreview(null);
-    if (statusEl) {
-      statusEl.style.color = '#3fb950';
-      statusEl.textContent = `✅ Applied ${count} action(s) atomically (rev ${res.revision}). Use Undo (Ctrl+Z) to revert or Redo (Ctrl+Y) to reapply.`;
-    }
-    if (typeof window.showStudioToast === 'function') {
-      window.showStudioToast(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
-    }
+  }
+
+  function approveAndApplyProposal() {
+    return executeProposalApply({ runAfterApply: false });
+  }
+
+  function approveAndApplyAndRunProposal() {
+    return executeProposalApply({ runAfterApply: true });
   }
 
   function openModal() {
@@ -528,6 +674,7 @@
   }
 
   function rejectPresentationProposal() {
+    if (isApplyingPresentation) return;
     pendingPresProposal = null;
     renderPresentationPreview(null);
     const statusEl = el('aiPresStatusOutput');
@@ -537,32 +684,81 @@
     }
   }
 
-  function approveAndApplyPresentation() {
+  function executePresentationApply(options) {
+    const runAfterApply = !!(options && options.runAfterApply);
     const statusEl = el('aiPresStatusOutput');
+    if (isApplyingPresentation) {
+      return { ok: false, duplicateBlocked: true, error: 'A presentation apply operation is already in progress.' };
+    }
     if (!pendingPresProposal || !pendingPresProposal.plan) {
       if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'No pending presentation proposal.'; }
-      return;
+      return { ok: false, error: 'No pending presentation proposal.' };
     }
-    const res = window.EngineBridge && window.EngineBridge.applyAIPlan(pendingPresProposal.plan, pendingPresProposal.baseRevision, true);
-    if (!res || res.error || res.success === false) {
-      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error'); }
-      return;
+    if (!window.EngineBridge || typeof window.EngineBridge.applyAIPlan !== 'function') {
+      if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Go/WASM EngineBridge is not available.'; }
+      return { ok: false, error: 'Go/WASM EngineBridge is not available.' };
     }
-    if (res.snapshot && window.AppCoordinator && typeof window.AppCoordinator.syncFromGoSnapshot === 'function') {
-      window.AppCoordinator.syncFromGoSnapshot(res.snapshot);
+
+    isApplyingPresentation = true;
+    setPresApprovalButtonsDisabled(true);
+    try {
+      const appliedPlan = pendingPresProposal.plan;
+      const res = window.EngineBridge.applyAIPlan(appliedPlan, pendingPresProposal.baseRevision, true);
+      if (!res || res.error || res.success === false) {
+        if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error'); }
+        return { ok: false, error: (res && res.error) || 'Unknown error' };
+      }
+
+      syncAuthoritativeSnapshot(res.snapshot);
+      if (window.PresentationManager && typeof window.PresentationManager.refreshFromEngine === 'function') {
+        window.PresentationManager.refreshFromEngine();
+      }
+      const planJsonBox = el('aiPlanJsonInput');
+      if (planJsonBox && appliedPlan) {
+        planJsonBox.value = JSON.stringify(appliedPlan, null, 2);
+      }
+
+      const count = (res.result && res.result.appliedActions) || 0;
+      pendingPresProposal = null;
+      renderPresentationPreview(null);
+
+      if (runAfterApply) {
+        closeModal();
+        if (typeof window.triggerRender === 'function') window.triggerRender();
+        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+          try { window.StageViewport.fitToScreen(); } catch (_) {}
+        }
+        const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);
+        if (statusEl) {
+          statusEl.style.color = '#3fb950';
+          statusEl.textContent = `✅ Editable presentation created (${count} atomic actions, rev ${res.revision}).`;
+        }
+        return { ok: true, mode: 'apply_and_run', appliedActions: count, revision: res.revision, playback: playRes };
+      }
+
+      if (statusEl) {
+        statusEl.style.color = '#3fb950';
+        statusEl.textContent = `✅ Editable presentation created (${count} atomic actions, rev ${res.revision}). Dialog kept open; press F5 to Present or Ctrl+Z to Undo.`;
+      }
+      return { ok: true, mode: 'apply', appliedActions: count, revision: res.revision, playback: { started: false, reason: 'apply_only' } };
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = '#f85149';
+        statusEl.textContent = '❌ Apply failed (scene unchanged): ' + (err && err.message ? err.message : String(err));
+      }
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    } finally {
+      isApplyingPresentation = false;
+      setPresApprovalButtonsDisabled(false);
     }
-    if (window.PresentationManager && typeof window.PresentationManager.refreshFromEngine === 'function') {
-      window.PresentationManager.refreshFromEngine();
-    }
-    if (typeof window.triggerRender === 'function') window.triggerRender();
-    if (window.HistoryManager && typeof window.HistoryManager.updateUI === 'function') window.HistoryManager.updateUI();
-    const count = (res.result && res.result.appliedActions) || 0;
-    pendingPresProposal = null;
-    renderPresentationPreview(null);
-    if (statusEl) {
-      statusEl.style.color = '#3fb950';
-      statusEl.textContent = `✅ Editable presentation created (${count} atomic actions, rev ${res.revision}). Edit slides/objects freely, press F5 to Present, or Ctrl+Z to Undo.`;
-    }
+  }
+
+  function approveAndApplyPresentation() {
+    return executePresentationApply({ runAfterApply: false });
+  }
+
+  function approveAndApplyAndRunPresentation() {
+    return executePresentationApply({ runAfterApply: true });
   }
 
   function init() {
@@ -585,6 +781,8 @@
     if (rejBtn) rejBtn.addEventListener('click', rejectProposal);
     const appBtn = el('btnAiApproveApply');
     if (appBtn) appBtn.addEventListener('click', approveAndApplyProposal);
+    const appRunBtn = el('btnAiApproveApplyAndRun');
+    if (appRunBtn) appRunBtn.addEventListener('click', approveAndApplyAndRunProposal);
 
     const genPresBtn = el('btnAiGeneratePres');
     if (genPresBtn) genPresBtn.addEventListener('click', generatePresentationProposal);
@@ -592,6 +790,8 @@
     if (rejPresBtn) rejPresBtn.addEventListener('click', rejectPresentationProposal);
     const appPresBtn = el('btnAiApprovePres');
     if (appPresBtn) appPresBtn.addEventListener('click', approveAndApplyPresentation);
+    const appPresRunBtn = el('btnAiApprovePresAndRun');
+    if (appPresRunBtn) appPresRunBtn.addEventListener('click', approveAndApplyAndRunPresentation);
 
     const askBtn = el('btnAiAskGuidance');
     if (askBtn) askBtn.addEventListener('click', askGuidance);
@@ -614,7 +814,15 @@
     refreshConfig: loadConfig,
     switchTab: switchTab,
     rejectProposal: rejectProposal,
-    getPendingProposal: () => pendingProposal
+    applyProposal: approveAndApplyProposal,
+    applyAndRunProposal: approveAndApplyAndRunProposal,
+    applyPresentationProposal: approveAndApplyPresentation,
+    applyAndRunPresentationProposal: approveAndApplyAndRunPresentation,
+    isApplying: () => isApplyingProposal || isApplyingPresentation,
+    hasPlayableAnimation: hasPlayableAnimation,
+    isReducedMotionPreferred: isReducedMotionPreferred,
+    getPendingProposal: () => pendingProposal,
+    _setPendingProposalForTest: (prop) => { pendingProposal = prop; renderProposalPreview(prop); }
   };
 
   if (document.readyState === 'loading') {

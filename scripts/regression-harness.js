@@ -14961,6 +14961,171 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 121 PASS: Stage 25 Ungrouped Lite Z-Order & Direct Bézier Handle Overlay verified.');
 
+  // ===========================================================================
+  // SCENARIO 122: Stage 26 AI Assistant Apply vs Apply & Run UX, Reduced Motion, Guards & Undo/Redo
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 122: Stage 26 AI Assistant Apply vs Apply & Run UX...');
+  {
+    assert.ok(window.AIAssistant && typeof window.AIAssistant.applyProposal === 'function' && typeof window.AIAssistant.applyAndRunProposal === 'function',
+      'S26-01a: AIAssistant exposes applyProposal and applyAndRunProposal');
+    const htmlSrc = fs.readFileSync(path.resolve(__dirname, '../internal/web/static/index.html'), 'utf8');
+    assert.ok(htmlSrc.includes('id="btnAiApproveApply"') && htmlSrc.includes('id="btnAiApproveApplyAndRun"'),
+      'S26-01b: index.html includes both Apply and Apply & Run buttons');
+    assert.ok(htmlSrc.includes('id="btnAiApproveApplyAndRun" class="btn btn-primary'),
+      'S26-01c: Apply & Run is styled as the primary action');
+
+    // Ensure modal element exists in simulated DOM
+    const ensureEl = (id, tag) => {
+      let node = document.getElementById(id);
+      if (!node) {
+        node = document.createElement(tag || 'div');
+        node.id = id;
+        document.body.appendChild(node);
+      }
+      return node;
+    };
+    const modalEl = ensureEl('aiAssistantModal', 'div');
+    ensureEl('aiAuthorStatusOutput', 'div');
+    ensureEl('aiProposalPreviewBox', 'div');
+    ensureEl('aiProposalDiffList', 'div');
+    ensureEl('btnAiApproveApply', 'button');
+    ensureEl('btnAiApproveApplyAndRun', 'button');
+    ensureEl('btnAiRejectProposal', 'button');
+
+    const origTimeline = window.TimelinePlayer;
+    const origStageViewport = window.StageViewport;
+    const origMatchMedia = window.matchMedia;
+    const origSync = window.AppCoordinator.syncFromGoSnapshot;
+    const origApply = window.EngineBridge.applyAIPlan;
+
+    let callOrder = [];
+    let restartCount = 0;
+    let fitCount = 0;
+    let reducedMotion = false;
+
+    window.TimelinePlayer = {
+      syncFromScene() { callOrder.push('timelineSync'); },
+      restart() { restartCount++; callOrder.push('timelineRestart'); },
+      play() { restartCount++; callOrder.push('timelinePlay'); },
+      stop() {}
+    };
+    window.StageViewport = Object.assign({}, origStageViewport || {}, {
+      fitToScreen() { fitCount++; callOrder.push('fitToScreen'); }
+    });
+    window.matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' ? reducedMotion : false });
+    window.AppCoordinator.syncFromGoSnapshot = function (snap) {
+      callOrder.push('syncFromGoSnapshot');
+      return origSync.call(this, snap);
+    };
+
+    try {
+      // 1. Test "Apply" (secondary): applies atomically, syncs Go snapshot, leaves dialog OPEN, does NOT auto-play, supports Undo/Redo
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      callOrder = [];
+      restartCount = 0;
+      const rev1 = window.EngineBridge.getSceneRevision();
+      const fleetPlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: 'Create 120x25 Fleet Sanctum animated menu button',
+        actions: [
+          { type: 'canvas.update', description: 'Set canvas 120x25', params: { width: 120, height: 25 } },
+          { type: 'node.create', description: 'Add Fleet Sanctum button', params: { shape: 'pill', text: 'Fleet Sanctum', x: 50, y: 50, width: 116, height: 21, fill: '#1d4ed8', stroke: '#fbbf24', textColor: '#fbbf24' } },
+          { type: 'lite.create', description: 'Add gold perimeter-tracer', params: { kind: 'perimeter-tracer', x: 60, y: 12, width: 116, height: 21, color: '#fbbf24', speed: 2.0 } }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({ plan: fleetPlan, baseRevision: rev1, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const resApply = window.AIAssistant.applyProposal();
+      assert.strictEqual(resApply.ok, true, 'S26-02a: Apply succeeded');
+      assert.strictEqual(resApply.mode, 'apply', 'S26-02b: Mode reported as apply');
+      assert.strictEqual(modalEl.style.display, 'flex', 'S26-02c: Apply leaves AI Assistant dialog open');
+      assert.strictEqual(restartCount, 0, 'S26-02d: Apply does not start playback');
+      assert.strictEqual(window.DiagramNodes.list.length, 1, 'S26-02e: Go snapshot synced node into DiagramNodes');
+      assert.strictEqual(window.LiteEffects.list.length, 1, 'S26-02f: Go snapshot synced perimeter-tracer into LiteEffects');
+
+      // Undo & Redo atomicity preserved after Apply
+      const undoRes1 = window.EngineBridge.undoHistory();
+      assert.ok(undoRes1 && undoRes1.success, 'S26-02g: Undo after Apply succeeds');
+      window.AppCoordinator.syncFromGoSnapshot(undoRes1.snapshot);
+      assert.strictEqual(window.DiagramNodes.list.length, 0, 'S26-02h: Undo reverted AI node atomically');
+      const redoRes1 = window.EngineBridge.redoHistory();
+      assert.ok(redoRes1 && redoRes1.success, 'S26-02i: Redo after Apply succeeds');
+      window.AppCoordinator.syncFromGoSnapshot(redoRes1.snapshot);
+      assert.strictEqual(window.DiagramNodes.list.length, 1, 'S26-02j: Redo reapplied AI node atomically');
+
+      // 2. Test "Apply & Run" (primary): applies, syncs BEFORE close/play, closes modal, fits canvas, starts playback, preserves Undo/Redo
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      callOrder = [];
+      restartCount = 0;
+      fitCount = 0;
+      const rev2 = window.EngineBridge.getSceneRevision();
+      window.AIAssistant._setPendingProposalForTest({ plan: fleetPlan, baseRevision: rev2, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const resRun = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(resRun.ok, true, 'S26-03a: Apply & Run succeeded');
+      assert.strictEqual(resRun.mode, 'apply_and_run', 'S26-03b: Mode reported as apply_and_run');
+      assert.strictEqual(modalEl.style.display, 'none', 'S26-03c: Apply & Run closed AI Assistant dialog');
+      assert.ok(fitCount >= 1, 'S26-03d: Apply & Run fitted canvas to viewport');
+      assert.strictEqual(restartCount, 1, 'S26-03e: Apply & Run started playback once');
+      assert.strictEqual(resRun.playback && resRun.playback.started, true, 'S26-03f: Playback reported started');
+      const idxSync = callOrder.indexOf('syncFromGoSnapshot');
+      const idxPlay = callOrder.indexOf('timelineRestart');
+      assert.ok(idxSync >= 0 && idxPlay > idxSync, 'S26-03g: Playback started strictly AFTER Go snapshot sync');
+
+      // Undo/Redo preserved after Apply & Run
+      const undoRes2 = window.EngineBridge.undoHistory();
+      assert.ok(undoRes2 && undoRes2.success, 'S26-03h: Undo after Apply & Run succeeds');
+      window.AppCoordinator.syncFromGoSnapshot(undoRes2.snapshot);
+      assert.strictEqual(window.DiagramNodes.list.length, 0, 'S26-03i: Undo reverted Apply & Run cleanly');
+
+      // 3. Test Reduced Motion preference: Apply & Run closes modal and fits canvas but skips auto-play
+      window.ProjectManager.resetToNewProject();
+      reducedMotion = true;
+      modalEl.style.display = 'flex';
+      restartCount = 0;
+      const rev3 = window.EngineBridge.getSceneRevision();
+      window.AIAssistant._setPendingProposalForTest({ plan: fleetPlan, baseRevision: rev3, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const resRM = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(resRM.ok, true, 'S26-04a: Apply & Run succeeds under prefers-reduced-motion');
+      assert.strictEqual(modalEl.style.display, 'none', 'S26-04b: Modal still closes under reduced motion');
+      assert.strictEqual(restartCount, 0, 'S26-04c: Auto-play suppressed under prefers-reduced-motion');
+      assert.strictEqual(resRM.playback && resRM.playback.reason, 'reduced_motion', 'S26-04d: Reduced motion reason recorded');
+      reducedMotion = false;
+
+      // 4. Test Failure Safety (stale revision): Apply & Run NEVER closes dialog and NEVER starts playback
+      modalEl.style.display = 'flex';
+      restartCount = 0;
+      window.AIAssistant._setPendingProposalForTest({ plan: fleetPlan, baseRevision: 999999, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const resFail = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(resFail.ok, false, 'S26-05a: Stale revision rejected');
+      assert.strictEqual(modalEl.style.display, 'flex', 'S26-05b: Dialog stays OPEN on failure');
+      assert.strictEqual(restartCount, 0, 'S26-05c: Playback NEVER starts on failure');
+
+      // 5. Test Duplicate Submission Guard: re-entrant apply during in-flight execution is blocked
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      const rev5 = window.EngineBridge.getSceneRevision();
+      let dupRes = null;
+      window.EngineBridge.applyAIPlan = function (p, r, a) {
+        dupRes = window.AIAssistant.applyAndRunProposal();
+        return origApply.call(this, p, r, a);
+      };
+      window.AIAssistant._setPendingProposalForTest({ plan: fleetPlan, baseRevision: rev5, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const resGuard = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(resGuard.ok, true, 'S26-06a: First in-flight apply completes cleanly');
+      assert.ok(dupRes && dupRes.duplicateBlocked === true, 'S26-06b: Re-entrant duplicate submission blocked');
+    } finally {
+      window.TimelinePlayer = origTimeline;
+      window.StageViewport = origStageViewport;
+      window.matchMedia = origMatchMedia;
+      window.AppCoordinator.syncFromGoSnapshot = origSync;
+      window.EngineBridge.applyAIPlan = origApply;
+      window.ProjectManager.resetToNewProject();
+    }
+  }
+  console.log('[HARNESS] Scenario 122 PASS: Stage 26 AI Assistant Apply vs Apply & Run UX verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 
