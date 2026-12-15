@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,22 +180,24 @@ func TestExecuteSlideshowBuild_GracefulMissingDependencyErrors(t *testing.T) {
 		t.Fatalf("expected actionable MISSING_DEPENDENCY (ffmpeg) error, got: %v", err)
 	}
 
-	// 2. FFmpeg present, Browser missing
-	resolveSlideshowFFmpeg = func() (string, string, bool) { return "/usr/bin/ffmpeg", "path", true }
-	resolveSlideshowBrowser = func() (string, string) { return "", "missing" }
-	tmp2 := t.TempDir()
-	copyDirRecursive(t, filepath.Join("..", "..", "examples", "stage26-portable-recipes", "kenburns-slideshow"), tmp2)
-	ws2, err := InitWorkspace(tmp2)
-	if err != nil {
-		t.Fatalf("InitWorkspace: %v", err)
-	}
-	defer ws2.Close()
-	_, err = ExecuteWorkspace(context.Background(), ws2, ExecuteOptions{
-		Scope:    "stage:slideshow/mp4-compile",
-		Approved: true,
-	})
-	if err == nil || !strings.Contains(err.Error(), "MISSING_DEPENDENCY (browser)") {
-		t.Fatalf("expected actionable MISSING_DEPENDENCY (browser) error, got: %v", err)
+	// 2. Pure-Go mitered frame overlay renders opaque beveled borders + transparent photo aperture with zero browser
+	for _, st := range []string{"walnut", "gold", "obsidian", "oak", "mahogany", "gallery", "dark-wood"} {
+		pngBytes, perr := renderMiteredFramePNGPureGo(320, 200, st, 24, 0.65)
+		if perr != nil {
+			t.Fatalf("renderMiteredFramePNGPureGo(%s): %v", st, perr)
+		}
+		img, derr := png.Decode(bytes.NewReader(pngBytes))
+		if derr != nil {
+			t.Fatalf("png.Decode(%s): %v", st, derr)
+		}
+		_, _, _, cornerA := img.At(4, 4).RGBA()
+		_, _, _, centerA := img.At(160, 100).RGBA()
+		if cornerA == 0 {
+			t.Fatalf("expected opaque frame border for %s, got alpha=0", st)
+		}
+		if centerA != 0 {
+			t.Fatalf("expected transparent photo aperture for %s, got alpha=%d", st, centerA)
+		}
 	}
 }
 

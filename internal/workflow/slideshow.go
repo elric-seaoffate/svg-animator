@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -411,6 +412,169 @@ func makeTransparentPNGBytes(w, h int) []byte {
 	return buf.Bytes()
 }
 
+// renderMiteredFramePNGPureGo renders a deterministic, zero-browser transparent-aperture
+// mitered picture-frame PNG overlay using pure Go stdlib image/color/png so headless
+// Linux servers and browser-free Windows installs can still compile framed MP4 slideshows
+// with ONLY optional FFmpeg.
+func renderMiteredFramePNGPureGo(w, h int, style string, frameDepth, frameShadow float64) ([]byte, error) {
+	if w < 16 || h < 16 {
+		return nil, fmt.Errorf("invalid frame dimensions %dx%d", w, h)
+	}
+	border := int(math.Round(frameDepth))
+	if border < 8 {
+		border = 8
+	}
+	maxBorder := int(math.Min(float64(w), float64(h)) / 3.0)
+	if border > maxBorder {
+		border = maxBorder
+	}
+
+	type framePalette struct {
+		outer [3]float64
+		mid   [3]float64
+		inner [3]float64
+		lip   [3]float64
+	}
+	palettes := map[string]framePalette{
+		"walnut":    {outer: [3]float64{58, 34, 20}, mid: [3]float64{98, 59, 34}, inner: [3]float64{45, 25, 14}, lip: [3]float64{212, 175, 95}},
+		"dark-wood": {outer: [3]float64{38, 22, 14}, mid: [3]float64{68, 40, 25}, inner: [3]float64{26, 15, 9}, lip: [3]float64{184, 150, 88}},
+		"oak":       {outer: [3]float64{138, 98, 56}, mid: [3]float64{186, 140, 86}, inner: [3]float64{106, 72, 38}, lip: [3]float64{235, 222, 196}},
+		"mahogany":  {outer: [3]float64{78, 24, 18}, mid: [3]float64{124, 42, 30}, inner: [3]float64{52, 14, 10}, lip: [3]float64{220, 182, 102}},
+		"gold":      {outer: [3]float64{138, 102, 28}, mid: [3]float64{218, 176, 72}, inner: [3]float64{110, 78, 18}, lip: [3]float64{248, 232, 168}},
+		"obsidian":  {outer: [3]float64{18, 22, 30}, mid: [3]float64{44, 52, 68}, inner: [3]float64{12, 15, 22}, lip: [3]float64{118, 134, 162}},
+		"gallery":   {outer: [3]float64{212, 212, 218}, mid: [3]float64{242, 242, 246}, inner: [3]float64{186, 186, 194}, lip: [3]float64{252, 252, 254}},
+	}
+	pal, ok := palettes[strings.ToLower(strings.TrimSpace(style))]
+	if !ok {
+		pal = palettes["walnut"]
+	}
+
+	clampByte := func(v float64) uint8 {
+		if v < 0 {
+			return 0
+		}
+		if v > 255 {
+			return 255
+		}
+		return uint8(math.Round(v))
+	}
+	lerp3 := func(a, b [3]float64, t float64) [3]float64 {
+		return [3]float64{
+			a[0] + (b[0]-a[0])*t,
+			a[1] + (b[1]-a[1])*t,
+			a[2] + (b[2]-a[2])*t,
+		}
+	}
+
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	shadowPx := int(math.Round(math.Max(4, math.Min(20, float64(border)*0.32))))
+	shadowAlpha := math.Max(0, math.Min(0.85, frameShadow*0.55))
+	lipPx := int(math.Max(2, math.Round(float64(border)*0.11)))
+
+	for y := 0; y < h; y++ {
+		dTop := y
+		dBot := (h - 1) - y
+		for x := 0; x < w; x++ {
+			dLeft := x
+			dRight := (w - 1) - x
+
+			minEdge := dTop
+			side := 0 // 0=top, 1=left, 2=bottom, 3=right (mitered 45-deg corners!)
+			if dLeft < minEdge {
+				minEdge = dLeft
+				side = 1
+			}
+			if dBot < minEdge {
+				minEdge = dBot
+				side = 2
+			}
+			if dRight < minEdge {
+				minEdge = dRight
+				side = 3
+			}
+
+			if minEdge < border {
+				// Inside the solid mitered picture frame
+				t := float64(minEdge) / float64(border) // 0=outer rim, 1=inner aperture edge
+				var rgb [3]float64
+				if minEdge >= border-lipPx {
+					rgb = pal.lip
+				} else if t < 0.45 {
+					rgb = lerp3(pal.outer, pal.mid, t/0.45)
+				} else {
+					rgb = lerp3(pal.mid, pal.inner, (t-0.45)/0.55)
+				}
+				// Directional gallery lighting on mitered sides (top/left brighter, bottom/right shaded)
+				shade := 1.0
+				switch side {
+				case 0:
+					shade = 1.12
+				case 1:
+					shade = 1.05
+				case 2:
+					shade = 0.78
+				case 3:
+					shade = 0.86
+				}
+				// Subtle wood/brushed grain modulation along the molding axis
+				grainPos := float64(x)
+				if side == 1 || side == 3 {
+					grainPos = float64(y)
+				}
+				grain := 1.0 + 0.035*math.Sin(grainPos*0.18+float64(minEdge)*0.55)
+				img.SetNRGBA(x, y, color.NRGBA{
+					R: clampByte(rgb[0] * shade * grain),
+					G: clampByte(rgb[1] * shade * grain),
+					B: clampByte(rgb[2] * shade * grain),
+					A: 255,
+				})
+			} else if shadowAlpha > 0 {
+				// Soft inner rabbet drop shadow cast onto the photo aperture (top & left slightly deeper)
+				inTop := y - border
+				inLeft := x - border
+				inBot := (h - 1 - border) - y
+				inRight := (w - 1 - border) - x
+				if inTop < shadowPx || inLeft < shadowPx || inBot < shadowPx/2 || inRight < shadowPx/2 {
+					s := 0.0
+					if inTop < shadowPx {
+						f := 1.0 - float64(inTop)/float64(shadowPx)
+						if f > s {
+							s = f
+						}
+					}
+					if inLeft < shadowPx {
+						f := 0.85 * (1.0 - float64(inLeft)/float64(shadowPx))
+						if f > s {
+							s = f
+						}
+					}
+					if inBot < shadowPx/2 && shadowPx/2 > 0 {
+						f := 0.45 * (1.0 - float64(inBot)/float64(shadowPx/2))
+						if f > s {
+							s = f
+						}
+					}
+					if inRight < shadowPx/2 && shadowPx/2 > 0 {
+						f := 0.45 * (1.0 - float64(inRight)/float64(shadowPx/2))
+						if f > s {
+							s = f
+						}
+					}
+					if s > 0 {
+						img.SetNRGBA(x, y, color.NRGBA{R: 0, G: 0, B: 0, A: clampByte(s * s * shadowAlpha * 255.0)})
+					}
+				}
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error) {
 	var out skillExecOutput
 
@@ -526,9 +690,6 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		}
 		if hasAnyFrame {
 			browserPath, _ = resolveSlideshowBrowser()
-			if strings.TrimSpace(browserPath) == "" {
-				return out, fmt.Errorf("MISSING_DEPENDENCY (browser): Framed MP4 slideshow rendering requires a Chromium-based browser (Microsoft Edge, Google Chrome, or Chromium), which was not found. SVG workflows work without a browser; install Microsoft Edge or Chrome (or enable the optional browser component) and retry, or set exportMp4: false")
-			}
 		}
 	}
 
@@ -677,31 +838,42 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 			if _, exists := framePNGs[key]; exists {
 				continue
 			}
-			transPNG := makeTransparentPNGBytes(li.targetW, li.targetH)
-			frameSVG := generator.BuildStandaloneSVG(
-				li.targetW, li.targetH, "image/png", base64.StdEncoding.EncodeToString(transPNG),
-				generator.Options{
-					Duration:     "1s",
-					LoopMode:     "once",
-					CameraMotion: "static",
-					StartScale:   1.0,
-					EndScale:     1.0,
-					FrameStyle:   li.style,
-					FrameDepth:   frameDepth,
-					FrameShadow:  frameShadow,
-				},
-			)
-			htmlStr := generator.BuildStandaloneHTMLWithBackground("frame", li.targetW, li.targetH, frameSVG, true, "#000000")
-			htmlPath := filepath.Join(framesDir, key+".html")
-			if werr := os.WriteFile(htmlPath, []byte(htmlStr), 0o644); werr != nil {
-				return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing frame HTML: %w", werr)
-			}
 			pngPath := filepath.Join(framesDir, key+".png")
-			rCtx, rCancel := context.WithTimeout(ctx, 60*time.Second)
-			rErr := rasterizer.ExportContext(rCtx, htmlPath, pngPath, "apng", 1.0, 1, "once", "", "", nil, li.targetW, li.targetH)
-			rCancel()
-			if rErr != nil {
-				return out, fmt.Errorf("MEDIA_RENDER_FAILED: rendering %s mitered frame overlay: %w", li.style, rErr)
+			renderedWithBrowser := false
+			if strings.TrimSpace(browserPath) != "" {
+				transPNG := makeTransparentPNGBytes(li.targetW, li.targetH)
+				frameSVG := generator.BuildStandaloneSVG(
+					li.targetW, li.targetH, "image/png", base64.StdEncoding.EncodeToString(transPNG),
+					generator.Options{
+						Duration:     "1s",
+						LoopMode:     "once",
+						CameraMotion: "static",
+						StartScale:   1.0,
+						EndScale:     1.0,
+						FrameStyle:   li.style,
+						FrameDepth:   frameDepth,
+						FrameShadow:  frameShadow,
+					},
+				)
+				htmlStr := generator.BuildStandaloneHTMLWithBackground("frame", li.targetW, li.targetH, frameSVG, true, "#000000")
+				htmlPath := filepath.Join(framesDir, key+".html")
+				if werr := os.WriteFile(htmlPath, []byte(htmlStr), 0o644); werr == nil {
+					rCtx, rCancel := context.WithTimeout(ctx, 60*time.Second)
+					rErr := rasterizer.ExportContext(rCtx, htmlPath, pngPath, "apng", 1.0, 1, "once", "", "", nil, li.targetW, li.targetH)
+					rCancel()
+					if rErr == nil {
+						renderedWithBrowser = true
+					}
+				}
+			}
+			if !renderedWithBrowser {
+				pngBytes, perr := renderMiteredFramePNGPureGo(li.targetW, li.targetH, li.style, frameDepth, frameShadow)
+				if perr != nil {
+					return out, fmt.Errorf("MEDIA_RENDER_FAILED: pure-Go %s mitered frame overlay: %w", li.style, perr)
+				}
+				if werr := os.WriteFile(pngPath, pngBytes, 0o644); werr != nil {
+					return out, fmt.Errorf("MEDIA_RENDER_FAILED: writing %s mitered frame overlay: %w", li.style, werr)
+				}
 			}
 			framePNGs[key] = pngPath
 		}
