@@ -545,6 +545,34 @@ func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
 	return filepath.ToSlash(filepath.Join("outputs", "output-manifest.json")), nil
 }
 
+// WriteRunLog saves a human-readable execution log inside history/run-<runId>.log
+// and refreshes outputs/last-run.log so recipes, logs, and outputs stay together cleanly.
+func (w *Workspace) WriteRunLog(runID string, lines []string) (string, error) {
+	safeRun := strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.TrimSpace(runID))
+	if safeRun == "" {
+		safeRun = "run"
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	histDir := filepath.Join(w.RootDir, "history")
+	if err := os.MkdirAll(histDir, 0o755); err != nil {
+		return "", err
+	}
+	histFile := filepath.Join(histDir, safeRun+".log")
+	if err := os.WriteFile(histFile, []byte(content), 0o644); err != nil {
+		return "", err
+	}
+	outDir := filepath.Join(w.RootDir, "outputs")
+	if err := os.MkdirAll(outDir, 0o755); err == nil {
+		_ = os.WriteFile(filepath.Join(outDir, "last-run.log"), []byte(content), 0o644)
+	}
+	return filepath.ToSlash(filepath.Join("history", safeRun+".log")), nil
+}
+
 // ReadRegularFileSafe refuses symlinks (SEC-03) and reads regular files within baseDir.
 func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
 	if !isWithinDir(baseDir, fullPath) {

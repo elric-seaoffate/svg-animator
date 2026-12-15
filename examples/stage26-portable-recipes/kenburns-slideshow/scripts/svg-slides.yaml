@@ -1,0 +1,26 @@
+schemaVersion: "1.0.0"
+id: "kenburns-svg-slides-script"
+name: "Standalone Framed Ken Burns SVG Slides"
+version: "1.0.0"
+tasks:
+  - id: "build-svg-slides"
+    name: "Generate framed Ken Burns SVG slides and deterministic plan"
+    skill: "slideshow.build"
+    outputPath: "slideshow-svg-plan.json"
+    params:
+      imageDir: "assets/slides"
+      audioFile: "assets/ambient_loop.wav"
+      loopAudio: true
+      minHoldSec: 2.0
+      minTransitionSec: 1.5
+      fps: 24
+      canvasWidth: 1280
+      canvasHeight: 720
+      maxImageHeight: 640
+      bgColor: "#0c0e14"
+      frameStyles: ["walnut", "gold", "obsidian"]
+      frameDepth: 36
+      frameShadow: 0.65
+      kenBurns: true
+      exportSvgSlides: true
+      exportMp4: false

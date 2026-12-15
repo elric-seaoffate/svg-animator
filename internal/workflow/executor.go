@@ -106,6 +106,7 @@ type ExecuteResult struct {
 	Run                  enginewf.ExecutionRunRecord    `json:"run"`
 	TaskResults          []enginewf.TaskExecutionRecord `json:"taskResults"`
 	ManifestPath         string                         `json:"manifestPath,omitempty"`
+	LogPath              string                         `json:"logPath,omitempty"`
 	StaleMarked          int                            `json:"staleMarked,omitempty"`
 	ResumedFromRunID     string                         `json:"resumedFromRunId,omitempty"`
 	SkippedVerifiedTasks int                            `json:"skippedVerifiedTasks,omitempty"`
@@ -431,7 +432,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				}
 			}
 			if execErr == nil {
-				execOut, execErr = executeSkill(ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
+				execOut, execErr = executeSkill(ctx, ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
 			}
 			if !isTarget {
 				break
@@ -615,6 +616,9 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				res.Run.CompletedTasks = completedCount
 				res.Run.FailedTasks = failedCount
 				res.Run.ErrorSummary = errDetails
+				if lp, lerr := ws.WriteRunLog(runID, res.Logs); lerr == nil {
+					res.LogPath = lp
+				}
 				return res, fmt.Errorf("task %s failed: %s", gn.Key, errDetails)
 			}
 		}
@@ -645,6 +649,9 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 
 	if mfPath, mfErr := ws.WriteOutputManifest(loaded.Master.Project.ID); mfErr == nil {
 		res.ManifestPath = mfPath
+	}
+	if lp, lerr := ws.WriteRunLog(runID, res.Logs); lerr == nil {
+		res.LogPath = lp
 	}
 	return res, nil
 }
@@ -766,7 +773,7 @@ type skillExecOutput struct {
 	primaryBytes []byte
 }
 
-func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
+func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
 	var out skillExecOutput
 	s := st.scene
 	skill := strings.TrimSpace(gn.Task.Skill)
@@ -1328,6 +1335,9 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 			}
 			out.artifacts = append(out.artifacts, art)
 		}
+
+	case "slideshow.build":
+		return executeSlideshowBuild(ctx, ws, gn, p, version, writeOutputs)
 
 	case "primitive.update":
 		target := pStr(p, "target", "")
