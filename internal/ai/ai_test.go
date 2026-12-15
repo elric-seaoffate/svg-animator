@@ -176,3 +176,18 @@ func TestOfflineProposePresentation_SupportsUpTo20Slides(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractJSONPayload_StripsLLMCommentsAndPreservesURLs(t *testing.T) {
+	raw := "```json\n{\n  // inline comment emitted by local LLM\n  \"schemaVersion\": \"1.0.0\",\n  \"mode\": \"proposal\",\n  /* block comment */\n  \"summary\": \"Menu button with http://example.com//path\",\n  \"actions\": [\n    {\"type\": \"canvas.update\", \"description\": \"Set 120x25\", \"params\": {\"width\": 120, \"height\": 25,}},\n  ],\n}\n```"
+	cleaned := extractJSONPayload(raw)
+	if !strings.Contains(cleaned, `http://example.com//path`) {
+		t.Fatalf("expected URL inside JSON string to be preserved, got: %s", cleaned)
+	}
+	if strings.Contains(cleaned, "inline comment") || strings.Contains(cleaned, "block comment") {
+		t.Fatalf("expected comments to be stripped, got: %s", cleaned)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(cleaned), &obj); err != nil {
+		t.Fatalf("expected valid JSON after stripping comments/trailing commas, got err=%v\ncleaned=%s", err, cleaned)
+	}
+}

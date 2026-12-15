@@ -115,8 +115,9 @@ func (p *OpenAICompatibleProvider) ProposePlan(ctx context.Context, req Proposal
 			{"role": "system", "content": proposalSystemPrompt},
 			{"role": "user", "content": strings.Join(userParts, "\n\n")},
 		},
-		"temperature": 0.2,
-		"max_tokens":  1500,
+		"response_format": map[string]string{"type": "json_object"},
+		"temperature":     0.1,
+		"max_tokens":      1500,
 	}
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
@@ -339,7 +340,96 @@ func extractJSONPayload(content string) string {
 	start := strings.Index(s, "{")
 	end := strings.LastIndex(s, "}")
 	if start >= 0 && end > start {
-		return s[start : end+1]
+		s = s[start : end+1]
 	}
-	return s
+	return stripJSONCommentsAndTrailingCommas(s)
+}
+
+// stripJSONCommentsAndTrailingCommas removes JS-style // and /* */ comments
+// and stray trailing commas outside JSON string literals, which local LLMs
+// occasionally emit even when instructed to output strict JSON.
+func stripJSONCommentsAndTrailingCommas(s string) string {
+	var out strings.Builder
+	out.Grow(len(s))
+	inStr := false
+	escaped := false
+	n := len(s)
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if inStr {
+			out.WriteByte(c)
+			if escaped {
+				escaped = false
+			} else if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inStr = false
+			}
+			continue
+		}
+		if c == '"' {
+			inStr = true
+			out.WriteByte(c)
+			continue
+		}
+		// Line comment: // ... \n
+		if c == '/' && i+1 < n && s[i+1] == '/' {
+			i += 2
+			for i < n && s[i] != '\n' {
+				i++
+			}
+			if i < n && s[i] == '\n' {
+				out.WriteByte('\n')
+			}
+			continue
+		}
+		// Block comment: /* ... */
+		if c == '/' && i+1 < n && s[i+1] == '*' {
+			i += 2
+			for i+1 < n && !(s[i] == '*' && s[i+1] == '/') {
+				i++
+			}
+			i++ // skip closing '/'
+			continue
+		}
+		out.WriteByte(c)
+	}
+
+	// Second pass: drop trailing commas immediately before '}' or ']' outside strings
+	clean := out.String()
+	var final strings.Builder
+	final.Grow(len(clean))
+	inStr = false
+	escaped = false
+	m := len(clean)
+	for i := 0; i < m; i++ {
+		c := clean[i]
+		if inStr {
+			final.WriteByte(c)
+			if escaped {
+				escaped = false
+			} else if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inStr = false
+			}
+			continue
+		}
+		if c == '"' {
+			inStr = true
+			final.WriteByte(c)
+			continue
+		}
+		if c == ',' {
+			j := i + 1
+			for j < m && (clean[j] == ' ' || clean[j] == '\t' || clean[j] == '\r' || clean[j] == '\n') {
+				j++
+			}
+			if j < m && (clean[j] == '}' || clean[j] == ']') {
+				continue
+			}
+		}
+		final.WriteByte(c)
+	}
+	return final.String()
 }
