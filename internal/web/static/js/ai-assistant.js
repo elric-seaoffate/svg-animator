@@ -364,6 +364,10 @@
       }
       pendingProposal = data;
       renderProposalPreview(pendingProposal);
+      const planJsonBox = el('aiPlanJsonInput');
+      if (planJsonBox && pendingProposal.plan) {
+        planJsonBox.value = JSON.stringify(pendingProposal.plan, null, 2);
+      }
       if (statusEl) { statusEl.style.color = '#79c0ff'; statusEl.textContent = 'Proposal validated. Review the preview above and click Approve & Apply or Reject.'; }
     } catch (err) {
       if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Proposal failed: ' + err.message; }

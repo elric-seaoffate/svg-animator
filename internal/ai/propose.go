@@ -60,10 +60,14 @@ Schema:
   "mode": "proposal",
   "summary": "Short human-readable summary",
   "actions": [
-    {"type": "node.create", "description": "Add Gateway", "params": {"shape": "rounded", "text": "Gateway", "x": 25, "y": 50, "width": 160, "height": 72, "fill": "#1e293b", "stroke": "#38bdf8"}},
+    {"type": "node.create", "description": "Add Gateway", "params": {"shape": "rounded", "text": "Gateway", "x": 50, "y": 50, "width": 160, "height": 72, "fill": "#1e293b", "stroke": "#38bdf8", "textColor": "#f8fafc"}},
     {"type": "flow.create", "description": "Connect nodes", "params": {"from": "$ref:0", "to": "$ref:1", "color": "#38bdf8", "speed": 2.0}}
   ]
 }
+Parameter conventions:
+- node.create / node.update: x and y are canvas percentages 0..100 (50, 50 is exact center); width and height are pixels; shape is rounded|pill|rect|circle|diamond|hex; colours use hex strings in fill, stroke, and textColor.
+- canvas.update: width and height are pixels (minimum 20x20).
+- lite.create: kind is perimeter-tracer|pulse|flash|radar-lite|text-lite|gauge-lite; x, y, width, height are pixels; color is hex string; speed is seconds.
 Use $ref:<actionIndex> to reference an object created by an earlier action in the same plan. Never include scripts, HTML, event handlers, or shell commands.`
 
 // ProposePlan queries the configured OpenAI-compatible provider, extracts JSON,
