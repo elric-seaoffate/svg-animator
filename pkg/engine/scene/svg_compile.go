@@ -690,8 +690,11 @@ func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, cli
 	}
 
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf(`%s<g id="%s"%s transform="%s" opacity="%s" data-semantic-target="node-%s" data-semantic-name="%s"%s%s>`,
-		indent, domID, animClass, transform, fmtSVGNum(opacity), html.EscapeString(string(n.ID)), html.EscapeString(n.Name), clipAttr, maskAttr))
+	b.WriteString(fmt.Sprintf(`%s<g id="%s" transform="%s" opacity="%s" data-semantic-target="node-%s" data-semantic-name="%s"%s%s>`,
+		indent, domID, transform, fmtSVGNum(opacity), html.EscapeString(string(n.ID)), html.EscapeString(n.Name), clipAttr, maskAttr))
+	if animClass != "" {
+		b.WriteString(fmt.Sprintf(`<g%s>`, animClass))
+	}
 	b.WriteString(renderNodeShapeElements(n, fill, stroke, strokeW))
 
 	// Render text label if non-empty (skip auto-generated "Node N" placeholder on parametric primitives)
@@ -709,6 +712,9 @@ func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, cli
 			b.WriteString(fmt.Sprintf(`<text id="%s" x="0" y="%s" text-anchor="%s" fill="%s" opacity="0.8" font-family="Segoe UI, Inter, sans-serif" font-size="%s">%s</text>`,
 				allocID(semName+"-subtext"), fmtSVGNum(tp.SubY), tp.Anchor, html.EscapeString(txtColor), fmtSVGNum(tp.SubSize), html.EscapeString(tp.Subtext)))
 		}
+	}
+	if animClass != "" {
+		b.WriteString("</g>")
 	}
 	b.WriteString("</g>\n")
 	return b.String()

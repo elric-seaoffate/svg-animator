@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -566,8 +567,8 @@ func executeAgentExport(
 	}
 
 	if len(schemaBytes) > 0 {
-		var snap scene.Snapshot
-		if err := json.Unmarshal(schemaBytes, &snap); err != nil {
+		snap, err := parseStudioSnapshot(schemaBytes)
+		if err != nil {
 			return nil, "", "", http.StatusBadRequest, "INVALID_SCHEMA_JSON", "Failed to parse scene schemaJson: " + err.Error()
 		}
 		sc = scene.NewScene()
@@ -792,6 +793,35 @@ func executeAgentExport(
 	default:
 		return nil, "", "", http.StatusBadRequest, "UNSUPPORTED_FORMAT", fmt.Sprintf("Unsupported export format %q", format)
 	}
+}
+
+func parseStudioSnapshot(schemaBytes []byte) (scene.Snapshot, error) {
+	var snap scene.Snapshot
+	if err := json.Unmarshal(schemaBytes, &snap); err == nil {
+		return snap, nil
+	}
+	// Normalize legacy or externally authored Studio v1.2.0 schemas where "overlays"
+	// may be an empty array [] alongside a separate "frame" object (e.g. Kiwiberry Project 36).
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(schemaBytes, &raw); err != nil {
+		return snap, err
+	}
+	if ov, ok := raw["overlays"]; ok {
+		trimmed := bytes.TrimSpace(ov)
+		if len(trimmed) > 0 && trimmed[0] == '[' {
+			if fr, hasFrame := raw["frame"]; hasFrame && len(bytes.TrimSpace(fr)) > 0 && bytes.TrimSpace(fr)[0] == '{' {
+				raw["overlays"] = fr
+			} else {
+				delete(raw, "overlays")
+			}
+		}
+	}
+	normalized, err := json.Marshal(raw)
+	if err != nil {
+		return snap, err
+	}
+	err = json.Unmarshal(normalized, &snap)
+	return snap, err
 }
 
 func sanitizeHeaderFilename(name string) string {

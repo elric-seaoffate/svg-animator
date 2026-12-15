@@ -916,8 +916,7 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		widgetName = proj.Name
-		var snap scene.Snapshot
-		if err := json.Unmarshal([]byte(proj.SchemaJSON), &snap); err == nil {
+		if snap, err := parseStudioSnapshot([]byte(proj.SchemaJSON)); err == nil {
 			sc = scene.NewScene()
 			sc.SetFromSnapshot(snap)
 		}
