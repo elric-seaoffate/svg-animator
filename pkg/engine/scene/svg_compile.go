@@ -859,6 +859,30 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			rx, ry := w/2, h/2
 			pathD = fmt.Sprintf("M %s %s A %s %s 0 1 0 %s %s A %s %s 0 1 0 %s %s Z",
 				fmtSVGNum(cx+rx), fmtSVGNum(cy), fmtSVGNum(rx), fmtSVGNum(ry), fmtSVGNum(cx-rx), fmtSVGNum(cy), fmtSVGNum(rx), fmtSVGNum(ry), fmtSVGNum(cx+rx), fmtSVGNum(cy))
+		case strings.EqualFold(le.Variant, "rounded") || strings.EqualFold(le.Variant, "pill") || le.CornerRadius > 0:
+			x0, y0 := cx-w/2, cy-h/2
+			cr := le.CornerRadius
+			if strings.EqualFold(le.Variant, "pill") {
+				cr = math.Min(w, h) / 2
+			} else if cr <= 0 {
+				cr = 8
+			}
+			maxR := math.Min(w, h) / 2
+			if cr > maxR {
+				cr = maxR
+			}
+			pathD = fmt.Sprintf(
+				"M %s %s L %s %s A %s %s 0 0 1 %s %s L %s %s A %s %s 0 0 1 %s %s L %s %s A %s %s 0 0 1 %s %s L %s %s A %s %s 0 0 1 %s %s Z",
+				fmtSVGNum(x0+cr), fmtSVGNum(y0),
+				fmtSVGNum(x0+w-cr), fmtSVGNum(y0),
+				fmtSVGNum(cr), fmtSVGNum(cr), fmtSVGNum(x0+w), fmtSVGNum(y0+cr),
+				fmtSVGNum(x0+w), fmtSVGNum(y0+h-cr),
+				fmtSVGNum(cr), fmtSVGNum(cr), fmtSVGNum(x0+w-cr), fmtSVGNum(y0+h),
+				fmtSVGNum(x0+cr), fmtSVGNum(y0+h),
+				fmtSVGNum(cr), fmtSVGNum(cr), fmtSVGNum(x0), fmtSVGNum(y0+h-cr),
+				fmtSVGNum(x0), fmtSVGNum(y0+cr),
+				fmtSVGNum(cr), fmtSVGNum(cr), fmtSVGNum(x0+cr), fmtSVGNum(y0),
+			)
 		default:
 			x0, y0 := cx-w/2, cy-h/2
 			pathD = fmt.Sprintf("M %s %s L %s %s L %s %s L %s %s Z",
@@ -945,18 +969,31 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 		if le.BgOpacity != nil {
 			bgOp = *le.BgOpacity
 		}
-		if le.BgColor != "" && bgOp > 0 {
-			rx := 0.0
-			if le.Variant == "rounded" {
-				rx = 8
-			} else if le.Variant == "pill" {
+		hasBg := le.BgColor != "" && bgOp > 0
+		hasBorder := strings.TrimSpace(le.BorderColor) != "" && le.StrokeWidth > 0
+		if hasBg || hasBorder {
+			rx := le.CornerRadius
+			if strings.EqualFold(le.Variant, "pill") {
 				rx = h / 2
+			} else if rx <= 0 && strings.EqualFold(le.Variant, "rounded") {
+				rx = 8
 			}
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" fill-opacity="%s"/>`,
-				allocID(semName+"-bg"), fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(rx), html.EscapeString(le.BgColor), fmtSVGNum(bgOp)))
+			fillVal := "none"
+			fillOpAttr := ""
+			if hasBg {
+				fillVal = html.EscapeString(le.BgColor)
+				fillOpAttr = fmt.Sprintf(` fill-opacity="%s"`, fmtSVGNum(bgOp))
+			}
+			strokeAttr := ""
+			if hasBorder {
+				strokeAttr = fmt.Sprintf(` stroke="%s" stroke-width="%s"`, html.EscapeString(strings.TrimSpace(le.BorderColor)), fmtSVGNum(le.StrokeWidth))
+			}
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"%s%s/>`,
+				allocID(semName+"-bg"), fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(rx), fillVal, fillOpAttr, strokeAttr))
 		}
-		inner.WriteString(fmt.Sprintf(`<text id="%s" x="%s" y="%s" text-anchor="middle" fill="%s" font-family="Segoe UI, Inter, sans-serif" font-size="%s" font-weight="700">%s</text>`,
-			allocID(semName+"-text"), fmtSVGNum(cx), fmtSVGNum(cy+fs*0.35), html.EscapeString(color), fmtSVGNum(fs), html.EscapeString(txt)))
+		fw := defaultNonEmpty(le.FontWeight, "700")
+		inner.WriteString(fmt.Sprintf(`<text id="%s" x="%s" y="%s" text-anchor="middle" fill="%s" font-family="Segoe UI, Inter, sans-serif" font-size="%s" font-weight="%s">%s</text>`,
+			allocID(semName+"-text"), fmtSVGNum(cx), fmtSVGNum(cy+fs*0.35), html.EscapeString(color), fmtSVGNum(fs), html.EscapeString(fw), html.EscapeString(txt)))
 
 	case "pulse", "flash", "radar-lite":
 		r := defaultPos(le.Radius, math.Min(w, h)*0.32)

@@ -1,0 +1,24 @@
+schemaVersion: "1.0.0"
+id: "slideshow-example-script"
+name: "Framed Ken Burns Slideshow"
+version: "1.0.0"
+tasks:
+  - id: "build-slides"
+    name: "Generate framed Ken Burns SVG slides (and optional MP4 when exportMp4 is true)"
+    skill: "slideshow.build"
+    outputPath: "slideshow-plan.json"
+    params:
+      imageDir: "assets/slides"
+      minHoldSec: 5.0
+      minTransitionSec: 5.0
+      fps: 24
+      canvasWidth: 1280
+      canvasHeight: 720
+      maxImageHeight: 640
+      bgColor: "#0c0e14"
+      frameStyles: ["walnut", "gold", "obsidian"]
+      frameDepth: 36
+      frameShadow: 0.65
+      kenBurns: true
+      exportSvgSlides: true
+      exportMp4: false

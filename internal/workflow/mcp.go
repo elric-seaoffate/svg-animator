@@ -249,6 +249,65 @@ func (s *MCPServer) ServeStdio(ctx context.Context, in io.Reader, out io.Writer)
 	return scanner.Err()
 }
 
+// ParseMCPCallMetadata inspects a raw JSON-RPC 2.0 MCP payload to determine its
+// method, optional tool name, whether it is a notification, and the minimum
+// PermissionScope required to authorize it over HTTP transport.
+func ParseMCPCallMetadata(raw []byte) (method string, toolName string, requiredScope enginewf.PermissionScope, isNotification bool, err error) {
+	var req jsonRPCRequest
+	if err = json.Unmarshal(raw, &req); err != nil {
+		return "", "", enginewf.ScopeDiscover, false, err
+	}
+	method = strings.TrimSpace(req.Method)
+	if method == "notifications/initialized" || (req.ID == nil && strings.HasPrefix(method, "notifications/")) {
+		return method, "", enginewf.ScopeDiscover, true, nil
+	}
+	requiredScope = enginewf.ScopeDiscover
+	if method == "tools/call" {
+		var call struct {
+			Name string `json:"name"`
+		}
+		if uerr := json.Unmarshal(req.Params, &call); uerr == nil {
+			toolName = strings.TrimSpace(call.Name)
+		}
+		switch toolName {
+		case "workflow_discover_capabilities", "workflow_list_skills", "workflow_get_schemas",
+			"workflow_list_projects", "workflow_get_history", "workflow_compare_versions", "workflow_list_libraries":
+			requiredScope = enginewf.ScopeDiscover
+		case "workflow_validate_project", "workflow_plan_project", "workflow_plan_impact":
+			requiredScope = enginewf.ScopeValidate
+		case "workflow_init_project", "workflow_batch_update_scripts", "workflow_publish_library_component":
+			requiredScope = enginewf.ScopeModify
+		case "workflow_execute_project", "workflow_rerun_target", "workflow_restore_version",
+			"workflow_recover_runs", "workflow_resume_run":
+			requiredScope = enginewf.ScopeExecute
+		case "workflow_read_artifact":
+			requiredScope = enginewf.ScopeArtifact
+		default:
+			requiredScope = enginewf.ScopeExecute
+		}
+	}
+	return method, toolName, requiredScope, false, nil
+}
+
+// HandleJSONRPCBytes processes a single JSON-RPC 2.0 MCP request payload using
+// the exact same authoritative Go MCP server backing ServeStdio.
+func (s *MCPServer) HandleJSONRPCBytes(ctx context.Context, raw []byte) ([]byte, bool, error) {
+	var req jsonRPCRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		b, _ := json.Marshal(jsonRPCResponse{
+			JSONRPC: "2.0",
+			Error:   &jsonRPCError{Code: -32700, Message: "parse error: " + err.Error()},
+		})
+		return b, false, nil
+	}
+	if req.Method == "notifications/initialized" || (req.ID == nil && strings.HasPrefix(req.Method, "notifications/")) {
+		return nil, true, nil
+	}
+	resp := s.handleRequest(ctx, req)
+	out, err := json.Marshal(resp)
+	return out, false, err
+}
+
 func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonRPCResponse {
 	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {

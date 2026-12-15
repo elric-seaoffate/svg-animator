@@ -816,3 +816,31 @@ Every significant change should move the project towards:
 **Understand the existing application before changing it. Preserve working behaviour. Separate responsibilities properly. Document what actually exists. Test what you change.**
 
 These principles apply to every future development task in SVG Animator Studio.
+
+---
+
+## 21. Permanent Development Rule — Agent Skill and External AI Compatibility
+
+Whenever SVG Animator Studio gains, changes, or removes a capability that an external AI agent could use, the development process **MUST** update the corresponding external AI discovery information before the work is considered complete.
+
+This includes:
+
+- The portable `svg-animator` Agent Skill (`skills/svg-animator/`).
+- The machine-readable capabilities catalogue and discovery endpoints (`/api/agent/v1/discovery`, `/api/agent/v1/openapi.json`, `/api/workflow/v1/capabilities`).
+- Relevant REST, MCP (stdio and HTTP), and CLI documentation (`cmd/sva-remote`, `cmd/svg-animator`).
+- Parameter schemas, defaults, and constraints (generated from or validated directly against the authoritative Go definitions).
+- Task-oriented examples and workflow instructions.
+- Supported output formats and delivery options (streaming, temporary TTL download, named destinations).
+- Compatibility and version metadata (`skills/svg-animator/manifest.json`).
+
+### Mandatory engineering gate
+
+Every change affecting externally exposed functionality MUST pass:
+
+`External AI capability changed → Discovery/schema updated → Skill documentation checked → Integration tests passed`
+
+1. Keep the `svg-animator` Agent Skill version-controlled inside the repository (`skills/svg-animator/`) and embedded into the compiled binary (`internal/skillbundle/`) so every running instance serves the exact skill bundle matching its engine/API version.
+2. Derive capability listings and schemas from the single authoritative Go engine definitions rather than duplicating them manually.
+3. Run automated skill-parity CI tests (`go test ./internal/skillbundle/... ./internal/web/...`) verifying `SKILL.md` structure, `manifest.json` integrity, zero broken links, and exact endpoint/MCP-tool/skill parity with the live Go router and catalogue.
+4. Package the matching skill version with every applicable release and preserve backward compatibility where feasible (documenting breaking changes explicitly).
+5. **Future custom Go applets:** When the custom Go applet system is introduced, every installed applet must self-describe its identity, version, parameter schema, defaults, outputs, and invocation contract so it appears automatically in the live capability catalogue without requiring manual rewrites of the core `SKILL.md`.

@@ -44,18 +44,20 @@ func init() {
 
 // ServerConfig holds runtime configuration for the HTTP studio server.
 type ServerConfig struct {
-	BindAddr    string
-	DataDir     string
-	CacheDir    string
-	ConfigPath  string
-	Mode        string // "server" or "desktop"
-	Version     string
-	GitCommit   string
-	BuildDate   string
-	GoVersion   string
-	LockFile    string
-	OpenBrowser bool
-	AppWindow   bool
+	BindAddr      string
+	DataDir       string
+	CacheDir      string
+	ConfigPath    string
+	Mode          string // "server" or "desktop"
+	Version       string
+	GitCommit     string
+	BuildDate     string
+	GoVersion     string
+	LockFile      string
+	OpenBrowser   bool
+	AppWindow     bool
+	OutputStorage OutputStorageConfig
+	AccessPolicy  AccessPolicyConfig
 }
 
 type renderJobStatus struct {
@@ -484,7 +486,24 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	registerAIRoutes(mux, cfg)
 
 	// Stage 22-M1: Self-Describing Macro Language, Skill Catalogue & Read-Only Validation Discovery API
-	registerWorkflowRoutes(mux, cfg)
+	wfState := newWorkflowAPIState(cfg)
+	registerWorkflowRoutesWithState(mux, cfg, wfState)
+
+	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
+	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
+	registerAgentRoutes(mux, cfg, wfState, outStorage)
+	go func() {
+		ticker := time.NewTicker(60 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case now := <-ticker.C:
+				outStorage.PurgeExpired(now.UTC())
+			}
+		}
+	}()
 
 	ln, err := net.Listen("tcp", cfg.BindAddr)
 	if err != nil {
@@ -939,6 +958,15 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 
 	if widgetName == "" {
 		widgetName = "widget"
+	}
+
+	if strings.TrimSpace(rawSVG) == "" && sc != nil {
+		if compiled, cErr := sc.CompileSVG(scene.SVGCompileOptions{
+			WidgetIsolated: true,
+			IncludeBgRect:  true,
+		}); cErr == nil && strings.TrimSpace(compiled) != "" {
+			rawSVG = compiled
+		}
 	}
 
 	var widgetJs string

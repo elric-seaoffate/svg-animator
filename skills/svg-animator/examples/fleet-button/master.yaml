@@ -1,0 +1,23 @@
+schemaVersion: "1.0.0"
+project:
+  id: "fleet-button-example"
+  name: "Fleet Sanctum Animated Pill Button"
+  version: "1.0.0"
+  description: "Compact 240x64 royal-blue menu button with gold lettering and animated perimeter tracer."
+approvalRequired: true
+failurePolicy: "stop"
+theme:
+  name: "fleet-sanctum"
+  version: "1.0.0"
+  palette:
+    bg: "#0d1117"
+    royal: "#1d4ed8"
+    gold: "#f5c542"
+    tracer: "#ffd700"
+subprojects:
+  - id: "widgets"
+    name: "UI Widgets"
+    stages:
+      - id: "menu-button"
+        name: "Fleet Sanctum Button"
+        scriptRef: "scripts/fleet-button.yaml"

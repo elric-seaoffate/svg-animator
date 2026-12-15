@@ -172,3 +172,5 @@ Because the frontend uses browser globals embedded via `//go:embed`, script load
   - [`ADR-001-architectural-separation.md`](docs/decisions/ADR-001-architectural-separation.md)
   - [`ADR-002-application-coordination.md`](docs/decisions/ADR-002-application-coordination.md)
   - [`ADR-003-state-ownership.md`](docs/decisions/ADR-003-state-ownership.md)
+- **Permanent External AI Compatibility Gate (see `AGENTS.md` §21):**
+  - Whenever any externally usable Studio capability, endpoint, MCP tool, workflow skill, export format, or parameter schema changes, you **MUST** update `skills/svg-animator/` (embedded into the Go binary via `skills/embed.go`), keep `/api/agent/v1/discovery` and `/api/agent/v1/openapi.json` synchronised with the authoritative Go engine, and pass `go test ./skills/... ./internal/web/...` before considering the change complete.

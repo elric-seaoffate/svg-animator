@@ -1,0 +1,349 @@
+package web
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
+)
+
+var (
+	ErrTempStorageDisabled = errors.New("temporary artifact storage is not enabled on this server")
+	ErrTempStorageFull     = errors.New("temporary artifact storage capacity exceeded")
+	ErrTempArtifactExpired = errors.New("temporary artifact has expired or does not exist")
+	ErrInvalidDestination  = errors.New("requested output destination is not configured")
+	ErrUnsafeDestination   = errors.New("unsafe relative path for output destination")
+	ErrExportCapacityFull  = errors.New("server is at maximum concurrent remote export capacity")
+)
+
+// OutputStorageConfig configures optional temporary artifact storage, separate
+// internal scratch storage, concurrency ceilings, and administrator-approved
+// named persistent destinations (stored in config.json).
+type OutputStorageConfig struct {
+	TempDir              string            `json:"temp_dir,omitempty"`
+	TempMaxBytes         int64             `json:"temp_max_bytes,omitempty"`         // Default 256 MiB when TempDir is set
+	TempTTLSeconds       int               `json:"temp_ttl_seconds,omitempty"`       // Default 900s (15 min)
+	ScratchDir           string            `json:"scratch_dir,omitempty"`            // Kept separate from TempDir
+	MaxConcurrentExports int               `json:"max_concurrent_exports,omitempty"` // Default 2
+	NamedDestinations    map[string]string `json:"named_destinations,omitempty"`     // name -> admin-approved directory
+}
+
+// AccessPolicyConfig records the server's external access policy in config.json.
+// Conservative default is "authenticated" (external workflow/MCP require Bearer token).
+type AccessPolicyConfig struct {
+	Mode         string   `json:"mode,omitempty"` // "authenticated" (default) | "localhost_only" | "cidr_allowlist" | "public_unauthenticated"
+	AllowedCIDRs []string `json:"allowed_cidrs,omitempty"`
+}
+
+// TempArtifactRecord tracks one bounded temporary artifact awaiting download.
+type TempArtifactRecord struct {
+	ID          string    `json:"id"`
+	Filename    string    `json:"filename"`
+	Format      string    `json:"format"`
+	ContentType string    `json:"contentType"`
+	SizeBytes   int64     `json:"sizeBytes"`
+	SHA256      string    `json:"sha256"`
+	CreatedAt   time.Time `json:"createdAt"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	filePath    string
+}
+
+// OutputStorageManager enforces strict capacity ceilings, TTL expiry, scratch
+// separation, concurrency limits, and sandboxed named destinations.
+type OutputStorageManager struct {
+	mu               sync.Mutex
+	tempDir          string
+	tempMaxBytes     int64
+	tempTTL          time.Duration
+	scratchDir       string
+	namedDest        map[string]string
+	items            map[string]*TempArtifactRecord
+	usedBytes        int64
+	exportSem        chan struct{}
+	maxConcurrent    int
+}
+
+// NewOutputStorageManager builds a manager from config, cleanly separating
+// scratch storage from optional temporary artifact storage.
+func NewOutputStorageManager(cfg OutputStorageConfig, defaultCacheDir string) *OutputStorageManager {
+	maxConc := cfg.MaxConcurrentExports
+	if maxConc <= 0 {
+		maxConc = 2
+	}
+	if maxConc > 16 {
+		maxConc = 16
+	}
+	maxBytes := cfg.TempMaxBytes
+	if maxBytes <= 0 {
+		maxBytes = 256 * 1024 * 1024 // 256 MiB conservative default
+	}
+	ttlSec := cfg.TempTTLSeconds
+	if ttlSec <= 0 {
+		ttlSec = 900 // 15 minutes
+	}
+	if ttlSec > 86400 {
+		ttlSec = 86400
+	}
+
+	tempDir := strings.TrimSpace(cfg.TempDir)
+	if tempDir != "" {
+		if abs, err := filepath.Abs(tempDir); err == nil {
+			tempDir = abs
+		}
+		_ = os.MkdirAll(tempDir, 0o700)
+	}
+
+	scratchDir := strings.TrimSpace(cfg.ScratchDir)
+	if scratchDir == "" {
+		if strings.TrimSpace(defaultCacheDir) != "" {
+			scratchDir = filepath.Join(defaultCacheDir, "agent_export_scratch")
+		} else {
+			scratchDir = filepath.Join(os.TempDir(), "svg-animator-agent-scratch")
+		}
+	}
+	if abs, err := filepath.Abs(scratchDir); err == nil {
+		scratchDir = abs
+	}
+	// Guarantee scratchDir is never identical to tempDir so tool scratch cannot bypass temp artifact quota
+	if tempDir != "" && filepath.Clean(scratchDir) == filepath.Clean(tempDir) {
+		scratchDir = filepath.Join(os.TempDir(), "svg-animator-agent-scratch")
+	}
+	_ = os.MkdirAll(scratchDir, 0o700)
+
+	named := make(map[string]string, len(cfg.NamedDestinations))
+	for k, v := range cfg.NamedDestinations {
+		key := strings.TrimSpace(k)
+		dir := strings.TrimSpace(v)
+		if key != "" && dir != "" {
+			if abs, err := filepath.Abs(dir); err == nil {
+				named[key] = abs
+			}
+		}
+	}
+
+	return &OutputStorageManager{
+		tempDir:       tempDir,
+		tempMaxBytes:  maxBytes,
+		tempTTL:       time.Duration(ttlSec) * time.Second,
+		scratchDir:    scratchDir,
+		namedDest:     named,
+		items:         make(map[string]*TempArtifactRecord),
+		exportSem:     make(chan struct{}, maxConc),
+		maxConcurrent: maxConc,
+	}
+}
+
+// AcquireExportSlot enforces the configured concurrency ceiling for remote exports.
+func (m *OutputStorageManager) AcquireExportSlot() (func(), error) {
+	select {
+	case m.exportSem <- struct{}{}:
+		return func() { <-m.exportSem }, nil
+	default:
+		return nil, ErrExportCapacityFull
+	}
+}
+
+// NewScratchDir creates an isolated private scratch folder for FFmpeg/Chromium
+// outside the temporary artifact quota area; callers MUST defer os.RemoveAll.
+func (m *OutputStorageManager) NewScratchDir(prefix string) (string, error) {
+	if err := os.MkdirAll(m.scratchDir, 0o700); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(m.scratchDir, prefix)
+}
+
+// PurgeExpired removes all expired temporary artifacts and reclaims quota.
+// Never touches named destinations or SQLite databases.
+func (m *OutputStorageManager) PurgeExpired(now time.Time) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.purgeExpiredLocked(now)
+}
+
+func (m *OutputStorageManager) purgeExpiredLocked(now time.Time) int {
+	removed := 0
+	for id, rec := range m.items {
+		if now.After(rec.ExpiresAt) {
+			_ = os.Remove(rec.filePath)
+			m.usedBytes -= rec.SizeBytes
+			if m.usedBytes < 0 {
+				m.usedBytes = 0
+			}
+			delete(m.items, id)
+			removed++
+		}
+	}
+	return removed
+}
+
+// StoreTemp writes an artifact atomically into the dedicated TempDir, enforcing
+// strict tempMaxBytes capacity with ZERO silent fallback to persistent disk.
+func (m *OutputStorageManager) StoreTemp(filename, format, contentType string, data []byte, ttlOverrideSec int) (*TempArtifactRecord, error) {
+	if m.tempDir == "" {
+		return nil, ErrTempStorageDisabled
+	}
+
+	now := time.Now().UTC()
+	ttl := m.tempTTL
+	if ttlOverrideSec > 0 && time.Duration(ttlOverrideSec)*time.Second < ttl {
+		ttl = time.Duration(ttlOverrideSec) * time.Second
+	}
+
+	size := int64(len(data))
+	sum := sha256.Sum256(data)
+	shaHex := hex.EncodeToString(sum[:])
+
+	idBytes := make([]byte, 16)
+	if _, err := rand.Read(idBytes); err != nil {
+		return nil, fmt.Errorf("generating temp artifact id: %w", err)
+	}
+	id := "tmp-" + hex.EncodeToString(idBytes)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.purgeExpiredLocked(now)
+
+	// Strict capacity ceiling — never silently fall back to persistent disk
+	if size > m.tempMaxBytes || m.usedBytes+size > m.tempMaxBytes {
+		return nil, fmt.Errorf("%w (requested=%d bytes, used=%d bytes, max=%d bytes)", ErrTempStorageFull, size, m.usedBytes, m.tempMaxBytes)
+	}
+
+	if err := os.MkdirAll(m.tempDir, 0o700); err != nil {
+		return nil, fmt.Errorf("temp directory unavailable: %w", err)
+	}
+
+	finalPath := filepath.Join(m.tempDir, id+".bin")
+	partPath := finalPath + ".part"
+	if err := os.WriteFile(partPath, data, 0o600); err != nil {
+		_ = os.Remove(partPath)
+		return nil, fmt.Errorf("%w: writing to temp storage failed (%v)", ErrTempStorageFull, err)
+	}
+	if err := os.Rename(partPath, finalPath); err != nil {
+		_ = os.Remove(partPath)
+		return nil, fmt.Errorf("finalizing temp artifact: %w", err)
+	}
+
+	rec := &TempArtifactRecord{
+		ID:          id,
+		Filename:    filepath.Base(filename),
+		Format:      format,
+		ContentType: contentType,
+		SizeBytes:   size,
+		SHA256:      shaHex,
+		CreatedAt:   now,
+		ExpiresAt:   now.Add(ttl),
+		filePath:    finalPath,
+	}
+	m.items[id] = rec
+	m.usedBytes += size
+	return rec, nil
+}
+
+// GetTemp returns an unexpired temporary artifact record and its on-disk bytes.
+func (m *OutputStorageManager) GetTemp(id string) (*TempArtifactRecord, []byte, error) {
+	if m.tempDir == "" {
+		return nil, nil, ErrTempStorageDisabled
+	}
+	now := time.Now().UTC()
+
+	m.mu.Lock()
+	m.purgeExpiredLocked(now)
+	rec, ok := m.items[strings.TrimSpace(id)]
+	if !ok {
+		m.mu.Unlock()
+		return nil, nil, ErrTempArtifactExpired
+	}
+	cp := *rec
+	m.mu.Unlock()
+
+	raw, err := os.ReadFile(cp.filePath)
+	if err != nil {
+		return nil, nil, ErrTempArtifactExpired
+	}
+	return &cp, raw, nil
+}
+
+// WriteNamedDestination atomically writes an artifact inside an administrator-approved
+// named output directory using strict relative-path sandboxing.
+func (m *OutputStorageManager) WriteNamedDestination(destName, relPath string, data []byte) (cleanRel string, shaHex string, sizeBytes int64, err error) {
+	key := strings.TrimSpace(destName)
+	baseDir, ok := m.namedDest[key]
+	if !ok {
+		return "", "", 0, fmt.Errorf("%w: %q", ErrInvalidDestination, key)
+	}
+	rel := strings.TrimSpace(relPath)
+	if rel == "" {
+		return "", "", 0, fmt.Errorf("%w: relativePath is required", ErrUnsafeDestination)
+	}
+	target, serr := appwf.ResolveSandboxedSubpath(baseDir, rel)
+	if serr != nil {
+		return "", "", 0, fmt.Errorf("%w: %v", ErrUnsafeDestination, serr)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return "", "", 0, fmt.Errorf("creating destination directory: %w", err)
+	}
+
+	part := fmt.Sprintf("%s.%d.part", target, time.Now().UnixNano())
+	if err := os.WriteFile(part, data, 0o644); err != nil {
+		_ = os.Remove(part)
+		return "", "", 0, fmt.Errorf("writing destination artifact: %w", err)
+	}
+	if err := os.Rename(part, target); err != nil {
+		_ = os.Remove(part)
+		return "", "", 0, fmt.Errorf("committing destination artifact: %w", err)
+	}
+
+	sum := sha256.Sum256(data)
+	relOut, _ := filepath.Rel(baseDir, target)
+	return filepath.ToSlash(relOut), hex.EncodeToString(sum[:]), int64(len(data)), nil
+}
+
+// Status returns safe public read-only metadata about output storage limits
+// and configured destination keys without revealing internal server paths.
+func (m *OutputStorageManager) Status() map[string]any {
+	now := time.Now().UTC()
+	m.mu.Lock()
+	m.purgeExpiredLocked(now)
+	used := m.usedBytes
+	count := len(m.items)
+	m.mu.Unlock()
+
+	destNames := make([]string, 0, len(m.namedDest))
+	for k := range m.namedDest {
+		destNames = append(destNames, k)
+	}
+	sort.Strings(destNames)
+
+	return map[string]any{
+		"defaultDelivery":      "stream",
+		"maxConcurrentExports": m.maxConcurrent,
+		"tempStorage": map[string]any{
+			"enabled":        m.tempDir != "",
+			"maxBytes":       m.tempMaxBytes,
+			"usedBytes":      used,
+			"availableBytes": maxInt64(0, m.tempMaxBytes-used),
+			"activeItems":    count,
+			"ttlSeconds":     int(m.tempTTL.Seconds()),
+			"diskFallback":   false,
+		},
+		"namedDestinations": destNames,
+		"scratchSeparated":  true,
+	}
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
+}

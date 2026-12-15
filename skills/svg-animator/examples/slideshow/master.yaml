@@ -1,0 +1,15 @@
+schemaVersion: "1.0.0"
+project:
+  id: "slideshow-example"
+  name: "Portable Framed Ken Burns Slideshow"
+  version: "1.0.0"
+  description: "Framed Ken Burns SVG slide and optional FFmpeg MP4 slideshow recipe."
+approvalRequired: true
+failurePolicy: "stop"
+subprojects:
+  - id: "slideshow"
+    name: "Gallery Slideshow"
+    stages:
+      - id: "build"
+        name: "Generate Framed Ken Burns Slides"
+        scriptRef: "scripts/slideshow.yaml"

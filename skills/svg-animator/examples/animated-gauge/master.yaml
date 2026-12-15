@@ -1,0 +1,23 @@
+schemaVersion: "1.0.0"
+project:
+  id: "animated-gauge-example"
+  name: "Animated Telemetry Ring Gauge"
+  version: "1.0.0"
+  description: "220x220 sci-fi telemetry ring gauge with animated perimeter tracer."
+approvalRequired: true
+failurePolicy: "stop"
+theme:
+  name: "telemetry-cyan"
+  version: "1.0.0"
+  palette:
+    bg: "#0b1220"
+    panel: "#111c33"
+    accent: "#22d3ee"
+    warn: "#f59e0b"
+subprojects:
+  - id: "telemetry"
+    name: "Telemetry Widgets"
+    stages:
+      - id: "cpu-gauge"
+        name: "Core CPU Ring Gauge"
+        scriptRef: "scripts/animated-gauge.yaml"

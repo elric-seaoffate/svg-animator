@@ -1,0 +1,85 @@
+# REST API, OpenAPI & MCP over HTTP Reference
+
+All endpoints are served by the single authoritative Go engine in SVG Animator Studio.
+Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/openapi.json`.
+
+## 1. Agent Discovery, Skill Bundle & Storage Endpoints
+
+| Method & Path | Auth | Purpose |
+|---|---|---|
+| `GET /api/agent/v1/discovery` | Public | Live version, build info, capability matrix, skill URL/SHA-256, output storage config, MCP HTTP/stdio metadata, and applet extension point |
+| `GET /api/agent/v1/openapi.json` | Public | Machine-readable OpenAPI 3.1.0 specification |
+| `GET /api/agent/v1/skill/manifest.json` | Public | Skill metadata, compatible engine versions, and SHA-256 |
+| `GET /api/agent/v1/skill/bundle.zip` | Public | Deterministic portable `svg-animator` skill archive (`X-Content-SHA256`) |
+| `GET /api/agent/v1/storage/status` | Public | Read-only temp storage limits/usage and configured named destination keys (never exposes host paths) |
+| `POST /api/agent/v1/export` | Same-origin / Bearer (required for workflow artifacts) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
+| `GET /api/agent/v1/temp/{id}` | Public (unguessable 128-bit ID) | Download unexpired temporary artifact (`X-Artifact-SHA256`, `X-Artifact-Expires-At`) |
+| `POST /api/agent/v1/mcp` | Bearer token (per-tool scope) | JSON-RPC 2.0 Model Context Protocol over HTTP backed directly by `internal/workflow/mcp.go` |
+
+## 2. System, SQLite Project Library & Component Library Endpoints
+
+| Method & Path | Purpose |
+|---|---|
+| `GET /api/system/health` | Liveness, app version, mode, PID |
+| `GET /api/system/diagnostics` | FFmpeg & Chrome/Edge availability and media encoder readiness |
+| `GET /api/system/notices` | Third-party licensing notices |
+| `GET /api/projects` | List saved SQLite Studio projects |
+| `GET /api/projects/get?id=<N>` | Fetch full project record including `schemaJson` |
+| `POST /api/projects/save` | Create or update a SQLite Studio project |
+| `POST /api/projects/delete?id=<N>` | Delete a SQLite Studio project |
+| `GET /api/projects/export-sva?id=<N>` | Download native `.sva` ZIP package for project `N` |
+| `POST /api/projects/import-sva` | Import `.sva` package into Studio JSON |
+| `GET /api/export/widget-package?id=<N>` | Download Stage 16C self-contained widget package ZIP (compiles authoritative Go SVG automatically) |
+| `GET /api/components` | List reusable Studio component definitions |
+| `GET /api/components/get?id=<id>` | Fetch component definition |
+| `POST /api/components/save` | Save component definition |
+| `GET /api/components/revisions?id=<id>` | List component revisions |
+
+## 3. Workflow Engine Endpoints (`/api/workflow/v1/*`)
+
+| Method & Path | Auth Scope | Purpose |
+|---|---|---|
+| `GET /api/workflow/v1/capabilities` | Public | Workflow engine version, 42 built-in skills, schema versions, MCP tool count |
+| `GET /api/workflow/v1/schemas` | Public | JSON Schemas for `sva-macro` master & child scripts |
+| `GET /api/workflow/v1/skills` | Public | Full parameter schemas, defaults, constraints, and examples for all 42 built-in skills |
+| `GET /api/workflow/v1/skills/{skillId}` | Public | Detailed schema for one skill |
+| `GET /api/workflow/v1/examples` | Public | Runnable master & child script examples |
+| `POST /api/workflow/v1/validate` | Public | Stateless dry-run validation of master + child YAML/JSON |
+| `GET /api/workflow/v1/projects` | `workflow:discover` | List sandboxed workflow workspaces |
+| `POST /api/workflow/v1/projects` | `workflow:modify` | Create or update workflow workspace (`masterScript`, `childScripts`, `assets`) |
+| `GET /api/workflow/v1/projects/{id}` | `workflow:discover` | Inspect workspace manifest, components, and active tasks |
+| `POST /api/workflow/v1/projects/{id}/scripts` | `workflow:modify` | Write single script file inside workspace |
+| `POST /api/workflow/v1/projects/{id}/scripts/batch` | `workflow:modify` | Atomic validate-before-swap multi-file script update |
+| `POST /api/workflow/v1/projects/{id}/plan` | `workflow:validate` | Validate workspace and return topological DAG order |
+| `POST /api/workflow/v1/projects/{id}/impact` | `workflow:validate` | Dry-run impact analysis before rerun |
+| `POST /api/workflow/v1/projects/{id}/execute` | `workflow:execute` | Execute validated workflow (`scope`, `approved: true`, optional `async: true`) |
+| `POST /api/workflow/v1/projects/{id}/rerun` | `workflow:execute` | Selective regeneration of a task, stage, subproject, or component family |
+| `GET /api/workflow/v1/projects/{id}/history` | `workflow:discover` | Versioned task history, active versions, and output SHA-256 hashes |
+| `GET /api/workflow/v1/projects/{id}/artifact?path=<rel>` | `workflow:artifact` | Download generated artifact bytes from workspace |
+| `POST /api/workflow/v1/projects/{id}/dt-export` | `workflow:execute` | Build Digital Twin `.dtpack` archive from workspace SVG |
+| `GET /api/workflow/v1/runs/{runId}` | `workflow:discover` | Poll async or durable run status & checkpoints |
+| `GET /api/workflow/v1/libraries` | `workflow:discover` | List shared versioned component & theme libraries |
+
+## 4. Authenticated MCP over HTTP (`POST /api/agent/v1/mcp`)
+
+Send standard JSON-RPC 2.0 MCP requests with `Authorization: Bearer <token>`:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+```
+
+All 19 MCP tools are shared with `-workflow-mcp` (stdio):
+`workflow_discover_capabilities`, `workflow_list_skills`, `workflow_get_schemas`,
+`workflow_list_projects`, `workflow_init_project`, `workflow_validate_project`,
+`workflow_plan_project`, `workflow_execute_project`, `workflow_get_history`,
+`workflow_rerun_target`, `workflow_compare_versions`, `workflow_restore_version`,
+`workflow_plan_impact`, `workflow_recover_runs`, `workflow_resume_run`,
+`workflow_batch_update_scripts`, `workflow_list_libraries`,
+`workflow_publish_library_component`, `workflow_read_artifact`.
+
+## 5. Browser/WASM-Only Capabilities (Not Remote REST)
+
+Interactive canvas mouse drag/drop, marquee selection, visual Bézier handle
+dragging, live browser timeline scrubber playback, and interactive Studio modals
+run in the browser WASM adapter. External AIs achieve equivalent scene authoring
+through the Go workflow engine, SQLite project JSON, and server-side export.

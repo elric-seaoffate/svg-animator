@@ -31,12 +31,14 @@ var (
 
 // AppConfig defines the JSON configuration file schema.
 type AppConfig struct {
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	DataDir     string `json:"data_dir"`
-	BrowserPath string `json:"browser_path,omitempty"`
-	FFmpegPath  string `json:"ffmpeg_path,omitempty"`
-	AppWindow   bool   `json:"app_window,omitempty"`
+	Host          string                  `json:"host"`
+	Port          int                     `json:"port"`
+	DataDir       string                  `json:"data_dir"`
+	BrowserPath   string                  `json:"browser_path,omitempty"`
+	FFmpegPath    string                  `json:"ffmpeg_path,omitempty"`
+	AppWindow     bool                    `json:"app_window,omitempty"`
+	OutputStorage web.OutputStorageConfig `json:"output_storage,omitempty"`
+	AccessPolicy  web.AccessPolicyConfig  `json:"access_policy,omitempty"`
 }
 
 func defaultAppConfig(defaultDataDir string) AppConfig {
@@ -394,18 +396,20 @@ func main() {
 		}
 
 		srvCfg := web.ServerConfig{
-			BindAddr:    bindAddr,
-			DataDir:     dataDir,
-			CacheDir:    paths.CacheDir,
-			ConfigPath:  paths.ConfigFile,
-			Mode:        mode,
-			Version:     Version,
-			GitCommit:   GitCommit,
-			BuildDate:   BuildDate,
-			GoVersion:   GoVersion,
-			LockFile:    paths.LockFile,
-			OpenBrowser: mode == "desktop" && *openBrowserFlag,
-			AppWindow:   appWindow,
+			BindAddr:      bindAddr,
+			DataDir:       dataDir,
+			CacheDir:      paths.CacheDir,
+			ConfigPath:    paths.ConfigFile,
+			Mode:          mode,
+			Version:       Version,
+			GitCommit:     GitCommit,
+			BuildDate:     BuildDate,
+			GoVersion:     GoVersion,
+			LockFile:      paths.LockFile,
+			OpenBrowser:   mode == "desktop" && *openBrowserFlag,
+			AppWindow:     appWindow,
+			OutputStorage: cfg.OutputStorage,
+			AccessPolicy:  cfg.AccessPolicy,
 		}
 
 		if err := web.StartServerWithConfig(srvCfg); err != nil {

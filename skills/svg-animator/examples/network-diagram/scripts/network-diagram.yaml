@@ -1,0 +1,108 @@
+schemaVersion: "1.0.0"
+id: "network-diagram-script"
+name: "Multi-Device Network Diagram"
+version: "1.0.0"
+tasks:
+  - id: "setup-canvas"
+    name: "Configure 960x360 diagram canvas"
+    skill: "canvas.configure"
+    params:
+      width: 960
+      height: 360
+      bgColor: "${theme.palette.bg}"
+      duration: 6.0
+  - id: "node-firewall"
+    name: "Create Edge Firewall node"
+    skill: "node.create"
+    dependsOn: ["setup-canvas"]
+    params:
+      name: "edge-firewall"
+      shape: "octagon"
+      text: "Edge Firewall"
+      x: 18
+      y: 50
+      width: 170
+      height: 80
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.amber}"
+      textColor: "${theme.palette.text}"
+      animation: "pulse-border"
+  - id: "node-router"
+    name: "Create Core Router node"
+    skill: "node.create"
+    dependsOn: ["node-firewall"]
+    params:
+      name: "core-router"
+      shape: "hexagon"
+      text: "Core Router"
+      x: 50
+      y: 50
+      width: 170
+      height: 84
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.cyan}"
+      textColor: "${theme.palette.text}"
+      animation: "breathe"
+  - id: "node-cluster"
+    name: "Create Studio Server node"
+    skill: "node.create"
+    dependsOn: ["node-router"]
+    params:
+      name: "studio-server"
+      shape: "rounded"
+      text: "Kiwiberry Studio"
+      x: 82
+      y: 50
+      width: 185
+      height: 80
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.green}"
+      textColor: "${theme.palette.text}"
+      animation: "pulse-border"
+  - id: "flow-fw-router"
+    name: "Animated uplink from Firewall to Router"
+    skill: "flow.create"
+    dependsOn: ["node-cluster"]
+    params:
+      name: "link-fw-router"
+      startX: 27
+      startY: 50
+      endX: 41
+      endY: 50
+      color: "${theme.palette.amber}"
+      speed: 1.8
+  - id: "flow-router-studio"
+    name: "Animated downlink from Router to Studio"
+    skill: "flow.create"
+    dependsOn: ["flow-fw-router"]
+    params:
+      name: "link-router-studio"
+      startX: 59
+      startY: 50
+      endX: 72
+      endY: 50
+      color: "${theme.palette.cyan}"
+      speed: 1.5
+  - id: "status-ping"
+    name: "Add live radar ping on Core Router"
+    skill: "lite.create"
+    dependsOn: ["flow-router-studio"]
+    params:
+      kind: "radar-lite"
+      name: "core-router-ping"
+      x: 50
+      y: 50
+      radius: 56
+      color: "${theme.palette.green}"
+      speed: 2.6
+      play: true
+  - id: "export-diagram-svg"
+    name: "Export network diagram SVG"
+    skill: "export.svg"
+    dependsOn: ["status-ping"]
+    outputPath: "network-topology.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: false
