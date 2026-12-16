@@ -222,6 +222,15 @@ func TestStage29Security_SEC004_AccessPolicyEnforcement(t *testing.T) {
 	if rrAuth.Code != http.StatusOK {
 		t.Fatalf("authenticated expected 200 with Bearer token, got %d: %s", rrAuth.Code, rrAuth.Body.String())
 	}
+
+	// Job H SEC-004: Remote unauthenticated POST /api/workflow/v1/validate MUST require Bearer auth (401)
+	valUnauth := httptest.NewRequest(http.MethodPost, "http://studio.example:8088/api/workflow/v1/validate", strings.NewReader(`{"masterScript":"{}"}`))
+	valUnauth.RemoteAddr = "192.168.100.55:1234"
+	rrValUnauth := httptest.NewRecorder()
+	hAuth.ServeHTTP(rrValUnauth, valUnauth)
+	if rrValUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("SEC-004 REGRESSION: remote unauthenticated /api/workflow/v1/validate returned %d (want 401)", rrValUnauth.Code)
+	}
 }
 
 func TestStage29Security_SEC005_ReverseProxyLoopbackBypassBlocked(t *testing.T) {
@@ -260,18 +269,21 @@ func TestStage29Security_SEC006_SVGSanitizerAndHTMLBgColorAndDTSafe(t *testing.T
 		t.Fatalf("SEC-006 REGRESSION: bgColor escaped <style> into HTML:\n%s", evilHTML)
 	}
 
-	// 2. Slash-separated onload, namespace-prefixed script, entity-encoded javascript:, SMIL href set all stripped
+	// 2. Slash-separated onload, namespace-prefixed script, entity-encoded javascript:, SMIL href set,
+	//    entity-encoded SMIL attributeName, <style><!--</style><script> breakout, and collapsible inline CSS all stripped
 	evilSVG := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">` +
 		`<s:script>alert('ns')</s:script>` +
-		`<rect/onload="alert('slash')" width="50" height="50" fill="#1d4ed8"/>` +
+		`<rect/onload="alert('slash')" width="50" height="50" fill="#1d4ed8" style="background:url(javajavascript:script:alert(5))"/>` +
 		`<a xlink:href="&#x6a;avascript:alert(3)"><text>click</text></a>` +
 		`<set attributeName="href" to="javascript:alert(4)"/>` +
+		`<set attributeName="&#x68;ref" values="#a;javascript:alert(6)"/>` +
+		`<style><!--</style><script>alert(7)</script>--></style>` +
 		`<style>@keyframes pulse { 0% { opacity: 1; } 100% { opacity: 0.5; } }</style>` +
 		`<animate attributeName="opacity" values="0;1" dur="2s" repeatCount="indefinite"/>` +
 		`<image href="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"/>` +
 		`</svg>`
 	clean := sanitizeSVGMarkup(evilSVG)
-	for _, forbidden := range []string{"<s:script", "alert(", "onload", "javascript:"} {
+	for _, forbidden := range []string{"<s:script", "<script>", "alert(", "onload", "javascript:"} {
 		if strings.Contains(strings.ToLower(clean), forbidden) {
 			t.Errorf("SEC-006 REGRESSION: sanitized SVG retained %q:\n%s", forbidden, clean)
 		}

@@ -393,6 +393,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 
 	// 7. Token Management (Direct loopback same-origin Studio GUI only; desktop session cookie enforced in desktop mode)
 	mux.HandleFunc("/api/workflow/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
+		if st.rateLimiter != nil && !st.rateLimiter.enforceKey(w, "tokmgmt:"+rateLimitClientKey(r)) {
+			return
+		}
 		if !st.isAuthorizedDesktopLoopback(r) {
 			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires direct loopback same-origin Studio GUI")
 			return
@@ -445,6 +448,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 
 	// 7b. Token Rotation & Path-Based Revocation (/api/workflow/v1/tokens/rotate, DELETE /api/workflow/v1/tokens/{id})
 	mux.HandleFunc("/api/workflow/v1/tokens/", func(w http.ResponseWriter, r *http.Request) {
+		if st.rateLimiter != nil && !st.rateLimiter.enforceKey(w, "tokmgmt:"+rateLimitClientKey(r)) {
+			return
+		}
 		if !st.isAuthorizedDesktopLoopback(r) {
 			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires direct loopback same-origin Studio GUI")
 			return
@@ -496,13 +502,18 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if r.Header.Get("Authorization") != "" {
+		if r.Header.Get("Authorization") != "" || !isDirectLoopbackRequest(r) {
 			if !st.authorize(w, r, enginewf.ScopeValidate) {
 				return
 			}
-		} else if !checkSameOrigin(r) {
-			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
-			return
+		} else {
+			if st.rateLimiter != nil && !st.rateLimiter.enforceHTTP(w, r) {
+				return
+			}
+			if !checkSameOrigin(r) {
+				http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+				return
+			}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4*1024*1024)
 		rawBody, err := io.ReadAll(r.Body)

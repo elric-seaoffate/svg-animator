@@ -191,7 +191,7 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 	storage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
 	registerAgentRoutes(mux, cfg, wfState, storage)
-	registerAIRoutes(mux, cfg)
+	registerAIRoutesWithLimiter(mux, cfg, wfState.rateLimiter)
 	mux.HandleFunc("/api/projects", handleProjectsList)
 	mux.HandleFunc("/api/projects/save", handleProjectSave)
 	mux.HandleFunc("/api/projects/delete", handleProjectDelete)

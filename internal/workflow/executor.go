@@ -148,6 +148,10 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 	}
 	unlock := lockCanonicalDir(ws.RootDir)
 	defer unlock()
+	return executeWorkspaceLocked(ctx, ws, opts)
+}
+
+func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOptions) (*ExecuteResult, error) {
 	loaded, err := ws.LoadAndValidate()
 	if err != nil {
 		return nil, err
@@ -370,18 +374,8 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			}
 		}
 
-		// Enforce stage-level and task-level approval requirements on targeted tasks
-		taskApprovalReq := gn.Task.ApprovalRequired != nil && *gn.Task.ApprovalRequired
-		if isTarget && !opts.Approved && (gn.StageApprovalRequired || taskApprovalReq) {
-			msg := fmt.Sprintf("APPROVAL_REQUIRED: task %q requires explicit user approval before execution", taskKey)
-			res.Run.Status = enginewf.StatusFailed
-			failedCount++
-			res.Logs = append(res.Logs, "[ERROR] "+msg)
-			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, msg)
-			return res, fmt.Errorf("%s", msg)
-		}
-
-		// Evaluate allowlisted declarative stage `when` and task `when` conditions
+		// Evaluate allowlisted declarative stage `when` and task `when` conditions BEFORE approval checks
+		// so conditionally skipped tasks do not fail with APPROVAL_REQUIRED (DBWF-014).
 		stageCondFalse := gn.StageWhen != nil && !evaluateCondition(*gn.StageWhen, gn.ResolvedTheme, params, caps)
 		taskCondFalse := gn.Task.When != nil && !evaluateCondition(*gn.Task.When, gn.ResolvedTheme, params, caps)
 		if stageCondFalse || taskCondFalse {
@@ -407,6 +401,17 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				res.Logs = append(res.Logs, fmt.Sprintf("[SKIP] %s (condition false)", taskKey))
 			}
 			continue
+		}
+
+		// Enforce stage-level and task-level approval requirements on active targeted tasks
+		taskApprovalReq := gn.Task.ApprovalRequired != nil && *gn.Task.ApprovalRequired
+		if isTarget && !opts.Approved && (gn.StageApprovalRequired || taskApprovalReq) {
+			msg := fmt.Sprintf("APPROVAL_REQUIRED: task %q requires explicit user approval before execution", taskKey)
+			res.Run.Status = enginewf.StatusFailed
+			failedCount++
+			res.Logs = append(res.Logs, "[ERROR] "+msg)
+			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, msg)
+			return res, fmt.Errorf("%s", msg)
 		}
 
 		st := getStageState(gn.SubprojectID, gn.StageID)
@@ -2088,12 +2093,9 @@ func runPostTaskValidations(checks []enginewf.ValidationCheck, s *scene.Scene, p
 			}
 			margin := pFloat(chk.Params, "margin", 0)
 			for _, n := range snap.Nodes {
-				nx := n.X
-				ny := n.Y
-				if nx >= 0 && nx <= 100 && ny >= 0 && ny <= 100 && cw > 100 && ch > 100 {
-					nx = (nx / 100.0) * cw
-					ny = (ny / 100.0) * ch
-				}
+				// Nodes store percentage canvas coordinates (0..100), matching svg_compile.go
+				nx := (n.X / 100.0) * cw
+				ny := (n.Y / 100.0) * ch
 				if nx < -margin || ny < -margin || nx > cw+margin || ny > ch+margin {
 					o.Passed, o.Message = false, fmt.Sprintf("node %q center (%.1f, %.1f) exceeds canvas bounds %.1fx%.1f", n.Name, nx, ny, cw, ch)
 					break

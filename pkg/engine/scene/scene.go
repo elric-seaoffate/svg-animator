@@ -751,6 +751,9 @@ func (s *Scene) RenameObject(selType SelectionType, id StringID, name string) (b
 		if !ok {
 			return false, errors.New("group not found: " + string(id))
 		}
+		if grp.IsLocked() {
+			return false, errors.New("cannot rename locked group: " + string(id))
+		}
 		oldName = grp.Name
 		displayName := normalized
 		if displayName == "" {

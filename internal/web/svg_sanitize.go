@@ -26,8 +26,7 @@ func svgLocalName(name string) string {
 	return strings.ToLower(strings.TrimSpace(name))
 }
 
-func isDangerousSVGURI(raw string) bool {
-	// Iteratively decode HTML entities to catch double-encoded schemes like &#x6a;avascript:
+func unescapeHTMLTwice(raw string) string {
 	decoded := raw
 	for i := 0; i < 2; i++ {
 		next := html.UnescapeString(decoded)
@@ -36,6 +35,12 @@ func isDangerousSVGURI(raw string) bool {
 		}
 		decoded = next
 	}
+	return decoded
+}
+
+func isDangerousSVGURI(raw string) bool {
+	// Iteratively decode HTML entities to catch double-encoded schemes like &#x6a;avascript:
+	decoded := unescapeHTMLTwice(raw)
 	// Strip ASCII whitespace and control characters before checking scheme
 	var b strings.Builder
 	b.Grow(len(decoded))
@@ -60,6 +65,15 @@ func isDangerousSVGURI(raw string) bool {
 			return false
 		}
 		return true
+	}
+	return false
+}
+
+func hasDangerousSMILValues(raw string) bool {
+	for _, part := range strings.Split(raw, ";") {
+		if isDangerousSVGURI(part) {
+			return true
+		}
 	}
 	return false
 }
@@ -185,8 +199,16 @@ func sanitizeSVGMarkup(svg string) string {
 			i += lt
 		}
 
-		// Handle comments <!-- ... -->
+		// Handle comments <!-- ... --> (never swallow </style> breakouts when inside <style>)
 		if strings.HasPrefix(svg[i:], "<!--") {
+			if inStyle {
+				// Emit comment opener text safely and keep scanning so </style> cannot be hidden inside <!-- ... -->
+				if len(skipStack) == 0 {
+					out.WriteString("/*")
+				}
+				i += 4
+				continue
+			}
 			end := strings.Index(svg[i+4:], "-->")
 			if end < 0 {
 				break
@@ -207,6 +229,7 @@ func sanitizeSVGMarkup(svg string) string {
 				inner := svg[i+9 : i+9+end]
 				if inStyle {
 					inner = reDangerousCSS.ReplaceAllString(inner, "/*sanitized*/")
+					inner = strings.ReplaceAll(strings.ReplaceAll(inner, "</style", "/*sanitized*/"), "</STYLE", "/*sanitized*/")
 				}
 				out.WriteString("<![CDATA[")
 				out.WriteString(inner)
@@ -309,19 +332,23 @@ func sanitizeSVGMarkup(svg string) string {
 			continue
 		}
 
-		// Block SMIL <set>/<animate> targeting href, xlink:href, or on* event attributes
+		// Block SMIL <set>/<animate> targeting href, xlink:href, or on* event attributes (entity-decoded)
 		if local == "set" || local == "animate" {
 			dangerousSMIL := false
 			for _, a := range attrs {
 				al := svgLocalName(a.name)
 				if al == "attributename" {
-					tgt := svgLocalName(a.val)
+					tgt := svgLocalName(unescapeHTMLTwice(a.val))
 					if tgt == "href" || tgt == "src" || strings.HasPrefix(tgt, "on") {
 						dangerousSMIL = true
 						break
 					}
 				}
-				if (al == "to" || al == "from" || al == "values") && isDangerousSVGURI(a.val) {
+				if (al == "to" || al == "from") && isDangerousSVGURI(a.val) {
+					dangerousSMIL = true
+					break
+				}
+				if al == "values" && hasDangerousSMILValues(a.val) {
 					dangerousSMIL = true
 					break
 				}
@@ -376,17 +403,7 @@ func sanitizeSVGMarkup(svg string) string {
 				continue
 			}
 			if al == "style" && reDangerousCSS.MatchString(a.val) {
-				cleaned := reDangerousCSS.ReplaceAllString(a.val, "")
-				out.WriteByte(' ')
-				out.WriteString(a.name)
-				out.WriteByte('=')
-				q := a.quote
-				if q == 0 {
-					q = '"'
-				}
-				out.WriteByte(q)
-				out.WriteString(cleaned)
-				out.WriteByte(q)
+				// Drop the entire inline style attribute when it contains dangerous CSS expressions/schemes
 				continue
 			}
 			if isDangerousSVGURI(a.val) {

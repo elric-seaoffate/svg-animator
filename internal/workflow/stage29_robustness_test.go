@@ -207,10 +207,10 @@ func TestStage29Robustness_DBWF008_DBWF014_DBWF015_DBWF019_DBWF020(t *testing.T)
 		t.Fatal("DBWF-015 REGRESSION: RunController.waitOrCancel hung after ctx.Cancel while paused")
 	}
 
-	// 2. DBWF-008: Unknown validation check fails, bounds_check fails out-of-bounds, contrast_min fails low-contrast
+	// 2. DBWF-008: Unknown validation check fails, bounds_check fails out-of-bounds percentage (X=150 on 1280x720!), contrast_min fails low-contrast
 	sc := scene.NewScene()
-	sc.SetCanvas(scene.CanvasConfig{Width: 200, Height: 100, BgColor: "#000000"})
-	sc.CreateNode(scene.Node{Name: "oob", X: 500, Y: 500, TextColor: "#050505", FillColor: "#000000"}, nil, false)
+	sc.SetCanvas(scene.CanvasConfig{Width: 1280, Height: 720, BgColor: "#000000"})
+	sc.CreateNode(scene.Node{Name: "oob", X: 150, Y: 50, TextColor: "#050505", FillColor: "#000000"}, nil, false)
 	if _, err := runPostTaskValidations([]enginewf.ValidationCheck{{Type: "unknown_check"}}, sc, nil, nil); err == nil {
 		t.Fatal("DBWF-008 REGRESSION: unknown validation check silently passed")
 	}

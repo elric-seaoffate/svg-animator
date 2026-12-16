@@ -225,6 +225,7 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 	// If no groupID supplied, resolve from items:
 	// - if items belong to a single existing group, use it
 	// - if items span multiple objects or nested child component groups, create a parent group cleanly
+	var preCopiedPayload *ClipboardPayload
 	if targetGroupID == "" {
 		if len(items) == 0 {
 			return CompositeDef{}, errors.New("select at least one object or group to save as a component")
@@ -319,10 +320,12 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 			s.mu.Unlock()
 
 			// Copy group payload now; if CopySelection fails, rollback temporary wrapper mutation cleanly
-			if _, copyErr := s.CopySelection(nil, targetGroupID); copyErr != nil {
+			pCopy, copyErr := s.CopySelection(nil, targetGroupID)
+			if copyErr != nil {
 				s.SetFromSnapshot(prevSnapForRollback)
 				return CompositeDef{}, copyErr
 			}
+			preCopiedPayload = &pCopy
 		}
 	} else {
 		// Check if any child groups reference targetGroupID as ParentGroupID
@@ -345,10 +348,16 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 		return CompositeDef{}, err
 	}
 
-	// Copy group payload
-	payload, err := s.CopySelection(nil, targetGroupID)
-	if err != nil {
-		return CompositeDef{}, err
+	// Reuse pre-copied payload when already computed on wrapper creation branch
+	var payload ClipboardPayload
+	if preCopiedPayload != nil {
+		payload = *preCopiedPayload
+	} else {
+		var err error
+		payload, err = s.CopySelection(nil, targetGroupID)
+		if err != nil {
+			return CompositeDef{}, err
+		}
 	}
 
 	// Filter parameters if requested by the Save-as-Component UI

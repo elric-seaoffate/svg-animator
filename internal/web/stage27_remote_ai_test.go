@@ -279,6 +279,11 @@ func TestStage27Project36ServerSVGCompilationAndOutputDeliveryModes(t *testing.T
 		t.Fatalf("expected 400 UNSAFE_PATH on traversal, got %d: %s", rrTrav.Code, rrTrav.Body.String())
 	}
 
+	rrBadExt := destReq(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"buttons/evil.html"}`)
+	if rrBadExt.Code != http.StatusBadRequest || !strings.Contains(rrBadExt.Body.String(), "INVALID_DESTINATION_EXTENSION") {
+		t.Fatalf("SEC-003 REGRESSION: expected 400 INVALID_DESTINATION_EXTENSION for .html on svg export, got %d: %s", rrBadExt.Code, rrBadExt.Body.String())
+	}
+
 	// Verify SQLite project 1 remains intact
 	gotProj, err := db.GetProject(saved.ID)
 	if err != nil || gotProj.Name != "Fleet Sanctum Test Button" {

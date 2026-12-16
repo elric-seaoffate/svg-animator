@@ -509,8 +509,17 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		})
 	})
 
-	// Export, Audio Inspector & Rasterizer Endpoints
-	mux.HandleFunc("/api/export", handleExport)
+	// Stage 22-M1: Self-Describing Macro Language, Skill Catalogue & Read-Only Validation Discovery API
+	wfState := newWorkflowAPIState(cfg)
+	wfState.desktopToken = desktopToken
+
+	// Export, Audio Inspector & Rasterizer Endpoints (/api/export rate-limited via wfState.rateLimiter)
+	mux.HandleFunc("/api/export", func(w http.ResponseWriter, r *http.Request) {
+		if wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+			return
+		}
+		handleExport(w, r)
+	})
 	mux.HandleFunc("/api/export/progress", handleExportProgress)
 	mux.HandleFunc("/api/export/cancel", handleExportCancel)
 	mux.HandleFunc("/api/export/bundle", handleExportBundle)
@@ -543,18 +552,20 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	mux.HandleFunc("/api/components/revisions", handleComponentRevisions)
 	mux.HandleFunc("/api/components/usage", handleComponentUsage)
 
-	// Stage 21-M1: Optional AI Provider Config, Read-Only Studio Guidance & Plan Validation
-	registerAIRoutes(mux, cfg)
-
-	// Stage 22-M1: Self-Describing Macro Language, Skill Catalogue & Read-Only Validation Discovery API
-	wfState := newWorkflowAPIState(cfg)
-	wfState.desktopToken = desktopToken
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
+
+	// Stage 21-M1: Optional AI Provider Config, Read-Only Studio Guidance & Plan Validation (rate-limited)
+	registerAIRoutesWithLimiter(mux, cfg, wfState.rateLimiter)
 
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
-	rootHandler, policyErr := wrapAccessPolicy(mux, cfg.AccessPolicy, wfState)
+	effectivePolicy := cfg.AccessPolicy
+	if strings.TrimSpace(effectivePolicy.Mode) == "" {
+		// Match /api/agent/v1/discovery default: fail closed to authenticated mode on non-loopback requests
+		effectivePolicy.Mode = "authenticated"
+	}
+	rootHandler, policyErr := wrapAccessPolicy(mux, effectivePolicy, wfState)
 	if policyErr != nil {
 		_ = db.CloseDB()
 		return fmt.Errorf("configuring access_policy: %w", policyErr)

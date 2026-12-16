@@ -25,7 +25,7 @@ type SVGCompileOptions struct {
 
 var (
 	reSlugID     = regexp.MustCompile(`[^a-zA-Z0-9._:-]+`)
-	reInlineURLF = regexp.MustCompile(`url\(\s*#([^)\s"']+)\s*\)`)
+	reInlineURLF = regexp.MustCompile(`url\(\s*["']?#([^)"'\s]+)["']?\s*\)`)
 )
 
 func sanitizeDOMID(raw, fallback string) string {
@@ -99,7 +99,7 @@ func SanitizeInlineSVGFragment(rawSVG []byte, idPrefix string) (innerMarkup stri
 					val = idPrefix + "-" + sanitizeDOMID(val, "el")
 				} else if strings.EqualFold(a.Name.Local, "href") && strings.HasPrefix(val, "#") && idPrefix != "" {
 					val = "#" + idPrefix + "-" + sanitizeDOMID(strings.TrimPrefix(val, "#"), "el")
-				} else if idPrefix != "" && strings.Contains(val, "url(#") {
+				} else if idPrefix != "" && strings.Contains(val, "url(") {
 					val = reInlineURLF.ReplaceAllStringFunc(val, func(m string) string {
 						sub := reInlineURLF.FindStringSubmatch(m)
 						if len(sub) < 2 {
