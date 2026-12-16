@@ -528,32 +528,47 @@ func DeepCopySnapshot(snap Snapshot) Snapshot {
 	}
 
 	if snap.Parameters != nil {
-		cp.Parameters = make([]WidgetParameter, len(snap.Parameters))
-		for i, p := range snap.Parameters {
-			pCopy := p
-			if p.Min != nil {
-				v := *p.Min
-				pCopy.Min = &v
-			}
-			if p.Max != nil {
-				v := *p.Max
-				pCopy.Max = &v
-			}
-			if p.Step != nil {
-				v := *p.Step
-				pCopy.Step = &v
-			}
-			if p.Options != nil {
-				pCopy.Options = append([]string(nil), p.Options...)
-			}
-			if p.Targets != nil {
-				pCopy.Targets = append([]WidgetTargetBinding(nil), p.Targets...)
-			}
-			cp.Parameters[i] = pCopy
-		}
+		cp.Parameters = DeepCopyWidgetParameters(snap.Parameters)
 	} else {
 		cp.Parameters = make([]WidgetParameter, 0)
 	}
 
 	return cp
+}
+
+// DeepCopyWidgetParameter returns an isolated deep copy of a WidgetParameter including
+// its pointer constraints (Min/Max/Step), Options slice, and Targets bindings slice.
+func DeepCopyWidgetParameter(p WidgetParameter) WidgetParameter {
+	pCopy := p
+	if p.Min != nil {
+		v := *p.Min
+		pCopy.Min = &v
+	}
+	if p.Max != nil {
+		v := *p.Max
+		pCopy.Max = &v
+	}
+	if p.Step != nil {
+		v := *p.Step
+		pCopy.Step = &v
+	}
+	if p.Options != nil {
+		pCopy.Options = append([]string(nil), p.Options...)
+	}
+	if p.Targets != nil {
+		pCopy.Targets = append([]WidgetTargetBinding(nil), p.Targets...)
+	}
+	return pCopy
+}
+
+// DeepCopyWidgetParameters returns a deep-copied slice of WidgetParameter definitions.
+func DeepCopyWidgetParameters(params []WidgetParameter) []WidgetParameter {
+	if params == nil {
+		return nil
+	}
+	out := make([]WidgetParameter, len(params))
+	for i, p := range params {
+		out[i] = DeepCopyWidgetParameter(p)
+	}
+	return out
 }

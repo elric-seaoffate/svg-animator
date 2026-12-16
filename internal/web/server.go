@@ -72,19 +72,23 @@ type renderJobStatus struct {
 }
 
 type renderedBundle struct {
+	mu       sync.RWMutex
 	dirPath  string
 	webpPath string
 	apngPath string
 	mp4Path  string
 }
 
+const maxActiveBundles = 8
+
 var (
-	activeJobs      sync.Map // map[string]*renderJobStatus
-	activeBundles   sync.Map // map[string]*renderedBundle
-	bundleCount     int64
-	bundleMu        sync.Mutex
-	renderWorkspace string        = "./render_workspace"
-	renderSemaphore chan struct{} = make(chan struct{}, 2) // Max 2 concurrent headless render jobs
+	activeJobs        sync.Map // map[string]*renderJobStatus
+	activeBundles     sync.Map // map[string]*renderedBundle
+	bundleCount       int64
+	bundleMu          sync.Mutex
+	renderWorkspaceMu sync.RWMutex
+	renderWorkspace   string        = "./render_workspace"
+	renderSemaphore   chan struct{} = make(chan struct{}, 2) // Max 2 concurrent headless render jobs
 
 	allowedAudioExts = map[string]bool{
 		".mp3":  true,
@@ -224,6 +228,79 @@ func StartServer(bindAddr string) error {
 	})
 }
 
+func getRenderWorkspace() string {
+	renderWorkspaceMu.RLock()
+	ws := renderWorkspace
+	renderWorkspaceMu.RUnlock()
+	return ws
+}
+
+func setRenderWorkspace(ws string) {
+	renderWorkspaceMu.Lock()
+	renderWorkspace = ws
+	renderWorkspaceMu.Unlock()
+}
+
+func loadSceneFromStudioSchema(schemaBytes []byte, fallbackW, fallbackH int) (*scene.Scene, string, bool, error) {
+	snap, err := parseStudioSnapshot(schemaBytes)
+	if err != nil {
+		return nil, "", false, err
+	}
+	sc := scene.NewScene()
+	sc.SetFromSnapshot(snap)
+	bgColor := "#0d1117"
+	bgTransparent := sc.Canvas().Transparent || sc.Canvas().BgTransparent
+
+	var extra struct {
+		Canvas struct {
+			Width  float64 `json:"width"`
+			Height float64 `json:"height"`
+		} `json:"canvas"`
+		Background struct {
+			Mode  string `json:"mode"`
+			Color string `json:"color"`
+		} `json:"background"`
+	}
+	cv := sc.Canvas()
+	changed := false
+	if json.Unmarshal(schemaBytes, &extra) == nil {
+		if cv.Width <= 0 && extra.Canvas.Width > 0 {
+			cv.Width = extra.Canvas.Width
+			changed = true
+		}
+		if cv.Height <= 0 && extra.Canvas.Height > 0 {
+			cv.Height = extra.Canvas.Height
+			changed = true
+		}
+		if extra.Background.Color != "" {
+			bgColor = extra.Background.Color
+			if cv.BgColor == "" {
+				cv.BgColor = extra.Background.Color
+				changed = true
+			}
+		}
+		if strings.EqualFold(extra.Background.Mode, "transparent") {
+			bgTransparent = true
+			cv.BgTransparent = true
+			cv.Transparent = true
+			changed = true
+		}
+	}
+	// If schema lacked explicit canvas dimensions, apply SQLite project fallback dimensions
+	if (extra.Canvas.Width <= 0 && snap.Canvas.Width <= 0) && fallbackW > 0 {
+		cv.Width = float64(fallbackW)
+		changed = true
+	}
+	if (extra.Canvas.Height <= 0 && snap.Canvas.Height <= 0) && fallbackH > 0 {
+		cv.Height = float64(fallbackH)
+		changed = true
+	}
+	if changed {
+		sc.SetCanvas(cv)
+	}
+	return sc, bgColor, bgTransparent, nil
+}
+
 func isLoopbackRemote(remoteAddr string) bool {
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
@@ -269,14 +346,15 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	}
 
 	if strings.TrimSpace(cfg.CacheDir) != "" {
-		renderWorkspace = filepath.Join(cfg.CacheDir, "render_workspace")
+		setRenderWorkspace(filepath.Join(cfg.CacheDir, "render_workspace"))
 	} else {
-		renderWorkspace = filepath.Join(cfg.DataDir, "render_workspace")
+		setRenderWorkspace(filepath.Join(cfg.DataDir, "render_workspace"))
 	}
-	if err := os.MkdirAll(renderWorkspace, 0755); err != nil {
-		return fmt.Errorf("creating render workspace %s: %w", renderWorkspace, err)
+	wsDir := getRenderWorkspace()
+	if err := os.MkdirAll(wsDir, 0755); err != nil {
+		return fmt.Errorf("creating render workspace %s: %w", wsDir, err)
 	}
-	cleanupStaleWorkspaces(renderWorkspace)
+	cleanupStaleWorkspaces(wsDir)
 
 	dbPath := filepath.Join(cfg.DataDir, "studio_library.db")
 	if err := db.InitDB(dbPath); err != nil {
@@ -633,9 +711,10 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	os.MkdirAll(renderWorkspace, 0755)
+	ws := getRenderWorkspace()
+	os.MkdirAll(ws, 0755)
 
-	tmpDir, err := os.MkdirTemp(renderWorkspace, "svg-audio-probe-*")
+	tmpDir, err := os.MkdirTemp(ws, "svg-audio-probe-*")
 	if err != nil {
 		http.Error(w, "Failed to create temp directory", http.StatusInternalServerError)
 		return
@@ -823,6 +902,10 @@ func handleExportSVA(w http.ResponseWriter, r *http.Request) {
 		}
 		proj, err := db.GetProject(id)
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				http.Error(w, fmt.Sprintf("Project %d not found", id), http.StatusNotFound)
+				return
+			}
 			http.Error(w, fmt.Sprintf("Failed to load project: %v", err), http.StatusInternalServerError)
 			return
 		}
@@ -901,13 +984,19 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 		}
 		proj, err := db.GetProject(id)
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				http.Error(w, fmt.Sprintf("Project %d not found", id), http.StatusNotFound)
+				return
+			}
 			http.Error(w, fmt.Sprintf("Failed to load project: %v", err), http.StatusInternalServerError)
 			return
 		}
 		widgetName = proj.Name
-		if snap, err := parseStudioSnapshot([]byte(proj.SchemaJSON)); err == nil {
-			sc = scene.NewScene()
-			sc.SetFromSnapshot(snap)
+		if loadedSc, _, _, perr := loadSceneFromStudioSchema([]byte(proj.SchemaJSON), proj.CanvasWidth, proj.CanvasHeight); perr != nil {
+			http.Error(w, "Invalid project schemaJson: "+perr.Error(), http.StatusBadRequest)
+			return
+		} else {
+			sc = loadedSc
 		}
 	} else {
 		if !checkSameOrigin(r) {
@@ -936,11 +1025,12 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 			rawSchema = req.SchemaUnderscore
 		}
 		if len(rawSchema) > 0 {
-			var snap scene.Snapshot
-			if err := json.Unmarshal(rawSchema, &snap); err == nil {
-				sc = scene.NewScene()
-				sc.SetFromSnapshot(snap)
+			loadedSc, _, _, perr := loadSceneFromStudioSchema(rawSchema, 0, 0)
+			if perr != nil {
+				http.Error(w, "Invalid schemaJson: "+perr.Error(), http.StatusBadRequest)
+				return
 			}
+			sc = loadedSc
 		}
 	}
 
@@ -1146,6 +1236,9 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	b := val.(*renderedBundle)
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+
 	targetPath := b.webpPath
 	contentType := "image/webp"
 	ext := ".webp"
@@ -1158,10 +1251,14 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 		contentType = "video/mp4"
 		ext = ".mp4"
 	}
+	if strings.TrimSpace(targetPath) == "" {
+		http.Error(w, fmt.Sprintf("Format %q is not included in this export bundle", format), http.StatusNotFound)
+		return
+	}
 
 	file, err := os.Open(targetPath)
 	if err != nil {
-		http.Error(w, "Failed to open bundle file", http.StatusInternalServerError)
+		http.Error(w, "Failed to open bundle file", http.StatusNotFound)
 		return
 	}
 	defer file.Close()
@@ -1259,7 +1356,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		req.SVGMarkup = sanitizeSVGMarkup(req.SVGMarkup)
 	}
 
-	renderCtx, cancelRender := context.WithCancel(r.Context())
+	renderCtx, cancelRender := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancelRender()
 
 	job := &renderJobStatus{
@@ -1280,7 +1377,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	activeJobs.Store(req.JobID, job)
-	defer activeJobs.Delete(req.JobID)
+	defer activeJobs.CompareAndDelete(req.JobID, job)
 
 	onProgress := func(current, total int, phase string) {
 		job.mu.Lock()
@@ -1297,9 +1394,10 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		job.mu.Unlock()
 	}
 
-	os.MkdirAll(renderWorkspace, 0755)
+	ws := getRenderWorkspace()
+	os.MkdirAll(ws, 0755)
 
-	tmpDir, err := os.MkdirTemp(renderWorkspace, "svg-api-export-*")
+	tmpDir, err := os.MkdirTemp(ws, "svg-api-export-*")
 	if err != nil {
 		http.Error(w, "Failed to create temp directory", http.StatusInternalServerError)
 		return
@@ -1409,25 +1507,36 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		keepTmpDir = true
-		bundleID := generateSecureID("bundle")
 		bundleMu.Lock()
+		if bundleCount >= maxActiveBundles {
+			bundleMu.Unlock()
+			http.Error(w, "Server has reached maximum temporary export bundle capacity; please retry shortly", http.StatusTooManyRequests)
+			return
+		}
 		bundleCount++
 		bundleMu.Unlock()
 
-		activeBundles.Store(bundleID, &renderedBundle{
+		keepTmpDir = true
+		bundleID := generateSecureID("bundle")
+		bundleRec := &renderedBundle{
 			dirPath:  tmpDir,
 			webpPath: webpPath,
 			apngPath: apngPath,
 			mp4Path:  mp4Path,
-		})
+		}
+		activeBundles.Store(bundleID, bundleRec)
 
 		time.AfterFunc(3*time.Minute, func() {
 			activeBundles.Delete(bundleID)
+			bundleRec.mu.Lock()
+			_ = os.RemoveAll(bundleRec.dirPath)
+			bundleRec.webpPath, bundleRec.apngPath, bundleRec.mp4Path = "", "", ""
+			bundleRec.mu.Unlock()
 			bundleMu.Lock()
-			bundleCount--
+			if bundleCount > 0 {
+				bundleCount--
+			}
 			bundleMu.Unlock()
-			os.RemoveAll(tmpDir)
 		})
 
 		job.mu.Lock()

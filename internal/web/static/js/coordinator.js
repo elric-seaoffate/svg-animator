@@ -555,6 +555,9 @@
       if (window.Ripples && window.Ripples.activeId !== null) {
         window.Ripples.deselectRipple();
       }
+      if (window.LiteEffects && typeof window.LiteEffects.deselectLite === 'function') {
+        window.LiteEffects.deselectLite();
+      }
       if (window.Stage && window.Stage.activePlacement) {
         window.Stage.clearActive();
       }
@@ -1392,10 +1395,13 @@
         if (window.Ripples && typeof window.Ripples.deselectRipple === 'function') {
           window.Ripples.deselectRipple();
         }
+        if (window.LiteEffects && typeof window.LiteEffects.deselectLite === 'function') {
+          window.LiteEffects.deselectLite();
+        }
         if (window.Stage && typeof window.Stage.clearActive === 'function') {
           window.Stage.clearActive();
         }
-        this.activeSelection = { type: null, id: null };
+        this.activeSelection = { type: null, id: null, items: [] };
         if (window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady()) {
           window.EngineBridge.clearSelection();
         }

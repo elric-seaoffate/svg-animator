@@ -45,6 +45,11 @@ func (s *Scene) ApplyAIPlan(plan *engineai.Plan, expectedRevision int64, approve
 		return ApplyAIPlanResult{}, fmt.Errorf("AI plan contains no actions to apply")
 	}
 
+	// Serialize ApplyAIPlan executions so revision checks, multi-action execution,
+	// and atomic rollback cannot interleave with concurrent AI plan writes (ARCH-014).
+	s.aiApplyMu.Lock()
+	defer s.aiApplyMu.Unlock()
+
 	prevRev := s.Revision()
 	if expectedRevision >= 0 && prevRev != expectedRevision {
 		return ApplyAIPlanResult{}, fmt.Errorf("stale plan rejected: scene changed since proposal was generated (expected revision %d, current %d)", expectedRevision, prevRev)
@@ -183,6 +188,9 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		}
 		if v, ok := p["rotation"].(float64); ok {
 			updated.Rotation = v
+		}
+		if err := ValidateNode(&updated); err != nil {
+			return fmt.Errorf("invalid node update for %q: %w", tid, err)
 		}
 		s.UpdateNode(updated)
 		return nil
@@ -444,9 +452,15 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 	case engineai.ActionCanvasUpdate:
 		cv := s.Canvas()
 		if v, ok := p["width"].(float64); ok {
+			if v < MinCanvasDimension || v > 12000 {
+				return fmt.Errorf("invalid canvas width %.1f (must be between %.0f and 12000)", v, MinCanvasDimension)
+			}
 			cv.Width = v
 		}
 		if v, ok := p["height"].(float64); ok {
+			if v < MinCanvasDimension || v > 12000 {
+				return fmt.Errorf("invalid canvas height %.1f (must be between %.0f and 12000)", v, MinCanvasDimension)
+			}
 			cv.Height = v
 		}
 		if v, ok := p["bgColor"].(string); ok {

@@ -75,13 +75,37 @@ func newWorkflowAPIStateWithRateLimit(cfg ServerConfig, maxReq int, window time.
 	if strings.TrimSpace(cfg.ConfigPath) == "" || cfgDir == "." {
 		cfgDir = dataDir
 	}
-	tm, _ := appwf.NewTokenManager(filepath.Join(cfgDir, "workflow_tokens.json"))
+	tm, tmErr := appwf.NewTokenManager(filepath.Join(cfgDir, "workflow_tokens.json"))
+	if tmErr != nil {
+		fmt.Fprintf(os.Stderr, "[workflow] WARNING: failed to initialize workflow token manager: %v\n", tmErr)
+	}
 	return &workflowAPIState{
 		cfg:           cfg,
 		workspaceRoot: wsRoot,
 		tokens:        tm,
 		rateLimiter:   NewAPIRateLimiter(maxReq, window),
 		runs:          make(map[string]*workflowRunTrack),
+	}
+}
+
+func (s *workflowAPIState) pruneCompletedRunsLocked(maxEntries int) {
+	if len(s.runs) < maxEntries {
+		return
+	}
+	for id, trk := range s.runs {
+		if trk == nil {
+			delete(s.runs, id)
+			continue
+		}
+		trk.mu.RLock()
+		done := trk.Done
+		trk.mu.RUnlock()
+		if done {
+			delete(s.runs, id)
+			if len(s.runs) < maxEntries {
+				break
+			}
+		}
 	}
 }
 
@@ -836,7 +860,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if req.Scope == "" {
 				req.Scope = "full"
 			}
-			runID := fmt.Sprintf("run-%d", time.Now().UTC().UnixNano())
+			runID := generateSecureID("run")
 			ctrl := appwf.NewRunController()
 			opts := appwf.ExecuteOptions{
 				Scope:               req.Scope,
@@ -855,6 +879,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if req.Async {
 				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl}
 				st.runsMu.Lock()
+				st.pruneCompletedRunsLocked(128)
 				st.runs[runID] = trk
 				st.runsMu.Unlock()
 				go func() {
@@ -1136,10 +1161,21 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				EngineVersion:     st.cfg.Version,
 			}
 			if req.Async {
+				st.runsMu.Lock()
+				if existing, ok := st.runs[req.RunID]; ok && existing != nil {
+					existing.mu.RLock()
+					inFlight := !existing.Done
+					existing.mu.RUnlock()
+					if inFlight {
+						st.runsMu.Unlock()
+						writeWFError(w, http.StatusConflict, "RUN_ALREADY_ACTIVE", fmt.Sprintf("Run %q is already executing asynchronously", req.RunID))
+						return
+					}
+				}
+				st.pruneCompletedRunsLocked(128)
 				ctrl := appwf.NewRunController()
 				opts.Controller = ctrl
 				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl}
-				st.runsMu.Lock()
 				st.runs[req.RunID] = trk
 				st.runsMu.Unlock()
 				go func() {
@@ -1333,10 +1369,18 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			sub = parts[1]
 		}
 		if sub == "" {
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
 			if !st.authorize(w, r, enginewf.ScopeDiscover) {
 				return
 			}
 		} else {
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
 			if !st.authorize(w, r, enginewf.ScopeExecute) {
 				return
 			}

@@ -14,8 +14,9 @@ import (
 
 // Scene manages authoritative object collections, settings, and revision counters.
 type Scene struct {
-	mu       sync.RWMutex
-	revision int64
+	mu        sync.RWMutex
+	aiApplyMu sync.Mutex
+	revision  int64
 
 	canvas     CanvasConfig
 	background *BackgroundConfig
@@ -750,6 +751,7 @@ func (s *Scene) RenameObject(selType SelectionType, id StringID, name string) (b
 		if !ok {
 			return false, errors.New("group not found: " + string(id))
 		}
+		oldName = grp.Name
 		displayName := normalized
 		if displayName == "" {
 			displayName = "Group " + string(id)
@@ -757,6 +759,7 @@ func (s *Scene) RenameObject(selType SelectionType, id StringID, name string) (b
 		normalized = displayName
 		grp.Name = displayName
 		s.groups[id] = grp
+		s.syncGroupMappingsToWidgetParamsLocked(id)
 
 	default:
 		return false, errors.New("unsupported object type for rename: " + string(selType))
@@ -775,6 +778,9 @@ func (s *Scene) RenameObject(selType SelectionType, id StringID, name string) (b
 	}
 	for i := range s.parameters {
 		p := &s.parameters[i]
+		if len(p.Targets) > 0 {
+			continue
+		}
 		if p.Target == string(id) || p.Target == targetID || (oldName != "" && p.Target == oldName) {
 			p.Name = GenerateParameterName(targetName, p.Property, string(selType))
 		}
@@ -997,8 +1003,7 @@ func (s *Scene) setFromSnapshotLocked(snap Snapshot) {
 	}
 
 	if snap.Parameters != nil {
-		s.parameters = make([]WidgetParameter, len(snap.Parameters))
-		copy(s.parameters, snap.Parameters)
+		s.parameters = DeepCopyWidgetParameters(snap.Parameters)
 	} else {
 		s.parameters = nil
 	}
@@ -1113,9 +1118,7 @@ func (s *Scene) GetParameters() []WidgetParameter {
 	if s.parameters == nil {
 		return []WidgetParameter{}
 	}
-	out := make([]WidgetParameter, len(s.parameters))
-	copy(out, s.parameters)
-	return out
+	return DeepCopyWidgetParameters(s.parameters)
 }
 
 // SetParameters replaces the external widget parameter definitions after validation.
@@ -1132,8 +1135,7 @@ func (s *Scene) SetParameters(params []WidgetParameter) error {
 	if params == nil {
 		s.parameters = nil
 	} else {
-		s.parameters = make([]WidgetParameter, len(params))
-		copy(s.parameters, params)
+		s.parameters = DeepCopyWidgetParameters(params)
 	}
 	s.revision++
 	if s.history != nil {
@@ -1402,8 +1404,7 @@ func (s *Scene) getSnapshotLocked() Snapshot {
 
 	var params []WidgetParameter
 	if s.parameters != nil {
-		params = make([]WidgetParameter, len(s.parameters))
-		copy(params, s.parameters)
+		params = DeepCopyWidgetParameters(s.parameters)
 	}
 
 	return Snapshot{

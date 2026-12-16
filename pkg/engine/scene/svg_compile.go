@@ -23,7 +23,10 @@ type SVGCompileOptions struct {
 	IncludeBgRect  bool   `json:"includeBgRect,omitempty"`
 }
 
-var reSlugID = regexp.MustCompile(`[^a-zA-Z0-9._:-]+`)
+var (
+	reSlugID     = regexp.MustCompile(`[^a-zA-Z0-9._:-]+`)
+	reInlineURLF = regexp.MustCompile(`url\(\s*#([^)\s"']+)\s*\)`)
+)
 
 func sanitizeDOMID(raw, fallback string) string {
 	s := strings.TrimSpace(raw)
@@ -96,6 +99,14 @@ func SanitizeInlineSVGFragment(rawSVG []byte, idPrefix string) (innerMarkup stri
 					val = idPrefix + "-" + sanitizeDOMID(val, "el")
 				} else if strings.EqualFold(a.Name.Local, "href") && strings.HasPrefix(val, "#") && idPrefix != "" {
 					val = "#" + idPrefix + "-" + sanitizeDOMID(strings.TrimPrefix(val, "#"), "el")
+				} else if idPrefix != "" && strings.Contains(val, "url(#") {
+					val = reInlineURLF.ReplaceAllStringFunc(val, func(m string) string {
+						sub := reInlineURLF.FindStringSubmatch(m)
+						if len(sub) < 2 {
+							return m
+						}
+						return "url(#" + idPrefix + "-" + sanitizeDOMID(sub[1], "el") + ")"
+					})
 				}
 				out.WriteString(fmt.Sprintf(` %s="%s"`, a.Name.Local, html.EscapeString(val)))
 			}
@@ -349,6 +360,25 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 		liteMap[le.ID] = le
 	}
 
+	buildNodeTransform := func(n Node) string {
+		cx, cy := (n.X/100.0)*cw, (n.Y/100.0)*ch
+		tf := fmt.Sprintf("translate(%s,%s)", fmtSVGNum(cx), fmtSVGNum(cy))
+		if n.Rotation != 0 {
+			tf += fmt.Sprintf(" rotate(%s)", fmtSVGNum(n.Rotation))
+		}
+		sx, sy := n.ScaleX, n.ScaleY
+		if (sx != 0 && sx != 1) || (sy != 0 && sy != 1) {
+			if sx == 0 {
+				sx = 1
+			}
+			if sy == 0 {
+				sy = 1
+			}
+			tf += fmt.Sprintf(" scale(%s,%s)", fmtSVGNum(sx), fmtSVGNum(sy))
+		}
+		return tf
+	}
+
 	// Build clipPath and mask defs for any nodes referenced by ClipTargetID / MaskTargetID (Stage 23)
 	clipDefMap := make(map[string]string)
 	maskDefMap := make(map[string]string)
@@ -358,9 +388,8 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 				if targetNode, ok := nodeMap[StringID(n.ClipTargetID)]; ok {
 					cid := allocID("clip-" + string(targetNode.ID))
 					clipDefMap[n.ClipTargetID] = cid
-					cx, cy := (targetNode.X/100.0)*cw, (targetNode.Y/100.0)*ch
-					defsBuf.WriteString(fmt.Sprintf(`<clipPath id="%s"><g transform="translate(%s,%s)">%s</g></clipPath>`,
-						cid, fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "", "", 0)))
+					defsBuf.WriteString(fmt.Sprintf(`<clipPath id="%s"><g transform="%s">%s</g></clipPath>`,
+						cid, buildNodeTransform(targetNode), renderNodeShapeElements(targetNode, "", "", 0)))
 				}
 			}
 		}
@@ -374,26 +403,26 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 				if targetNode, ok := nodeMap[StringID(n.MaskTargetID)]; ok {
 					mid := allocID("mask-" + string(targetNode.ID))
 					maskDefMap[mKey] = mid
-					cx, cy := (targetNode.X/100.0)*cw, (targetNode.Y/100.0)*ch
+					tf := buildNodeTransform(targetNode)
 					maskTypeAttr := ""
 					if mode == "alpha" {
 						maskTypeAttr = ` mask-type="alpha"`
 					}
 					if mode == "invert" {
-						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><rect x="0" y="0" width="%s" height="%s" fill="#ffffff"/><g transform="translate(%s,%s)">%s</g></mask>`,
-							mid, maskTypeAttr, fmtSVGNum(cw), fmtSVGNum(ch), fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "#000000", "#000000", 0)))
+						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><rect x="0" y="0" width="%s" height="%s" fill="#ffffff"/><g transform="%s">%s</g></mask>`,
+							mid, maskTypeAttr, fmtSVGNum(cw), fmtSVGNum(ch), tf, renderNodeShapeElements(targetNode, "#000000", "#000000", 0)))
 					} else {
-						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><g transform="translate(%s,%s)">%s</g></mask>`,
-							mid, maskTypeAttr, fmtSVGNum(cx), fmtSVGNum(cy), renderNodeShapeElements(targetNode, "#ffffff", "#ffffff", 0)))
+						defsBuf.WriteString(fmt.Sprintf(`<mask id="%s"%s><g transform="%s">%s</g></mask>`,
+							mid, maskTypeAttr, tf, renderNodeShapeElements(targetNode, "#ffffff", "#ffffff", 0)))
 					}
 				}
 			}
 		}
 	}
 
-	// Background rect
+	// Background rect (respects transparent canvas settings cleanly)
 	bgTransparent := snap.Canvas.Transparent || snap.Canvas.BgTransparent
-	if !bgTransparent || opts.IncludeBgRect {
+	if !bgTransparent && opts.IncludeBgRect {
 		bgColor := snap.Canvas.BgColor
 		if strings.TrimSpace(bgColor) == "" {
 			bgColor = "#0f172a"
@@ -584,6 +613,20 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 	svg.WriteString("</svg>\n")
 
 	out := svg.String()
+	if opts.WidgetIsolated {
+		instID := strings.TrimSpace(opts.InstancePrefix)
+		if instID == "" {
+			instID = "sva-widget"
+		}
+		isolated, _, isoErr := IsolateSVGWidget(out, WidgetIsolationOptions{
+			InstanceID: instID,
+			ScopeCSS:   true,
+		})
+		if isoErr != nil {
+			return "", fmt.Errorf("isolating compiled widget SVG: %w", isoErr)
+		}
+		out = isolated
+	}
 	if opts.DTSafeMode {
 		if err := ValidateDTSafeSceneSVG([]byte(out)); err != nil {
 			return "", fmt.Errorf("compiled DT-safe SVG failed validation: %w", err)
@@ -795,8 +838,10 @@ func renderCompiledRipple(r Ripple, cw, ch float64, allocID func(string) string,
 		styleBuf.WriteString(fmt.Sprintf(".%s { transform-box: fill-box; transform-origin: center; animation: sva-radar-ping %ss ease-out infinite; }\n", c, fmtSVGNum(defaultPos(r.Duration, 2.5))))
 		cls = fmt.Sprintf(` class="%s"`, c)
 	}
-	return fmt.Sprintf(`%s<circle id="%s"%s cx="%s" cy="%s" r="%s" fill="none" stroke="#38bdf8" stroke-width="2" opacity="%s" data-semantic-target="ripple-%s" data-semantic-name="%s"/>`+"\n",
-		indent, domID, cls, fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(rad), fmtSVGNum(defaultPos(r.Opacity, 0.75)), html.EscapeString(string(r.ID)), html.EscapeString(r.Name))
+	strokeColor := defaultNonEmpty(r.Color, "#38bdf8")
+	strokeWidth := defaultPos(r.Thick, 2.0)
+	return fmt.Sprintf(`%s<circle id="%s"%s cx="%s" cy="%s" r="%s" fill="none" stroke="%s" stroke-width="%s" opacity="%s" data-semantic-target="ripple-%s" data-semantic-name="%s"/>`+"\n",
+		indent, domID, cls, fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(rad), html.EscapeString(strokeColor), fmtSVGNum(strokeWidth), fmtSVGNum(defaultPos(r.Opacity, 0.75)), html.EscapeString(string(r.ID)), html.EscapeString(r.Name))
 }
 
 func renderCompiledImage(im Image, cw, ch float64, allocID func(string) string, dtSafe bool, indent string) string {
@@ -820,12 +865,13 @@ func renderCompiledImage(im Image, cw, ch float64, allocID func(string) string, 
 				indent, domID, fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), html.EscapeString(vb), fmtSVGNum(defaultPos(im.Opacity, 1.0)), html.EscapeString(string(im.ID)), html.EscapeString(im.Name), inner)
 		}
 	}
-	if dtSafe && (strings.HasPrefix(im.Src, "data:") || strings.HasPrefix(im.Src, "http")) {
+	href := defaultNonEmpty(im.AssetRef, defaultNonEmpty(im.Src, im.Data))
+	lowerHref := strings.ToLower(strings.TrimSpace(href))
+	if dtSafe && (strings.HasPrefix(lowerHref, "data:") || strings.HasPrefix(lowerHref, "http:") || strings.HasPrefix(lowerHref, "https:")) {
 		// In DT-safe mode, never emit data: or external http(s): <image> links; emit a clean labelled placeholder rect
 		return fmt.Sprintf(`%s<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" opacity="%s" data-semantic-target="image-%s"/>`+"\n",
 			indent, domID, fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(defaultPos(im.Opacity, 1.0)), html.EscapeString(string(im.ID)))
 	}
-	href := defaultNonEmpty(im.AssetRef, im.Src)
 	return fmt.Sprintf(`%s<image id="%s" x="%s" y="%s" width="%s" height="%s" href="%s" opacity="%s" data-semantic-target="image-%s" data-semantic-name="%s"/>`+"\n",
 		indent, domID, fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), html.EscapeString(href), fmtSVGNum(defaultPos(im.Opacity, 1.0)), html.EscapeString(string(im.ID)), html.EscapeString(im.Name))
 }

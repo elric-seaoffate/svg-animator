@@ -577,50 +577,13 @@ func executeAgentExport(
 	}
 
 	if len(schemaBytes) > 0 {
-		snap, err := parseStudioSnapshot(schemaBytes)
+		loadedSc, loadedBg, loadedTransp, err := loadSceneFromStudioSchema(schemaBytes, width, height)
 		if err != nil {
 			return nil, "", "", http.StatusBadRequest, "INVALID_SCHEMA_JSON", "Failed to parse scene schemaJson: " + err.Error()
 		}
-		sc = scene.NewScene()
-		sc.SetFromSnapshot(snap)
-		// Also extract top-level "canvas" / "background" fallback fields used by Studio v1.2.0 projects
-		var extra struct {
-			Canvas struct {
-				Width  float64 `json:"width"`
-				Height float64 `json:"height"`
-			} `json:"canvas"`
-			Background struct {
-				Mode  string `json:"mode"`
-				Color string `json:"color"`
-			} `json:"background"`
-		}
-		if json.Unmarshal(schemaBytes, &extra) == nil {
-			cv := sc.Canvas()
-			changed := false
-			if cv.Width <= 0 && extra.Canvas.Width > 0 {
-				cv.Width = extra.Canvas.Width
-				changed = true
-			}
-			if cv.Height <= 0 && extra.Canvas.Height > 0 {
-				cv.Height = extra.Canvas.Height
-				changed = true
-			}
-			if extra.Background.Color != "" {
-				bgColor = extra.Background.Color
-				if cv.BgColor == "" {
-					cv.BgColor = extra.Background.Color
-					changed = true
-				}
-			}
-			if strings.EqualFold(extra.Background.Mode, "transparent") {
-				bgTransparent = true
-				cv.BgTransparent = true
-				changed = true
-			}
-			if changed {
-				sc.SetCanvas(cv)
-			}
-		}
+		sc = loadedSc
+		bgColor = loadedBg
+		bgTransparent = loadedTransp
 		cv := sc.Canvas()
 		if width <= 0 && cv.Width > 0 {
 			width = int(cv.Width)
@@ -648,12 +611,18 @@ func executeAgentExport(
 	// Ensure SVG markup is compiled authoritatively from Scene when needed
 	compileSVGIfNeeded := func() (string, error) {
 		if svgMarkup != "" {
-			return sanitizeSVGMarkup(svgMarkup), nil
+			cleaned := sanitizeSVGMarkup(svgMarkup)
+			if req.DTSafe {
+				if err := scene.ValidateDTSafeSceneSVG([]byte(cleaned)); err != nil {
+					return "", fmt.Errorf("supplied svgMarkup failed DT-safe validation: %w", err)
+				}
+			}
+			return cleaned, nil
 		}
 		if sc == nil {
 			return "", fmt.Errorf("supply projectId, schemaJson, svgMarkup, or workflowProjectId+artifactPath")
 		}
-		includeBg := true
+		includeBg := !bgTransparent
 		if req.IncludeBgRect != nil {
 			includeBg = *req.IncludeBgRect
 		}

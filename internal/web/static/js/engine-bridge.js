@@ -976,6 +976,12 @@
           } else if (cleanType === 'image' && window.ImageObjects) {
             const img = window.ImageObjects.getImage(id);
             if (img) img.name = cleanName;
+          } else if (cleanType === 'lite' && window.LiteEffects && Array.isArray(window.LiteEffects.list)) {
+            const le = window.LiteEffects.list.find((x) => String(x.id) === String(id));
+            if (le) le.name = cleanName;
+          } else if (cleanType === 'group' && window.ObjectGroups && typeof window.ObjectGroups.getGroup === 'function') {
+            const grp = window.ObjectGroups.getGroup(id);
+            if (grp) grp.name = cleanName;
           }
           return res;
         }
@@ -1469,7 +1475,7 @@
         if (snap.canvas.height) setDomVal('canvasHeightInput', snap.canvas.height);
         if (snap.canvas.pattern) setDomVal('canvasPatternSelect', snap.canvas.pattern);
         if (snap.canvas.duration > 0) setDomVal('durationSlider', snap.canvas.duration);
-        if (snap.canvas.playbackMode) setDomVal('loopSelect', snap.canvas.playbackMode);
+        if (snap.canvas.loop || snap.canvas.playbackMode) setDomVal('loopSelect', snap.canvas.loop || snap.canvas.playbackMode);
         if (snap.canvas.gridSize > 0) setDomVal('canvasGridSizeSlider', snap.canvas.gridSize);
         if (snap.canvas.bgColor) setDomVal('canvasBgColorPicker', snap.canvas.bgColor);
         if (typeof snap.canvas.bgTransparent === 'boolean') setDomVal('canvasBgTransparent', snap.canvas.bgTransparent);
@@ -1478,8 +1484,13 @@
       if (snap.camera) {
         const c = snap.camera;
         setDomVal('cameraMotionSelect', c.motion || 'static');
-        if (c.duration > 0) setDomVal('durationSlider', c.duration);
-        if (c.loop) setDomVal('loopSelect', c.loop);
+        const camDur = c.camDuration > 0 ? c.camDuration : c.duration;
+        if (camDur > 0) {
+          setDomVal('camDurationSlider', camDur);
+          setDomVal('camDurationNum', camDur);
+        }
+        const camLp = c.camLoop || c.loop;
+        if (camLp) setDomVal('camLoopSelect', camLp);
         if (c.startX !== undefined) setDomVal('startXSlider', c.startX);
         if (c.startY !== undefined) setDomVal('startYSlider', c.startY);
         if (c.startZoom > 0) setDomVal('startXZoomSlider', c.startZoom);
@@ -1762,11 +1773,15 @@
       if (!approved) {
         return { success: false, error: 'Explicit user approval is required before applying an AI plan' };
       }
-      return this.dispatch('AI.ApplyPlan', {
+      const res = this.dispatch('AI.ApplyPlan', {
         plan: planObj,
         expectedRevision: typeof expectedRevision === 'number' ? expectedRevision : -1,
         approved: true
       });
+      if (!res) {
+        return { success: false, error: this.getLastError() || 'AI plan application rejected by Go engine' };
+      }
+      return res;
     },
 
     moveGroup(groupId, dx, dy) {
@@ -3158,7 +3173,7 @@
         };
       }
 
-      const nodes = Array.isArray(raw.nodes) ? raw.nodes.map((n) => ({
+      const nodes = Array.isArray(raw.nodes) ? raw.nodes.map((n) => Object.assign({}, n, {
         id: String(n.id != null ? n.id : ''),
         name: n.name != null ? String(n.name) : undefined,
         shape: String(n.shape || 'rounded'),
@@ -3188,7 +3203,7 @@
         locked: !!n.locked
       })) : [];
 
-      const flows = Array.isArray(raw.flows) ? raw.flows.map((f) => ({
+      const flows = Array.isArray(raw.flows) ? raw.flows.map((f) => Object.assign({}, f, {
         id: String(f.id != null ? f.id : ''),
         name: f.name != null ? String(f.name) : undefined,
         fromNodeId: String(f.fromNodeId != null ? f.fromNodeId : ''),
@@ -3221,7 +3236,7 @@
         locked: !!f.locked
       })) : [];
 
-      const glows = Array.isArray(raw.glows) ? raw.glows.map((g) => ({
+      const glows = Array.isArray(raw.glows) ? raw.glows.map((g) => Object.assign({}, g, {
         id: String(g.id != null ? g.id : ''),
         name: g.name != null ? String(g.name) : undefined,
         shape: String(g.shape || 'circle'),
@@ -3251,7 +3266,7 @@
         locked: !!g.locked
       })) : [];
 
-      const ripples = Array.isArray(raw.ripples) ? raw.ripples.map((r) => ({
+      const ripples = Array.isArray(raw.ripples) ? raw.ripples.map((r) => Object.assign({}, r, {
         id: String(r.id != null ? r.id : ''),
         name: r.name != null ? String(r.name) : undefined,
         color: String(r.color || '#ffffff'),
@@ -3349,15 +3364,15 @@
         bloomEndThreshold: numOr(opticalRaw.bloomEndThreshold, numOr(opticalRaw.bloomThreshold, 0.65)),
         bloomEndIntensity: numOr(opticalRaw.bloomEndIntensity, numOr(opticalRaw.bloomIntensity, 0.85)),
         bloomEndRadius: numOr(opticalRaw.bloomEndRadius, numOr(opticalRaw.bloomRadius, 10)),
-        coord: (opticalRaw.coord && typeof opticalRaw.coord === 'object') ? {
+        coord: (opticalRaw.coord && typeof opticalRaw.coord === 'object') ? Object.assign({}, opticalRaw.coord, {
           syncTiming: String(opticalRaw.coord.syncTiming || 'none'),
           focalSpace: String(opticalRaw.coord.focalSpace || 'viewport'),
-          targetType: String(opticalRaw.coord.targetType || ''),
-          targetId: String(opticalRaw.coord.targetId || ''),
+          trackTargetType: String(opticalRaw.coord.trackTargetType || opticalRaw.coord.targetType || ''),
+          trackTargetId: String(opticalRaw.coord.trackTargetId || opticalRaw.coord.targetId || ''),
           velocityLink: Boolean(opticalRaw.coord.velocityLink),
           velocityGain: numOr(opticalRaw.coord.velocityGain, 1.0),
           autoDirection: opticalRaw.coord.autoDirection !== undefined ? Boolean(opticalRaw.coord.autoDirection) : true
-        } : undefined
+        }) : undefined
       });
 
       const frameRaw = raw.frame || raw.overlays || {};
@@ -3373,7 +3388,7 @@
       };
 
       const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
-      const groups = rawGroups.map((g) => ({
+      const groups = rawGroups.map((g) => Object.assign({}, g, {
         id: String(g.id || ''),
         name: String(g.name || ''),
         compositeId: g.compositeId ? String(g.compositeId) : undefined,
@@ -3413,7 +3428,7 @@
       }
 
       const rawImages = Array.isArray(raw.images) ? raw.images : [];
-      const images = rawImages.map((img) => ({
+      const images = rawImages.map((img) => Object.assign({}, img, {
         id: String(img.id || ''),
         name: String(img.name || img.filename || ('Image ' + (img.id || ''))),
         filename: String(img.filename || ''),
@@ -3491,20 +3506,20 @@
       }
 
       const rawLayers = Array.isArray(raw.layers) ? raw.layers : [];
-      const layers = rawLayers.map((l) => ({
+      const layers = rawLayers.map((l) => Object.assign({}, l, {
         type: String(l.type || ''),
         id: String(l.id || '')
       }));
 
       const rawParams = Array.isArray(raw.parameters) ? raw.parameters : [];
       const parameters = rawParams.map((p) => {
-        const item = {
+        const item = Object.assign({}, p, {
           name: String(p.name || ''),
           type: String(p.type || 'text'),
           default: p.default,
           target: String(p.target || ''),
           property: String(p.property || '')
-        };
+        });
         if (Array.isArray(p.targets) && p.targets.length > 0) item.targets = p.targets;
         if (typeof p.min === 'number') item.min = p.min;
         if (typeof p.max === 'number') item.max = p.max;
@@ -3576,7 +3591,9 @@
         images: images,
         imagesCounter: imagesCounter,
         layers: layers,
-        parameters: parameters
+        parameters: parameters,
+        presentation: (raw.presentation && typeof raw.presentation === 'object') ? raw.presentation : undefined,
+        theme: (raw.theme && typeof raw.theme === 'object') ? raw.theme : undefined
       };
     },
 

@@ -136,9 +136,13 @@
           }
         });
       }
-      if (out.length === 0 && window.DiagramNodes && window.DiagramNodes.selectedNodeId) {
-        const n = (window.DiagramNodes.nodes || []).find((x) => String(x.id) === String(window.DiagramNodes.selectedNodeId));
-        if (n) out.push({ type: 'node', id: String(n.id), name: n.name || '', text: n.text || '' });
+      if (out.length === 0 && window.DiagramNodes) {
+        const activeId = window.DiagramNodes.activeId || window.DiagramNodes.selectedNodeId;
+        const list = Array.isArray(window.DiagramNodes.list) ? window.DiagramNodes.list : (window.DiagramNodes.nodes || []);
+        if (activeId) {
+          const n = list.find((x) => String(x.id) === String(activeId));
+          if (n) out.push({ type: 'node', id: String(n.id), name: n.name || '', text: n.text || '' });
+        }
       }
     } catch (_) {}
     return out;
@@ -158,13 +162,27 @@
 
   function buildReadOnlyContextSummary() {
     try {
+      if (window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady()) {
+        const st = window.EngineBridge.dispatch('Scene.GetState', {});
+        const snap = (st && st.snapshot) || st;
+        if (snap && snap.canvas) {
+          const w = snap.canvas.width || 1280;
+          const h = snap.canvas.height || 720;
+          const nodes = Array.isArray(snap.nodes) ? snap.nodes.length : 0;
+          const flows = Array.isArray(snap.flows) ? snap.flows.length : 0;
+          const glows = Array.isArray(snap.glows) ? snap.glows.length : 0;
+          const ripples = Array.isArray(snap.ripples) ? snap.ripples.length : 0;
+          const lites = Array.isArray(snap.liteEffects) ? snap.liteEffects.length : 0;
+          return `Canvas: ${w}x${h}px | Objects: ${nodes} nodes, ${flows} flows, ${glows} glows, ${ripples} ripples, ${lites} low-load effects.`;
+        }
+      }
       const w = (el('canvasWidthInput') && el('canvasWidthInput').value) || '1280';
       const h = (el('canvasHeightInput') && el('canvasHeightInput').value) || '720';
-      const nodes = (window.DiagramNodes && Array.isArray(window.DiagramNodes.nodes)) ? window.DiagramNodes.nodes.length : 0;
-      const flows = (window.DataFlows && Array.isArray(window.DataFlows.flows)) ? window.DataFlows.flows.length : 0;
-      const glows = (window.Glows && Array.isArray(window.Glows.glows)) ? window.Glows.glows.length : 0;
-      const ripples = (window.Ripples && Array.isArray(window.Ripples.ripples)) ? window.Ripples.ripples.length : 0;
-      const lites = (window.LiteEffects && Array.isArray(window.LiteEffects.effects)) ? window.LiteEffects.effects.length : 0;
+      const nodes = (window.DiagramNodes && Array.isArray(window.DiagramNodes.list)) ? window.DiagramNodes.list.length : 0;
+      const flows = (window.DataFlows && Array.isArray(window.DataFlows.list)) ? window.DataFlows.list.length : 0;
+      const glows = (window.Glows && Array.isArray(window.Glows.list)) ? window.Glows.list.length : 0;
+      const ripples = (window.Ripples && Array.isArray(window.Ripples.list)) ? window.Ripples.list.length : 0;
+      const lites = (window.LiteEffects && Array.isArray(window.LiteEffects.list)) ? window.LiteEffects.list.length : 0;
       return `Canvas: ${w}x${h}px | Objects: ${nodes} nodes, ${flows} flows, ${glows} glows, ${ripples} ripples, ${lites} low-load effects.`;
     } catch (_) {
       return 'SVG Animator Studio project summary unavailable.';
@@ -538,13 +556,13 @@
             ? `✅ Applied ${count} action(s) and started playback (rev ${res.revision}). Use Undo (Ctrl+Z) to revert.`
             : `✅ Applied ${count} action(s) (rev ${res.revision}).${playRes.reason === 'reduced_motion' ? ' Auto-play paused for reduced motion.' : ''}`;
         }
-        if (typeof window.showStudioToast === 'function') {
+        if (typeof window.showStudioNotification === 'function') {
           const msg = playRes.started
             ? `AI plan applied (${count} actions) & playing — Ctrl+Z to undo`
             : (playRes.reason === 'reduced_motion'
               ? `AI plan applied (${count} actions) — playback paused (reduced motion)`
               : `AI plan applied (${count} actions) — Ctrl+Z to undo`);
-          window.showStudioToast(msg, 'success');
+          window.showStudioNotification(msg, 'success');
         }
         return { ok: true, mode: 'apply_and_run', appliedActions: count, revision: res.revision, playback: playRes };
       }
@@ -554,8 +572,8 @@
         statusEl.style.color = '#3fb950';
         statusEl.textContent = `✅ Applied ${count} action(s) atomically (rev ${res.revision}). Dialog kept open; use Undo (Ctrl+Z) to revert or Redo (Ctrl+Y) to reapply.`;
       }
-      if (typeof window.showStudioToast === 'function') {
-        window.showStudioToast(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
+      if (typeof window.showStudioNotification === 'function') {
+        window.showStudioNotification(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
       }
       return { ok: true, mode: 'apply', appliedActions: count, revision: res.revision, playback: { started: false, reason: 'apply_only' } };
     } catch (err) {
