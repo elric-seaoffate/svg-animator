@@ -76,8 +76,15 @@ func TestStage30_AccessPolicyLANAndProxyCompatibilityMatrix(t *testing.T) {
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("INT-001: unset mode expected 401 on LAN /api/projects, got %d", rr.Code)
 	}
-	// Public discovery, notices, and storage status remain accessible in authenticated mode (INT-006)
-	for _, pubPath := range []string{"/api/agent/v1/discovery", "/api/system/notices", "/api/agent/v1/storage/status"} {
+	// Public discovery, notices, storage status, workflow schemas & per-skill schema remain accessible in authenticated mode (INT-006 + NBD-1)
+	for _, pubPath := range []string{
+		"/api/agent/v1/discovery",
+		"/api/system/notices",
+		"/api/agent/v1/storage/status",
+		"/api/workflow/v1/schemas",
+		"/api/workflow/v1/skills",
+		"/api/workflow/v1/skills/slideshow.build",
+	} {
 		pr := httptest.NewRequest(http.MethodGet, "http://192.168.100.40:8088"+pubPath, nil)
 		pr.RemoteAddr = "192.168.100.50:44445"
 		prr := httptest.NewRecorder()
@@ -350,5 +357,23 @@ func TestStage30_IntegrationSecurityFixes_INT003_INT004_INT007(t *testing.T) {
 	}
 	if !hit429 {
 		t.Fatalf("INT-007 REGRESSION: repeated malformed JSON to /api/agent/v1/mcp bypassed rate limiter")
+	}
+
+	// RB-1: External CLI token minting (separate TokenManager writing workflow_tokens.json) MUST be recognized immediately by live server without restart!
+	cliTM, err := appwf.NewTokenManager(filepath.Join(dataDir, "workflow_tokens.json"))
+	if err != nil {
+		t.Fatalf("NewTokenManager(CLI): %v", err)
+	}
+	cliTok, _, err := cliTM.CreateToken("live-cli-minted", []enginewf.PermissionScope{enginewf.ScopeDiscover})
+	if err != nil {
+		t.Fatalf("CLI CreateToken: %v", err)
+	}
+	liveReq := httptest.NewRequest(http.MethodGet, "http://192.168.100.40:8088/api/projects", nil)
+	liveReq.RemoteAddr = "192.168.100.77:60050"
+	liveReq.Header.Set("Authorization", "Bearer "+cliTok)
+	rrLive := httptest.NewRecorder()
+	h.ServeHTTP(rrLive, liveReq)
+	if rrLive.Code != http.StatusOK {
+		t.Fatalf("RB-1 REGRESSION: live server did not hot-reload externally CLI-minted token (got %d, want 200): %s", rrLive.Code, rrLive.Body.String())
 	}
 }

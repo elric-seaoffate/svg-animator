@@ -1,7 +1,7 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
 **Evidence Timestamp:** `2026-12-16` (UTC)
-**Checked-Out Branch:** `stage29-engineering-audit` (branched from `stage28-ai-recovery-kb` `a846f98`)
+**Checked-Out Branch:** `stage30-release-readiness` (linear cumulative branch from `stage29-engineering-audit` `97c7d33`)
 
 ## 1. Active Git Branches & Ancestries
 
@@ -11,15 +11,16 @@
 | `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
 | `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **IMPLEMENTED / TESTED (Partial Block)** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
 | `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
-| `stage29-engineering-audit` | Active working branch (`563f096` + docs) | Pending final push | **VERIFIED (Awaiting Merge Approval)** | Comprehensive audit (55 findings), security hardening, DB/workflow/slideshow reliability, Go/WASM sync parity, Job H review fixes, Hazelnut Win11 `svg-animator.exe` + `sva-remote.exe` E2E |
+| `stage29-engineering-audit` | `97c7d33` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Comprehensive audit (55 findings), security hardening, DB/workflow/slideshow reliability, Go/WASM sync parity, Job H & Job L drills |
+| `stage30-release-readiness` | Active candidate (`a9e64ae` + RB-1/RB-2 fixes) | Synced at Stage 30 finish | **VERIFIED (Ready for Owner-Gated Rollout)** | Cumulative Stages 26–30 consolidation, `INT-001`–`INT-010`, `RB-1` TokenManager hot-reload, `RB-2` rollback script fix, 12/12 Hazelnut Win11 native scripting, 5-phase real Kiwiberry DB snapshot upgrade/rollback rehearsal, unreleased `release/stage30-rc/` candidate & rollout package |
 
 ## 2. Live Environment Verification Snapshot
 
 | Host | Role | Observed State | Status |
 |---|---|---|---|
-| **Blackgrape** (`192.168.100.47`) | Linux dev/build host | Debian Linux, Go `1.26.0`, FFmpeg, Node; no local Chrome binary | **VERIFIED** |
-| **Kiwiberry** (`192.168.100.40:8088`) | Production-adjacent Studio server | Running `v1.4.0-rc2` (`70aad1b`, PID `1589027`), Chrome `155.0.8059.84`, FFmpeg `6.1.1`, 41 workflow skills, Ollama on Quince configured, Project 36 ("Fleet Sanctum Test Button") intact | **DEPLOYED (Untouched; Pre-Stage 26 Addendum / Pre-Stage 27–29)** |
-| **Hazelnut** (`192.168.111.20`) | Windows 11 Pro test VM | Verified Stage 20-M3, Stage 25 RC2, Stage 26 `4974b6c`, AND Stage 29 native `svg-animator.exe` + `sva-remote.exe` E2E (stripped `PATH`, 21 skill files extracted, `<script>` stripped on SVG export, `SEC-008` cross-origin blocked); clean teardown | **VERIFIED (Stage 29)** |
+| **Blackgrape** (`192.168.100.47`) | Linux dev/build host | Debian Linux, Go `1.26.0`, FFmpeg `5.1.9`, Node `v24.22.2`; no local Chrome binary | **VERIFIED** |
+| **Kiwiberry** (`192.168.100.40:8088`) | Production-adjacent Studio server | Running `v1.4.0-rc2` (`70aad1b`, PID `1589027`), Chrome `155.0.8059.84`, FFmpeg `6.1.1`, 41 workflow skills, 17 projects (`5..36`, 42 MB `studio_library.db`), legacy CWD `config.json` (no `access_policy` set yet), Ollama on Quince configured | **DEPLOYED (Untouched; Pre-Stages 26 Addendum–30)** |
+| **Hazelnut** (`192.168.111.20`) | Windows 11 Pro test VM | Stage 30 verified all 12 native Win11 scripting checks on stripped `PATH` (`C:\Windows\System32;C:\Windows`, spaces in paths, interrupt/recover/resume `2/8`→`8/8`, history, selective rerun, slideshow SVGs + WinGet FFmpeg MP4 `1,024,715` B, server restart/reload, `browserFound=True`, `ffmpegFound=True`); clean teardown | **VERIFIED (Stage 30)** |
 | **Elderberry** (`192.168.100.77`) | Independent AI client host | Reaches Kiwiberry on LAN; SSH from Blackgrape returned `Permission denied (publickey,password)` | **BLOCKED (No authorised SSH from Blackgrape)** |
 
 ## 3. Stage & Capability Status Classifications
@@ -30,11 +31,12 @@
 | Stages 21–25 Merged into `main` | **VERIFIED** | Merged at `db91d11`; `release/v1.4.0-rc2/` preserved (14/14 SHA-256 OK) |
 | Stage 26 Part 1 — AI Assistant `▶ Apply & Run` | **DEPLOYED / VERIFIED** | On `main` (`70aad1b`) and Kiwiberry; live Chrome + Quince Ollama verified |
 | Stage 26 Addendum — Native Scripting & `slideshow.build` | **VERIFIED** | On `stage26-native-scripting` (`887eabb`); Hazelnut Win11 CI `49596114188` + Linux manifest parity (7/10 SHA-256 identical); awaiting merge approval |
-| Stage 27 — Server Discovery, Skill Bundle, Export Storage, HTTP MCP, `sva-remote` | **TESTED** | On `stage27-remote-ai-integration` (`c01b3ff`) + hardened on `stage29-engineering-audit`; Go + `-race` + 122 Node + isolated Linux Tests A–G + Hazelnut Win11 E2E PASS |
+| Stage 27 — Server Discovery, Skill Bundle, Export Storage, HTTP MCP, `sva-remote` | **TESTED** | On `stage27-remote-ai-integration` (`c01b3ff`) + hardened on Stages 29–30; Go + `-race` + 122 Node + isolated Linux Tests A–G + Stage 30 remote AI acceptance + Hazelnut Win11 E2E PASS |
 | Stage 27 — Live Kiwiberry Upgrade | **BLOCKED** | Requires explicit owner approval before replacing/restarting Kiwiberry `:8088` |
 | Stage 27 — Physical Elderberry Host Tests | **BLOCKED** | Blocked by (1) Kiwiberry upgrade approval and (2) SSH access from Blackgrape to Elderberry |
 | Stage 28 — Permanent AI Recovery Knowledge Base | **VERIFIED** | Built on `stage28-ai-recovery-kb` (`a846f98`); 7/7 `internal/recoverycheck` checks + 12-question fresh-agent drill PASS |
-| Stage 29 — Engineering Audit, Security Hardening & Reliability | **VERIFIED (Awaiting Merge Approval)** | Built on `stage29-engineering-audit`; 55 findings audited + Job H independent review fixes resolved; full Go + `-race` + Linux/Win `go vet` + 91,378 fuzz execs + 122 Node + Hazelnut Win11 E2E PASS |
+| Stage 29 — Engineering Audit, Security Hardening & Reliability | **VERIFIED (Awaiting Merge Approval)** | Built on `stage29-engineering-audit` (`97c7d33`); 55 findings + Job H & Job L drills PASS |
+| Stage 30 — Cumulative Consolidation, Integration Review & Release Readiness | **VERIFIED (Ready for Owner-Gated Rollout)** | Built on `stage30-release-readiness`; fixed `INT-001`–`INT-010` + Job 9 `RB-1`/`RB-2` & `NBD-1`–`NBD-4`; 18 Go / 16 `-race` / 122 Node / fuzz / 12/12 Hazelnut Win11 / 5-phase real Kiwiberry DB snapshot upgrade & rollback rehearsal PASS; `release/stage30-rc/` & `KIWIBERRY-ROLLOUT-PACKAGE.md` ready |
 | Custom Compiled Go Applets | **AGREED REQUIREMENT / NOT IMPLEMENTED (Extension Point Reserved Only)** | `/api/agent/v1/discovery` reserves `applets.supported: false` (`/api/agent/v1/applets`); runtime NOT implemented or authorised yet |
 | macOS Native Runtime | **NOT TESTED** | No macOS test host; never claim verified |
 

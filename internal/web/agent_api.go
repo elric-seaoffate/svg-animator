@@ -940,7 +940,12 @@ func buildAgentOpenAPISpec(engineVersion string) map[string]any {
 			"/api/workflow/v1/capabilities": map[string]any{"get": map[string]any{"summary": "Discover workflow engine capabilities and skill count"}},
 			"/api/workflow/v1/skills":       map[string]any{"get": map[string]any{"summary": "List all authoritative visual-generation skills and parameter schemas"}},
 			"/api/workflow/v1/schemas":      map[string]any{"get": map[string]any{"summary": "Retrieve sva-macro master and child JSON Schemas"}},
-			"/api/workflow/v1/validate":     map[string]any{"post": map[string]any{"summary": "Stateless dry-run validation of master and child scripts"}},
+			"/api/workflow/v1/validate": map[string]any{
+				"post": map[string]any{
+					"summary":  "Stateless dry-run validation of master and child scripts (Bearer workflow:validate for remote callers)",
+					"security": []map[string][]string{{"bearerAuth": {}}},
+				},
+			},
 			"/api/workflow/v1/projects": map[string]any{
 				"get":  map[string]any{"summary": "List sandboxed workflow workspaces", "security": []map[string][]string{{"bearerAuth": {}}}},
 				"post": map[string]any{"summary": "Initialize or update workflow workspace", "security": []map[string][]string{{"bearerAuth": {}}}},

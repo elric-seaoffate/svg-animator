@@ -39,10 +39,14 @@ type tokenStoreFile struct {
 }
 
 // TokenManager manages least-privilege scoped Bearer tokens stored with 0600 permissions.
+// It automatically reloads workflow_tokens.json when modified externally (e.g. via CLI -workflow-token-create).
 type TokenManager struct {
-	mu       sync.RWMutex
-	filePath string
-	records  []WorkflowTokenRecord
+	mu          sync.Mutex
+	filePath    string
+	records     []WorkflowTokenRecord
+	lastModTime time.Time
+	lastSize    int64
+	loadedOnce  bool
 }
 
 // NewTokenManager loads or initializes a scoped Bearer token store at filePath.
@@ -54,13 +58,29 @@ func NewTokenManager(filePath string) (*TokenManager, error) {
 		return nil, fmt.Errorf("creating token store dir: %w", err)
 	}
 	tm := &TokenManager{filePath: filePath}
-	if raw, err := os.ReadFile(filePath); err == nil && len(raw) > 0 {
-		var tf tokenStoreFile
-		if uerr := json.Unmarshal(raw, &tf); uerr == nil {
-			tm.records = tf.Tokens
-		}
-	}
+	tm.reloadIfChangedLocked()
 	return tm, nil
+}
+
+func (tm *TokenManager) reloadIfChangedLocked() {
+	fi, err := os.Stat(tm.filePath)
+	if err != nil {
+		return
+	}
+	if tm.loadedOnce && fi.ModTime().Equal(tm.lastModTime) && fi.Size() == tm.lastSize {
+		return
+	}
+	raw, err := os.ReadFile(tm.filePath)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	var tf tokenStoreFile
+	if uerr := json.Unmarshal(raw, &tf); uerr == nil {
+		tm.records = tf.Tokens
+		tm.lastModTime = fi.ModTime()
+		tm.lastSize = fi.Size()
+		tm.loadedOnce = true
+	}
 }
 
 // CreateToken generates a high-entropy Bearer token, stores ONLY its SHA-256 digest on disk (0600),
@@ -115,6 +135,7 @@ func (tm *TokenManager) CreateTokenWithTTL(label string, scopes []enginewf.Permi
 
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
+	tm.reloadIfChangedLocked()
 	tm.records = append(tm.records, rec)
 	if err := tm.saveLocked(); err != nil {
 		return "", WorkflowTokenRecord{}, err
@@ -129,6 +150,7 @@ func (tm *TokenManager) RotateToken(tokenID string, ttl time.Duration) (string, 
 	}
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
+	tm.reloadIfChangedLocked()
 	idx := -1
 	for i := range tm.records {
 		if tm.records[i].TokenID == tokenID {
@@ -179,8 +201,9 @@ func (tm *TokenManager) Verify(plaintext string, requiredScope enginewf.Permissi
 	gotDigest := sha256Hex(tok)
 	now := time.Now().UTC()
 
-	tm.mu.RLock()
-	defer tm.mu.RUnlock()
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	tm.reloadIfChangedLocked()
 	for i := range tm.records {
 		rec := tm.records[i]
 		if rec.RevokedAt != "" {
@@ -212,6 +235,7 @@ func (tm *TokenManager) Verify(plaintext string, requiredScope enginewf.Permissi
 func (tm *TokenManager) Revoke(tokenID string) error {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
+	tm.reloadIfChangedLocked()
 	for i := range tm.records {
 		if tm.records[i].TokenID == tokenID {
 			tm.records[i].RevokedAt = time.Now().UTC().Format(time.RFC3339)
@@ -223,8 +247,9 @@ func (tm *TokenManager) Revoke(tokenID string) error {
 
 // List returns non-secret metadata for all tokens.
 func (tm *TokenManager) List() []WorkflowTokenRecord {
-	tm.mu.RLock()
-	defer tm.mu.RUnlock()
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	tm.reloadIfChangedLocked()
 	out := make([]WorkflowTokenRecord, len(tm.records))
 	copy(out, tm.records)
 	return out
@@ -240,15 +265,35 @@ func (tm *TokenManager) saveLocked() error {
 		return err
 	}
 	raw = append(raw, '\n')
-	tmp := tm.filePath + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(filepath.Dir(tm.filePath), ".workflow_tokens-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		_ = os.Remove(tmp)
+	tmpPath := tmpFile.Name()
+	if _, err := tmpFile.Write(raw); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
-	return os.Rename(tmp, tm.filePath)
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, tm.filePath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if fi, serr := os.Stat(tm.filePath); serr == nil {
+		tm.lastModTime = fi.ModTime()
+		tm.lastSize = fi.Size()
+		tm.loadedOnce = true
+	}
+	return nil
 }
 
 func sha256Hex(s string) string {

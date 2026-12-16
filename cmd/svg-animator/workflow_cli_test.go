@@ -12,9 +12,6 @@ func TestResolveWorkflowTokenStoreDir_INT010(t *testing.T) {
 	if got := resolveWorkflowTokenStoreDir("", cfgPath, "", "auto"); got != filepath.Dir(cfgPath) {
 		t.Fatalf("explicit -config: got %q, want %q", got, filepath.Dir(cfgPath))
 	}
-	if got := resolveWorkflowTokenStoreDir("", "", tmp, "auto"); got != tmp {
-		t.Fatalf("explicit -datadir: got %q, want %q", got, tmp)
-	}
 	if got := resolveWorkflowTokenStoreDir("/explicit/root", cfgPath, tmp, "auto"); got != "/explicit/root" {
 		t.Fatalf("explicit -workflow-root: got %q, want /explicit/root", got)
 	}

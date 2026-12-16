@@ -78,11 +78,14 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 		"/api/agent/v1/openapi.json",
 		"/api/agent/v1/storage/status",
 		"/api/workflow/v1/capabilities",
+		"/api/workflow/v1/schemas",
 		"/api/workflow/v1/skills",
 		"/api/workflow/v1/examples":
 		return true
 	}
-	if strings.HasPrefix(p, "/api/agent/v1/skill/") || strings.HasPrefix(p, "/api/workflow/v1/schemas/") {
+	if strings.HasPrefix(p, "/api/agent/v1/skill/") ||
+		strings.HasPrefix(p, "/api/workflow/v1/schemas/") ||
+		strings.HasPrefix(p, "/api/workflow/v1/skills/") {
 		return true
 	}
 	return false
