@@ -141,7 +141,7 @@ func TestStage27DiscoveryOpenAPIAndSkillParityGate(t *testing.T) {
 
 func TestStage27Project36ServerSVGCompilationAndOutputDeliveryModes(t *testing.T) {
 	// Small 4 KiB temp quota so we can verify HTTP 507 TEMP_STORAGE_FULL deterministically
-	mux, _, storage, tempDir, destDir := setupStage27TestMux(t, 4096)
+	mux, wfState, storage, tempDir, destDir := setupStage27TestMux(t, 4096)
 
 	// Save exact Project 36 ("Fleet Sanctum Test Button") schema into SQLite
 	p36Schema := `{"version":"1.2.0","background":{"mode":"solid","color":"#0d1117"},"liteEffects":[{"id":"1","kind":"text-lite","variant":"rounded","x":120,"y":32,"width":212,"height":46,"cornerRadius":10,"bgColor":"#1d4ed8","bgOpacity":0.95,"borderColor":"#f5c542","color":"#f5c542","strokeWidth":2,"labelText":"Fleet Sanctum","fontSize":20,"fontWeight":"700","opacity":1,"play":true,"visible":true},{"id":"2","kind":"perimeter-tracer","variant":"rounded","x":120,"y":32,"width":218,"height":52,"cornerRadius":12,"color":"#ffd700","strokeWidth":2.5,"speed":3,"opacity":0.95,"play":true,"visible":true}],"canvas":{"width":240,"height":64}}`
@@ -238,9 +238,25 @@ func TestStage27Project36ServerSVGCompilationAndOutputDeliveryModes(t *testing.T
 		t.Fatalf("expected HTTP 410 Gone after TTL purge, got %d", rrGone.Code)
 	}
 
-	// 4. Named Destination + Invalid Destination + Path Traversal Rejection
-	rrDest := httptest.NewRecorder()
-	mux.ServeHTTP(rrDest, httptest.NewRequest(http.MethodPost, "/api/agent/v1/export", strings.NewReader(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"buttons/fleet.svg"}`)))
+	// 4. Named Destination + Invalid Destination + Path Traversal Rejection (requires workflow:artifact Bearer token)
+	artToken, _, err := wfState.tokens.CreateToken("s27-dest", []enginewf.PermissionScope{enginewf.ScopeArtifact})
+	if err != nil {
+		t.Fatalf("create artifact token: %v", err)
+	}
+	rrDestUnauth := httptest.NewRecorder()
+	mux.ServeHTTP(rrDestUnauth, httptest.NewRequest(http.MethodPost, "/api/agent/v1/export", strings.NewReader(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"buttons/fleet.svg"}`)))
+	if rrDestUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated destination export, got %d: %s", rrDestUnauth.Code, rrDestUnauth.Body.String())
+	}
+
+	destReq := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/agent/v1/export", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+artToken)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		return rr
+	}
+	rrDest := destReq(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"buttons/fleet.svg"}`)
 	if rrDest.Code != http.StatusOK {
 		t.Fatalf("named destination export expected 200, got %d: %s", rrDest.Code, rrDest.Body.String())
 	}
@@ -253,14 +269,12 @@ func TestStage27Project36ServerSVGCompilationAndOutputDeliveryModes(t *testing.T
 		t.Fatalf("temp purge unexpectedly removed named destination file: %v", err)
 	}
 
-	rrBadDest := httptest.NewRecorder()
-	mux.ServeHTTP(rrBadDest, httptest.NewRequest(http.MethodPost, "/api/agent/v1/export", strings.NewReader(`{"projectId":1,"format":"svg","delivery":"destination","destination":"nonexistent","relativePath":"a.svg"}`)))
+	rrBadDest := destReq(`{"projectId":1,"format":"svg","delivery":"destination","destination":"nonexistent","relativePath":"a.svg"}`)
 	if rrBadDest.Code != http.StatusBadRequest || !strings.Contains(rrBadDest.Body.String(), "INVALID_DESTINATION") {
 		t.Fatalf("expected 400 INVALID_DESTINATION, got %d: %s", rrBadDest.Code, rrBadDest.Body.String())
 	}
 
-	rrTrav := httptest.NewRecorder()
-	mux.ServeHTTP(rrTrav, httptest.NewRequest(http.MethodPost, "/api/agent/v1/export", strings.NewReader(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"../../escape.svg"}`)))
+	rrTrav := destReq(`{"projectId":1,"format":"svg","delivery":"destination","destination":"shared-exports","relativePath":"../../escape.svg"}`)
 	if rrTrav.Code != http.StatusBadRequest || !strings.Contains(rrTrav.Body.String(), "UNSAFE_PATH") {
 		t.Fatalf("expected 400 UNSAFE_PATH on traversal, got %d: %s", rrTrav.Code, rrTrav.Body.String())
 	}

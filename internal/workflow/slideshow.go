@@ -367,18 +367,30 @@ func findFFprobeForFFmpeg(ffmpegPath string) string {
 	return ""
 }
 
-var reFFmpegDuration = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+var (
+	reFFmpegDuration       = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+	reSafeSlideshowHexColor = regexp.MustCompile(`^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$`)
+)
+
+const (
+	maxSlideshowCanvasDim      = 4096
+	maxSlideshowHoldSec        = 60.0
+	maxSlideshowTransitionSec  = 30.0
+	maxSlideshowSlideCount     = 250
+)
 
 func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (float64, error) {
 	pCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
+	mediaURI := "file:" + mediaPath
 	if ffprobe := findFFprobeForFFmpeg(ffmpegPath); ffprobe != "" {
 		cmd := exec.CommandContext(pCtx, ffprobe,
+			"-protocol_whitelist", "file",
 			"-v", "error",
 			"-show_entries", "format=duration",
 			"-of", "default=noprint_wrappers=1:nokey=1",
-			mediaPath,
+			"--", mediaURI,
 		)
 		appruntime.ConfigureSubprocess(cmd)
 		if out, err := cmd.Output(); err == nil {
@@ -389,7 +401,7 @@ func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (f
 	}
 
 	// Fallback: parse Duration header from ffmpeg -i (always explicit arg array, no shell)
-	cmd := exec.CommandContext(pCtx, ffmpegPath, "-hide_banner", "-i", mediaPath)
+	cmd := exec.CommandContext(pCtx, ffmpegPath, "-protocol_whitelist", "file", "-hide_banner", "-i", mediaURI)
 	appruntime.ConfigureSubprocess(cmd)
 	outBytes, _ := cmd.CombinedOutput()
 	if m := reFFmpegDuration.FindStringSubmatch(string(outBytes)); len(m) == 4 {
@@ -627,7 +639,19 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 
 	loopAudio := pBool(p, "loopAudio", true)
 	minHoldSec := pFloat(p, "minHoldSec", 5.0)
+	if minHoldSec < 0.2 {
+		minHoldSec = 0.2
+	}
+	if minHoldSec > maxSlideshowHoldSec {
+		return out, fmt.Errorf("INVALID_PARAM: minHoldSec %.2f exceeds maximum %.1f seconds", minHoldSec, maxSlideshowHoldSec)
+	}
 	minTransSec := pFloat(p, "minTransitionSec", 5.0)
+	if minTransSec < 0 {
+		minTransSec = 0
+	}
+	if minTransSec > maxSlideshowTransitionSec {
+		return out, fmt.Errorf("INVALID_PARAM: minTransitionSec %.2f exceeds maximum %.1f seconds", minTransSec, maxSlideshowTransitionSec)
+	}
 	fps := int(math.Round(pFloat(p, "fps", 24)))
 	if fps < 1 {
 		fps = 24
@@ -637,6 +661,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	}
 	canvasW := int(math.Round(pFloat(p, "canvasWidth", 1920)))
 	canvasH := int(math.Round(pFloat(p, "canvasHeight", 1080)))
+	if canvasW > maxSlideshowCanvasDim || canvasH > maxSlideshowCanvasDim {
+		return out, fmt.Errorf("INVALID_PARAM: canvas dimensions %dx%d exceed maximum %dx%d", canvasW, canvasH, maxSlideshowCanvasDim, maxSlideshowCanvasDim)
+	}
 	canvasW = (canvasW / 2) * 2
 	canvasH = (canvasH / 2) * 2
 	if canvasW < 320 {
@@ -653,7 +680,10 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	if maxImgH < 160 {
 		maxImgH = 160
 	}
-	bgColor := defaultStr(pStr(p, "bgColor", "#0c0e14"), "#0c0e14")
+	bgColor := strings.TrimSpace(defaultStr(pStr(p, "bgColor", "#0c0e14"), "#0c0e14"))
+	if !reSafeSlideshowHexColor.MatchString(bgColor) {
+		return out, fmt.Errorf("INVALID_PARAM: bgColor %q must be a safe hex color (#rgb, #rrggbb, or #rrggbbaa)", bgColor)
+	}
 	frameStyles := parseFrameStylesParam(p)
 	frameDepth := pFloat(p, "frameDepth", 46.0)
 	frameShadow := pFloat(p, "frameShadow", 0.68)
@@ -875,11 +905,11 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 				xExpr := fmt.Sprintf("(iw-iw/zoom)*(%.4f+(%.4f-%.4f)*%s)", sx, ex, sx, prog)
 				yExpr := fmt.Sprintf("(ih-ih/zoom)*(%.4f+(%.4f-%.4f)*%s)", sy, ey, sy, prog)
 
-				args := []string{"-y", "-hide_banner", "-loglevel", "error", "-i", item.absPath}
+				args := []string{"-y", "-protocol_whitelist", "file", "-hide_banner", "-loglevel", "error", "-f", "image2", "-pattern_type", "none", "-i", "file:" + item.absPath}
 				var fc string
 				if item.style != "none" {
 					fKey := fmt.Sprintf("%s_%dx%d", item.style, item.targetW, item.targetH)
-					args = append(args, "-i", framePNGs[fKey])
+					args = append(args, "-f", "image2", "-pattern_type", "none", "-i", "file:"+framePNGs[fKey])
 					fc = fmt.Sprintf(
 						"[0:v]scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,"+
 							"zoompan=z='%s':x='%s':y='%s':d=%d:s=%dx%d:fps=%d,format=rgba[kb];"+
@@ -965,16 +995,16 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 
 		finalMP4Tmp := filepath.Join(tmpDir, mp4Filename)
 		buildFinalArgs := func(filterFlag, filterVal string) []string {
-			fa := []string{"-y", "-hide_banner", "-loglevel", "error"}
+			fa := []string{"-y", "-protocol_whitelist", "file", "-hide_banner", "-loglevel", "error"}
 			for _, cp := range clipPaths {
-				fa = append(fa, "-i", cp)
+				fa = append(fa, "-i", "file:"+cp)
 			}
 			if absAudioPath != "" {
 				streamLoop := timing.AudioLoops - 1
 				if streamLoop < 0 {
 					streamLoop = 0
 				}
-				fa = append(fa, "-stream_loop", strconv.Itoa(streamLoop), "-i", absAudioPath)
+				fa = append(fa, "-stream_loop", strconv.Itoa(streamLoop), "-i", "file:"+absAudioPath)
 			}
 			fa = append(fa, filterFlag, filterVal, "-map", "[vout]")
 			if absAudioPath != "" {

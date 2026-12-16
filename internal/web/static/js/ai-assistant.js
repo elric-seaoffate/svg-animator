@@ -398,14 +398,21 @@
       { key: 'delete', label: '🗑 Objects to Delete', color: '#f85149' }
     ];
 
+    const esc = (v) => String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
     const htmlParts = [];
     sections.forEach((sec) => {
       const items = groups[sec.key];
       if (!items.length) return;
       htmlParts.push(`<div style="margin-bottom:6px;"><div style="color:${sec.color};font-weight:700;">${sec.label} (${items.length})</div>`);
       items.forEach((it) => {
-        const tgt = it.target ? ` <code>${it.target}</code>` : '';
-        htmlParts.push(`<div style="padding-left:10px;">• <code>${it.type}</code>${tgt} — ${it.summary}</div>`);
+        const tgt = it.target ? ` <code>${esc(it.target)}</code>` : '';
+        htmlParts.push(`<div style="padding-left:10px;">• <code>${esc(it.type)}</code>${tgt} — ${esc(it.summary)}</div>`);
       });
       htmlParts.push('</div>');
     });
@@ -601,11 +608,17 @@
       const dur = pp ? pp.estimatedDurationSec.toFixed(1) : '?';
       meta.textContent = `${sc} slide(s) | ~${dur}s | ${proposal.source || 'offline'} | rev ${proposal.baseRevision}`;
     }
+    const esc = (v) => String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     const parts = [];
     if (pp && Array.isArray(pp.slides) && pp.slides.length > 0) {
       parts.push('<div style="color:#79c0ff;font-weight:700;margin-bottom:4px;">📽️ Storyboard Slides (' + pp.slides.length + ')</div>');
       pp.slides.forEach((sl) => {
-        parts.push(`<div style="padding-left:8px;margin-bottom:3px;"><strong>${sl.index}. ${sl.title}</strong> — ${sl.transitionType} (${sl.transitionDur}s) + hold ${sl.holdDur}s${sl.cameraSummary ? ' | Cam: ' + sl.cameraSummary : ''}${sl.opticalPreset ? ' | Optics: ' + sl.opticalPreset : ''}${sl.notes ? '<br><span style="color:#8b949e;padding-left:12px;">' + sl.notes + '</span>' : ''}</div>`);
+        parts.push(`<div style="padding-left:8px;margin-bottom:3px;"><strong>${esc(sl.index)}. ${esc(sl.title)}</strong> — ${esc(sl.transitionType)} (${esc(sl.transitionDur)}s) + hold ${esc(sl.holdDur)}s${sl.cameraSummary ? ' | Cam: ' + esc(sl.cameraSummary) : ''}${sl.opticalPreset ? ' | Optics: ' + esc(sl.opticalPreset) : ''}${sl.notes ? '<br><span style="color:#8b949e;padding-left:12px;">' + esc(sl.notes) + '</span>' : ''}</div>`);
       });
     }
     const diffs = (proposal.validation && proposal.validation.diffPreview) || [];
@@ -613,7 +626,7 @@
     if (objDiffs.length > 0) {
       parts.push('<div style="color:#3fb950;font-weight:700;margin:6px 0 4px 0;">🧩 Editable Scene Objects &amp; Animations (' + objDiffs.length + ')</div>');
       objDiffs.forEach((d) => {
-        parts.push(`<div style="padding-left:8px;">• <code>${d.type}</code> — ${d.summary}</div>`);
+        parts.push(`<div style="padding-left:8px;">• <code>${esc(d.type)}</code> — ${esc(d.summary)}</div>`);
       });
     }
     body.innerHTML = parts.join('') || '<div>No slides proposed.</div>';

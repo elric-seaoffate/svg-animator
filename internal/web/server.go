@@ -20,7 +20,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,11 +86,6 @@ var (
 	renderWorkspace string        = "./render_workspace"
 	renderSemaphore chan struct{} = make(chan struct{}, 2) // Max 2 concurrent headless render jobs
 
-	reDangerousTags    = regexp.MustCompile(`(?is)<(script|iframe|object|embed|foreignobject)\b.*?(?:/>|</(script|iframe|object|embed|foreignobject)>)`)
-	reDangerousTagSelf = regexp.MustCompile(`(?is)<(script|iframe|object|embed|foreignobject)\b[^>]*>`)
-	reEventHandlers    = regexp.MustCompile(`(?i)\s+on[a-zA-Z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
-	reJavaScriptScheme = regexp.MustCompile(`(?i)(?:href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')`)
-
 	allowedAudioExts = map[string]bool{
 		".mp3":  true,
 		".wav":  true,
@@ -101,17 +95,6 @@ var (
 		".flac": true,
 	}
 )
-
-func sanitizeSVGMarkup(svg string) string {
-	if svg == "" {
-		return ""
-	}
-	clean := reDangerousTags.ReplaceAllString(svg, "")
-	clean = reDangerousTagSelf.ReplaceAllString(clean, "")
-	clean = reEventHandlers.ReplaceAllString(clean, "")
-	clean = reJavaScriptScheme.ReplaceAllString(clean, `href=""`)
-	return clean
-}
 
 func generateSecureID(prefix string) string {
 	b := make([]byte, 16)
@@ -487,11 +470,17 @@ func StartServerWithConfig(cfg ServerConfig) error {
 
 	// Stage 22-M1: Self-Describing Macro Language, Skill Catalogue & Read-Only Validation Discovery API
 	wfState := newWorkflowAPIState(cfg)
+	wfState.desktopToken = desktopToken
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
 
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
+	rootHandler, policyErr := wrapAccessPolicy(mux, cfg.AccessPolicy, wfState)
+	if policyErr != nil {
+		_ = db.CloseDB()
+		return fmt.Errorf("configuring access_policy: %w", policyErr)
+	}
 	go func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
@@ -539,7 +528,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	fmt.Println("========================================================")
 
 	srv := &http.Server{
-		Handler:           mux,
+		Handler:           rootHandler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -959,6 +948,9 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 		widgetName = "widget"
 	}
 
+	if strings.TrimSpace(rawSVG) != "" {
+		rawSVG = sanitizeSVGMarkup(rawSVG)
+	}
 	if strings.TrimSpace(rawSVG) == "" && sc != nil {
 		if compiled, cErr := sc.CompileSVG(scene.SVGCompileOptions{
 			WidgetIsolated: true,
@@ -1511,6 +1503,10 @@ func handleRecoveryDraft(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"hasDraft": true, "draft": rec})
 
 	case http.MethodPut, http.MethodPost:
+		if !checkSameOrigin(r) {
+			http.Error(w, `{"error": "Cross-origin request blocked"}`, http.StatusForbidden)
+			return
+		}
 		// Allow up to 64 MB for large background-photo drafts
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 		var req struct {
@@ -1558,6 +1554,10 @@ func handleRecoveryDraft(w http.ResponseWriter, r *http.Request) {
 		})
 
 	case http.MethodDelete:
+		if !checkSameOrigin(r) {
+			http.Error(w, `{"error": "Cross-origin request blocked"}`, http.StatusForbidden)
+			return
+		}
 		if err := db.DeleteRecoveryDraft(draftKey); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusInternalServerError)
 			return

@@ -262,6 +262,22 @@ func ParseMCPCallMetadata(raw []byte) (method string, toolName string, requiredS
 		return method, "", enginewf.ScopeDiscover, true, nil
 	}
 	requiredScope = enginewf.ScopeDiscover
+	if method == "resources/read" {
+		var rParams struct {
+			URI string `json:"uri"`
+		}
+		if uerr := json.Unmarshal(req.Params, &rParams); uerr == nil {
+			u := strings.TrimSpace(rParams.URI)
+			if strings.HasPrefix(u, "workflow://projects/") {
+				rest := strings.TrimPrefix(u, "workflow://projects/")
+				parts := strings.SplitN(rest, "/", 3)
+				if len(parts) >= 2 && (parts[1] == "artifacts" || parts[1] == "manifest") {
+					requiredScope = enginewf.ScopeArtifact
+				}
+			}
+		}
+		return method, "", requiredScope, false, nil
+	}
 	if method == "tools/call" {
 		var call struct {
 			Name string `json:"name"`
@@ -271,16 +287,18 @@ func ParseMCPCallMetadata(raw []byte) (method string, toolName string, requiredS
 		}
 		switch toolName {
 		case "workflow_discover_capabilities", "workflow_list_skills", "workflow_get_schemas",
-			"workflow_list_projects", "workflow_get_history", "workflow_compare_versions", "workflow_list_libraries":
+			"workflow_list_projects", "workflow_list_libraries":
 			requiredScope = enginewf.ScopeDiscover
 		case "workflow_validate_project", "workflow_plan_project", "workflow_plan_impact":
 			requiredScope = enginewf.ScopeValidate
 		case "workflow_init_project", "workflow_batch_update_scripts", "workflow_publish_library_component":
 			requiredScope = enginewf.ScopeModify
-		case "workflow_execute_project", "workflow_rerun_target", "workflow_restore_version",
+		case "workflow_execute_project", "workflow_rerun_target",
 			"workflow_recover_runs", "workflow_resume_run":
 			requiredScope = enginewf.ScopeExecute
-		case "workflow_read_artifact":
+		case "workflow_restore_version":
+			requiredScope = enginewf.ScopeRestore
+		case "workflow_read_artifact", "workflow_get_history", "workflow_compare_versions":
 			requiredScope = enginewf.ScopeArtifact
 		default:
 			requiredScope = enginewf.ScopeExecute
@@ -475,7 +493,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if children, ok := args["childScripts"].(map[string]any); ok {
 			for rel, contentAny := range children {
 				content, _ := contentAny.(string)
-				target, err := ResolveSandboxedSubpath(ws.RootDir, rel)
+				target, _, err := ValidateWritableWorkspacePath(ws.RootDir, rel)
 				if err != nil {
 					return nil, err
 				}
@@ -860,6 +878,10 @@ func (s *MCPServer) readMCPResource(ctx context.Context, uri string) (string, st
 		}
 		if parts[1] == "artifacts" && len(parts) == 3 {
 			relPath := parts[2]
+			cleanSlash := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
+			if cleanSlash == "workflow.db" || strings.HasPrefix(cleanSlash, "workflow.db-") || strings.HasPrefix(cleanSlash, "workflow.db.") {
+				return "", "", fmt.Errorf("access to internal database file %q is not permitted", relPath)
+			}
 			full, err := ResolveSandboxedSubpath(wsDir, relPath)
 			if err != nil {
 				return "", "", err
@@ -867,6 +889,10 @@ func (s *MCPServer) readMCPResource(ctx context.Context, uri string) (string, st
 			raw, err := ReadRegularFileSafe(wsDir, full)
 			if err != nil {
 				return "", "", err
+			}
+			const maxMCPResourceBytes = 2 * 1024 * 1024
+			if len(raw) > maxMCPResourceBytes {
+				return "", "", fmt.Errorf("resource %q exceeds %d byte MCP inline ceiling", relPath, maxMCPResourceBytes)
 			}
 			mt := "text/plain"
 			switch strings.ToLower(filepath.Ext(full)) {

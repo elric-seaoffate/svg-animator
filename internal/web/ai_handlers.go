@@ -85,6 +85,7 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			}
 
 			aiConfigMu.Lock()
+			prevCfg := appai.LoadConfig(configDir)
 			err := appai.SaveConfig(configDir, pcfg)
 			aiConfigMu.Unlock()
 			if err != nil {
@@ -94,7 +95,14 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 				return
 			}
 
-			if req.ClearAPIKey {
+			// SEC-001: If the configured endpoint origin (scheme://host:port) changed and the caller
+			// did not explicitly supply a new API key, clear any previously stored API key so an
+			// endpoint substitution cannot exfiltrate credentials to a different host.
+			prevOrigin := appai.EndpointOrigin(prevCfg.EndpointURL)
+			newOrigin := appai.EndpointOrigin(pcfg.EndpointURL)
+			endpointChanged := prevOrigin != "" && newOrigin != prevOrigin
+
+			if req.ClearAPIKey || (endpointChanged && strings.TrimSpace(req.APIKey) == "") {
 				if err := credStore.DeleteAPIKey(); err != nil {
 					w.Header().Set("Content-Type", "application/json; charset=utf-8")
 					w.WriteHeader(http.StatusInternalServerError)

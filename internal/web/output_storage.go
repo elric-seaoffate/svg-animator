@@ -100,6 +100,15 @@ func NewOutputStorageManager(cfg OutputStorageConfig, defaultCacheDir string) *O
 			tempDir = abs
 		}
 		_ = os.MkdirAll(tempDir, 0o700)
+		// Sweep orphaned temporary artifacts left behind by prior server runs so restarts never leak disk quota
+		if entries, err := os.ReadDir(tempDir); err == nil {
+			for _, ent := range entries {
+				name := ent.Name()
+				if !ent.IsDir() && strings.HasPrefix(name, "tmp-") && (strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".part")) {
+					_ = os.Remove(filepath.Join(tempDir, name))
+				}
+			}
+		}
 	}
 
 	scratchDir := strings.TrimSpace(cfg.ScratchDir)

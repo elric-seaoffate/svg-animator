@@ -336,3 +336,32 @@ func ResolveSandboxedSubpath(workspaceDir, relPath string) (string, error) {
 	}
 	return target, nil
 }
+
+// ValidateWritableWorkspacePath ensures relPath resolves inside workspaceDir and does NOT target
+// protected internal state paths (workflow.db*, outputs/, history/, checkpoints/, components/).
+func ValidateWritableWorkspacePath(workspaceDir, relPath string) (string, string, error) {
+	target, err := ResolveSandboxedSubpath(workspaceDir, relPath)
+	if err != nil {
+		return "", "", err
+	}
+	absBase, err := filepath.Abs(workspaceDir)
+	if err != nil {
+		return "", "", err
+	}
+	relClean, err := filepath.Rel(absBase, target)
+	if err != nil {
+		return "", "", err
+	}
+	slashRel := filepath.ToSlash(filepath.Clean(relClean))
+	lowerRel := strings.ToLower(slashRel)
+	if lowerRel == "workflow.db" ||
+		strings.HasPrefix(lowerRel, "workflow.db-") ||
+		strings.HasPrefix(lowerRel, "workflow.db.") ||
+		lowerRel == "outputs" || strings.HasPrefix(lowerRel, "outputs/") ||
+		lowerRel == "checkpoints" || strings.HasPrefix(lowerRel, "checkpoints/") ||
+		lowerRel == "history" || strings.HasPrefix(lowerRel, "history/") ||
+		lowerRel == "components" || strings.HasPrefix(lowerRel, "components/") {
+		return "", "", fmt.Errorf("refusing to overwrite protected workspace path %q", relPath)
+	}
+	return target, slashRel, nil
+}

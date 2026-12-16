@@ -345,6 +345,18 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			for k, v := range opts.ParamOverrides {
 				params[k] = v
 			}
+			assetMap := make(map[string]enginewf.AssetRef, len(loaded.Master.Assets))
+			for _, a := range loaded.Master.Assets {
+				assetMap[a.ID] = a
+			}
+			if vErrs := enginewf.ValidateSkillParams(gn.Task.Skill, params, assetMap, ws.extraComponentSkillsMap()); len(vErrs) > 0 {
+				msg := fmt.Sprintf("INVALID_PARAM_OVERRIDE: task %s override failed schema validation: %s", taskKey, vErrs[0].Message)
+				res.Run.Status = enginewf.StatusFailed
+				failedCount++
+				res.Logs = append(res.Logs, "[ERROR] "+msg)
+				_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, msg)
+				return res, fmt.Errorf("%s", msg)
+			}
 		}
 
 		// Evaluate allowlisted declarative `when` condition

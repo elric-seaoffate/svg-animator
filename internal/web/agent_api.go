@@ -334,6 +334,9 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			writeWFError(w, http.StatusForbidden, "CROSS_ORIGIN_BLOCKED", "Cross-origin request blocked")
 			return
 		}
+		if wfState != nil && wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+			return
+		}
 
 		releaseSlot, slotErr := storage.AcquireExportSlot()
 		if slotErr != nil {
@@ -360,6 +363,14 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			writeWFError(w, http.StatusBadRequest, "INVALID_DELIVERY_MODE", fmt.Sprintf("Unsupported delivery mode %q (allowed: stream, temp, destination)", delivery))
 			return
 		}
+
+		// Workflow workspace artifact exports AND persistent named-destination writes require Bearer authorization (workflow:artifact)
+		if strings.TrimSpace(req.WorkflowProjectID) != "" || delivery == "destination" {
+			if wfState == nil || !wfState.authorize(w, r, enginewf.ScopeArtifact) {
+				return
+			}
+		}
+
 		// Validate named destination or temp storage availability BEFORE spending CPU rendering
 		if delivery == "temp" && storage.tempDir == "" {
 			writeWFError(w, http.StatusBadRequest, "TEMP_STORAGE_DISABLED", ErrTempStorageDisabled.Error())
@@ -376,11 +387,8 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", serr.Error())
 				return
 			}
-		}
-
-		// Workflow workspace artifact exports require Bearer authorization (workflow:artifact)
-		if strings.TrimSpace(req.WorkflowProjectID) != "" {
-			if wfState == nil || !wfState.authorize(w, r, enginewf.ScopeArtifact) {
+			if !destinationExtMatchesFormat(req.RelativePath, format) {
+				writeWFError(w, http.StatusBadRequest, "INVALID_DESTINATION_EXTENSION", fmt.Sprintf("Destination path %q extension does not match export format %q", req.RelativePath, format))
 				return
 			}
 		}
@@ -414,7 +422,8 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 					writeWFError(w, http.StatusInsufficientStorage, "TEMP_STORAGE_FULL", err.Error())
 					return
 				}
-				writeWFError(w, http.StatusInternalServerError, "TEMP_STORE_FAILED", err.Error())
+				fmt.Fprintf(os.Stderr, "[agent-export] temp storage failure: %v\n", err)
+				writeWFError(w, http.StatusInternalServerError, "TEMP_STORE_FAILED", "Failed to store temporary export artifact")
 				return
 			}
 			writeWFJSON(w, http.StatusOK, map[string]any{
@@ -441,7 +450,8 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
 					return
 				}
-				writeWFError(w, http.StatusInternalServerError, "DESTINATION_WRITE_FAILED", err.Error())
+				fmt.Fprintf(os.Stderr, "[agent-export] destination write failure (%s): %v\n", req.Destination, err)
+				writeWFError(w, http.StatusInternalServerError, "DESTINATION_WRITE_FAILED", "Failed to write export artifact to configured destination")
 				return
 			}
 			writeWFJSON(w, http.StatusOK, map[string]any{
@@ -928,5 +938,33 @@ func buildAgentOpenAPISpec(engineVersion string) map[string]any {
 				"post": map[string]any{"summary": "Initialize or update workflow workspace", "security": []map[string][]string{{"bearerAuth": {}}}},
 			},
 		},
+	}
+}
+
+func destinationExtMatchesFormat(relPath, format string) bool {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(relPath)))
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "svg":
+		return ext == ".svg"
+	case "html":
+		return ext == ".html" || ext == ".htm"
+	case "png":
+		return ext == ".png"
+	case "jpeg", "jpg":
+		return ext == ".jpg" || ext == ".jpeg"
+	case "webp":
+		return ext == ".webp"
+	case "apng":
+		return ext == ".apng" || ext == ".png"
+	case "mp4":
+		return ext == ".mp4"
+	case "sva":
+		return ext == ".sva"
+	case "widget-package", "widget":
+		return ext == ".zip"
+	case "dtpack":
+		return ext == ".dtpack" || ext == ".zip"
+	default:
+		return false
 	}
 }

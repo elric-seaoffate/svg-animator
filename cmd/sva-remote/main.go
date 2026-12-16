@@ -50,10 +50,29 @@ func newRemoteClient(baseURL, token string, timeout time.Duration) (*remoteClien
 	if timeout <= 0 {
 		timeout = 120 * time.Second
 	}
+	baseScheme := strings.ToLower(parsed.Scheme)
+	baseHost := strings.ToLower(parsed.Host)
+	client := &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("stopped after 5 redirects")
+			}
+			targetScheme := strings.ToLower(req.URL.Scheme)
+			targetHost := strings.ToLower(req.URL.Host)
+			if baseScheme == "https" && targetScheme != "https" {
+				return fmt.Errorf("refusing redirect scheme downgrade from https to %s", targetScheme)
+			}
+			if targetScheme != baseScheme || targetHost != baseHost {
+				req.Header.Del("Authorization")
+			}
+			return nil
+		},
+	}
 	return &remoteClient{
 		baseURL: u,
 		token:   strings.TrimSpace(token),
-		http:    &http.Client{Timeout: timeout},
+		http:    client,
 	}, nil
 }
 
@@ -62,8 +81,17 @@ func (c *remoteClient) do(ctx context.Context, method, path string, body []byte,
 	if body != nil {
 		rdr = bytes.NewReader(body)
 	}
+	baseParsed, _ := url.Parse(c.baseURL)
 	fullURL := path
-	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+		targetParsed, perr := url.Parse(path)
+		if perr != nil || baseParsed == nil ||
+			!strings.EqualFold(targetParsed.Scheme, baseParsed.Scheme) ||
+			!strings.EqualFold(targetParsed.Host, baseParsed.Host) {
+			return nil, fmt.Errorf("refusing request to cross-origin URL %q (must match configured server %s)", path, c.baseURL)
+		}
+		fullURL = targetParsed.String()
+	} else {
 		if !strings.HasPrefix(path, "/") {
 			path = "/" + path
 		}
@@ -390,28 +418,55 @@ func cmdFetchSkill(ctx context.Context, c *remoteClient, args []string) int {
 }
 
 func extractSkillZipSafe(zipPath, targetDir string) (int, error) {
+	const (
+		maxSkillZipFiles      = 256
+		maxSkillZipFileBytes  = 10 * 1024 * 1024 // 10 MiB per file
+		maxSkillZipTotalBytes = 50 * 1024 * 1024 // 50 MiB total extracted
+	)
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return 0, err
 	}
 	defer zr.Close()
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+	absTarget, err := filepath.Abs(targetDir)
+	if err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(absTarget, 0o755); err != nil {
 		return 0, err
 	}
 	count := 0
+	var totalBytes int64
 	for _, f := range zr.File {
+		if f.Mode()&os.ModeSymlink != 0 {
+			return count, fmt.Errorf("symlink zip entry rejected: %q", f.Name)
+		}
 		rel := strings.TrimPrefix(f.Name, "svg-animator/")
 		if rel == "" || strings.HasSuffix(rel, "/") {
 			continue
 		}
+		if count >= maxSkillZipFiles {
+			return count, fmt.Errorf("skill bundle exceeds maximum %d file entries", maxSkillZipFiles)
+		}
 		cleanRel := filepath.Clean(filepath.FromSlash(rel))
-		if filepath.IsAbs(cleanRel) || strings.HasPrefix(cleanRel, "..") {
+		if filepath.IsAbs(cleanRel) || strings.HasPrefix(cleanRel, "..") || cleanRel == "." {
 			return count, fmt.Errorf("unsafe zip entry path %q", f.Name)
 		}
-		outPath := filepath.Join(targetDir, cleanRel)
+		outPath := filepath.Join(absTarget, cleanRel)
 		absOut, err := filepath.Abs(outPath)
-		if err != nil || !strings.HasPrefix(absOut, targetDir+string(filepath.Separator)) {
+		if err != nil || !strings.HasPrefix(absOut, absTarget+string(filepath.Separator)) {
 			return count, fmt.Errorf("zip entry escapes target dir: %q", f.Name)
+		}
+		// Reject any pre-existing symlink along the target path
+		cur := absTarget
+		for _, seg := range strings.Split(filepath.ToSlash(cleanRel), "/") {
+			if seg == "" || seg == "." {
+				continue
+			}
+			cur = filepath.Join(cur, seg)
+			if info, lerr := os.Lstat(cur); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return count, fmt.Errorf("refusing to extract through symlink %q", cur)
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(absOut), 0o755); err != nil {
 			return count, err
@@ -420,12 +475,35 @@ func extractSkillZipSafe(zipPath, targetDir string) (int, error) {
 		if err != nil {
 			return count, err
 		}
-		data, rerr := io.ReadAll(io.LimitReader(rc, 10*1024*1024))
+		data, rerr := io.ReadAll(io.LimitReader(rc, maxSkillZipFileBytes+1))
 		_ = rc.Close()
 		if rerr != nil {
 			return count, rerr
 		}
-		if err := os.WriteFile(absOut, data, 0o644); err != nil {
+		if len(data) > maxSkillZipFileBytes {
+			return count, fmt.Errorf("zip entry %q exceeds %d byte per-file limit", f.Name, maxSkillZipFileBytes)
+		}
+		totalBytes += int64(len(data))
+		if totalBytes > maxSkillZipTotalBytes {
+			return count, fmt.Errorf("skill bundle exceeds %d byte total extraction limit", maxSkillZipTotalBytes)
+		}
+		tmpFile, terr := os.CreateTemp(filepath.Dir(absOut), ".sva-skill-*")
+		if terr != nil {
+			return count, terr
+		}
+		tmpName := tmpFile.Name()
+		_, werr := tmpFile.Write(data)
+		cerr := tmpFile.Close()
+		if werr != nil || cerr != nil {
+			_ = os.Remove(tmpName)
+			if werr != nil {
+				return count, werr
+			}
+			return count, cerr
+		}
+		_ = os.Chmod(tmpName, 0o644)
+		if err := os.Rename(tmpName, absOut); err != nil {
+			_ = os.Remove(tmpName)
 			return count, err
 		}
 		count++

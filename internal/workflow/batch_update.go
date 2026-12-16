@@ -45,12 +45,9 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		stagedWrites["master.yaml"] = []byte(*req.MasterScript)
 	}
 	for rel, content := range req.ChildScripts {
-		cleanRel := filepath.ToSlash(filepath.Clean(strings.TrimSpace(rel)))
-		if _, err := ResolveSandboxedSubpath(ws.RootDir, cleanRel); err != nil {
+		_, cleanRel, err := ValidateWritableWorkspacePath(ws.RootDir, rel)
+		if err != nil {
 			return nil, fmt.Errorf("unsafe child script path %q: %w", rel, err)
-		}
-		if strings.HasPrefix(cleanRel, "outputs/") || strings.HasPrefix(cleanRel, "checkpoints/") || strings.HasPrefix(cleanRel, "history/") || cleanRel == "workflow.db" {
-			return nil, fmt.Errorf("refusing to overwrite protected workspace path %q", rel)
 		}
 		stagedWrites[cleanRel] = []byte(content)
 	}

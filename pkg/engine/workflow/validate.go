@@ -528,6 +528,22 @@ func validateTaskSpec(tsk TaskSpec, resolvedParams map[string]any, scriptPath, s
 	}
 }
 
+// ValidateSkillParams validates a merged parameter map (including single-run ParamOverrides)
+// against the authoritative SkillSpec schema and returns any validation errors.
+func ValidateSkillParams(skillID string, resolved map[string]any, assets map[string]AssetRef, extraSkills map[string]SkillSpec) []ValidationError {
+	spec, ok := GetSkill(skillID)
+	if !ok && extraSkills != nil {
+		spec, ok = extraSkills[skillID]
+	}
+	if !ok {
+		return nil
+	}
+	var errs []ValidationError
+	validateParamsMap(resolved, "", "", "", "", skillID, "params", 0, &errs)
+	validateSkillParameters(spec, resolved, assets, "", "", "", "", &errs)
+	return errs
+}
+
 func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map[string]AssetRef, scriptPath, subID, stgID, tskID string, errs *[]ValidationError) {
 	known := make(map[string]ParameterSchema, len(spec.Parameters))
 	for _, ps := range spec.Parameters {

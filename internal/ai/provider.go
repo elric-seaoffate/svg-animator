@@ -135,7 +135,7 @@ func (p *OpenAICompatibleProvider) AskGuidance(ctx context.Context, req Guidance
 
 	client := p.Client
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		client = NewSafeHTTPClient(timeout)
 	}
 
 	resp, err := client.Do(httpReq)

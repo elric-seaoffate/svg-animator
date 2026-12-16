@@ -418,7 +418,12 @@ func ValidateDTSafeSceneSVG(raw []byte) error {
 				switch local {
 				case "href":
 					v := strings.TrimSpace(attr.Value)
-					if !dtSceneFragmentRefRe.MatchString(v) && !(elemLower == "image" && strings.HasPrefix(v, "assets/")) {
+					safeAssetHref := elemLower == "image" &&
+						strings.HasPrefix(v, "assets/") &&
+						!strings.Contains(v, "..") &&
+						!strings.Contains(v, "\\") &&
+						!strings.ContainsAny(v, "\x00\r\n")
+					if !dtSceneFragmentRefRe.MatchString(v) && !safeAssetHref {
 						return fmt.Errorf("disallowed href %q on <%s> in DT scene SVG", attr.Value, t.Name.Local)
 					}
 				case "src", "action", "formaction":
