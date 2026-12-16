@@ -446,18 +446,41 @@ func runWorkflowDTExportCLI(svgPath, outPath, sceneKey string) int {
 	return 0
 }
 
-func runWorkflowTokenCreateCLI(dataDir, label, scopesCSV string) int {
+func resolveWorkflowTokenStoreDir(workflowRoot, configFlag, dataDirFlag, modeFlag string) string {
+	if strings.TrimSpace(workflowRoot) != "" {
+		return strings.TrimSpace(workflowRoot)
+	}
+	if strings.TrimSpace(configFlag) != "" {
+		if abs, err := filepath.Abs(strings.TrimSpace(configFlag)); err == nil {
+			return filepath.Dir(abs)
+		}
+		return filepath.Dir(strings.TrimSpace(configFlag))
+	}
+	if strings.TrimSpace(dataDirFlag) != "" {
+		if abs, err := filepath.Abs(strings.TrimSpace(dataDirFlag)); err == nil {
+			return abs
+		}
+		return strings.TrimSpace(dataDirFlag)
+	}
+	mode := strings.ToLower(strings.TrimSpace(modeFlag))
+	if mode == "" || mode == "auto" {
+		// Default to server-aware resolution so legacy CWD deployments (e.g. Kiwiberry)
+		// mint tokens into the exact directory containing config.json / studio_library.db.
+		mode = "server"
+	}
+	paths := appruntime.ResolvePaths(mode, "", "")
+	if paths.ConfigDir != "" {
+		return paths.ConfigDir
+	}
+	return "."
+}
+
+func runWorkflowTokenCreateCLI(workflowRoot, configFlag, dataDirFlag, modeFlag, label, scopesCSV string) int {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	if strings.TrimSpace(dataDir) == "" {
-		paths := appruntime.ResolvePaths("desktop", "", "")
-		if paths.ConfigDir != "" {
-			dataDir = paths.ConfigDir
-		} else {
-			dataDir = "."
-		}
-	}
-	tm, err := appwf.NewTokenManager(filepath.Join(dataDir, "workflow_tokens.json"))
+	storeDir := resolveWorkflowTokenStoreDir(workflowRoot, configFlag, dataDirFlag, modeFlag)
+	tokenStorePath := filepath.Join(storeDir, "workflow_tokens.json")
+	tm, err := appwf.NewTokenManager(tokenStorePath)
 	if err != nil {
 		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
 		return 1
@@ -477,7 +500,7 @@ func runWorkflowTokenCreateCLI(dataDir, label, scopesCSV string) int {
 		_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
 		return 1
 	}
-	_ = enc.Encode(map[string]any{"ok": true, "token": plain, "record": rec})
+	_ = enc.Encode(map[string]any{"ok": true, "token": plain, "record": rec, "tokenStorePath": tokenStorePath})
 	return 0
 }
 

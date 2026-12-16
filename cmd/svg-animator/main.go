@@ -293,7 +293,7 @@ func main() {
 		os.Exit(runWorkflowDTExportCLI(*workflowDTExportFlag, *workflowDTOutFlag, ""))
 	}
 	if strings.TrimSpace(*workflowTokenCreateFlag) != "" {
-		os.Exit(runWorkflowTokenCreateCLI(*workflowRootFlag, *workflowTokenCreateFlag, *workflowScopesFlag))
+		os.Exit(runWorkflowTokenCreateCLI(*workflowRootFlag, *configPath, *dataDirFlag, *modeFlag, *workflowTokenCreateFlag, *workflowScopesFlag))
 	}
 	if *workflowMCPFlag {
 		os.Exit(runWorkflowMCPCLI(*workflowRootFlag))
