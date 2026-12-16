@@ -1,6 +1,8 @@
 # SVG Animator Studio — AI Architecture & Development Guide
 
-> **Purpose:** This file is the concise architectural map and developer onboarding reference for AI coding assistants working on **SVG Animator Studio**. It complements [`AGENTS.md`](AGENTS.md) (which defines permanent project rules, safety constraints, and phase boundaries) by documenting the actual implemented codebase and its module boundaries.
+> **Purpose:** This file is the concise architectural map and developer onboarding reference for AI coding assistants working on **SVG Animator Studio**. It complements [`AGENTS.md`](AGENTS.md) (which defines permanent project rules, safety constraints, and phase boundaries) and [`docs/ai-recovery/README.md`](docs/ai-recovery/README.md) (which maintains the live Stages 17–29 subsystem, database, interface, and verification inventory).
+
+> **Stages 17–29 Status Note (2026-12-16):** The foundational Stage 1–16 architecture documented below has been extended through Stages 17–29 with deterministic timelines, animated optics & Camera Rig, Presentations, Windows/Linux desktop distribution, optional AI authoring (`internal/ai/`), hierarchical macro workflows & 42 skills including pure-Go `slideshow.build` (`internal/workflow/`, `pkg/engine/workflow/`), nested parametric components & Boolean geometry, remote AI discovery/MCP/skill bundle (`internal/web/agent_api.go`, `skills/svg-animator/`, `cmd/sva-remote/`), the `docs/ai-recovery/` KB (`internal/recoverycheck/`), and Stage 29 security/reliability hardening (`access_policy` middleware, XML/SVG sanitizer, workspace locking). Always consult [`docs/ai-recovery/CURRENT-STATE.md`](docs/ai-recovery/CURRENT-STATE.md) and [`docs/ai-recovery/SYSTEM-MAP.md`](docs/ai-recovery/SYSTEM-MAP.md) for current subsystem inventories.
 
 ---
 

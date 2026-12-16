@@ -1,97 +1,54 @@
 # SVG Animator Studio
 
-SVG Animator Studio is a powerful, self-hosted web application and CLI tool built in **Go** with embedded frontend assets (`//go:embed`). It provides a 3-column professional IDE layout for designing interactive vector diagrams, animated network topologies, and dynamic photo effects, with zero external web dependencies once compiled.
+SVG Animator Studio is a self-hosted, **Go-authoritative** graphical engineering platform, Web Studio, CLI, and remote AI visual-generation service (`//go:embed`). It supports interactive vector diagrams, parametric primitives, Boolean geometry, reusable nested components, low-load animated widgets, camera/optical photo animation, animated presentations, declarative YAML/JSON macro workflows, portable framed Ken Burns slideshows, Digital Twin `.dtpack` exchange, and authenticated REST/MCP/Agent-Skill remote authoring.
+
+> **AI & Developer Architecture Map:** See [`docs/ai-recovery/README.md`](docs/ai-recovery/README.md) (permanent AI recovery knowledge base), [`AGENTS.md`](AGENTS.md) (project rules), and [`AI_GUIDE.md`](AI_GUIDE.md) (architecture guide).
 
 ---
 
 ## Choose Your Installation Method
 
-You can either **download the pre-compiled binary** for your operating system or **compile it yourself** from source code.
+You can install via the **Windows Inno Setup installer** (or portable ZIP), download a **pre-compiled Linux binary**, or **compile from source**.
+
+- **Zero external dependencies for core vector/SVG/widget/workflow use:** Ordinary SVG authoring, `.sva` projects, Stage 16C widgets, declarative workflows, and standalone animated Ken Burns SVG slideshows require **no** Go toolchain, Python, Bash, WSL, FFmpeg, or Chromium/Edge.
+- **Optional media dependencies (never bundled):**
+  - **FFmpeg** (optional, e.g. WinGet `Gyan.FFmpeg` on Windows or `apt install ffmpeg` on Linux) enables MP4, Animated WebP, and APNG encoding (and `slideshow.build` MP4 compilation using pure-Go frame rendering).
+  - **Chromium / Google Chrome / Microsoft Edge** (optional, auto-discovered on Windows 11) enables headless browser rasterization for Studio PNG/JPEG/WebP/APNG/MP4 exports.
 
 ---
 
-### Option A: Download Pre-Compiled Binaries (Easiest)
+### Option A: Pre-Compiled Releases
 
-#### 🪟 Windows Installation Guide
-If you want to run the application immediately on Windows without installing Go, follow these step-by-step instructions:
+#### 🪟 Windows 11 Installation (Recommended)
+1. Download **`SVG-Animator-Studio-<version>-setup-x64.exe`** (per-user Inno Setup installer) or the portable ZIP **`svg-animator_<version>_windows_amd64.zip`** from Releases.
+2. During interactive setup, the installer detects existing FFmpeg and Edge/Chrome installations and presents **independent, opt-in third-party dependency & licensing consent pages** (WinGet `Gyan.FFmpeg` and browser detection; neither is bundled).
+3. Launch **SVG Animator Studio** from the Start Menu (desktop mode binds strictly to loopback `127.0.0.1` and opens your browser automatically).
+4. Optional standalone remote CLI client: **`sva-remote.exe`** (no Go/Python/Bash required).
 
-1. **Create an Application Folder:**
-   Open File Explorer, go to your `C:\` drive, and create a new folder named **`SVGAnimator`** (so the full path is `C:\SVGAnimator`).
-
-2. **Download the Windows Binary:**
-   Go to the project's **Releases** page on GitHub or Gitea, download **`svg-animator-windows.exe`**, and place it inside your `C:\SVGAnimator` folder. Optionally, rename it to `svg-animator.exe`.
-
-3. **Add FFmpeg (Required for Animated Export Studio):**
-   * Go to the official FFmpeg Windows builds page: **[Gyan.dev FFmpeg Builds](https://www.gyan.dev/ffmpeg/builds/)**.
-   * Download **`ffmpeg-release-essentials.zip`**.
-   * Open the zip file, look inside the inner `bin` folder, and extract **`ffmpeg.exe`**.
-   * Copy `ffmpeg.exe` and paste it directly into `C:\SVGAnimator` right alongside your application binary.
-
-4. **Create a Desktop Shortcut:**
-   Right-click `svg-animator.exe` inside your folder, hover over **Send to**, and click **Desktop (create shortcut)**. 
-
-5. **Run the Studio:**
-   Double-click your new shortcut, open your web browser, and navigate to:
-   ```text
-   http://localhost:8088
-   ```
-
----
-
-#### 🐧 Linux Installation Guide
-If you are running Linux (such as Ubuntu or Debian) and want to use the pre-built binary:
-
-1. **Create an Application Directory:**
-   Open your terminal and create a dedicated folder:
+#### 🐧 Linux Server / Desktop Installation
+1. Download **`svg-animator`** (and optionally **`sva-remote`**) from Releases and mark executable (`chmod +x svg-animator`).
+2. Start in desktop mode (`./svg-animator`) or server mode:
    ```bash
-   mkdir -p ~/svg-animator && cd ~/svg-animator
+   ./svg-animator -mode server -host 0.0.0.0 -port 8088 -datadir ./data
    ```
-
-2. **Download the Linux Binary:**
-   Download **`svg-animator-linux`** from the project's **Releases** page and place it into your `~/svg-animator` folder.
-
-3. **Make the Binary Executable:**
-   Grant execution permissions to the file:
-   ```bash
-   chmod +x svg-animator-linux
-   ```
-
-4. **Install System Dependencies (Chrome & FFmpeg):**
-   * **FFmpeg:** Install via your package manager:
-     ```bash
-     sudo apt update && sudo apt install ffmpeg
-     ```
-   * **Google Chrome (Crucial for Linux Frame Writing):** 
-     Modern Ubuntu distributions often package Chromium via **Snap**, which enforces strict containerized sandboxing that blocks raw frame writes to `/tmp`. You must use the official unconfined Google Chrome `.deb` package:
-     ```bash
-     sudo snap remove chromium
-     wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-     sudo dpkg -i google-chrome-stable_current_amd64.deb
-     sudo apt-get install -f
-     ```
-
-5. **Run the Studio:**
-   Start the application locally:
-   ```bash
-   ./svg-animator-linux -serve :8088
-   ```
-   Open your browser and navigate to `http://localhost:8088`.
+   Open `http://localhost:8088`. By default, non-loopback server mode enforces `access_policy.mode: "authenticated"` (configurable via `config.json`: `authenticated`, `localhost_only`, `cidr_allowlist`, or `public_unauthenticated`).
+3. *(Optional, for raster/video exports only)* Install **FFmpeg** (`sudo apt install ffmpeg`) and an unconfined **Google Chrome** `.deb` package (Ubuntu Snap Chromium's sandbox blocks `/tmp` frame writes).
 
 ---
 
 ### Option B: Compile From Source (For Developers)
 
-If you prefer building the application yourself from the source code:
-
 #### Prerequisites
-* **Go (1.20+)** installed on your system.
-* **Google Chrome / Chromium** & **FFmpeg**.
+* **Go 1.24+** (tested on Go `1.26.0`)
+* **Node.js** (for running `scripts/regression-harness.js`)
+* *(Optional)* **FFmpeg** & **Google Chrome / Edge** for raster/video export tests
 
-#### Building on Linux / macOS
+#### Build Studio, WASM & Remote Client
 ```bash
-go mod tidy
-GOOS=linux GOARCH=amd64 go build -o bin/svg-animator-linux ./cmd/svg-animator/main.go
-./bin/svg-animator-linux -serve :8088
+GOOS=js GOARCH=wasm go build -o internal/web/static/wasm/engine.wasm ./cmd/wasm
+go build -o bin/svg-animator ./cmd/svg-animator
+go build -o bin/sva-remote ./cmd/sva-remote
+./bin/svg-animator -mode server -host 127.0.0.1 -port 8088
 ```
 
 #### Building on Windows (PowerShell / CMD)

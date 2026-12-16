@@ -39,7 +39,8 @@ When enabled by the administrator (`output_storage.temp_dir`, ideally Linux `tmp
 ### 3. Optional Named Server Destination (`delivery: "destination"`)
 
 When the administrator configures named directories (`output_storage.named_destinations`):
-- Supply `destination: "<name>"` and `relativePath: "sub/file.svg"`.
+- Requires a Bearer token with `workflow:artifact` scope (or direct loopback Studio GUI).
+- Supply `destination: "<name>"` and `relativePath: "sub/file.svg"` whose file extension matches the requested `format` (e.g. `.svg` for `svg`, `.png` for `png`; mismatches return `HTTP 400 INVALID_DESTINATION_EXTENSION`).
 - Unknown destination names return `HTTP 400` (`INVALID_DESTINATION`).
 - Absolute paths and `..` traversal attempts return `HTTP 400` (`UNSAFE_PATH`).
 - Temporary artifact cleanup **never** touches named destinations or SQLite projects.

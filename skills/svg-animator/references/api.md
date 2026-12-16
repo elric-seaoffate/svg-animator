@@ -12,7 +12,7 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `GET /api/agent/v1/skill/manifest.json` | Public | Skill metadata, compatible engine versions, and SHA-256 |
 | `GET /api/agent/v1/skill/bundle.zip` | Public | Deterministic portable `svg-animator` skill archive (`X-Content-SHA256`) |
 | `GET /api/agent/v1/storage/status` | Public | Read-only temp storage limits/usage and configured named destination keys (never exposes host paths) |
-| `POST /api/agent/v1/export` | Same-origin / Bearer (required for workflow artifacts) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
+| `POST /api/agent/v1/export` | Same-origin / Bearer (`workflow:artifact` required for workflow artifacts and `delivery: "destination"`; enforced under `access_policy: "authenticated"`) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
 | `GET /api/agent/v1/temp/{id}` | Public (unguessable 128-bit ID) | Download unexpired temporary artifact (`X-Artifact-SHA256`, `X-Artifact-Expires-At`) |
 | `POST /api/agent/v1/mcp` | Bearer token (per-tool scope) | JSON-RPC 2.0 Model Context Protocol over HTTP backed directly by `internal/workflow/mcp.go` |
 
@@ -44,7 +44,7 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `GET /api/workflow/v1/skills` | Public | Full parameter schemas, defaults, constraints, and examples for all 42 built-in skills |
 | `GET /api/workflow/v1/skills/{skillId}` | Public | Detailed schema for one skill |
 | `GET /api/workflow/v1/examples` | Public | Runnable master & child script examples |
-| `POST /api/workflow/v1/validate` | Public | Stateless dry-run validation of master + child YAML/JSON |
+| `POST /api/workflow/v1/validate` | `workflow:validate` (or direct loopback Studio GUI) | Stateless dry-run validation of master + child YAML/JSON |
 | `GET /api/workflow/v1/projects` | `workflow:discover` | List sandboxed workflow workspaces |
 | `POST /api/workflow/v1/projects` | `workflow:modify` | Create or update workflow workspace (`masterScript`, `childScripts`, `assets`) |
 | `GET /api/workflow/v1/projects/{id}` | `workflow:discover` | Inspect workspace manifest, components, and active tasks |

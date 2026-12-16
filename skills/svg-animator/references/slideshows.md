@@ -10,6 +10,6 @@ Linux with **zero Bash, Python, WSL, or browser dependencies**.
 - `loopAudio` (default `true`): automatically adjusts slide holds and crossfades so audio completes an exact integer number of loops.
 - `minHoldSec` (default `5.0`), `minTransitionSec` (default `5.0`), `fps` (default `24`).
 - `canvasWidth` (`1920`), `canvasHeight` (`1080`), `maxImageHeight` (`960`), `bgColor` (`#0c0e14`).
-- `frameStyles` (`["walnut", "gold", "obsidian", "oak", "mahogany", "gallery", "dark-wood", "none"]`), `frameDepth`, `frameShadow`, `kenBurns` (`true`).
+- `frameStyles` (`["walnut", "gold", "matte", "obsidian", "oak", "mahogany", "gallery", "dark-wood", "none"]`), `frameDepth`, `frameShadow`, `kenBurns` (`true`).
 - `exportSvgSlides` (`true`): produces standalone animated Ken Burns SVG slides + `slideshow-plan.json` with **zero FFmpeg required**.
 - `exportMp4` (`false` by default): when `true`, renders pure-Go beveled mitered frame overlays and compiles an H.264/AAC `+faststart` MP4 using optional FFmpeg (compatible with FFmpeg 5, 6, 7, and 8). If FFmpeg is absent, returns a crisp `MISSING_DEPENDENCY (ffmpeg)` error without corrupting workspace state.
