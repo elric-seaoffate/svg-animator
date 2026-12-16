@@ -31,7 +31,7 @@ This document records long-term requirements and architectural ideas. **Presence
 
 | Item | Classification | Notes |
 |---|---|---|
-| Enforce `access_policy` middleware (`localhost_only` / `cidr_allowlist` / `authenticated`) on SQLite project/component writes and `/api/ai/config` | `PROPOSED` | Recommended minimum hardening before any exposure beyond trusted local VLAN ([docs/stage27-remote-ai/SECURITY-REVIEW.md](../stage27-remote-ai/SECURITY-REVIEW.md)) |
+| Enforce `access_policy` middleware (`authenticated` default, `localhost_only`, `cidr_allowlist`, `public_unauthenticated`) on SQLite project/component writes and `/api/ai/*` | `IMPLEMENTED (Stage 29, awaiting merge)` | Implemented in `internal/web/access_policy.go` on `stage29-engineering-audit` (`TODO-SEC-001` resolved); configure `access_policy` explicitly before upgrading Kiwiberry |
 | Public internet / Cloudflare / Raisin reverse-proxy authentication & hosted-chat integration | `DEFERRED` | Explicitly out of scope for Stages 27–28; requires dedicated security design and owner approval |
 | Studio GUI Settings panel for `output_storage` (temp dir/TTL/quota, named destinations) & `access_policy` | `PROPOSED` | Currently configured via `config.json` and readable at `/api/agent/v1/storage/status` |
 

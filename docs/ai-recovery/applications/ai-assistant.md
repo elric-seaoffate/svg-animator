@@ -13,7 +13,7 @@
 - **Called by:** Browser Studio AI Assistant modal (`#aiAssistantModal`).
 - **Calls:** Configured LLM endpoint (only if enabled + remote consent granted for non-loopback hosts), Go/WASM `AI.ApplyPlan` + `AppCoordinator.syncFromGoSnapshot`.
 - **Failure modes:** LLM emitting `//` comments or trailing commas in JSON (sanitized in `propose.go`), stale plan revision rejected when scene mutated before approval, missing remote consent (`403`), Windows non-interactive credential store refusal (no plaintext fallback).
-- **Security boundaries:** AI output treated as untrusted and strictly schema-validated in Go; cannot run OS commands or access filesystem; credentials never serialized into `ai_config.json`, `.sva`, SQLite, API responses, or logs.
+- **Security boundaries:** AI output treated as untrusted and strictly schema-validated in Go; cannot run OS commands or access filesystem; credentials never serialized into `ai_config.json`, `.sva`, SQLite, API responses, or logs; Stage 29 clears stored API keys on endpoint host change, blocks SSRF redirects in the AI HTTP client, and enforces `access_policy` + IP rate limiting on `/api/ai/*`.
 - **Tests:** `go test ./internal/ai/... ./pkg/engine/ai/... ./internal/web -run "TestAI|TestStage26"`, Node Scenarios `107`, `108`, `122`, `cmd/ai-endurance-lab`.
 - **Known limitations:** Live interactive Windows Credential Manager verification requires an interactive desktop logon session on Hazelnut.
 - **Change impact:** Changes to `ActionPlan` schema or AI apply UX must keep `pkg/engine/ai`, `pkg/engine/scene/ai_apply.go`, `ai-assistant.js`, and Scenario `107`/`108`/`122` in sync.

@@ -66,3 +66,4 @@ See [applications/INDEX.md](./applications/INDEX.md) for per-subsystem specifica
 - **Stage 26:** AI Assistant `▶ Apply & Run` UX (on `main`) + native cross-platform `slideshow.build` (42nd skill), persisted run logs, and Hazelnut Win11/Linux parity (`stage26-native-scripting`).
 - **Stage 27:** Remote AI discovery, OpenAPI 3.1, embedded `svg-animator` Agent Skill, streaming/temp-TTL/named-destination export, authenticated HTTP MCP, and `sva-remote` client (`stage27-remote-ai-integration`).
 - **Stage 28:** Permanent repository-local AI recovery knowledge base & automated Go validator (`stage28-ai-recovery-kb`).
+- **Stage 29:** Comprehensive autonomous engineering audit, security hardening (`access_policy` middleware, XML-token SVG/HTML sanitizer, rate limits, MCP/export auth tightening), SQLite/workspace/slideshow reliability fixes, Job H independent review, and documentation reconciliation (`stage29-engineering-audit`).

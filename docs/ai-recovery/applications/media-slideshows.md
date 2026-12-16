@@ -13,7 +13,7 @@
 - **Called by:** `internal/workflow/executor.go` via CLI (`svg-animator` / `svg-animator-console.exe`), REST, or MCP.
 - **Calls:** `internal/generator/generator.go` (`BuildStandaloneSVG`), `exec.CommandContext` (explicit arg arrays + `appruntime.ConfigureSubprocess`) to FFmpeg/ffprobe.
 - **Failure modes:** Missing FFmpeg when `exportMp4: true` returns actionable `MISSING_DEPENDENCY (ffmpeg)`; WinGet `Gyan.FFmpeg` 8.x removed `-filter_complex_script` (fixed in `4974b6c` via inline `-filter_complex` up to 12 KB and `-/filter_complex` with legacy fallback).
-- **Security boundaries:** Workspace-sandboxed input paths; explicit argv (zero shell interpolation); bounded worker concurrency (`1..4`) and per-command timeouts.
+- **Security boundaries:** Workspace-sandboxed input paths; explicit argv (zero shell interpolation); Stage 29 `bgColor` validation and `-protocol_whitelist file`; bounded worker concurrency (`1..4`) and per-command timeouts.
 - **Tests:** `go test -v ./internal/workflow -run "TestPlanSlideshow|TestNaturalCompare|TestExecuteSlideshow|TestExecutePortable"`, 10-point Hazelnut Win11 vs Blackgrape Linux parity run (`docs/stage26-orchestrator/WINDOWS-VS-LINUX-MANIFEST-DIFF.md`).
 - **Known limitations:** MP4 bitstreams vary slightly (`~0.5%`) across differing external FFmpeg/libx264 builds (Debian FFmpeg 6 vs WinGet FFmpeg 8) while durations, codecs, SVGs, and plans remain identical.
 - **Change impact:** Changes to FFmpeg flags MUST be tested on both Debian FFmpeg (Blackgrape/Kiwiberry) AND WinGet `Gyan.FFmpeg` 8.x (Hazelnut).

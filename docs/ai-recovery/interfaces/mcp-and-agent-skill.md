@@ -6,15 +6,16 @@ One Go implementation (`MCPServer`) backs **both** transports:
 - **Stdio Transport:** `svg-animator -workflow-mcp -workflow-root <dir>` (`ServeStdio`).
 - **HTTP JSON-RPC 2.0 Transport:** `POST /api/agent/v1/mcp` (`HandleJSONRPCBytes` + `ParseMCPCallMetadata` in `internal/web/agent_api.go`).
 
-### All 19 MCP Tools & HTTP Bearer Scope Mapping
+### All 19 MCP Tools, Resources & HTTP Bearer Scope Mapping (6 Scopes — Stage 29 Hardened)
 
-| Required Scope (`enginewf.PermissionScope`) | MCP Tools |
+| Required Scope (`enginewf.PermissionScope`) | MCP Tools / Resources |
 |---|---|
 | `workflow:discover` | `workflow_discover_capabilities`, `workflow_list_skills`, `workflow_get_schemas`, `workflow_list_projects`, `workflow_get_history`, `workflow_compare_versions`, `workflow_list_libraries` |
 | `workflow:validate` | `workflow_validate_project`, `workflow_plan_project`, `workflow_plan_impact` |
 | `workflow:modify` | `workflow_init_project`, `workflow_batch_update_scripts`, `workflow_publish_library_component` |
-| `workflow:execute` | `workflow_execute_project`, `workflow_rerun_target`, `workflow_restore_version`, `workflow_recover_runs`, `workflow_resume_run` |
-| `workflow:artifact` | `workflow_read_artifact` |
+| `workflow:execute` | `workflow_execute_project`, `workflow_rerun_target`, `workflow_recover_runs`, `workflow_resume_run` |
+| `workflow:restore` | `workflow_restore_version` (tightened in Stage 29 from `workflow:execute`) |
+| `workflow:artifact` | `workflow_read_artifact`, `resources/read` for workspace artifacts (blocks `workflow.db*`, enforces 2 MiB size cap) |
 
 ## 2. Portable External Agent Skill (`skills/svg-animator/`)
 

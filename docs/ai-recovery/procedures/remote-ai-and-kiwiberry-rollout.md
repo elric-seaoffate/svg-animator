@@ -29,7 +29,7 @@ Full copy-paste commands for physical Elderberry (`192.168.100.77`, Antigravity 
 
 - **Rollout summary:**
   1. Back up `~/svg-animator`, WAL-safe backup of `~/studio_library.db`, and `~/config.json` on Kiwiberry (`192.168.100.40`).
-  2. Upload compiled Linux `amd64` Stage 27 binary (`~/svg-animator.new`), optionally configure bounded `tmpfs` `output_storage.temp_dir` in `config.json`.
+  2. Upload compiled Linux `amd64` Stage 26–29 binary (`~/svg-animator.new`), optionally configure bounded `tmpfs` `output_storage.temp_dir` in `config.json`, and **explicitly configure `access_policy`** in `config.json` (e.g., `cidr_allowlist` for the trusted LAN or `authenticated` with Bearer tokens) because Stage 29 defaults unset `access_policy.mode` to `authenticated`.
   3. Cleanly stop old PID, atomically move `~/svg-animator.new` → `~/svg-animator`, restart `-mode server -serve :8088`, and verify `GET /api/agent/v1/discovery` (`200`) + Project 36 intact.
   4. Mint a scoped Bearer token for Elderberry via `./svg-animator -workflow-token-create "elderberry-antigrav"`.
 - **Rollback summary:** Stop new binary, restore `~/svg-animator.v1.4.0-rc2-70aad1b.bak` and `~/config.json.pre-stage27.bak` (do **not** overwrite `studio_library.db` unless explicitly requested), restart `-mode server -serve :8088`, and verify `/api/system/health`.

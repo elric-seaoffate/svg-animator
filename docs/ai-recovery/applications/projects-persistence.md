@@ -13,7 +13,7 @@
 - **Called by:** Studio UI (`js/projects.js`), `internal/web/server.go`, `internal/web/agent_api.go`, `internal/workflow/executor.go` (`project.save_sva`).
 - **Calls:** `modernc.org/sqlite`, `pkg/engine/scene`.
 - **Failure modes:** Corrupt/zip-bomb `.sva` rejected by `sva/limits.go`, empty `schemaJson` rejected (`400`), external JSON containing `"overlays": []` (normalized by `parseStudioSnapshot`).
-- **Security boundaries:** `MaxBytesReader` (`100 MB`), zip-slip & size caps in `sva.Decode`, `checkSameOrigin` on writes (see `TODO-SEC-001` for LAN write auth hardening).
+- **Security boundaries:** `MaxBytesReader` (`100 MB`), zip-slip & size caps in `sva.Decode`, `checkSameOrigin`, and Stage 29 `access_policy` middleware (`internal/web/access_policy.go`, default `authenticated` on non-loopback; `TODO-SEC-001` resolved on `stage29-engineering-audit`).
 - **Tests:** `go test ./internal/db/... ./pkg/engine/sva/...`, `internal/web/server_test.go`, Node Scenarios `29–34`, `105`.
 - **Known limitations:** `.sva` archives embed export timestamps so byte hashes differ across runs even for identical scenes (same byte length).
 - **Change impact:** Schema changes to `studio_library.db` or `sva` MUST update [../DATABASES.md](../DATABASES.md), [../databases/studio-library-sqlite.md](../databases/studio-library-sqlite.md), and preserve backward loading of existing Kiwiberry SQLite projects.
