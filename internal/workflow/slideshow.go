@@ -921,11 +921,11 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 				xExpr := fmt.Sprintf("(iw-iw/zoom)*(%.4f+(%.4f-%.4f)*%s)", sx, ex, sx, prog)
 				yExpr := fmt.Sprintf("(ih-ih/zoom)*(%.4f+(%.4f-%.4f)*%s)", sy, ey, sy, prog)
 
-				args := []string{"-y", "-protocol_whitelist", "file", "-hide_banner", "-loglevel", "error", "-f", "image2", "-pattern_type", "none", "-i", "file:" + item.absPath}
+				args := []string{"-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-f", "image2", "-pattern_type", "none", "-i", "file:" + item.absPath}
 				var fc string
 				if item.style != "none" {
 					fKey := fmt.Sprintf("%s_%dx%d", item.style, item.targetW, item.targetH)
-					args = append(args, "-f", "image2", "-pattern_type", "none", "-i", "file:"+framePNGs[fKey])
+					args = append(args, "-protocol_whitelist", "file", "-f", "image2", "-pattern_type", "none", "-i", "file:"+framePNGs[fKey])
 					fc = fmt.Sprintf(
 						"[0:v]scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,"+
 							"zoompan=z='%s':x='%s':y='%s':d=%d:s=%dx%d:fps=%d,format=rgba[kb];"+
@@ -1015,16 +1015,16 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 
 		finalMP4Tmp := filepath.Join(tmpDir, mp4Filename)
 		buildFinalArgs := func(filterFlag, filterVal string) []string {
-			fa := []string{"-y", "-protocol_whitelist", "file", "-hide_banner", "-loglevel", "error"}
+			fa := []string{"-y", "-hide_banner", "-loglevel", "error"}
 			for _, cp := range clipPaths {
-				fa = append(fa, "-i", "file:"+cp)
+				fa = append(fa, "-protocol_whitelist", "file", "-i", "file:"+cp)
 			}
 			if absAudioPath != "" {
 				streamLoop := timing.AudioLoops - 1
 				if streamLoop < 0 {
 					streamLoop = 0
 				}
-				fa = append(fa, "-stream_loop", strconv.Itoa(streamLoop), "-i", "file:"+absAudioPath)
+				fa = append(fa, "-protocol_whitelist", "file", "-stream_loop", strconv.Itoa(streamLoop), "-i", "file:"+absAudioPath)
 			}
 			fa = append(fa, filterFlag, filterVal, "-map", "[vout]")
 			if absAudioPath != "" {

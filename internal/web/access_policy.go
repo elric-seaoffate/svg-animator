@@ -73,8 +73,10 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 	switch p {
 	case "/api/system/health",
 		"/api/system/diagnostics",
+		"/api/system/notices",
 		"/api/agent/v1/discovery",
 		"/api/agent/v1/openapi.json",
+		"/api/agent/v1/storage/status",
 		"/api/workflow/v1/capabilities",
 		"/api/workflow/v1/skills",
 		"/api/workflow/v1/examples":
@@ -86,11 +88,55 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 	return false
 }
 
+// normalizeAccessPolicy ensures empty mode defaults consistently to "authenticated"
+// across production startup, discovery reporting, and access-policy test handlers.
+func normalizeAccessPolicy(policy AccessPolicyConfig) AccessPolicyConfig {
+	out := policy
+	out.Mode = strings.ToLower(strings.TrimSpace(out.Mode))
+	if out.Mode == "" {
+		out.Mode = "authenticated"
+	}
+	return out
+}
+
+// requiredScopeForRoute maps HTTP routes to their least-privilege Bearer permission scope.
+// Crucially, legacy project CRUD aliases (/api/export/projects*) map to ScopeDiscover/ScopeModify
+// rather than ScopeArtifact (INT-002), and /api/export/cancel maps to ScopeExecute.
+func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
+	p := r.URL.Path
+	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
+
+	if strings.HasPrefix(p, "/api/export/projects") {
+		if isRead {
+			return enginewf.ScopeDiscover
+		}
+		return enginewf.ScopeModify
+	}
+	if p == "/api/export/cancel" {
+		return enginewf.ScopeExecute
+	}
+	if strings.HasPrefix(p, "/api/agent/v1/export") ||
+		strings.HasPrefix(p, "/api/agent/v1/temp/") ||
+		p == "/api/export" ||
+		p == "/api/export/progress" ||
+		p == "/api/export/bundle" ||
+		p == "/api/export/audio/inspect" ||
+		p == "/api/export/sva" ||
+		p == "/api/export/widget-package" {
+		return enginewf.ScopeArtifact
+	}
+	if isRead {
+		return enginewf.ScopeDiscover
+	}
+	return enginewf.ScopeModify
+}
+
 // wrapAccessPolicy enforces ServerConfig.AccessPolicy (localhost_only, cidr_allowlist,
 // authenticated, or public_unauthenticated) at the HTTP server boundary.
 func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *workflowAPIState) (http.Handler, error) {
-	mode := strings.ToLower(strings.TrimSpace(policy.Mode))
-	if mode == "" || mode == "public_unauthenticated" {
+	policy = normalizeAccessPolicy(policy)
+	mode := policy.Mode
+	if mode == "public_unauthenticated" {
 		return next, nil
 	}
 
@@ -123,6 +169,20 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 		return nil, fmt.Errorf("unsupported access_policy mode %q", policy.Mode)
 	}
 
+	authorizeBearer := func(w http.ResponseWriter, r *http.Request) bool {
+		// Workflow & MCP endpoints perform their own fine-grained Bearer scope authorization
+		if strings.HasPrefix(r.URL.Path, "/api/workflow/v1/") || r.URL.Path == "/api/agent/v1/mcp" {
+			next.ServeHTTP(w, r)
+			return true
+		}
+		requiredScope := requiredScopeForRoute(r)
+		if wfState == nil || !wfState.authorize(w, r, requiredScope) {
+			return true
+		}
+		next.ServeHTTP(w, r)
+		return true
+	}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch mode {
 		case "localhost_only":
@@ -138,23 +198,40 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 				next.ServeHTTP(w, r)
 				return
 			}
-			peerIP, ok := parseRemoteAddrIP(r.RemoteAddr)
-			if !ok {
-				writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Unable to verify client IP against cidr_allowlist")
-				return
-			}
-			allowed := false
-			for _, pfx := range prefixes {
-				if pfx.Contains(peerIP) {
-					allowed = true
-					break
+			proxied := hasProxyForwardingHeaders(r)
+			allowedCIDR := false
+			if !proxied {
+				if peerIP, ok := parseRemoteAddrIP(r.RemoteAddr); ok {
+					for _, pfx := range prefixes {
+						if pfx.Contains(peerIP) {
+							allowedCIDR = true
+							break
+						}
+					}
 				}
 			}
-			if !allowed {
-				writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Client IP is not permitted by server access_policy cidr_allowlist")
+			if allowedCIDR {
+				// Distinguish normal LAN Studio editing from privileged AI provider/credential reconfiguration:
+				// POST /api/ai/config requires Bearer workflow:modify unless allow_lan_ai_config is explicitly enabled.
+				if r.URL.Path == "/api/ai/config" && r.Method != http.MethodGet && r.Method != http.MethodHead && !policy.AllowLanAIConfig {
+					if wfState == nil || !wfState.authorize(w, r, enginewf.ScopeModify) {
+						return
+					}
+				}
+				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(w, r)
+			// Outside unauthenticated CIDR allowance (or arriving through reverse-proxy forwarding headers):
+			// never inherit unauthenticated CIDR trust, but permit explicitly authenticated Bearer clients.
+			if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
+				authorizeBearer(w, r)
+				return
+			}
+			if proxied {
+				writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Proxied requests with forwarding headers cannot inherit cidr_allowlist trust; Bearer authentication required")
+				return
+			}
+			writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Client IP is not permitted by server access_policy cidr_allowlist")
 			return
 
 		case "authenticated":
@@ -162,22 +239,7 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 				next.ServeHTTP(w, r)
 				return
 			}
-			// Workflow & MCP endpoints perform their own fine-grained Bearer scope authorization
-			if strings.HasPrefix(r.URL.Path, "/api/workflow/v1/") || r.URL.Path == "/api/agent/v1/mcp" {
-				next.ServeHTTP(w, r)
-				return
-			}
-			requiredScope := enginewf.ScopeDiscover
-			if r.Method != http.MethodGet && r.Method != http.MethodHead {
-				requiredScope = enginewf.ScopeModify
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/agent/v1/export") || strings.HasPrefix(r.URL.Path, "/api/agent/v1/temp/") || strings.HasPrefix(r.URL.Path, "/api/export") {
-				requiredScope = enginewf.ScopeArtifact
-			}
-			if wfState == nil || !wfState.authorize(w, r, requiredScope) {
-				return
-			}
-			next.ServeHTTP(w, r)
+			authorizeBearer(w, r)
 			return
 		}
 	}), nil
@@ -192,14 +254,27 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
 	registerAgentRoutes(mux, cfg, wfState, storage)
 	registerAIRoutesWithLimiter(mux, cfg, wfState.rateLimiter)
+	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
+		writeWFJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+	})
+	mux.HandleFunc("/api/system/notices", func(w http.ResponseWriter, r *http.Request) {
+		writeWFJSON(w, http.StatusOK, map[string]any{"notices": []string{}})
+	})
 	mux.HandleFunc("/api/projects", handleProjectsList)
+	mux.HandleFunc("/api/projects/get", handleProjectGet)
 	mux.HandleFunc("/api/projects/save", handleProjectSave)
 	mux.HandleFunc("/api/projects/delete", handleProjectDelete)
+	mux.HandleFunc("/api/export/projects", handleProjectsList)
+	mux.HandleFunc("/api/export/projects/get", handleProjectGet)
+	mux.HandleFunc("/api/export/projects/save", handleProjectSave)
+	mux.HandleFunc("/api/export/projects/delete", handleProjectDelete)
+	mux.HandleFunc("/api/export/cancel", handleExportCancel)
+	mux.HandleFunc("/api/components", handleComponentsList)
 	mux.HandleFunc("/api/components/save", handleComponentSave)
 	mux.HandleFunc("/api/components/delete", handleComponentDelete)
 	mux.HandleFunc("/api/recovery-draft", handleRecoveryDraft)
 	mux.HandleFunc("/api/export/widget-package", handleExportWidgetPackage)
-	h, err := wrapAccessPolicy(mux, cfg.AccessPolicy, wfState)
+	h, err := wrapAccessPolicy(mux, normalizeAccessPolicy(cfg.AccessPolicy), wfState)
 	if err != nil {
 		return nil, nil, err
 	}

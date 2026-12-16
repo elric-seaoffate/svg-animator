@@ -3,11 +3,27 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 )
+
+// IsProtectedWorkflowDBPath returns true if relPath targets the internal workspace
+// SQLite database (workflow.db, workflow.db-wal, workflow.db-shm, or workflow.db.*).
+func IsProtectedWorkflowDBPath(relPath string) bool {
+	cleaned := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
+	if cleaned == "" || cleaned == "." {
+		return false
+	}
+	for _, seg := range strings.Split(cleaned, "/") {
+		if seg == "workflow.db" || strings.HasPrefix(seg, "workflow.db-") || strings.HasPrefix(seg, "workflow.db.") {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	MaxComponentDefBytes      = 2 * 1024 * 1024 // 2 MB serialized JSON ceiling

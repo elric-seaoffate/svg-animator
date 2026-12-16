@@ -38,10 +38,11 @@ type OutputStorageConfig struct {
 }
 
 // AccessPolicyConfig records the server's external access policy in config.json.
-// Conservative default is "authenticated" (external workflow/MCP require Bearer token).
+// Conservative default is "authenticated" (non-loopback access requires Bearer token).
 type AccessPolicyConfig struct {
-	Mode         string   `json:"mode,omitempty"` // "authenticated" (default) | "localhost_only" | "cidr_allowlist" | "public_unauthenticated"
-	AllowedCIDRs []string `json:"allowed_cidrs,omitempty"`
+	Mode             string   `json:"mode,omitempty"` // "authenticated" (default) | "localhost_only" | "cidr_allowlist" | "public_unauthenticated"
+	AllowedCIDRs     []string `json:"allowed_cidrs,omitempty"`
+	AllowLanAIConfig bool     `json:"allow_lan_ai_config,omitempty"` // Under cidr_allowlist, permit POST /api/ai/config without Bearer auth (default false)
 }
 
 // TempArtifactRecord tracks one bounded temporary artifact awaiting download.

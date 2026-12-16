@@ -560,11 +560,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
-	effectivePolicy := cfg.AccessPolicy
-	if strings.TrimSpace(effectivePolicy.Mode) == "" {
-		// Match /api/agent/v1/discovery default: fail closed to authenticated mode on non-loopback requests
-		effectivePolicy.Mode = "authenticated"
-	}
+	effectivePolicy := normalizeAccessPolicy(cfg.AccessPolicy)
 	rootHandler, policyErr := wrapAccessPolicy(mux, effectivePolicy, wfState)
 	if policyErr != nil {
 		_ = db.CloseDB()
@@ -614,6 +610,11 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	}
 	fmt.Printf(" SQLite DB   : %s\n", dbPath)
 	fmt.Printf(" Workspace   : %s\n", renderWorkspace)
+	fmt.Printf(" Access      : %s\n", effectivePolicy.Mode)
+	if effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) {
+		fmt.Println(" NOTE        : Non-loopback Studio API calls require Bearer tokens in 'authenticated' mode.")
+		fmt.Println("               For trusted LAN browser editing, configure access_policy.mode=\"cidr_allowlist\" with explicit allowed_cidrs.")
+	}
 	fmt.Println("========================================================")
 
 	srv := &http.Server{

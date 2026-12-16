@@ -43,6 +43,7 @@ type workflowRunTrack struct {
 	RunID      string
 	ProjectID  string
 	Controller *appwf.RunController
+	cancelCtx  context.CancelFunc
 	Result     *appwf.ExecuteResult
 	Err        string
 	Done       bool
@@ -888,12 +889,14 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 
 			if req.Async {
-				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl}
+				runCtx, cancelRun := context.WithCancel(context.Background())
+				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runsMu.Lock()
 				st.pruneCompletedRunsLocked(128)
 				st.runs[runID] = trk
 				st.runsMu.Unlock()
 				go func() {
+					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
@@ -905,9 +908,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					defer ws.Close()
 					var res *appwf.ExecuteResult
 					if action == "rerun" {
-						res, err = appwf.ReviseAndRerun(context.Background(), ws, opts)
+						res, err = appwf.ReviseAndRerun(runCtx, ws, opts)
 					} else {
-						res, err = appwf.ExecuteWorkspace(context.Background(), ws, opts)
+						res, err = appwf.ExecuteWorkspace(runCtx, ws, opts)
 					}
 					trk.mu.Lock()
 					trk.Result = res
@@ -1186,10 +1189,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				st.pruneCompletedRunsLocked(128)
 				ctrl := appwf.NewRunController()
 				opts.Controller = ctrl
-				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl}
+				runCtx, cancelRun := context.WithCancel(context.Background())
+				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runs[req.RunID] = trk
 				st.runsMu.Unlock()
 				go func() {
+					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
@@ -1199,7 +1204,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 						return
 					}
 					defer ws.Close()
-					res, err := appwf.ResumeRun(context.Background(), ws, req.RunID, opts)
+					res, err := appwf.ResumeRun(runCtx, ws, req.RunID, opts)
 					trk.mu.Lock()
 					trk.Result = res
 					if err != nil {
@@ -1238,8 +1243,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			if len(parts) > 2 {
 				relPath := strings.Join(parts[2:], "/")
-				lowerRel := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
-				if lowerRel == "workflow.db" || strings.HasPrefix(lowerRel, "workflow.db-") || strings.HasPrefix(lowerRel, "workflow.db.") {
+				if appwf.IsProtectedWorkflowDBPath(relPath) {
 					writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Direct download of internal workflow database is not permitted")
 					return
 				}
@@ -1292,8 +1296,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				return
 			}
 			relPath := strings.TrimSpace(r.URL.Query().Get("path"))
-			lowerRel := strings.ToLower(filepath.ToSlash(filepath.Clean(relPath)))
-			if lowerRel == "workflow.db" || strings.HasPrefix(lowerRel, "workflow.db-") || strings.HasPrefix(lowerRel, "workflow.db.") {
+			if appwf.IsProtectedWorkflowDBPath(relPath) {
 				writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Direct download of internal workflow database is not permitted")
 				return
 			}
@@ -1457,6 +1460,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "resumed"})
 		case "cancel":
 			trk.Controller.Cancel()
+			if trk.cancelCtx != nil {
+				trk.cancelCtx()
+			}
 			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "cancelled"})
 		default:
 			writeWFError(w, http.StatusNotFound, "UNKNOWN_RUN_ACTION", sub)

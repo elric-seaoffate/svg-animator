@@ -386,8 +386,9 @@ func TestStage29Security_SEC010_SEC011_CSRFAndRateLimitBypass(t *testing.T) {
 	defer db.CloseDB()
 
 	h, _, err := NewAccessPolicyHandlerForTest(ServerConfig{
-		DataDir:    dataDir,
-		ConfigPath: filepath.Join(dataDir, "config.json"),
+		DataDir:      dataDir,
+		ConfigPath:   filepath.Join(dataDir, "config.json"),
+		AccessPolicy: AccessPolicyConfig{Mode: "public_unauthenticated"},
 	}, 3, time.Minute)
 	if err != nil {
 		t.Fatalf("handler: %v", err)

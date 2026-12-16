@@ -771,6 +771,9 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 			return nil, err
 		}
 		relPath := pStr(args, "path", "")
+		if IsProtectedWorkflowDBPath(relPath) {
+			return nil, fmt.Errorf("access to internal database file %q is not permitted", relPath)
+		}
 		fullPath, err := ResolveSandboxedSubpath(wsDir, relPath)
 		if err != nil {
 			return nil, err
@@ -878,8 +881,7 @@ func (s *MCPServer) readMCPResource(ctx context.Context, uri string) (string, st
 		}
 		if parts[1] == "artifacts" && len(parts) == 3 {
 			relPath := parts[2]
-			cleanSlash := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
-			if cleanSlash == "workflow.db" || strings.HasPrefix(cleanSlash, "workflow.db-") || strings.HasPrefix(cleanSlash, "workflow.db.") {
+			if IsProtectedWorkflowDBPath(relPath) {
 				return "", "", fmt.Errorf("access to internal database file %q is not permitted", relPath)
 			}
 			full, err := ResolveSandboxedSubpath(wsDir, relPath)

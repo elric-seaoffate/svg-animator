@@ -90,9 +90,33 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			}
 		}
 
-		policyMode := strings.TrimSpace(cfg.AccessPolicy.Mode)
-		if policyMode == "" {
-			policyMode = "authenticated"
+		effectivePolicy := normalizeAccessPolicy(cfg.AccessPolicy)
+		policyMode := effectivePolicy.Mode
+
+		publicCaps := []string{
+			"discovery", "openapi", "skill-bundle-download", "system-health-and-diagnostics",
+			"workflow-schema-and-skill-catalogue",
+		}
+		authCaps := []string{
+			"stateless-workflow-validation",
+			"workflow-workspace-crud", "workflow-execution", "selective-regeneration",
+			"execution-history-and-version-restore", "dry-run-impact-planning",
+			"durable-checkpoint-recovery", "shared-component-libraries",
+			"mcp-over-http-19-tools", "workflow-artifact-streaming-and-dtpack",
+			"portable-slideshow-build",
+		}
+		if policyMode == "public_unauthenticated" || policyMode == "cidr_allowlist" {
+			publicCaps = append(publicCaps,
+				"sqlite-project-read-and-export",
+				"server-side-svg-and-media-export",
+				"reusable-component-read",
+			)
+		} else {
+			authCaps = append(authCaps,
+				"sqlite-project-read-and-export",
+				"server-side-svg-and-media-export",
+				"reusable-component-read",
+			)
 		}
 
 		skillCategories := map[string]int{}
@@ -176,10 +200,10 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"html":          true,
 				"widgetPackage": true,
 				"dtpack":        true,
-				"png":           diag.Browser.Found && diag.FFmpeg.Found,
-				"webp":          diag.Browser.Found && diag.FFmpeg.Found,
-				"apng":          diag.Browser.Found && diag.FFmpeg.Found,
-				"mp4":           diag.Browser.Found && diag.FFmpeg.Found,
+				"png":           diag.Browser.Found,
+				"webp":          diag.Capabilities.AnimatedWebP.Available,
+				"apng":          diag.Capabilities.APNG.Available,
+				"mp4":           diag.Capabilities.MP4.Available,
 				"slideshowSvg":  true,
 				"slideshowMp4":  diag.FFmpeg.Found,
 				"browserFound":  diag.Browser.Found,
@@ -195,24 +219,14 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"tokenProvisioning":     "Administrator runs 'svg-animator -workflow-token-create <label>' on server or uses loopback Studio GUI",
 				"scopes":                enginewf.AllPermissionScopes(),
 				"accessPolicy": map[string]any{
-					"mode":         policyMode,
-					"allowedCidrs": cfg.AccessPolicy.AllowedCIDRs,
+					"mode":             policyMode,
+					"allowedCidrs":     effectivePolicy.AllowedCIDRs,
+					"allowLanAiConfig": effectivePolicy.AllowLanAIConfig,
 				},
 			},
 			"capabilityMatrix": map[string][]string{
-				"remotelyUsablePublic": {
-					"discovery", "openapi", "skill-bundle-download", "system-health-and-diagnostics",
-					"workflow-schema-and-skill-catalogue", "stateless-workflow-validation",
-					"sqlite-project-read-and-export", "server-side-svg-and-media-export",
-					"reusable-component-read",
-				},
-				"remotelyUsableAuthenticated": {
-					"workflow-workspace-crud", "workflow-execution", "selective-regeneration",
-					"execution-history-and-version-restore", "dry-run-impact-planning",
-					"durable-checkpoint-recovery", "shared-component-libraries",
-					"mcp-over-http-19-tools", "workflow-artifact-streaming-and-dtpack",
-					"portable-slideshow-build",
-				},
+				"remotelyUsablePublic":        publicCaps,
+				"remotelyUsableAuthenticated": authCaps,
 				"localOrWasmOnly": {
 					"interactive-canvas-drag-and-marquee",
 					"interactive-bezier-handle-dragging",
@@ -313,6 +327,10 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		}
 		w.Header().Set("Content-Type", rec.ContentType)
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(rec.Filename)))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if isActiveMarkupContentType(rec.ContentType) {
+			w.Header().Set("Content-Security-Policy", "sandbox")
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 		w.Header().Set("X-Artifact-Name", rec.Filename)
 		w.Header().Set("X-Artifact-Format", rec.Format)
@@ -406,6 +424,10 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		case "stream":
 			w.Header().Set("Content-Type", contentType)
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(artName)))
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if isActiveMarkupContentType(contentType) {
+				w.Header().Set("Content-Security-Policy", "sandbox")
+			}
 			w.Header().Set("Content-Length", strconv.Itoa(len(artBytes)))
 			w.Header().Set("X-Artifact-Name", artName)
 			w.Header().Set("X-Artifact-Format", format)
@@ -476,11 +498,17 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		}
 		rawBody, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8*1024*1024))
 		if err != nil {
+			if wfState != nil && wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+				return
+			}
 			writeWFError(w, http.StatusBadRequest, "READ_BODY_FAILED", err.Error())
 			return
 		}
 		_, _, requiredScope, isNotif, parseErr := appwf.ParseMCPCallMetadata(rawBody)
 		if parseErr != nil {
+			if wfState != nil && wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+				return
+			}
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","error":{"code":-32700,"message":"parse error: invalid JSON-RPC payload"}}`))
@@ -508,6 +536,11 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 	})
 }
 
+func isActiveMarkupContentType(ct string) bool {
+	low := strings.ToLower(strings.TrimSpace(ct))
+	return strings.HasPrefix(low, "image/svg+xml") || strings.HasPrefix(low, "text/html") || strings.HasPrefix(low, "application/xhtml")
+}
+
 func executeAgentExport(
 	ctx context.Context,
 	req agentExportRequest,
@@ -521,6 +554,9 @@ func executeAgentExport(
 		if err != nil {
 			return nil, "", "", http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error()
 		}
+		if appwf.IsProtectedWorkflowDBPath(req.ArtifactPath) {
+			return nil, "", "", http.StatusForbidden, "FORBIDDEN", "Direct download of internal workflow database is not permitted"
+		}
 		fullPath, err := appwf.ResolveSandboxedSubpath(wsDir, req.ArtifactPath)
 		if err != nil {
 			return nil, "", "", http.StatusBadRequest, "UNSAFE_PATH", err.Error()
@@ -531,15 +567,18 @@ func executeAgentExport(
 		}
 		base := filepath.Base(fullPath)
 		ext := strings.ToLower(filepath.Ext(base))
-		// If caller wants raw workflow artifact matching its extension (or format == "raw"), return directly
-		if format == "raw" || strings.TrimPrefix(ext, ".") == format {
-			return raw, base, mimeTypeForExt(ext), 0, "", ""
-		}
+		// INT-004: Always route SVG workflow artifacts through compileSVGIfNeeded() so sanitizeSVGMarkup,
+		// dtSafe validation, and widget isolation cannot be bypassed by raw pass-through.
 		if ext == ".svg" {
 			req.SVGMarkup = string(raw)
 			if req.Name == "" {
 				req.Name = strings.TrimSuffix(base, ext)
 			}
+			if format == "raw" {
+				format = "svg"
+			}
+		} else if format == "raw" || strings.TrimPrefix(ext, ".") == format {
+			return raw, base, mimeTypeForExt(ext), 0, "", ""
 		} else {
 			return nil, "", "", http.StatusBadRequest, "FORMAT_CONVERSION_UNSUPPORTED", fmt.Sprintf("Cannot convert workflow artifact %q directly to format %q", base, format)
 		}

@@ -21,8 +21,9 @@ func TestStage29Arch_ARCH005_ARCH007_ARCH017_WidgetExportAndRunMethods(t *testin
 	defer db.CloseDB()
 
 	h, wfState, err := NewAccessPolicyHandlerForTest(ServerConfig{
-		DataDir:    dataDir,
-		ConfigPath: filepath.Join(dataDir, "config.json"),
+		DataDir:      dataDir,
+		ConfigPath:   filepath.Join(dataDir, "config.json"),
+		AccessPolicy: AccessPolicyConfig{Mode: "public_unauthenticated"},
 	}, 200, time.Minute)
 	if err != nil {
 		t.Fatalf("handler: %v", err)
