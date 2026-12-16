@@ -174,3 +174,5 @@ Because the frontend uses browser globals embedded via `//go:embed`, script load
   - [`ADR-003-state-ownership.md`](docs/decisions/ADR-003-state-ownership.md)
 - **Permanent External AI Compatibility Gate (see `AGENTS.md` §21):**
   - Whenever any externally usable Studio capability, endpoint, MCP tool, workflow skill, export format, or parameter schema changes, you **MUST** update `skills/svg-animator/` (embedded into the Go binary via `skills/embed.go`), keep `/api/agent/v1/discovery` and `/api/agent/v1/openapi.json` synchronised with the authoritative Go engine, and pass `go test ./skills/... ./internal/web/...` before considering the change complete.
+- **Permanent AI Recovery Knowledge Base Maintenance (see `AGENTS.md` §22):**
+  - Start substantial tasks with [`docs/ai-recovery/README.md`](docs/ai-recovery/README.md), [`MASTER.md`](docs/ai-recovery/MASTER.md), and [`CURRENT-STATE.md`](docs/ai-recovery/CURRENT-STATE.md). Keep affected recovery documents synchronised with architecture, database, interface, decision, and verification changes, and verify via `go test ./internal/recoverycheck/...`.

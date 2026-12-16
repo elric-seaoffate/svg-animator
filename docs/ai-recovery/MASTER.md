@@ -1,0 +1,68 @@
+# SVG Animator Studio — Master Technical Identity
+
+Stable architectural reference. Transient branch status, live test runs, and pending approvals live in [CURRENT-STATE.md](./CURRENT-STATE.md).
+
+## 1. Purpose & Core Capabilities
+
+**SVG Animator Studio** is a self-hosted Go desktop/server application and CLI/workflow engine for authoring, animating, packaging, and exporting:
+
+1. Interactive vector diagrams, network topologies, and filter-free Low-Load telemetry widgets.
+2. Parametric primitives, 2D Boolean compositions, clipped/masked shapes, and nested reusable components with theme tokens.
+3. Photo/canvas animations with Camera Rig motion (Ken Burns, drift, tilt), Optical Effects, mitered picture frames, and multi-slide editable presentations.
+4. Declarative hierarchical YAML/JSON visual-generation workflows (`sva-macro` v1.0.0) with SQLite-backed versioned history, checkpoints, and selective regeneration.
+5. Portable cross-platform framed Ken Burns slideshows (`slideshow.build`) and Digital Twin `0.5.0-rc1` compliant `.dtpack`/SVG assets.
+6. Remote AI agent integration via self-describing discovery (`/api/agent/v1/discovery`), embedded portable Agent Skill distribution (`skills/svg-animator/`), streaming/bounded-temp/named-destination export, and authenticated HTTP/stdio MCP.
+
+## 2. Fundamental Architectural Invariant
+
+```text
+Go Engine (Authoritative) ──► WASM Bridge / REST / MCP / CLI ──► Thin JS Browser Adapter ──► Browser SVG Engine
+```
+
+- **Go (`pkg/engine/`, `internal/`)** is the single authoritative owner of scene state, geometry, SVG compilation, timeline evaluation, history, `.sva` packaging, workflow execution, validation, and export orchestration.
+- **Browser JavaScript (`internal/web/static/js/`)** is a thin DOM/SVG presentation adapter. Layer 3 operational modules (`coordinator.js`, `effects.js`, `shape-registry.js`) must never call `document.getElementById(` (enforced by `TestPhase1ArchitecturalInvariants`).
+- **Standalone Export Invariant:** Exported `.svg` and Stage 16C widget packages run natively in browsers via declarative SVG/CSS (plus optional `svg-widget.js` for external parameter binding) and NEVER require Go/WASM at runtime.
+- **Single-Binary Cross-Platform Operation:** Ordinary SVG, widget, component, macro, and slideshow-SVG workflows run natively inside the compiled Go executable on Linux and Windows with **zero Go compiler, Python, Bash, Git Bash, MSYS2, or WSL required**.
+
+## 3. Core Data & Exchange Formats
+
+| Format | Version | Authoritative Owner | Purpose |
+|---|---|---|---|
+| Studio Project JSON (`schema_json`) | `1.2.0` | `pkg/engine/scene`, `internal/db` | SQLite project scene state (`projects.schema_json`) |
+| Native `.sva` Package | `1.0.0` | `pkg/engine/sva` | Portable ZIP project archive (manifest + scene + embedded assets) |
+| Engine Protocol | `1.0.0` | `pkg/engine/protocol` | Typed JSON command/event dispatch across Go/WASM |
+| Macro Workflow Schema (`sva-macro`) | `1.0.0` | `pkg/engine/workflow` | Master & child YAML/JSON scripts for hierarchical execution |
+| Stage 16C Widget Package | `schemaVersion: 1` | `pkg/engine/scene/widget.go` | Collision-free isolated SVG + `widget-manifest.json` + `svg-widget.js` |
+| Digital Twin `.dtpack` | `0.5.0-rc1` | `pkg/engine/scene/dt_compat.go`, `internal/workflow/dtpack_export.go` | Deterministic sanitized DT-safe SVG + manifest ZIP |
+| MCP Protocol | `2024-11-05` | `internal/workflow/mcp.go` | 19 sandboxed workflow tools over stdio and authenticated HTTP |
+| Agent API & Portable Skill | `1.0.0` / `1.4.0` | `internal/web/agent_api.go`, `skills/embed.go` | Discovery, OpenAPI 3.1, deterministic skill ZIP, streaming export |
+
+## 4. Major Subsystem Inventory
+
+All primary Studio server, desktop, CLI, workflow, and MCP functionality compiles into one primary binary (`cmd/svg-animator`), complemented by `cmd/wasm` (embedded inside `internal/web/static/wasm/engine.wasm`), `cmd/sva-remote` (optional zero-dependency remote client), and specialized test tools (`cmd/anim-test-lab`, `cmd/ai-endurance-lab`, `cmd/stage22-e2e-verify`).
+
+See [applications/INDEX.md](./applications/INDEX.md) for per-subsystem specifications and [SYSTEM-MAP.md](./SYSTEM-MAP.md) for exact executable and package boundaries.
+
+## 5. External AI, Documentation & Compatibility Rules
+
+1. **Permanent External AI Compatibility Gate (`AGENTS.md` §21):** Any change to externally usable capabilities MUST update `skills/svg-animator/`, `/api/agent/v1/discovery`, `/api/agent/v1/openapi.json`, and pass `go test ./skills/... ./internal/web/...`.
+2. **Permanent AI Recovery Maintenance Gate (`AGENTS.md` §22):** Architectural, schema, API, or stage changes MUST update affected files in `docs/ai-recovery/` and pass `go test ./internal/recoverycheck/...`.
+3. **Strict Separation of Audiences:** `docs/ai-recovery/` is internal developer-agent orientation and MUST NOT be exposed through public skill distribution (`/api/agent/v1/skill/bundle.zip`).
+4. **Optional Media Dependencies Only:** FFmpeg and Chrome/Edge are optional dependencies for encoded raster/video exports; never bundle third-party binaries or suppress Windows installer consent/licensing notices (`THIRD_PARTY_NOTICES.md`).
+
+## 6. Security & Approval Boundaries
+
+- Never embed API keys, Bearer tokens, or credentials in project files, `.sva`, workflow workspaces, or documentation.
+- AI provider features remain strictly optional, offline-by-default, with explicit consent before sending scene context to non-loopback endpoints.
+- Production deployments (Kiwiberry), `main` merges, release tags, and public internet/Cloudflare routing changes require explicit owner approval.
+
+## 7. Major Historical Engineering Milestones
+
+- **Phases 1–4 & Stages 1–15 (v1.2.0):** Layered frontend separation, Go/WASM authoritative engine migration, `.sva` format, groups, layers, independent images, cropping.
+- **Stages 16A–16F:** Self-contained external widgets, visibility-aware Low-Load Effects (8 kinds), Animation Test Lab, semantic group mappings, composite templates, compact `20px` canvases, Component Builder (feature-frozen).
+- **Stages 17–19:** Deterministic animation timeline/scrubbing, animated optical effects & Camera Rig, Draft Preview, recovery drafts, multi-slide editable presentations.
+- **Stage 20 (M1–M3, v1.3.0):** Linux & Windows desktop packaging, Inno Setup installer with independent FFmpeg & Chromium consent/licensing pages.
+- **Stages 21–25 (v1.4.0-rc2):** Optional AI authoring & atomic proposal apply, hierarchical `sva-macro` workflows & 41 skills, parametric primitives/2D Booleans/nested components, crash-resilient checkpoints/shared libraries/MCP, security & scale hardening, blind AI website showcase.
+- **Stage 26:** AI Assistant `▶ Apply & Run` UX (on `main`) + native cross-platform `slideshow.build` (42nd skill), persisted run logs, and Hazelnut Win11/Linux parity (`stage26-native-scripting`).
+- **Stage 27:** Remote AI discovery, OpenAPI 3.1, embedded `svg-animator` Agent Skill, streaming/temp-TTL/named-destination export, authenticated HTTP MCP, and `sva-remote` client (`stage27-remote-ai-integration`).
+- **Stage 28:** Permanent repository-local AI recovery knowledge base & automated Go validator (`stage28-ai-recovery-kb`).

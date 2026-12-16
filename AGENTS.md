@@ -844,3 +844,19 @@ Every change affecting externally exposed functionality MUST pass:
 3. Run automated skill-parity CI tests (`go test ./internal/skillbundle/... ./internal/web/...`) verifying `SKILL.md` structure, `manifest.json` integrity, zero broken links, and exact endpoint/MCP-tool/skill parity with the live Go router and catalogue.
 4. Package the matching skill version with every applicable release and preserve backward compatibility where feasible (documenting breaking changes explicitly).
 5. **Future custom Go applets:** When the custom Go applet system is introduced, every installed applet must self-describe its identity, version, parameter schema, defaults, outputs, and invocation contract so it appears automatically in the live capability catalogue without requiring manual rewrites of the core `SKILL.md`.
+
+---
+
+## 22. Permanent Development Rule — AI Recovery Knowledge Base Maintenance
+
+SVG Animator Studio's repository-local AI recovery knowledge base at `docs/ai-recovery/` **MUST** be maintained alongside implementation. It complements (and does not replace) `AGENTS.md`, `AI_GUIDE.md`, and the public external Agent Skill (`skills/svg-animator/`).
+
+1. **Startup orientation:** At the beginning of substantial development work, read `docs/ai-recovery/README.md`, `docs/ai-recovery/MASTER.md`, and `docs/ai-recovery/CURRENT-STATE.md`, then read only the affected subsystem, database, or interface documents before editing code.
+2. **Targeted updates (not full rewrites):** Update only affected documents while keeping cross-references consistent:
+   - Architecture or subsystem boundary change → update `docs/ai-recovery/SYSTEM-MAP.md` and affected `docs/ai-recovery/applications/*.md`.
+   - Database schema, migration, or persistence change → update `docs/ai-recovery/DATABASES.md` and affected `docs/ai-recovery/databases/*.md`.
+   - External API, MCP tool, CLI, or skill change → update `docs/ai-recovery/INTERFACES.md`, `docs/ai-recovery/interfaces/*.md`, and `skills/svg-animator/` (§21).
+   - Architectural decision or rejected direction → record in `docs/ai-recovery/DECISIONS.md` (and an ADR under `docs/ai-recovery/decisions/` when complex).
+   - New functionality, test evidence, or stage checkpoint → update `docs/ai-recovery/CURRENT-STATE.md`, `docs/ai-recovery/VERIFICATION.md`, `docs/ai-recovery/FUTURE-PLANS.md`, `docs/ai-recovery/TODO.md`, and `docs/ai-recovery/CHANGELOG.md` as applicable.
+3. **Completion gate:** A substantial architectural, schema, API, or stage change is **incomplete** until affected recovery docs are updated and `go test ./internal/recoverycheck/... ./skills/...` passes.
+4. **Public isolation:** Never embed or expose `docs/ai-recovery/` through public external skill distribution endpoints (`/api/agent/v1/skill/bundle.zip`), and never store credentials, tokens, or private DB dumps in `docs/ai-recovery/`.
