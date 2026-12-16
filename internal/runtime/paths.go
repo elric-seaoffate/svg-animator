@@ -198,11 +198,21 @@ func MatchesFileURL(reqURL, expectedFileURL string) bool {
 	return p1 == p2
 }
 
+func isWindowsDrivePath(p string) bool {
+	return len(p) >= 2 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':'
+}
+
 // BuildSQLiteDSN constructs a properly URI-encoded SQLite DSN that handles
-// spaces, Unicode, '#', '?', and Windows drive letters/backslashes safely
+// spaces, Unicode, '#', '?', relative paths, and Windows drive letters/backslashes safely
 // per SQLite's RFC 8089 file:/// URI specification.
 func BuildSQLiteDSN(dbPath string) string {
-	slashPath := strings.ReplaceAll(dbPath, "\\", "/")
+	trimmed := strings.TrimSpace(dbPath)
+	if trimmed != "" && !filepath.IsAbs(trimmed) && !strings.HasPrefix(trimmed, "/") && !isWindowsDrivePath(trimmed) {
+		if abs, err := filepath.Abs(trimmed); err == nil {
+			trimmed = abs
+		}
+	}
+	slashPath := strings.ReplaceAll(trimmed, "\\", "/")
 	if !strings.HasPrefix(slashPath, "/") {
 		slashPath = "/" + slashPath
 	}

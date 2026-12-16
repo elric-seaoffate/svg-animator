@@ -127,7 +127,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 					if readErr != nil || enginewf.ContentSHA256(raw) != cp.ArtifactSHA256 {
 						cp.Status = "needs_retry"
 						cp.ErrorDetails = "artifact missing or hash mismatch during crash recovery; marked for retry"
-						_ = ws.Store.UpsertCheckpoint(cp)
+						if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+							return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+						}
 						report.ReconciledForRetry++
 						report.Details = append(report.Details, fmt.Sprintf("%s/%s: artifact integrity mismatch -> needs_retry", r.RunID, cp.TaskKey))
 						continue
@@ -139,7 +141,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 					if _, statErr := ReadRegularFileSafe(ws.RootDir, absScene); statErr != nil {
 						cp.Status = "needs_retry"
 						cp.ErrorDetails = "scene checkpoint missing during recovery; marked for retry"
-						_ = ws.Store.UpsertCheckpoint(cp)
+						if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+							return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+						}
 						report.ReconciledForRetry++
 						continue
 					}
@@ -150,7 +154,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 				// Task was interrupted mid-flight with unknown completion status -> reconcile safely for retry
 				cp.Status = "needs_retry"
 				cp.ErrorDetails = "interrupted mid-task before checkpoint commit; reconciled for safe retry"
-				_ = ws.Store.UpsertCheckpoint(cp)
+				if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+					return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+				}
 				report.ReconciledForRetry++
 				report.Details = append(report.Details, fmt.Sprintf("%s/%s: interrupted in-flight -> needs_retry", r.RunID, cp.TaskKey))
 

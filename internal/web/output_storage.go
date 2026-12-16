@@ -232,11 +232,21 @@ func (m *OutputStorageManager) StoreTemp(filename, format, contentType string, d
 	}
 
 	finalPath := filepath.Join(m.tempDir, id+".bin")
-	partPath := finalPath + ".part"
-	if err := os.WriteFile(partPath, data, 0o600); err != nil {
-		_ = os.Remove(partPath)
-		return nil, fmt.Errorf("%w: writing to temp storage failed (%v)", ErrTempStorageFull, err)
+	tmpFile, err := os.CreateTemp(m.tempDir, id+".*.part")
+	if err != nil {
+		return nil, fmt.Errorf("%w: creating temp artifact failed (%v)", ErrTempStorageFull, err)
 	}
+	partPath := tmpFile.Name()
+	_, werr := tmpFile.Write(data)
+	cerr := tmpFile.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(partPath)
+		if werr != nil {
+			return nil, fmt.Errorf("%w: writing to temp storage failed (%v)", ErrTempStorageFull, werr)
+		}
+		return nil, fmt.Errorf("%w: closing temp storage failed (%v)", ErrTempStorageFull, cerr)
+	}
+	_ = os.Chmod(partPath, 0o600)
 	if err := os.Rename(partPath, finalPath); err != nil {
 		_ = os.Remove(partPath)
 		return nil, fmt.Errorf("finalizing temp artifact: %w", err)
@@ -302,11 +312,21 @@ func (m *OutputStorageManager) WriteNamedDestination(destName, relPath string, d
 		return "", "", 0, fmt.Errorf("creating destination directory: %w", err)
 	}
 
-	part := fmt.Sprintf("%s.%d.part", target, time.Now().UnixNano())
-	if err := os.WriteFile(part, data, 0o644); err != nil {
-		_ = os.Remove(part)
-		return "", "", 0, fmt.Errorf("writing destination artifact: %w", err)
+	tmpFile, err := os.CreateTemp(filepath.Dir(target), ".sva-dest-*.part")
+	if err != nil {
+		return "", "", 0, fmt.Errorf("creating destination temp file: %w", err)
 	}
+	part := tmpFile.Name()
+	_, werr := tmpFile.Write(data)
+	cerr := tmpFile.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(part)
+		if werr != nil {
+			return "", "", 0, fmt.Errorf("writing destination artifact: %w", werr)
+		}
+		return "", "", 0, fmt.Errorf("closing destination artifact: %w", cerr)
+	}
+	_ = os.Chmod(part, 0o644)
 	if err := os.Rename(part, target); err != nil {
 		_ = os.Remove(part)
 		return "", "", 0, fmt.Errorf("committing destination artifact: %w", err)

@@ -453,6 +453,7 @@ func renderMiteredFramePNGPureGo(w, h int, style string, frameDepth, frameShadow
 		"mahogany":  {outer: [3]float64{78, 24, 18}, mid: [3]float64{124, 42, 30}, inner: [3]float64{52, 14, 10}, lip: [3]float64{220, 182, 102}},
 		"gold":      {outer: [3]float64{138, 102, 28}, mid: [3]float64{218, 176, 72}, inner: [3]float64{110, 78, 18}, lip: [3]float64{248, 232, 168}},
 		"obsidian":  {outer: [3]float64{18, 22, 30}, mid: [3]float64{44, 52, 68}, inner: [3]float64{12, 15, 22}, lip: [3]float64{118, 134, 162}},
+		"matte":     {outer: [3]float64{42, 46, 54}, mid: [3]float64{226, 228, 232}, inner: [3]float64{192, 196, 204}, lip: [3]float64{245, 246, 248}},
 		"gallery":   {outer: [3]float64{212, 212, 218}, mid: [3]float64{242, 242, 246}, inner: [3]float64{186, 186, 194}, lip: [3]float64{252, 252, 254}},
 	}
 	pal, ok := palettes[strings.ToLower(strings.TrimSpace(style))]
@@ -608,7 +609,10 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	}
 	var imgNames []string
 	for _, de := range entries {
-		if de.IsDir() {
+		if de.IsDir() || de.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		if !de.Type().IsRegular() {
 			continue
 		}
 		if isAllowedSlideshowImageExt(filepath.Ext(de.Name())) {
@@ -617,6 +621,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	}
 	if len(imgNames) == 0 {
 		return out, fmt.Errorf("NO_IMAGES: no supported PNG/JPEG/WebP images found in %q", imageDirRel)
+	}
+	if len(imgNames) > maxSlideshowSlideCount {
+		return out, fmt.Errorf("INVALID_PARAM: slide count %d exceeds maximum %d", len(imgNames), maxSlideshowSlideCount)
 	}
 	sort.Slice(imgNames, func(i, j int) bool {
 		return naturalCompare(imgNames[i], imgNames[j])
@@ -632,8 +639,8 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		if err != nil {
 			return out, fmt.Errorf("INVALID_PATH: %w", err)
 		}
-		if info, statErr := os.Stat(absAudioPath); statErr != nil || info.IsDir() {
-			return out, fmt.Errorf("INVALID_PATH: audioFile %q not found", audioRel)
+		if info, statErr := os.Lstat(absAudioPath); statErr != nil || !info.Mode().IsRegular() {
+			return out, fmt.Errorf("INVALID_PATH: audioFile %q not found or is not a regular file", audioRel)
 		}
 	}
 
@@ -718,9 +725,11 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		if d, wavOK := probeWAVDurationPureGo(absAudioPath); wavOK {
 			audioDurSec = d
 		} else if ffmpegPath != "" {
-			if d, perr := probeMediaDurationSec(ctx, ffmpegPath, absAudioPath); perr == nil {
-				audioDurSec = d
+			d, perr := probeMediaDurationSec(ctx, ffmpegPath, absAudioPath)
+			if perr != nil {
+				return out, fmt.Errorf("INVALID_AUDIO: failed to probe audioFile %q: %w", audioRel, perr)
 			}
+			audioDurSec = d
 		} else if ff, _, ok := resolveSlideshowFFmpeg(); ok && ff != "" {
 			if d, perr := probeMediaDurationSec(ctx, ff, absAudioPath); perr == nil {
 				audioDurSec = d
@@ -748,7 +757,7 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 
 	for i, name := range imgNames {
 		absImg := filepath.Join(absImageDir, name)
-		raw, rerr := os.ReadFile(absImg)
+		raw, rerr := ReadRegularFileSafe(absImageDir, absImg)
 		if rerr != nil {
 			return out, fmt.Errorf("reading image %q: %w", name, rerr)
 		}
@@ -871,6 +880,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		}
 
 		// Render each slide clip with bounded concurrency using explicit FFmpeg argument arrays
+		workCtx, workCancel := context.WithCancel(ctx)
+		defer workCancel()
+
 		clipPaths := make([]string, len(loadedImages))
 		sem := make(chan struct{}, maxWorkers)
 		var wg sync.WaitGroup
@@ -881,10 +893,14 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 			wg.Add(1)
 			go func(idx int, item loadedImage, cFrames int) {
 				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-workCtx.Done():
+					return
+				}
 
-				if ctx.Err() != nil {
+				if workCtx.Err() != nil {
 					return
 				}
 				clipOut := filepath.Join(clipsDir, fmt.Sprintf("slide_%03d.mp4", idx+1))
@@ -937,7 +953,7 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 					"-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
 					clipOut,
 				)
-				cCtx, cCancel := context.WithTimeout(ctx, 5*time.Minute)
+				cCtx, cCancel := context.WithTimeout(workCtx, 5*time.Minute)
 				cmd := exec.CommandContext(cCtx, ffmpegPath, args...)
 				appruntime.ConfigureSubprocess(cmd)
 				comb, cerr := cmd.CombinedOutput()
@@ -946,6 +962,7 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 					errMu.Lock()
 					if firstErr == nil {
 						firstErr = fmt.Errorf("MEDIA_RENDER_FAILED: slide %d (%s): %v (%s)", idx+1, item.name, cerr, strings.TrimSpace(string(comb)))
+						workCancel()
 					}
 					errMu.Unlock()
 				}
@@ -954,6 +971,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 		wg.Wait()
 		if firstErr != nil {
 			return out, firstErr
+		}
+		if err := ctx.Err(); err != nil {
+			return out, err
 		}
 
 		// Chain crossfade transitions & optional exact complete audio loops via -filter_complex_script

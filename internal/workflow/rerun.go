@@ -78,19 +78,35 @@ func CompareTaskVersions(ws *Workspace, projectID, taskKey string, vA, vB int) (
 }
 
 // RestoreTaskVersion switches the active pointer for taskKey back to targetVersion without deleting
-// any newer versions, refreshes outputs/output-manifest.json, and marks downstream dependents stale.
+// any newer versions, atomically marks downstream dependents stale, and refreshes outputs/output-manifest.json.
 func RestoreTaskVersion(ws *Workspace, projectID, taskKey string, targetVersion int) (int, error) {
-	if err := ws.Store.SetActiveVersion(projectID, taskKey, targetVersion); err != nil {
+	if ws == nil || ws.Store == nil {
+		return 0, fmt.Errorf("workspace store is nil")
+	}
+	unlock := lockCanonicalDir(ws.RootDir)
+	defer unlock()
+
+	loaded, err := ws.LoadAndValidate()
+	if err != nil {
+		return 0, fmt.Errorf("validating workspace before restore: %w", err)
+	}
+	var ds []string
+	if loaded != nil && loaded.Graph != nil {
+		ds = loaded.Graph.DownstreamTasks(taskKey)
+	}
+	staleMarked, err := ws.Store.SetActiveVersionAndMarkDownstreamStale(
+		projectID,
+		taskKey,
+		targetVersion,
+		ds,
+		fmt.Sprintf("upstream %s restored to v%d", taskKey, targetVersion),
+	)
+	if err != nil {
 		return 0, err
 	}
-	staleMarked := 0
-	if loaded, err := ws.LoadAndValidate(); err == nil && loaded.Graph != nil {
-		ds := loaded.Graph.DownstreamTasks(taskKey)
-		if len(ds) > 0 {
-			staleMarked, _ = ws.Store.MarkDownstreamStale(projectID, ds, fmt.Sprintf("upstream %s restored to v%d", taskKey, targetVersion))
-		}
+	if _, err := ws.WriteOutputManifest(projectID); err != nil {
+		return staleMarked, fmt.Errorf("refreshing output manifest after restore: %w", err)
 	}
-	_, _ = ws.WriteOutputManifest(projectID)
 	return staleMarked, nil
 }
 

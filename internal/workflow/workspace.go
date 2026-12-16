@@ -9,13 +9,114 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
+
+var (
+	workspaceLocksMu sync.Mutex
+	workspaceLocks   = make(map[string]*sync.Mutex)
+)
+
+// lockCanonicalDir acquires a process-wide mutex keyed by canonical directory path
+// so concurrent ExecuteWorkspace / ResumeRun / RestoreTaskVersion / ApplyAtomicScriptBatch
+// / SharedLibraryStore operations against the same workspace or library are serialized safely.
+func lockCanonicalDir(dir string) func() {
+	key := strings.TrimSpace(dir)
+	if abs, err := filepath.Abs(key); err == nil {
+		key = abs
+	}
+	if real, err := filepath.EvalSymlinks(key); err == nil {
+		key = real
+	}
+	key = filepath.Clean(key)
+
+	workspaceLocksMu.Lock()
+	m, ok := workspaceLocks[key]
+	if !ok {
+		m = &sync.Mutex{}
+		workspaceLocks[key] = m
+	}
+	workspaceLocksMu.Unlock()
+
+	m.Lock()
+	return func() { m.Unlock() }
+}
+
+func atomicWriteFileSafe(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".sva-atomic-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(tmpName)
+		if werr != nil {
+			return werr
+		}
+		return cerr
+	}
+	if err := os.Chmod(tmpName, perm); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, target); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
+}
+
+func compareSemVerDesc(a, b string) bool {
+	parse := func(v string) ([3]int, string, bool) {
+		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+		core := v
+		suffix := ""
+		if idx := strings.IndexAny(v, "-+"); idx >= 0 {
+			core = v[:idx]
+			suffix = v[idx:]
+		}
+		parts := strings.Split(core, ".")
+		if len(parts) != 3 {
+			return [3]int{}, v, false
+		}
+		var nums [3]int
+		for i := 0; i < 3; i++ {
+			n, err := strconv.Atoi(parts[i])
+			if err != nil || n < 0 {
+				return [3]int{}, v, false
+			}
+			nums[i] = n
+		}
+		return nums, suffix, true
+	}
+	na, sa, oka := parse(a)
+	nb, sb, okb := parse(b)
+	if oka && okb {
+		for i := 0; i < 3; i++ {
+			if na[i] != nb[i] {
+				return na[i] > nb[i]
+			}
+		}
+		if (sa == "") != (sb == "") {
+			return sa == "" // release > pre-release
+		}
+		return sa > sb
+	}
+	return a > b
+}
 
 // LoadedWorkspace holds a validated MasterScript, its resolved ChildScripts,
 // verified asset SHA-256 hashes, and its deterministic ExecutionGraph.
@@ -93,6 +194,7 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 
 	children := make(map[string]*enginewf.ChildScript)
 	childHashes := make(map[string]string)
+	childRawBytes := make(map[string][]byte)
 	var extraErrs []enginewf.ValidationError
 
 	// Resolve referenced child scripts
@@ -120,7 +222,7 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 				})
 				continue
 			}
-			rawChild, err := os.ReadFile(fullChildPath)
+			rawChild, err := ReadRegularFileSafe(w.RootDir, fullChildPath)
 			if err != nil {
 				extraErrs = append(extraErrs, enginewf.ValidationError{
 					ScriptPath: "master.yaml", SubprojectID: sub.ID, StageID: stg.ID, Field: "scriptRef",
@@ -138,6 +240,7 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 			}
 			children[ref] = cs
 			childHashes[ref] = enginewf.ContentSHA256(rawChild)
+			childRawBytes[ref] = rawChild
 		}
 	}
 
@@ -156,7 +259,7 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 			})
 			continue
 		}
-		rawAsset, err := os.ReadFile(assetFull)
+		rawAsset, err := ReadRegularFileSafe(assetsRoot, assetFull)
 		if err != nil {
 			extraErrs = append(extraErrs, enginewf.ValidationError{
 				ScriptPath: "master.yaml", Field: fmt.Sprintf("assets[%d].path", i), Category: "asset", Code: "MISSING_ASSET",
@@ -237,11 +340,10 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 			CreatedAt:          now,
 		})
 		for ref, cs := range children {
-			fullChildPath := filepath.Join(w.RootDir, filepath.FromSlash(ref))
-			if rawChild, rErr := os.ReadFile(fullChildPath); rErr == nil {
+			if rawChild, ok := childRawBytes[ref]; ok {
 				cHash := childHashes[ref]
 				cSnap, _ := w.writeImmutableSnapshot("child-"+cs.ID, cHash, rawChild)
-				_ = w.Store.SaveScriptRevision(enginewf.ScriptRevisionRecord{
+				if err := w.Store.SaveScriptRevision(enginewf.ScriptRevisionRecord{
 					ProjectID:          ms.Project.ID,
 					ScriptID:           cs.ID,
 					ScriptKind:         "child",
@@ -250,7 +352,9 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 					ContentSHA256:      cHash,
 					SnapshotPath:       cSnap,
 					CreatedAt:          now,
-				})
+				}); err != nil {
+					return loaded, fmt.Errorf("recording child script revision %q: %w", cs.ID, err)
+				}
 			}
 		}
 	}
@@ -273,14 +377,24 @@ func (w *Workspace) WriteVersionedArtifact(subID, stgID, tskID string, version i
 	if !isWithinDir(filepath.Join(w.RootDir, "outputs"), outPath) {
 		return enginewf.ArtifactRecord{}, fmt.Errorf("artifact path %q escapes outputs directory", relFilename)
 	}
-	if _, err := os.Stat(outPath); err == nil {
-		return enginewf.ArtifactRecord{}, fmt.Errorf("refusing to overwrite existing versioned artifact %s", outPath)
-	}
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return enginewf.ArtifactRecord{}, err
 	}
-	if err := os.WriteFile(outPath, data, 0o644); err != nil {
+	f, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if os.IsExist(err) {
+			return enginewf.ArtifactRecord{}, fmt.Errorf("refusing to overwrite existing versioned artifact %s", outPath)
+		}
 		return enginewf.ArtifactRecord{}, err
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(outPath)
+		if werr != nil {
+			return enginewf.ArtifactRecord{}, werr
+		}
+		return enginewf.ArtifactRecord{}, cerr
 	}
 	relOut, err := filepath.Rel(w.RootDir, outPath)
 	if err != nil {
@@ -442,7 +556,7 @@ func (w *Workspace) ListWorkspaceComponents() []scene.CompositeDef {
 		if all[i].QualifiedName != all[j].QualifiedName {
 			return all[i].QualifiedName < all[j].QualifiedName
 		}
-		return all[i].Version > all[j].Version
+		return compareSemVerDesc(all[i].Version, all[j].Version)
 	})
 	return all
 }
@@ -539,7 +653,7 @@ func (w *Workspace) WriteOutputManifest(projectID string) (string, error) {
 		return "", err
 	}
 	outPath := filepath.Join(w.RootDir, "outputs", "output-manifest.json")
-	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
+	if err := atomicWriteFileSafe(outPath, raw, 0o644); err != nil {
 		return "", err
 	}
 	return filepath.ToSlash(filepath.Join("outputs", "output-manifest.json")), nil
@@ -563,29 +677,56 @@ func (w *Workspace) WriteRunLog(runID string, lines []string) (string, error) {
 		return "", err
 	}
 	histFile := filepath.Join(histDir, safeRun+".log")
-	if err := os.WriteFile(histFile, []byte(content), 0o644); err != nil {
+	if err := atomicWriteFileSafe(histFile, []byte(content), 0o644); err != nil {
 		return "", err
 	}
 	outDir := filepath.Join(w.RootDir, "outputs")
 	if err := os.MkdirAll(outDir, 0o755); err == nil {
-		_ = os.WriteFile(filepath.Join(outDir, "last-run.log"), []byte(content), 0o644)
+		_ = atomicWriteFileSafe(filepath.Join(outDir, "last-run.log"), []byte(content), 0o644)
 	}
 	return filepath.ToSlash(filepath.Join("history", safeRun+".log")), nil
 }
 
-// ReadRegularFileSafe refuses symlinks (SEC-03) and reads regular files within baseDir.
+// ReadRegularFileSafe refuses symlinks (SEC-03 / SEC-012) at the leaf AND every
+// intermediate directory segment inside baseDir, and reads only regular files.
 func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
 	if !isWithinDir(baseDir, fullPath) {
 		return nil, fmt.Errorf("path %q escapes allowed directory", fullPath)
 	}
-	fi, err := os.Lstat(fullPath)
+	absBase, err := filepath.Abs(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	absTarget, err := filepath.Abs(fullPath)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return nil, fmt.Errorf("path %q escapes allowed directory", fullPath)
+	}
+	cur := absBase
+	for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
+		if seg == "" || seg == "." {
+			continue
+		}
+		cur = filepath.Join(cur, seg)
+		fi, lerr := os.Lstat(cur)
+		if lerr != nil {
+			return nil, lerr
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("refusing symlink segment in path %q", fullPath)
+		}
+	}
+	fi, err := os.Lstat(absTarget)
 	if err != nil {
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("refusing non-regular file or symlink %q", fullPath)
 	}
-	return os.ReadFile(fullPath)
+	return os.ReadFile(absTarget)
 }
 
 func (w *Workspace) extractWidgetMetadata(a enginewf.TaskExecutionRecord, compByName map[string]scene.CompositeDef) *WidgetContractMetadata {

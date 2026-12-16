@@ -56,6 +56,7 @@ func InitDB(dbPath string) error {
 	database.SetMaxIdleConns(1)
 
 	if err := database.Ping(); err != nil {
+		_ = database.Close()
 		return fmt.Errorf("pinging sqlite db: %w", err)
 	}
 
@@ -123,9 +124,13 @@ func InitDB(dbPath string) error {
 	`
 
 	if _, err := database.Exec(schemaSQL); err != nil {
+		_ = database.Close()
 		return fmt.Errorf("initializing sqlite schema: %w", err)
 	}
 
+	if conn != nil && conn != database {
+		_ = conn.Close()
+	}
 	conn = database
 	return nil
 }

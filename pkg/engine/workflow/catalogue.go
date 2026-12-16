@@ -969,7 +969,7 @@ func buildSkillCatalogue() map[string]SkillSpec {
 		{
 			ID: "slideshow.build", Version: "1.0.0", Category: "slideshow",
 			Summary:     "Build a portable framed Ken Burns slideshow (SVG slides + optional MP4 with looped audio) natively in Go.",
-			Description: "Discovers PNG/JPEG/WebP images in a workspace-relative directory (supporting spaces and Unicode filenames), computes frame-aligned hold and transition durations with exact complete audio loops when audio is configured, generates standalone animated mitered-frame SVG slides without any external dependencies, and optionally compiles a Full HD H.264/AAC MP4 when optional FFmpeg and a Chromium-based browser are installed.",
+			Description: "Discovers PNG/JPEG/WebP images in a workspace-relative directory (supporting spaces and Unicode filenames), computes frame-aligned hold and transition durations with exact complete audio loops when audio is configured, generates standalone animated mitered-frame SVG slides without any external dependencies, and optionally compiles a Full HD H.264/AAC MP4 using pure-Go frame rendering and optional FFmpeg.",
 			Parameters: []ParameterSchema{
 				{Name: "imageDir", Type: ParamString, Required: true, Description: "Workspace-relative directory containing source PNG/JPEG/WebP images."},
 				{Name: "audioFile", Type: ParamString, Required: false, Description: "Optional workspace-relative audio file (.mp3, .wav, .m4a, .aac, .ogg, .flac) for MP4 compilation."},
@@ -986,7 +986,7 @@ func buildSkillCatalogue() map[string]SkillSpec {
 				{Name: "frameShadow", Type: ParamNumber, Required: false, Default: 0.68, Min: f64(0), Max: f64(1), Description: "Inner aperture drop shadow intensity (0..1)."},
 				{Name: "kenBurns", Type: ParamBoolean, Required: false, Default: true, Description: "Apply smooth alternating Ken Burns zoom/pan camera trajectories."},
 				{Name: "exportSvgSlides", Type: ParamBoolean, Required: false, Default: true, Description: "Write standalone animated SVG slides (zero external dependencies required)."},
-				{Name: "exportMp4", Type: ParamBoolean, Required: false, Default: false, Description: "Compile H.264/AAC MP4 video (requires optional FFmpeg + Chromium/Edge browser)."},
+				{Name: "exportMp4", Type: ParamBoolean, Required: false, Default: false, Description: "Compile H.264/AAC MP4 video (requires only optional FFmpeg; frame overlays are rendered in pure Go)."},
 				{Name: "outputFilename", Type: ParamString, Required: false, Default: "slideshow.mp4", Description: "Filename for compiled MP4 inside versioned task outputs."},
 				{Name: "maxWorkers", Type: ParamInteger, Required: false, Default: 2, Min: f64(1), Max: f64(4), Description: "Maximum concurrent slide clip render workers for MP4 compilation."},
 			},
