@@ -51,11 +51,12 @@ go build -o bin/sva-remote ./cmd/sva-remote
 ./bin/svg-animator -mode server -host 127.0.0.1 -port 8088
 ```
 
-#### Building on Windows (PowerShell / CMD)
-```cmd
-go mod tidy
-GOOS=windows GOARCH=amd64 go build -o bin/svg-animator-windows.exe .\cmd\svg-animator\main.go
-.\bin\svg-animator-windows.exe -serve :8088
+#### Building on Windows (PowerShell)
+```powershell
+$env:GOOS="windows"; $env:GOARCH="amd64"
+go build -o bin\svg-animator-windows.exe .\cmd\svg-animator
+go build -o bin\sva-remote-windows.exe .\cmd\sva-remote
+.\bin\svg-animator-windows.exe -mode server -host 127.0.0.1 -port 8088
 ```
 
 ---

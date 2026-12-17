@@ -1,7 +1,7 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
-**Evidence Timestamp:** `2026-12-16` (UTC)
-**Checked-Out Branch:** `stage30-release-readiness` (linear cumulative branch from `stage29-engineering-audit` `97c7d33`)
+**Evidence Timestamp:** `2026-12-17` (UTC)
+**Checked-Out Branch:** `stage30-5-config-user-guide` (linear cumulative branch from `stage30-release-readiness` `4b1198a`)
 
 ## 1. Active Git Branches & Ancestries
 
@@ -12,7 +12,8 @@
 | `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **IMPLEMENTED / TESTED (Partial Block)** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
 | `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
 | `stage29-engineering-audit` | `97c7d33` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Comprehensive audit (55 findings), security hardening, DB/workflow/slideshow reliability, Go/WASM sync parity, Job H & Job L drills |
-| `stage30-release-readiness` | Active candidate (`a9e64ae` + RB-1/RB-2 fixes) | Synced at Stage 30 finish | **VERIFIED (Ready for Owner-Gated Rollout)** | Cumulative Stages 26–30 consolidation, `INT-001`–`INT-010`, `RB-1` TokenManager hot-reload, `RB-2` rollback script fix, 12/12 Hazelnut Win11 native scripting, 5-phase real Kiwiberry DB snapshot upgrade/rollback rehearsal, unreleased `release/stage30-rc/` candidate & rollout package |
+| `stage30-release-readiness` | `4b1198a` | `origin`, `gitea`, `github` | **VERIFIED (Ready for Owner-Gated Rollout)** | Cumulative Stages 26–30 consolidation, `INT-001`–`INT-010`, `RB-1`/`RB-2`, 12/12 Hazelnut Win11 scripting, 5-phase Kiwiberry DB rehearsal, `release/stage30-rc/` |
+| `stage30-5-config-user-guide` | Active working branch (`b346bd6` → `7c2adab`+) | Synced at Stage 30.5 finish | **VERIFIED (Ready for Owner-Gated Rollout)** | Unified `SVG_ANIMATOR_CONFIG`, relative `data_dir` anchoring, `-print-config` & `ValidateAccessPolicy`, BookStack Book `478` (*SVG Animator User Guide*, 20 pages updated/added), deployment guides & release notes |
 
 ## 2. Live Environment Verification Snapshot
 

@@ -25,7 +25,7 @@ svg-animator -workflow-run fleet-sanctum-widget -workflow-approve
 Demonstrates the native Go `slideshow.build` skill across spaces and Unicode filenames (`Vista Alpha (1).png`, `Vista Café (2).png`, `Ridge Peak (3).png`) plus a `4.0 s` stereo WAV soundtrack (`assets/ambient_loop.wav`):
 
 - **Stage 1 (`stage:slideshow/svg-slides`):** Generates standalone animated framed Ken Burns `.svg` slides + deterministic `slideshow-svg-plan.json` with **zero FFmpeg and zero browser required**.
-- **Stage 2 (`stage:slideshow/mp4-compile`):** Compiles a `1280×720` H.264/AAC MP4 with **3 exact complete audio loops** (`12.0 s`) when optional FFmpeg and Microsoft Edge / Google Chrome are available (or returns a clear, actionable `MISSING_DEPENDENCY` error if either is absent).
+- **Stage 2 (`stage:slideshow/mp4-compile`):** Renders mitered frame PNGs in pure Go and compiles a `1280×720` H.264/AAC MP4 with **3 exact complete audio loops** (`12.0 s`) when **optional FFmpeg** is available (zero browser required; returns a clear, actionable `MISSING_DEPENDENCY (ffmpeg)` error if FFmpeg is absent).
 
 ### Run SVG-Only Stage (No FFmpeg Required)
 ```powershell
@@ -37,7 +37,7 @@ svg-animator-console.exe -workflow-run kenburns-slideshow -workflow-target stage
 svg-animator -workflow-run kenburns-slideshow -workflow-target stage:slideshow/svg-slides -workflow-approve
 ```
 
-### Run Full Slideshow Including MP4 Compilation (With Optional FFmpeg + Edge/Chrome)
+### Run Full Slideshow Including MP4 Compilation (With Optional FFmpeg Only)
 ```powershell
 # Windows
 svg-animator-console.exe -workflow-run kenburns-slideshow -workflow-approve

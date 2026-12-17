@@ -114,6 +114,8 @@ And visually verify:
 
 ## 7. Native Scripting, Slideshows & Remote Client (Stages 22–30.5)
 
+> **Availability:** Core `sva-macro` workflows (41 skills) are in `v1.4.0-rc2`; `slideshow.build` (42nd skill), `-print-config`, and `sva-remote.exe` are in the **Stage 30 / 30.5 Unreleased Candidate** (not in the earlier `v1.3.0` installer).
+
 - **Zero External Scripting Toolchains:** Ordinary `sva-macro` workflows (`-workflow-run`, `-workflow-rerun`, `-workflow-recover`, `-workflow-resume`, `-workflow-history`), `slideshow.build` framed SVG slides, and `-print-config` run natively inside `svg-animator.exe` / `svg-animator-console.exe` with **zero Go compiler, Python, Bash, Git Bash, MSYS2, or WSL required** (verified on physical Windows 11 Pro with stripped `PATH=C:\Windows\System32;C:\Windows` and paths containing spaces).
 - **FFmpeg MP4 Slideshows:** When `exportMp4: true` is used in `slideshow.build`, Studio automatically discovers WinGet `Gyan.FFmpeg` (including FFmpeg 8.x) and encodes H.264/AAC MP4 videos natively.
 - **Optional Remote Client (`sva-remote.exe`):** Standalone zero-dependency CLI for discovering capabilities, fetching the portable `svg-animator` Agent Skill, invoking HTTP MCP, and streaming rendered exports from a remote Linux/Windows Studio server.

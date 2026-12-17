@@ -21,3 +21,4 @@ Operational index separating **read-only diagnostics** from **mutating build/dep
 - **Remotes (strict TLS):** Push verified checkpoints to `origin`, `gitea` (`https://blackgrape.seaoffate.net/nigel/svg-animator.git`), and `github` (`https://github.com/elric-seaoffate/svg-animator.git`).
 - **Merging to `main` (Requires Explicit Owner Approval):** Always use `git merge --no-ff <branch>` followed by full Go, `-race`, WASM, Node (`122/122`), and Windows CI verification.
 - **Process lifecycle hygiene:** Never run broad `pkill chrome` / `killall chrome`; verify zero leftover `svg-animator` or owned browser processes after local/Hazelnut tests.
+- **Read-only service configuration check (Stage 30.5+):** Run `svg-animator -mode server -config /path/to/config.json -print-config` (or with `SVG_ANIMATOR_CONFIG` set) to inspect effective non-secret config, resolved DB/token paths, and validate `access_policy` before starting or upgrading a service.
