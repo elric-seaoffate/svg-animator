@@ -123,3 +123,23 @@ Inspect runtime health and detected Chromium/FFmpeg dependencies while running:
 curl -s http://127.0.0.1:8088/api/system/health
 curl -s http://127.0.0.1:8088/api/system/diagnostics
 ```
+
+---
+
+## 6. Stage 30 / 30.5 Candidate: `access_policy`, `output_storage`, `-print-config` & Remote AI
+
+> **Availability:** These features are implemented and verified on the **Stage 30 / 30.5 candidate** (`stage30-5-config-user-guide`) and are pending owner-approved merge/rollout.
+
+- **Inspect Effective Configuration Before Starting:**
+  ```bash
+  ./svg-animator -mode server -config /path/to/config.json -print-config
+  ```
+  Prints non-secret resolved paths (`config.file`, `sqliteDb`, `workflowsRoot`, `tokenStoreFile`, `aiConfigFile`), validates `access_policy`, and exits `0` (or `1` on invalid config/CIDR).
+- **Trusted-LAN `access_policy`:** Non-loopback requests default to `"authenticated"` when `access_policy.mode` is unset. For trusted LAN Studio browsers, explicitly configure `"mode": "cidr_allowlist"` with `"allowed_cidrs": ["192.168.100.0/24"]` and `"allow_lan_ai_config": false`. Proxied requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` never inherit unauthenticated CIDR trust.
+- **Scoped Bearer Tokens (Hot-Reloading):**
+  ```bash
+  ./svg-animator -config /path/to/config.json -workflow-token-create "remote-agent" \
+    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifact"
+  ```
+  `TokenManager` automatically reloads `workflow_tokens.json` on disk change with zero restart required.
+- **WAL-Safe SQLite Backups (No `sqlite3` CLI Required):** Use `python3` `sqlite3.Connection.backup()` before upgrading. See [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) for the complete preflight, backup, upgrade, and rollback runbook.
