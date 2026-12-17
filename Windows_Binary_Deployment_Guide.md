@@ -66,7 +66,7 @@ SVG Animator Studio automatically discovers installed **Google Chrome** or Windo
 ### FFmpeg Setup (Not Bundled — Third-Party Software)
 FFmpeg is independent third-party open-source software (licensing information: `https://ffmpeg.org/legal.html`; WinGet `Gyan.FFmpeg` GPL-3.0 builds: `https://www.gyan.dev/ffmpeg/builds/`). Choose any one of these supported options:
 
-1. **Installer Checkbox (Recommended):** Tick **"Install FFmpeg for video and animated image exports"** during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately (both per-user and machine-scope WinGet locations) without requiring a reboot.
+1. **Installer Checkbox (Recommended):** Tick **"Download and install FFmpeg"** on Page A during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately (both per-user and machine-scope WinGet locations) without requiring a reboot.
 2. **Manual WinGet Install:**
    ```powershell
    winget install --exact --id Gyan.FFmpeg

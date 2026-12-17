@@ -39,7 +39,7 @@ On the server host, an administrator provisions a token once:
 
 ```bash
 svg-animator -workflow-token-create "elderberry-agent" \
-  -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifact"
+  -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
 ```
 
 On the client machine, supply the token securely via environment variable or a `0600` token file (never commit or paste tokens into project YAML/JSON):

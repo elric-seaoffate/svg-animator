@@ -15,7 +15,7 @@ One Go implementation (`MCPServer`) backs **both** transports:
 | `workflow:modify` | `workflow_init_project`, `workflow_batch_update_scripts`, `workflow_publish_library_component` |
 | `workflow:execute` | `workflow_execute_project`, `workflow_rerun_target`, `workflow_recover_runs`, `workflow_resume_run` |
 | `workflow:restore` | `workflow_restore_version` (tightened in Stage 29 from `workflow:execute`) |
-| `workflow:artifact` | `workflow_read_artifact`, `resources/read` for workspace artifacts (blocks `workflow.db*`, enforces 2 MiB size cap) |
+| `workflow:artifacts:read` | `workflow_read_artifact`, `resources/read` for workspace artifacts (blocks `workflow.db*`, enforces 2 MiB size cap) |
 
 ## 2. Portable External Agent Skill (`skills/svg-animator/`)
 

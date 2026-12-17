@@ -12,13 +12,13 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `GET /api/agent/v1/skill/manifest.json` | Public | Skill metadata, compatible engine versions, and SHA-256 |
 | `GET /api/agent/v1/skill/bundle.zip` | Public | Deterministic portable `svg-animator` skill archive (`X-Content-SHA256`) |
 | `GET /api/agent/v1/storage/status` | Public | Read-only temp storage limits/usage and configured named destination keys (never exposes host paths) |
-| `POST /api/agent/v1/export` | Same-origin / Bearer (`workflow:artifact` required for workflow artifacts and `delivery: "destination"`; enforced under `access_policy: "authenticated"`) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
-| `GET /api/agent/v1/temp/{id}` | Bearer `workflow:artifact` under `authenticated` policy; public within `cidr_allowlist` / `public_unauthenticated` (unguessable 128-bit ID) | Download unexpired temporary artifact (`X-Artifact-SHA256`, `X-Artifact-Expires-At`) |
+| `POST /api/agent/v1/export` | Same-origin / Bearer (`workflow:artifacts:read` required for workflow artifacts and `delivery: "destination"`; enforced under `access_policy: "authenticated"`) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
+| `GET /api/agent/v1/temp/{id}` | Bearer `workflow:artifacts:read` under `authenticated` policy; public within `cidr_allowlist` / `public_unauthenticated` (unguessable 128-bit ID) | Download unexpired temporary artifact (`X-Artifact-SHA256`, `X-Artifact-Expires-At`) |
 | `POST /api/agent/v1/mcp` | Bearer token (per-tool & per-resource scope) | JSON-RPC 2.0 Model Context Protocol over HTTP backed directly by `internal/workflow/mcp.go` |
 
 ## 2. System, SQLite Project Library & Component Library Endpoints
 
-> **Access Policy Note:** Under the default `access_policy.mode: "authenticated"`, non-loopback calls to `/api/projects*`, `/api/components*`, and `/api/export*` require a Bearer token (`workflow:discover` for reads, `workflow:modify` for project/component writes, `workflow:artifact` for exports). Under `cidr_allowlist` (recommended for trusted LAN Studio browsers), direct LAN peers in `allowed_cidrs` can use Studio editing without a Bearer token while `/api/workflow/v1/tokens*` remains loopback-only and `POST /api/ai/config` requires Bearer `workflow:modify` unless `allow_lan_ai_config: true`.
+> **Access Policy Note:** Under the default `access_policy.mode: "authenticated"`, non-loopback calls to `/api/projects*`, `/api/components*`, and `/api/export*` require a Bearer token (`workflow:discover` for reads, `workflow:modify` for project/component writes, `workflow:artifacts:read` for exports). Under `cidr_allowlist` (recommended for trusted LAN Studio browsers), direct LAN peers in `allowed_cidrs` can use Studio editing without a Bearer token while `/api/workflow/v1/tokens*` remains loopback-only and `POST /api/ai/config` requires Bearer `workflow:modify` unless `allow_lan_ai_config: true`.
 
 | Method & Path | Purpose |
 |---|---|
@@ -56,8 +56,8 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `POST /api/workflow/v1/projects/{id}/impact` | `workflow:validate` | Dry-run impact analysis before rerun |
 | `POST /api/workflow/v1/projects/{id}/execute` | `workflow:execute` | Execute validated workflow (`scope`, `approved: true`, optional `async: true`) |
 | `POST /api/workflow/v1/projects/{id}/rerun` | `workflow:execute` | Selective regeneration of a task, stage, subproject, or component family |
-| `GET /api/workflow/v1/projects/{id}/history` | `workflow:artifact` | Versioned task history, active versions, and output SHA-256 hashes |
-| `GET /api/workflow/v1/projects/{id}/artifact?path=<rel>` | `workflow:artifact` | Download generated artifact bytes from workspace |
+| `GET /api/workflow/v1/projects/{id}/history` | `workflow:artifacts:read` | Versioned task history, active versions, and output SHA-256 hashes |
+| `GET /api/workflow/v1/projects/{id}/artifact?path=<rel>` | `workflow:artifacts:read` | Download generated artifact bytes from workspace |
 | `POST /api/workflow/v1/projects/{id}/dt-export` | `workflow:execute` | Build Digital Twin `.dtpack` archive from workspace SVG |
 | `GET /api/workflow/v1/runs/{runId}` | `workflow:discover` | Poll async or durable run status & checkpoints |
 | `GET /api/workflow/v1/libraries` | `workflow:discover` | List shared versioned component & theme libraries |

@@ -4,7 +4,7 @@
 
 Export directly from any of four authoritative sources:
 - `projectId` — saved SQLite Studio project ID (e.g. `36`).
-- `workflowProjectId` + `artifactPath` — generated file inside a workflow workspace (requires Bearer token with `workflow:artifact` scope).
+- `workflowProjectId` + `artifactPath` — generated file inside a workflow workspace (requires Bearer token with `workflow:artifacts:read` scope).
 - `schemaJson` — inline Studio v1.2.0 scene JSON.
 - `svgMarkup` — inline sanitized SVG markup.
 
@@ -39,7 +39,7 @@ When enabled by the administrator (`output_storage.temp_dir`, ideally Linux `tmp
 ### 3. Optional Named Server Destination (`delivery: "destination"`)
 
 When the administrator configures named directories (`output_storage.named_destinations`):
-- Requires a Bearer token with `workflow:artifact` scope (or direct loopback Studio GUI).
+- Requires a Bearer token with `workflow:artifacts:read` scope (or direct loopback Studio GUI).
 - Supply `destination: "<name>"` and `relativePath: "sub/file.svg"` whose file extension matches the requested `format` (e.g. `.svg` for `svg`, `.png` for `png`; mismatches return `HTTP 400 INVALID_DESTINATION_EXTENSION`).
 - Unknown destination names return `HTTP 400` (`INVALID_DESTINATION`).
 - Absolute paths and `..` traversal attempts return `HTTP 400` (`UNSAFE_PATH`).

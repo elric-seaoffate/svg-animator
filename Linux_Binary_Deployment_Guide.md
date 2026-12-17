@@ -128,7 +128,7 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
 
 ## 6. Stage 30 / 30.5 Candidate: `access_policy`, `output_storage`, `-print-config` & Remote AI
 
-> **Availability:** These features are implemented and verified on the **Stage 30 / 30.5 candidate** (`stage30-5-config-user-guide`) and are pending owner-approved merge/rollout.
+> **Availability:** These features are implemented and verified on the **Stage 31A cumulative candidate** (`stage31a-preflight-candidate`, incorporating Stages 26–30.5) and are pending owner-approved merge/rollout.
 
 - **Inspect Effective Configuration Before Starting:**
   ```bash
@@ -139,7 +139,7 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
 - **Scoped Bearer Tokens (Hot-Reloading):**
   ```bash
   ./svg-animator -config /path/to/config.json -workflow-token-create "remote-agent" \
-    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifact"
+    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
   ```
   `TokenManager` automatically reloads `workflow_tokens.json` on disk change with zero restart required.
 - **WAL-Safe SQLite Backups (No `sqlite3` CLI Required):** Use `python3` `sqlite3.Connection.backup()` before upgrading. See [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) for the complete preflight, backup, upgrade, and rollback runbook.

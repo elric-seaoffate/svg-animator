@@ -1,7 +1,7 @@
-# Stage 30 — Job 12: Kiwiberry Production Rollout & Rollback Package
+# Stage 30 / 31A — Kiwiberry Production Rollout & Rollback Package
 
 > **DO NOT EXECUTE WITHOUT EXPLICIT OWNER APPROVAL.**
-> This package was prepared during Stage 30 (`stage30-release-readiness`). Kiwiberry (`192.168.100.40:8088`, currently `v1.4.0-rc2` commit `70aad1b`, PID `1589027`) was **not** modified during Stage 30.
+> Prepared during Stage 30 and updated in Stage 31A (`stage31a-preflight-candidate`) to incorporate Stage 30.5 `-print-config` preflight validation, explicit `-config /home/nigel/config.json` startup, and the rebuilt `release/stage31a-rc/` candidate binaries. Kiwiberry (`192.168.100.40:8088`, currently `v1.4.0-rc2` commit `70aad1b`, PID `1589027`) was **not** modified.
 
 ---
 
@@ -26,11 +26,12 @@ ssh nigel@192.168.100.40 '
 ```
 
 Expected preflight baseline:
-- Process: `/home/nigel/svg-animator -serve :8088` (legacy CWD mode, `data_dir: "."`).
-- SQLite DB: `/home/nigel/studio_library.db` (~42 MB, WAL mode).
+- Process: `/home/nigel/svg-animator -serve :8088` (launched via `nohup` under user `nigel` with `CWD=/home/nigel` — **not** systemd; only `anim-test-lab-viewer.service` on `:8093` is a systemd unit).
+- Existing config: `/home/nigel/config.json` (`{"host": "0.0.0.0", "port": 8088, "data_dir": "."}` — preserve all three existing fields when adding `access_policy` and `output_storage`).
+- SQLite DB: `/home/nigel/studio_library.db` (~42 MB, WAL mode, 17 projects IDs `5..36`, 1 component).
 - Media deps: Google Chrome `155.0.8059.84` + FFmpeg `6.1.1` (`mediaReady: true`).
 - Note: `sqlite3` CLI is NOT installed on Kiwiberry; use `python3` (`sqlite3.Connection.backup()`) for WAL-consistent backups.
-- Confirm owner approval covers: (a) merging `stage30-release-readiness` into `main`, (b) deploying candidate binary + `access_policy` config to Kiwiberry, and (c) provisioning an Elderberry Bearer token.
+- Confirm owner approval covers: (a) merging `stage31a-preflight-candidate` into `main`, (b) deploying the rebuilt `release/stage31a-rc/` binary + updated `config.json` to Kiwiberry, and (c) provisioning an Elderberry Bearer token.
 
 ---
 
@@ -42,6 +43,7 @@ ssh nigel@192.168.100.40 "mkdir -p ~/backups/pre-stage30-$STAMP && chmod 700 ~/b
 
 # WAL-consistent SQLite backup via Python sqlite3.backup() + binary + config + ai_config
 ssh nigel@192.168.100.40 "
+  set -e
   BDIR=~/backups/pre-stage30-$STAMP
   python3 - <<PY
 import sqlite3
@@ -71,17 +73,17 @@ Retention: Keep `~/backups/pre-stage30-<STAMP>/` until at least 14 days of clean
 ## 3. Candidate Installation & Approved `config.json`
 
 ### 3.1 Verify & Upload Candidate Binary
-From Blackgrape (using the verified Stage 30 candidate artifact in `release/stage30-rc/`):
+From Blackgrape (using the verified Stage 31A candidate artifact in `release/stage31a-rc/`):
 
 ```bash
-(cd release/stage30-rc && sha256sum -c SHA256SUMS.txt)
-scp release/stage30-rc/svg-animator-linux-amd64 nigel@192.168.100.40:~/svg-animator.new
-ssh nigel@192.168.100.40 'sha256sum ~/svg-animator.new'
-# Confirm SHA-256 matches release/stage30-rc/SHA256SUMS.txt before stopping service!
+(cd release/stage31a-rc && sha256sum -c SHA256SUMS.txt)
+scp release/stage31a-rc/svg-animator-linux-amd64 nigel@192.168.100.40:~/svg-animator.new
+ssh nigel@192.168.100.40 'chmod 0755 ~/svg-animator.new && sha256sum ~/svg-animator.new'
+# Confirm SHA-256 matches release/stage31a-rc/SHA256SUMS.txt before proceeding!
 ```
 
-### 3.2 Update `/home/nigel/config.json` (CRITICAL — LAN Compatibility)
-Because Stage 29/30 defaults unset `access_policy.mode` to `"authenticated"`, configure explicit trusted-LAN `cidr_allowlist` BEFORE starting the new binary so owner LAN browsers on `192.168.100.0/24` continue editing seamlessly while privileged operations remain protected:
+### 3.2 Update `/home/nigel/config.json` & Validate with `-print-config` (Zero Downtime Check)
+Because Stage 29/30 defaults unset `access_policy.mode` to `"authenticated"`, preserve the existing `host`, `port`, and `data_dir` fields while adding explicit trusted-LAN `cidr_allowlist` and `output_storage` BEFORE stopping the old service:
 
 ```json
 {
@@ -103,10 +105,20 @@ Because Stage 29/30 defaults unset `access_policy.mode` to `"authenticated"`, co
 }
 ```
 
+Validate the new `config.json` with the uploaded candidate binary **before** stopping the running service (non-secret JSON output; fails fast with exit code `1` on syntax or CIDR errors):
+
+```bash
+ssh nigel@192.168.100.40 '
+  /home/nigel/svg-animator.new -mode server -config /home/nigel/config.json -print-config
+'
+# Confirm: config.file == /home/nigel/config.json, resolvedPaths.sqliteDb == /home/nigel/studio_library.db,
+#          resolvedPaths.tokenStoreFile == /home/nigel/workflow_tokens.json, accessPolicy.mode == cidr_allowlist
+```
+
 > **Note:** `/tmp/svg-animator-temp` (`chmod 0700`) is aligned with Step 3.3 below (or substitute a dedicated `tmpfs` mountpoint if desired).
 > Set `"allow_lan_ai_config": true` ONLY if the owner explicitly wants LAN browsers (without Bearer auth) to edit `/api/ai/config` remotely; otherwise `GET /api/ai/config` and `POST /api/ai/propose` still work from LAN while `POST /api/ai/config` requires direct loopback or Bearer `workflow:modify`.
 
-### 3.3 Stop Old Service, Swap, Mint Token & Start
+### 3.3 Stop Old Service, Swap, Mint Token & Start (Explicit `-config` via `nohup`)
 
 ```bash
 ssh nigel@192.168.100.40 '
@@ -115,27 +127,27 @@ ssh nigel@192.168.100.40 '
   mkdir -p /tmp/svg-animator-scratch /tmp/svg-animator-temp
   chmod 0700 /tmp/svg-animator-scratch /tmp/svg-animator-temp
 
-  # Cleanly stop existing server
+  # Cleanly stop existing nohup server
   pkill -TERM -f "^/home/nigel/svg-animator" || true
   sleep 2
-  pgrep -af svg-animator && echo "ERROR: process still running" && exit 1 || true
+  if pgrep -af "^/home/nigel/svg-animator"; then echo "ERROR: process still running"; exit 1; fi
 
   # Atomic swap
   mv ~/svg-animator.new ~/svg-animator
-  cd ~
+  cd /home/nigel
 
-  # Provision scoped Bearer token for Elderberry BEFORE starting (note: TokenManager also hot-reloads on disk changes)
+  # Provision scoped Bearer token for Elderberry BEFORE starting (TokenManager also hot-reloads on disk changes)
   # Copy the printed token securely to Elderberry (~/.config/sva-remote/kiwiberry.token, chmod 0600); never commit or log it.
-  ./svg-animator -config ~/config.json -workflow-token-create "elderberry-antigrav" \
-    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifact"
+  /home/nigel/svg-animator -config /home/nigel/config.json -workflow-token-create "elderberry-antigrav" \
+    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
 
-  # Start candidate in legacy CWD mode (</dev/null prevents SSH hang)
-  nohup /home/nigel/svg-animator -mode server -serve :8088 </dev/null > ~/svg-animator.log 2>&1 &
+  # Start candidate explicitly passing -config /home/nigel/config.json (</dev/null prevents SSH hang)
+  nohup /home/nigel/svg-animator -mode server -config /home/nigel/config.json -serve :8088 </dev/null > /home/nigel/svg-animator.log 2>&1 &
   sleep 2
 
   # Verify health, version & startup banner
   curl -fsS http://127.0.0.1:8088/api/system/health && echo ""
-  head -n 15 ~/svg-animator.log
+  head -n 15 /home/nigel/svg-animator.log
 '
 ```
 
@@ -146,7 +158,7 @@ ssh nigel@192.168.100.40 '
 1. **Local & Trusted LAN Studio (`http://192.168.100.40:8088/`):**
    - Load Studio UI from an owner LAN browser (`192.168.100.x`), confirm all 17 existing projects load (including Project 36, "Fleet Sanctum Test Button"), open/save a test project, verify components load, verify AI Assistant connects to Quince Ollama (`POST /api/ai/propose`), and verify `GET /api/workflow/v1/tokens` returns `403` from LAN.
 2. **Remote Discovery & Diagnostics:**
-   - `curl -fsS http://192.168.100.40:8088/api/agent/v1/discovery` → verify `skillCount: 42`, `toolCount: 19`, `accessPolicy.mode: "cidr_allowlist"`, `runtimeCapabilities.browserFound: true`, `runtimeCapabilities.ffmpegFound: true`.
+   - `curl -fsS http://192.168.100.40:8088/api/agent/v1/discovery` → verify `workflowEngine.skillCount: 42`, `mcp.toolCount: 19`, `authentication.accessPolicy.mode: "cidr_allowlist"`, `runtimeCapabilities.browserFound: true`, `runtimeCapabilities.ffmpegFound: true`.
    - `curl -fsS http://192.168.100.40:8088/api/system/diagnostics` → verify `mediaReady: true` (Chrome 155 + FFmpeg 6.1.1).
    - `curl -fsS http://192.168.100.40:8088/api/agent/v1/openapi.json` → `200`, OpenAPI `3.1.0`.
 3. **Media Export & Storage:**
@@ -203,16 +215,17 @@ ssh nigel@192.168.100.40 "
   BDIR=\"\$HOME/backups/pre-stage30-$STAMP\"
   cd \"\$BDIR\" && sha256sum -c SHA256SUMS.txt
 
-  # Stop candidate service
+  # Stop candidate service and confirm clean exit before restoring binary
   pkill -TERM -f '^/home/nigel/svg-animator' || true
   sleep 2
+  if pgrep -af '^/home/nigel/svg-animator'; then echo 'ERROR: candidate still running'; exit 1; fi
 
   # Archive failed-rollout logs/evidence before restoring
   mkdir -p ~/failed-rollout-evidence
   cp -a ~/svg-animator.log ~/failed-rollout-evidence/ 2>/dev/null || true
 
-  # Restore matched binary & config
-  cp -a \"\$BDIR/svg-animator\" ~/svg-animator
+  # Atomically restore matched binary & config (avoids ETXTBSY)
+  cp -a \"\$BDIR/svg-animator\" ~/svg-animator.rollback && mv -f ~/svg-animator.rollback ~/svg-animator
   cp -a \"\$BDIR/config.json\" ~/config.json
 
   # If database rollback is required, clear WAL/SHM and restore verified SQLite backup:
