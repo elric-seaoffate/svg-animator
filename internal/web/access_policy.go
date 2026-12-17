@@ -91,6 +91,39 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 	return false
 }
 
+// ValidateAccessPolicy validates an AccessPolicyConfig and returns its normalized form.
+// Empty mode normalizes to "authenticated" (fail-closed default on non-loopback).
+func ValidateAccessPolicy(policy AccessPolicyConfig) (AccessPolicyConfig, error) {
+	norm := normalizeAccessPolicy(policy)
+	switch norm.Mode {
+	case "authenticated", "localhost_only", "public_unauthenticated":
+		return norm, nil
+	case "cidr_allowlist":
+		if len(norm.AllowedCIDRs) == 0 {
+			return norm, fmt.Errorf("access_policy mode cidr_allowlist requires at least one entry in allowed_cidrs")
+		}
+		valid := 0
+		for _, raw := range norm.AllowedCIDRs {
+			raw = strings.TrimSpace(raw)
+			if raw == "" {
+				continue
+			}
+			if _, err := netip.ParsePrefix(raw); err != nil {
+				if _, aerr := netip.ParseAddr(raw); aerr != nil {
+					return norm, fmt.Errorf("invalid access_policy CIDR %q: %w", raw, err)
+				}
+			}
+			valid++
+		}
+		if valid == 0 {
+			return norm, fmt.Errorf("access_policy mode cidr_allowlist requires at least one valid CIDR")
+		}
+		return norm, nil
+	default:
+		return norm, fmt.Errorf("unsupported access_policy mode %q", policy.Mode)
+	}
+}
+
 // normalizeAccessPolicy ensures empty mode defaults consistently to "authenticated"
 // across production startup, discovery reporting, and access-policy test handlers.
 func normalizeAccessPolicy(policy AccessPolicyConfig) AccessPolicyConfig {

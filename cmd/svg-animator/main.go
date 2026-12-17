@@ -53,18 +53,15 @@ func defaultAppConfig(defaultDataDir string) AppConfig {
 }
 
 // loadOrCreateConfig loads the JSON config file. If the default config.json does not
-// exist yet, it writes a clean default config.json inside the writable config directory.
-func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfigFlag bool) (AppConfig, error) {
+// exist yet (and neither -config nor SVG_ANIMATOR_CONFIG was explicitly supplied),
+// it writes a clean default config.json inside the writable config directory.
+func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfig bool) (AppConfig, error) {
 	cfg := defaultAppConfig(defaultDataDir)
-
-	if envCfg := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_CONFIG")); envCfg != "" && !explicitConfigFlag {
-		configPath = envCfg
-	}
 
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			if explicitConfigFlag {
+			if explicitConfig {
 				return cfg, fmt.Errorf("specified config file not found at %s", configPath)
 			}
 			// Auto-create default config.json in writable config directory if possible
@@ -93,6 +90,80 @@ func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfig
 	}
 
 	return cfg, nil
+}
+
+// resolveEffectiveDataDir resolves the final absolute data directory.
+// When data_dir came from config.json as a relative path (e.g. "."), it is anchored
+// to the directory containing config.json so service restarts from arbitrary CWDs
+// (such as systemd with WorkingDirectory=/) still locate the intended database.
+func resolveEffectiveDataDir(cfgDataDir, explicitDataDir string, paths appruntime.AppPaths) string {
+	dataDir := strings.TrimSpace(cfgDataDir)
+	if strings.TrimSpace(explicitDataDir) != "" {
+		dataDir = strings.TrimSpace(explicitDataDir)
+	} else if dataDir == "" {
+		dataDir = paths.DataDir
+	} else if !filepath.IsAbs(dataDir) {
+		baseDir := filepath.Dir(paths.ConfigFile)
+		if baseDir != "" && baseDir != "." {
+			dataDir = filepath.Join(baseDir, dataDir)
+		} else if paths.LegacyCWD {
+			dataDir = paths.DataDir
+		}
+	}
+	if absDir, err := filepath.Abs(dataDir); err == nil {
+		dataDir = absDir
+	}
+	return dataDir
+}
+
+// buildEffectiveConfigSummary returns a non-secret JSON-serializable summary of
+// effective configuration and resolved paths for administrator diagnostics (-print-config).
+func buildEffectiveConfigSummary(mode string, paths appruntime.AppPaths, cfg AppConfig, effPolicy web.AccessPolicyConfig, bindAddr, dataDir string, explicitConfig bool) map[string]any {
+	cfgDir := filepath.Dir(paths.ConfigFile)
+	if strings.TrimSpace(paths.ConfigFile) == "" || cfgDir == "." {
+		cfgDir = dataDir
+	}
+	destNames := make([]string, 0, len(cfg.OutputStorage.NamedDestinations))
+	for k := range cfg.OutputStorage.NamedDestinations {
+		destNames = append(destNames, k)
+	}
+	return map[string]any{
+		"version":    Version,
+		"gitCommit":  GitCommit,
+		"mode":       mode,
+		"listenAddr": bindAddr,
+		"config": map[string]any{
+			"file":           paths.ConfigFile,
+			"explicit":       explicitConfig,
+			"legacyCwdMode":  paths.LegacyCWD,
+			"host":           cfg.Host,
+			"port":           cfg.Port,
+			"configuredData": cfg.DataDir,
+		},
+		"resolvedPaths": map[string]any{
+			"dataDir":          dataDir,
+			"sqliteDb":         filepath.Join(dataDir, "studio_library.db"),
+			"workflowsRoot":    filepath.Join(dataDir, "workflows"),
+			"renderWorkspace":  filepath.Join(dataDir, "render_workspace"),
+			"cacheDir":         paths.CacheDir,
+			"aiConfigFile":     filepath.Join(cfgDir, "ai_config.json"),
+			"tokenStoreFile":   filepath.Join(cfgDir, "workflow_tokens.json"),
+			"lockFile":         paths.LockFile,
+		},
+		"accessPolicy": map[string]any{
+			"mode":             effPolicy.Mode,
+			"allowedCidrs":     effPolicy.AllowedCIDRs,
+			"allowLanAiConfig": effPolicy.AllowLanAIConfig,
+		},
+		"outputStorage": map[string]any{
+			"tempDir":              cfg.OutputStorage.TempDir,
+			"tempMaxBytes":         cfg.OutputStorage.TempMaxBytes,
+			"tempTtlSeconds":       cfg.OutputStorage.TempTTLSeconds,
+			"scratchDir":           cfg.OutputStorage.ScratchDir,
+			"maxConcurrentExports": cfg.OutputStorage.MaxConcurrentExports,
+			"namedDestinationKeys": destNames,
+		},
+	}
 }
 
 func resolveListenAddr(cfg AppConfig, explicitFlags map[string]bool, hostFlag string, portFlag int, serveFlag string) string {
@@ -215,6 +286,7 @@ func main() {
 	frameSlice := flag.String("frame-slice", "", "Path to custom moulding cross-section slice image (JPEG/PNG)")
 	frameSliceWidth := flag.Float64("frame-slice-width", 120.0, "Tiled pattern repeat width in pixels")
 	versionFlag := flag.Bool("version", false, "Print application version, protocol, format specifications and exit")
+	printConfigFlag := flag.Bool("print-config", false, "Print effective non-secret configuration and resolved paths as JSON, validate access_policy, and exit")
 	workflowDiscoverFlag := flag.String("workflow-discover", "", "Stage 22 discovery JSON output: capabilities, schemas, skills, examples, or <skillId>")
 	workflowValidateFlag := flag.String("workflow-validate", "", "Stage 22 read-only validation of a workspace directory or master YAML/JSON script")
 	workflowInitFlag := flag.String("workflow-init", "", "Initialize a Stage 22 hierarchical workflow workspace directory")
@@ -333,12 +405,40 @@ func main() {
 			explicitDataDir = strings.TrimSpace(*dataDirFlag)
 		}
 
-		paths := appruntime.ResolvePaths(mode, explicitDataDir, *configPath)
+		effectiveConfigPath := strings.TrimSpace(*configPath)
+		explicitConfig := explicitFlags["config"] && effectiveConfigPath != ""
+		if !explicitConfig {
+			if envCfg := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_CONFIG")); envCfg != "" {
+				effectiveConfigPath = envCfg
+				explicitConfig = true
+			}
+		}
 
-		cfg, err := loadOrCreateConfig(paths.ConfigFile, paths.DataDir, explicitFlags["config"])
+		paths := appruntime.ResolvePaths(mode, explicitDataDir, effectiveConfigPath)
+
+		cfg, err := loadOrCreateConfig(paths.ConfigFile, paths.DataDir, explicitConfig)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
 			os.Exit(1)
+		}
+
+		effPolicy, policyErr := web.ValidateAccessPolicy(cfg.AccessPolicy)
+		if policyErr != nil {
+			fmt.Fprintf(os.Stderr, "Configuration error: %v\n", policyErr)
+			os.Exit(1)
+		}
+
+		if *printConfigFlag {
+			bindAddr := "127.0.0.1:0"
+			if mode == "server" {
+				bindAddr = resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
+			}
+			dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
+			summary := buildEffectiveConfigSummary(mode, paths, cfg, effPolicy, bindAddr, dataDir, explicitConfig)
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(summary)
+			return
 		}
 
 		// Apply browser/FFmpeg dependency overrides (CLI flags > config.json > env > discovery)
@@ -385,15 +485,7 @@ func main() {
 			bindAddr = resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
 		}
 
-		dataDir := cfg.DataDir
-		if explicitDataDir != "" {
-			dataDir = explicitDataDir
-		} else if paths.LegacyCWD && (dataDir == "" || dataDir == ".") {
-			dataDir = paths.DataDir
-		}
-		if absDir, err := filepath.Abs(dataDir); err == nil {
-			dataDir = absDir
-		}
+		dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
 
 		srvCfg := web.ServerConfig{
 			BindAddr:      bindAddr,

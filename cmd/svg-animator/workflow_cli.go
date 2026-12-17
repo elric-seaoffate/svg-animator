@@ -456,6 +456,11 @@ func resolveWorkflowTokenStoreDir(workflowRoot, configFlag, dataDirFlag, modeFla
 		// mint tokens into the exact directory containing config.json / studio_library.db.
 		mode = "server"
 	}
+	if strings.TrimSpace(configFlag) == "" {
+		if envCfg := strings.TrimSpace(os.Getenv("SVG_ANIMATOR_CONFIG")); envCfg != "" {
+			configFlag = envCfg
+		}
+	}
 	paths := appruntime.ResolvePaths(mode, strings.TrimSpace(dataDirFlag), strings.TrimSpace(configFlag))
 	if strings.TrimSpace(paths.ConfigFile) != "" {
 		cfgDir := filepath.Dir(paths.ConfigFile)
