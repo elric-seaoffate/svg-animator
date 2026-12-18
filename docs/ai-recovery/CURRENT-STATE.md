@@ -1,20 +1,20 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
-**Evidence Timestamp:** `2026-12-17` (UTC)
-**Checked-Out Branch:** `stage31a-preflight-candidate` (linear cumulative branch from `stage30-5-config-user-guide` `835e80e`)
+**Evidence Timestamp:** `2026-12-18` (UTC)
+**Checked-Out Branch:** `main` (Stages 26–31A merged via `--no-ff` at `803b760` in Stage 31B; Kiwiberry still running `v1.4.0-rc2` `70aad1b` awaiting Stage 31C deployment approval)
 
 ## 1. Active Git Branches & Ancestries
 
 | Branch | Verified Commit | Remotes Synced | Status | Notes |
 |---|---|---|---|---|
-| `main` | `70aad1b` | `origin`, `gitea`, `github` | **VERIFIED / DEPLOYED (Kiwiberry)** | Stage 25 merged + Stage 26 Part 1 (`▶ Apply & Run` UX) |
-| `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
-| `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **IMPLEMENTED / TESTED (Partial Block)** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
-| `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
-| `stage29-engineering-audit` | `97c7d33` | `origin`, `gitea`, `github` | **VERIFIED (Awaiting Merge Approval)** | Comprehensive audit (55 findings), security hardening, DB/workflow/slideshow reliability, Go/WASM sync parity, Job H & Job L drills |
-| `stage30-release-readiness` | `4b1198a` | `origin`, `gitea`, `github` | **VERIFIED (Superseded by Stage 30.5/31A)** | Cumulative Stages 26–30 consolidation, `INT-001`–`INT-010`, `RB-1`/`RB-2`, 12/12 Hazelnut Win11 scripting, 5-phase Kiwiberry DB rehearsal |
-| `stage30-5-config-user-guide` | `835e80e` | `origin`, `gitea`, `github` | **VERIFIED** | Unified `SVG_ANIMATOR_CONFIG`, relative `data_dir` anchoring, `-print-config` & `ValidateAccessPolicy`, BookStack Book `478` (*SVG Animator User Guide*, 20 pages), deployment guides & release notes |
-| `stage31a-preflight-candidate` | Active final candidate branch | Synced at Stage 31A finish | **VERIFIED (Ready for Stage 31B/31C Owner Approval)** | Documentation closure (`AI_GUIDE.md`, `AGENTS.md`, `Windows_Binary_Deployment_Guide.md`), updated `KIWIBERRY-ROLLOUT-PACKAGE.md` (`-print-config` + explicit `-config`), rebuilt `release/stage31a-rc/` candidate from final commit, independent deployment package review & full regression pass |
+| `main` | `803b760` (+ Stage 31B KB doc commit) | `origin`, `gitea`, `github` | **MERGED & VERIFIED (Stage 31B); NOT YET DEPLOYED TO KIWIBERRY** | `--no-ff` merge of Stages 26–31A (`0ee7807`) into `70aad1b`; full Go/`-race`/vet/WASM/Node 122 + GH Actions Windows CI `50394069798` PASS |
+| `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
+| `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
+| `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
+| `stage29-engineering-audit` | `97c7d33` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Comprehensive audit (55 findings), security hardening, DB/workflow/slideshow reliability, Go/WASM sync parity, Job H & Job L drills |
+| `stage30-release-readiness` | `4b1198a` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Cumulative Stages 26–30 consolidation, `INT-001`–`INT-010`, `RB-1`/`RB-2`, 12/12 Hazelnut Win11 scripting, 5-phase Kiwiberry DB rehearsal |
+| `stage30-5-config-user-guide` | `835e80e` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Unified `SVG_ANIMATOR_CONFIG`, relative `data_dir` anchoring, `-print-config` & `ValidateAccessPolicy`, BookStack Book `478` (*SVG Animator User Guide*, 20 pages), deployment guides & release notes |
+| `stage31a-preflight-candidate` | `0ee7807` | `origin`, `gitea`, `github` | **MERGED INTO `main` (`803b760`)** | Documentation closure, hardened `KIWIBERRY-ROLLOUT-PACKAGE.md`, `workflow:artifacts:read` scope fixes, `release/stage31a-rc/` (9/9 SHA-256 OK) |
 
 ## 2. Live Environment Verification Snapshot
 
@@ -52,7 +52,7 @@
 
 ## 5. Required Owner Approvals & Next Executable Actions
 
-1. **Approve merge chain** (`stage26-native-scripting` → `stage27-remote-ai-integration` → `stage28-ai-recovery-kb` → `stage29-engineering-audit` into `main` via `--no-ff`, followed by post-merge CI).
-2. **Approve Kiwiberry upgrade** using [procedures/remote-ai-and-kiwiberry-rollout.md](./procedures/remote-ai-and-kiwiberry-rollout.md) and minting a scoped Bearer token for Elderberry (note: set `access_policy` explicitly in Kiwiberry `config.json` — e.g. `cidr_allowlist` for trusted LAN or `authenticated` with Bearer tokens).
-3. **Run physical Elderberry acceptance** using [docs/stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md](../stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md) (or grant authorised SSH access to Elderberry).
-4. **Decide release timing** for formal `v1.4.0` tag (never publish without approval).
+1. ~~**Approve merge chain**~~ — **DONE (Stage 31B, `803b760`):** Stages 26–31A merged into `main` via `--no-ff`, verified across Go/`-race`/vet/WASM/Node 122 + GH Actions Windows CI `50394069798` + independent reviewer, and pushed to `origin`/`gitea`/`github`.
+2. **Approve Stage 31C Kiwiberry production upgrade** using [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](../stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) (WAL-safe Python SQLite backup, `-print-config` preflight, `cidr_allowlist` config, explicit `-config /home/nigel/config.json` `nohup` startup, and scoped Bearer token with `workflow:artifacts:read`).
+3. **Run physical Elderberry acceptance** against upgraded Kiwiberry using [docs/stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md](../stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md) (or grant authorised SSH access to Elderberry).
+4. **Decide release timing** for formal `v1.4.0` tag / GitHub Release (separate approval; never publish without owner authorisation).
