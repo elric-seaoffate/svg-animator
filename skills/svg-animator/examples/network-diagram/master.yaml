@@ -1,0 +1,25 @@
+schemaVersion: "1.0.0"
+project:
+  id: "network-diagram-example"
+  name: "Multi-Device Network Topology"
+  version: "1.0.0"
+  description: "Three-node animated network diagram (Firewall -> Core Router -> App Cluster) with live data flows."
+approvalRequired: true
+failurePolicy: "stop"
+theme:
+  name: "netops-dark"
+  version: "1.0.0"
+  palette:
+    bg: "#09101d"
+    panel: "#142038"
+    cyan: "#38bdf8"
+    green: "#22c55e"
+    amber: "#f59e0b"
+    text: "#f8fafc"
+subprojects:
+  - id: "topology"
+    name: "Core Network Topology"
+    stages:
+      - id: "lan-map"
+        name: "Three-Node Animated LAN Map"
+        scriptRef: "scripts/network-diagram.yaml"

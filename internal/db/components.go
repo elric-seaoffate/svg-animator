@@ -336,6 +336,10 @@ func getComponentUsageLocked(componentID string) (*ComponentUsageReport, error) 
 			rep.ParentComponents = append(rep.ParentComponents, fmt.Sprintf("%s (%s)", otherName, otherID))
 		}
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	// 2. Check saved projects referencing componentID in schema_json
@@ -354,13 +358,18 @@ func getComponentUsageLocked(componentID string) (*ComponentUsageReport, error) 
 			rep.Projects = append(rep.Projects, fmt.Sprintf("%s (#%d)", pName, pid))
 		}
 	}
+	if err := pRows.Err(); err != nil {
+		pRows.Close()
+		return nil, err
+	}
 	pRows.Close()
 
 	rep.InUse = len(rep.ParentComponents) > 0 || len(rep.Projects) > 0
 	return rep, nil
 }
 
-// DeleteComponent deletes a component from the library, refusing if it is still in use unless force is true.
+// DeleteComponent deletes a component from the library atomically inside a transaction,
+// refusing if it is still in use unless force is true.
 func DeleteComponent(componentID string, force bool) (*ComponentUsageReport, error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -377,10 +386,20 @@ func DeleteComponent(componentID string, force bool) (*ComponentUsageReport, err
 		return usage, fmt.Errorf("component %q is currently in use by %d parent component(s) and %d project(s)", componentID, len(usage.ParentComponents), len(usage.Projects))
 	}
 
-	_, err = conn.Exec(`DELETE FROM component_revisions WHERE component_id = ?`, componentID)
+	tx, err := conn.Begin()
 	if err != nil {
 		return usage, err
 	}
-	_, err = conn.Exec(`DELETE FROM components WHERE component_id = ?`, componentID)
-	return usage, err
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM component_revisions WHERE component_id = ?`, componentID); err != nil {
+		return usage, err
+	}
+	if _, err := tx.Exec(`DELETE FROM components WHERE component_id = ?`, componentID); err != nil {
+		return usage, err
+	}
+	if err := tx.Commit(); err != nil {
+		return usage, err
+	}
+	return usage, nil
 }

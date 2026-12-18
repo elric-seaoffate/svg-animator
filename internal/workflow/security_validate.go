@@ -3,11 +3,27 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 )
+
+// IsProtectedWorkflowDBPath returns true if relPath targets the internal workspace
+// SQLite database (workflow.db, workflow.db-wal, workflow.db-shm, or workflow.db.*).
+func IsProtectedWorkflowDBPath(relPath string) bool {
+	cleaned := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
+	if cleaned == "" || cleaned == "." {
+		return false
+	}
+	for _, seg := range strings.Split(cleaned, "/") {
+		if seg == "workflow.db" || strings.HasPrefix(seg, "workflow.db-") || strings.HasPrefix(seg, "workflow.db.") {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	MaxComponentDefBytes      = 2 * 1024 * 1024 // 2 MB serialized JSON ceiling
@@ -18,7 +34,7 @@ const (
 	MaxComponentPathLength    = 65536
 )
 
-var reDangerousComponentPayload = regexp.MustCompile(`(?i)(<\s*script|</\s*script|javascript\s*:|vbscript\s*:|data\s*:\s*text/html|<\s*foreignobject|on(?:load|error|click|mouseover|focus|animationstart)\s*=)`)
+var reDangerousComponentPayload = regexp.MustCompile(`(?i)(<\s*(?:[a-z0-9_-]+:)?(?:script|iframe|object|embed|foreignobject|handler|listener)\b|</\s*(?:[a-z0-9_-]+:)?script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text/html|\bon[a-z]{2,}\s*=)`)
 
 // ValidateUntrustedComponentDef performs defense-in-depth validation on any component definition
 // before publishing to or importing from a shared library (Stage 25 security hardening).
@@ -96,9 +112,40 @@ func ValidateUntrustedComponentDef(def scene.CompositeDef) error {
 			return err
 		}
 	}
+	for i, fl := range def.Payload.Flows {
+		if err := checkStr(fmt.Sprintf("flows[%d].name", i), fl.Name); err != nil {
+			return err
+		}
+	}
+	for i, gl := range def.Payload.Glows {
+		if err := checkStr(fmt.Sprintf("glows[%d].name", i), gl.Name); err != nil {
+			return err
+		}
+	}
+	for i, rp := range def.Payload.Ripples {
+		if err := checkStr(fmt.Sprintf("ripples[%d].name", i), rp.Name); err != nil {
+			return err
+		}
+	}
 	for i, im := range def.Payload.Images {
 		if err := checkStr(fmt.Sprintf("images[%d].src", i), im.Src); err != nil {
 			return err
+		}
+		if err := checkStr(fmt.Sprintf("images[%d].data", i), im.Data); err != nil {
+			return err
+		}
+	}
+	for i, wp := range def.Parameters {
+		if err := checkStr(fmt.Sprintf("parameters[%d].name", i), wp.Name); err != nil {
+			return err
+		}
+		if err := checkStr(fmt.Sprintf("parameters[%d].label", i), wp.Label); err != nil {
+			return err
+		}
+		if s, ok := wp.Default.(string); ok {
+			if err := checkStr(fmt.Sprintf("parameters[%d].default", i), s); err != nil {
+				return err
+			}
 		}
 	}
 	for i, cp := range def.ComponentParameters {
@@ -118,6 +165,9 @@ func ValidateUntrustedComponentDef(def scene.CompositeDef) error {
 	}
 	if len(raw) > MaxComponentDefBytes {
 		return fmt.Errorf("UNTRUSTED_COMPONENT: serialized size %d exceeds %d byte ceiling", len(raw), MaxComponentDefBytes)
+	}
+	if reDangerousComponentPayload.Match(raw) {
+		return fmt.Errorf("UNTRUSTED_COMPONENT: dangerous active markup/script pattern rejected in component payload")
 	}
 	return nil
 }

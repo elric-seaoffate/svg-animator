@@ -35,6 +35,8 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 	if ws == nil {
 		return nil, fmt.Errorf("workspace is nil")
 	}
+	unlock := lockCanonicalDir(ws.RootDir)
+	defer unlock()
 	if req.MasterScript == nil && len(req.ChildScripts) == 0 && len(req.Assets) == 0 {
 		return nil, fmt.Errorf("batch update requires at least one of masterScript, childScripts, or assets")
 	}
@@ -45,12 +47,9 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		stagedWrites["master.yaml"] = []byte(*req.MasterScript)
 	}
 	for rel, content := range req.ChildScripts {
-		cleanRel := filepath.ToSlash(filepath.Clean(strings.TrimSpace(rel)))
-		if _, err := ResolveSandboxedSubpath(ws.RootDir, cleanRel); err != nil {
+		_, cleanRel, err := ValidateWritableWorkspacePath(ws.RootDir, rel)
+		if err != nil {
 			return nil, fmt.Errorf("unsafe child script path %q: %w", rel, err)
-		}
-		if strings.HasPrefix(cleanRel, "outputs/") || strings.HasPrefix(cleanRel, "checkpoints/") || strings.HasPrefix(cleanRel, "history/") || cleanRel == "workflow.db" {
-			return nil, fmt.Errorf("refusing to overwrite protected workspace path %q", rel)
 		}
 		stagedWrites[cleanRel] = []byte(content)
 	}
@@ -148,30 +147,69 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		}, fmt.Errorf("BATCH_VALIDATION_FAILED (live workspace unchanged): %s", msg)
 	}
 
-	// Validation succeeded: atomically swap each proposed file into live workspace (temp -> rename)
-	updatedFiles := make([]string, 0, len(stagedWrites))
-	for rel, data := range stagedWrites {
+	// Validation succeeded: snapshot existing targets so any mid-swap error can be rolled back cleanly
+	sortedRels := make([]string, 0, len(stagedWrites))
+	for rel := range stagedWrites {
+		sortedRels = append(sortedRels, rel)
+	}
+	sort.Strings(sortedRels)
+
+	type rollbackEntry struct {
+		dst     string
+		existed bool
+		prev    []byte
+		perm    os.FileMode
+	}
+	backups := make([]rollbackEntry, 0, len(sortedRels))
+	rollbackAll := func() {
+		for i := len(backups) - 1; i >= 0; i-- {
+			b := backups[i]
+			if b.existed {
+				_ = atomicWriteFileSafe(b.dst, b.prev, b.perm)
+			} else {
+				_ = os.Remove(b.dst)
+			}
+		}
+	}
+
+	updatedFiles := make([]string, 0, len(sortedRels))
+	for _, rel := range sortedRels {
+		data := stagedWrites[rel]
 		dst, err := ResolveSandboxedSubpath(ws.RootDir, rel)
 		if err != nil {
+			rollbackAll()
 			return nil, err
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return nil, err
+		var entry rollbackEntry
+		entry.dst = dst
+		if info, statErr := os.Lstat(dst); statErr == nil {
+			if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				rollbackAll()
+				return nil, fmt.Errorf("refusing to overwrite directory or symlink at %q", rel)
+			}
+			prevBytes, rerr := os.ReadFile(dst)
+			if rerr != nil {
+				rollbackAll()
+				return nil, fmt.Errorf("backing up %q before batch swap: %w", rel, rerr)
+			}
+			entry.existed = true
+			entry.prev = prevBytes
+			entry.perm = info.Mode().Perm()
 		}
-		tmp := dst + ".s24tmp"
-		if err := os.WriteFile(tmp, data, 0o644); err != nil {
-			return nil, err
+		if err := atomicWriteFileSafe(dst, data, 0o644); err != nil {
+			rollbackAll()
+			return nil, fmt.Errorf("swapping %q into live workspace (rolled back): %w", rel, err)
 		}
-		if err := os.Rename(tmp, dst); err != nil {
-			_ = os.Remove(tmp)
-			return nil, err
-		}
+		backups = append(backups, entry)
 		updatedFiles = append(updatedFiles, rel)
 	}
-	sort.Strings(updatedFiles)
 
-	// Re-sync live workspace SQLite script snapshots
-	liveLoaded, _ := ws.LoadAndValidate()
+	// Re-sync live workspace SQLite script snapshots and propagate any unexpected load error
+	liveLoaded, loadErr := ws.LoadAndValidate()
+	if loadErr != nil {
+		rollbackAll()
+		return nil, fmt.Errorf("re-syncing live workspace after batch swap (rolled back): %w", loadErr)
+	}
 	var order []string
 	masterSHA := loaded.MasterSHA256
 	if liveLoaded != nil {

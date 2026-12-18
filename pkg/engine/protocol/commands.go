@@ -4384,7 +4384,9 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 	case "Widget.GetEligibleProperties":
 		var req WidgetGetEligiblePropertiesRequest
 		if len(payloadJSON) > 0 && string(payloadJSON) != "null" && string(payloadJSON) != "{}" {
-			_ = json.Unmarshal(payloadJSON, &req)
+			if err := json.Unmarshal(payloadJSON, &req); err != nil {
+				return nil, fmt.Errorf("decoding Widget.GetEligibleProperties: %w", err)
+			}
 		}
 		var props []scene.EligibleProperty
 		if req.TargetType != "" {
@@ -5042,8 +5044,10 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 
 	case "Scene.CompileSVG":
 		var req scene.SVGCompileOptions
-		if len(payloadJSON) > 0 {
-			_ = json.Unmarshal(payloadJSON, &req)
+		if len(payloadJSON) > 0 && string(payloadJSON) != "null" && string(payloadJSON) != "{}" {
+			if err := json.Unmarshal(payloadJSON, &req); err != nil {
+				return nil, fmt.Errorf("decoding Scene.CompileSVG: %w", err)
+			}
 		}
 		svg, err := activeScene.CompileSVG(req)
 		if err != nil {

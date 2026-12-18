@@ -136,9 +136,13 @@
           }
         });
       }
-      if (out.length === 0 && window.DiagramNodes && window.DiagramNodes.selectedNodeId) {
-        const n = (window.DiagramNodes.nodes || []).find((x) => String(x.id) === String(window.DiagramNodes.selectedNodeId));
-        if (n) out.push({ type: 'node', id: String(n.id), name: n.name || '', text: n.text || '' });
+      if (out.length === 0 && window.DiagramNodes) {
+        const activeId = window.DiagramNodes.activeId || window.DiagramNodes.selectedNodeId;
+        const list = Array.isArray(window.DiagramNodes.list) ? window.DiagramNodes.list : (window.DiagramNodes.nodes || []);
+        if (activeId) {
+          const n = list.find((x) => String(x.id) === String(activeId));
+          if (n) out.push({ type: 'node', id: String(n.id), name: n.name || '', text: n.text || '' });
+        }
       }
     } catch (_) {}
     return out;
@@ -158,13 +162,27 @@
 
   function buildReadOnlyContextSummary() {
     try {
+      if (window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady()) {
+        const st = window.EngineBridge.dispatch('Scene.GetState', {});
+        const snap = (st && st.snapshot) || st;
+        if (snap && snap.canvas) {
+          const w = snap.canvas.width || 1280;
+          const h = snap.canvas.height || 720;
+          const nodes = Array.isArray(snap.nodes) ? snap.nodes.length : 0;
+          const flows = Array.isArray(snap.flows) ? snap.flows.length : 0;
+          const glows = Array.isArray(snap.glows) ? snap.glows.length : 0;
+          const ripples = Array.isArray(snap.ripples) ? snap.ripples.length : 0;
+          const lites = Array.isArray(snap.liteEffects) ? snap.liteEffects.length : 0;
+          return `Canvas: ${w}x${h}px | Objects: ${nodes} nodes, ${flows} flows, ${glows} glows, ${ripples} ripples, ${lites} low-load effects.`;
+        }
+      }
       const w = (el('canvasWidthInput') && el('canvasWidthInput').value) || '1280';
       const h = (el('canvasHeightInput') && el('canvasHeightInput').value) || '720';
-      const nodes = (window.DiagramNodes && Array.isArray(window.DiagramNodes.nodes)) ? window.DiagramNodes.nodes.length : 0;
-      const flows = (window.DataFlows && Array.isArray(window.DataFlows.flows)) ? window.DataFlows.flows.length : 0;
-      const glows = (window.Glows && Array.isArray(window.Glows.glows)) ? window.Glows.glows.length : 0;
-      const ripples = (window.Ripples && Array.isArray(window.Ripples.ripples)) ? window.Ripples.ripples.length : 0;
-      const lites = (window.LiteEffects && Array.isArray(window.LiteEffects.effects)) ? window.LiteEffects.effects.length : 0;
+      const nodes = (window.DiagramNodes && Array.isArray(window.DiagramNodes.list)) ? window.DiagramNodes.list.length : 0;
+      const flows = (window.DataFlows && Array.isArray(window.DataFlows.list)) ? window.DataFlows.list.length : 0;
+      const glows = (window.Glows && Array.isArray(window.Glows.list)) ? window.Glows.list.length : 0;
+      const ripples = (window.Ripples && Array.isArray(window.Ripples.list)) ? window.Ripples.list.length : 0;
+      const lites = (window.LiteEffects && Array.isArray(window.LiteEffects.list)) ? window.LiteEffects.list.length : 0;
       return `Canvas: ${w}x${h}px | Objects: ${nodes} nodes, ${flows} flows, ${glows} glows, ${ripples} ripples, ${lites} low-load effects.`;
     } catch (_) {
       return 'SVG Animator Studio project summary unavailable.';
@@ -398,14 +416,21 @@
       { key: 'delete', label: '🗑 Objects to Delete', color: '#f85149' }
     ];
 
+    const esc = (v) => String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
     const htmlParts = [];
     sections.forEach((sec) => {
       const items = groups[sec.key];
       if (!items.length) return;
       htmlParts.push(`<div style="margin-bottom:6px;"><div style="color:${sec.color};font-weight:700;">${sec.label} (${items.length})</div>`);
       items.forEach((it) => {
-        const tgt = it.target ? ` <code>${it.target}</code>` : '';
-        htmlParts.push(`<div style="padding-left:10px;">• <code>${it.type}</code>${tgt} — ${it.summary}</div>`);
+        const tgt = it.target ? ` <code>${esc(it.target)}</code>` : '';
+        htmlParts.push(`<div style="padding-left:10px;">• <code>${esc(it.type)}</code>${tgt} — ${esc(it.summary)}</div>`);
       });
       htmlParts.push('</div>');
     });
@@ -531,13 +556,13 @@
             ? `✅ Applied ${count} action(s) and started playback (rev ${res.revision}). Use Undo (Ctrl+Z) to revert.`
             : `✅ Applied ${count} action(s) (rev ${res.revision}).${playRes.reason === 'reduced_motion' ? ' Auto-play paused for reduced motion.' : ''}`;
         }
-        if (typeof window.showStudioToast === 'function') {
+        if (typeof window.showStudioNotification === 'function') {
           const msg = playRes.started
             ? `AI plan applied (${count} actions) & playing — Ctrl+Z to undo`
             : (playRes.reason === 'reduced_motion'
               ? `AI plan applied (${count} actions) — playback paused (reduced motion)`
               : `AI plan applied (${count} actions) — Ctrl+Z to undo`);
-          window.showStudioToast(msg, 'success');
+          window.showStudioNotification(msg, 'success');
         }
         return { ok: true, mode: 'apply_and_run', appliedActions: count, revision: res.revision, playback: playRes };
       }
@@ -547,8 +572,8 @@
         statusEl.style.color = '#3fb950';
         statusEl.textContent = `✅ Applied ${count} action(s) atomically (rev ${res.revision}). Dialog kept open; use Undo (Ctrl+Z) to revert or Redo (Ctrl+Y) to reapply.`;
       }
-      if (typeof window.showStudioToast === 'function') {
-        window.showStudioToast(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
+      if (typeof window.showStudioNotification === 'function') {
+        window.showStudioNotification(`AI plan applied (${count} actions) — Ctrl+Z to undo`, 'success');
       }
       return { ok: true, mode: 'apply', appliedActions: count, revision: res.revision, playback: { started: false, reason: 'apply_only' } };
     } catch (err) {
@@ -601,11 +626,17 @@
       const dur = pp ? pp.estimatedDurationSec.toFixed(1) : '?';
       meta.textContent = `${sc} slide(s) | ~${dur}s | ${proposal.source || 'offline'} | rev ${proposal.baseRevision}`;
     }
+    const esc = (v) => String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     const parts = [];
     if (pp && Array.isArray(pp.slides) && pp.slides.length > 0) {
       parts.push('<div style="color:#79c0ff;font-weight:700;margin-bottom:4px;">📽️ Storyboard Slides (' + pp.slides.length + ')</div>');
       pp.slides.forEach((sl) => {
-        parts.push(`<div style="padding-left:8px;margin-bottom:3px;"><strong>${sl.index}. ${sl.title}</strong> — ${sl.transitionType} (${sl.transitionDur}s) + hold ${sl.holdDur}s${sl.cameraSummary ? ' | Cam: ' + sl.cameraSummary : ''}${sl.opticalPreset ? ' | Optics: ' + sl.opticalPreset : ''}${sl.notes ? '<br><span style="color:#8b949e;padding-left:12px;">' + sl.notes + '</span>' : ''}</div>`);
+        parts.push(`<div style="padding-left:8px;margin-bottom:3px;"><strong>${esc(sl.index)}. ${esc(sl.title)}</strong> — ${esc(sl.transitionType)} (${esc(sl.transitionDur)}s) + hold ${esc(sl.holdDur)}s${sl.cameraSummary ? ' | Cam: ' + esc(sl.cameraSummary) : ''}${sl.opticalPreset ? ' | Optics: ' + esc(sl.opticalPreset) : ''}${sl.notes ? '<br><span style="color:#8b949e;padding-left:12px;">' + esc(sl.notes) + '</span>' : ''}</div>`);
       });
     }
     const diffs = (proposal.validation && proposal.validation.diffPreview) || [];
@@ -613,7 +644,7 @@
     if (objDiffs.length > 0) {
       parts.push('<div style="color:#3fb950;font-weight:700;margin:6px 0 4px 0;">🧩 Editable Scene Objects &amp; Animations (' + objDiffs.length + ')</div>');
       objDiffs.forEach((d) => {
-        parts.push(`<div style="padding-left:8px;">• <code>${d.type}</code> — ${d.summary}</div>`);
+        parts.push(`<div style="padding-left:8px;">• <code>${esc(d.type)}</code> — ${esc(d.summary)}</div>`);
       });
     }
     body.innerHTML = parts.join('') || '<div>No slides proposed.</div>';

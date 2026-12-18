@@ -66,7 +66,7 @@ SVG Animator Studio automatically discovers installed **Google Chrome** or Windo
 ### FFmpeg Setup (Not Bundled — Third-Party Software)
 FFmpeg is independent third-party open-source software (licensing information: `https://ffmpeg.org/legal.html`; WinGet `Gyan.FFmpeg` GPL-3.0 builds: `https://www.gyan.dev/ffmpeg/builds/`). Choose any one of these supported options:
 
-1. **Installer Checkbox (Recommended):** Tick **"Install FFmpeg for video and animated image exports"** during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately (both per-user and machine-scope WinGet locations) without requiring a reboot.
+1. **Installer Checkbox (Recommended):** Tick **"Download and install FFmpeg"** on Page A during installation. Studio automatically discovers WinGet's `Gyan.FFmpeg` package immediately (both per-user and machine-scope WinGet locations) without requiring a reboot.
 2. **Manual WinGet Install:**
    ```powershell
    winget install --exact --id Gyan.FFmpeg
@@ -109,3 +109,14 @@ And visually verify:
 2. Create scene, animate, save, close via **⏻ Quit**, reopen, and double-click an associated `.sva` file.
 3. Export SVG, PNG, JPEG, Still WebP, Standalone HTML, Interactive Presentation HTML, MP4, Animated WebP, APNG, Draft Preview, and Complete Presentation Export (confirming decoded frames change over time and `tasklist` shows zero orphan `chrome.exe`/`msedge.exe`/`ffmpeg.exe` processes).
 4. Upgrade over existing version and uninstall (confirming user DB is preserved when selecting **No**).
+
+---
+
+## 7. Native Scripting, Slideshows & Remote Client (Stages 22–30.5)
+
+> **Availability:** Core `sva-macro` workflows (41 skills) are in `v1.4.0-rc2`; `slideshow.build` (42nd skill), `-print-config`, and `sva-remote.exe` are in the **Stage 30 / 30.5 Unreleased Candidate** (not in the earlier `v1.3.0` installer).
+
+- **Zero External Scripting Toolchains:** Ordinary `sva-macro` workflows (`-workflow-run`, `-workflow-rerun`, `-workflow-recover`, `-workflow-resume`, `-workflow-history`), `slideshow.build` framed SVG slides, and `-print-config` run natively inside `svg-animator.exe` / `svg-animator-console.exe` with **zero Go compiler, Python, Bash, Git Bash, MSYS2, or WSL required** (verified on physical Windows 11 Pro with stripped `PATH=C:\Windows\System32;C:\Windows` and paths containing spaces).
+- **FFmpeg MP4 Slideshows:** When `exportMp4: true` is used in `slideshow.build`, Studio automatically discovers WinGet `Gyan.FFmpeg` (including FFmpeg 8.x) and encodes H.264/AAC MP4 videos natively.
+- **Optional Remote Client (`sva-remote.exe`):** Standalone zero-dependency CLI for discovering capabilities, fetching the portable `svg-animator` Agent Skill, invoking HTTP MCP, and streaming rendered exports from a remote Linux/Windows Studio server.
+- **macOS Note:** macOS native desktop and CLI runtime remain **NOT TESTED** (best-effort only).

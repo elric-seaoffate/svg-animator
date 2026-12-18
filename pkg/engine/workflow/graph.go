@@ -8,17 +8,19 @@ import (
 
 // GraphNode represents a resolved task in the deterministic execution DAG.
 type GraphNode struct {
-	Key            string         `json:"key"`
-	SubprojectID   string         `json:"subprojectId"`
-	StageID        string         `json:"stageId"`
-	TaskID         string         `json:"taskId"`
-	DeclIndex      int            `json:"declIndex"`
-	Task           TaskSpec       `json:"task"`
-	ResolvedTheme  ThemeConfig    `json:"resolvedTheme"`
-	ResolvedParams map[string]any `json:"resolvedParams"`
-	FailurePolicy  FailurePolicy  `json:"failurePolicy"`
-	DependsOn      []string       `json:"dependsOn,omitempty"`  // canonical upstream keys
-	Dependents     []string       `json:"dependents,omitempty"` // canonical downstream keys
+	Key                   string         `json:"key"`
+	SubprojectID          string         `json:"subprojectId"`
+	StageID               string         `json:"stageId"`
+	TaskID                string         `json:"taskId"`
+	DeclIndex             int            `json:"declIndex"`
+	Task                  TaskSpec       `json:"task"`
+	StageApprovalRequired bool           `json:"stageApprovalRequired,omitempty"`
+	StageWhen             *ConditionSpec `json:"stageWhen,omitempty"`
+	ResolvedTheme         ThemeConfig    `json:"resolvedTheme"`
+	ResolvedParams        map[string]any `json:"resolvedParams"`
+	FailurePolicy         FailurePolicy  `json:"failurePolicy"`
+	DependsOn             []string       `json:"dependsOn,omitempty"`  // canonical upstream keys
+	Dependents            []string       `json:"dependents,omitempty"` // canonical downstream keys
 }
 
 // ExecutionGraph holds the validated DAG and deterministic topological order for a MasterScript.
@@ -74,16 +76,19 @@ func BuildGraph(ms *MasterScript, children map[string]*ChildScript) (*ExecutionG
 					policy = tsk.FailurePolicy
 				}
 				resolvedParams := ResolveTaskParams(ms.Defaults, childDefaults, stg.ParamOverrides, tsk.Params, subTheme, assetMap)
+				stageApproval := stg.ApprovalRequired != nil && *stg.ApprovalRequired
 				nodes[key] = &GraphNode{
-					Key:            key,
-					SubprojectID:   sub.ID,
-					StageID:        stg.ID,
-					TaskID:         tsk.ID,
-					DeclIndex:      declIdx,
-					Task:           tsk,
-					ResolvedTheme:  subTheme,
-					ResolvedParams: resolvedParams,
-					FailurePolicy:  policy,
+					Key:                   key,
+					SubprojectID:          sub.ID,
+					StageID:               stg.ID,
+					TaskID:                tsk.ID,
+					DeclIndex:             declIdx,
+					Task:                  tsk,
+					StageApprovalRequired: stageApproval,
+					StageWhen:             stg.When,
+					ResolvedTheme:         subTheme,
+					ResolvedParams:        resolvedParams,
+					FailurePolicy:         policy,
 				}
 				declIdx++
 				subTasks[sub.ID] = append(subTasks[sub.ID], key)

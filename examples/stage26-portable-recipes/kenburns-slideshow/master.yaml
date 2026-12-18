@@ -1,0 +1,19 @@
+schemaVersion: "1.0.0"
+project:
+  id: "kenburns-slideshow"
+  name: "Portable Framed Ken Burns Slideshow (Windows & Linux)"
+  version: "1.0.0"
+  description: "Native Go cross-platform slideshow recipe: builds standalone framed Ken Burns SVGs without FFmpeg, and compiles a complete-loop MP4 when optional FFmpeg + browser are installed."
+approvalRequired: true
+failurePolicy: "stop"
+subprojects:
+  - id: "slideshow"
+    name: "Framed Ken Burns Gallery"
+    stages:
+      - id: "svg-slides"
+        name: "Generate Standalone Framed Ken Burns SVG Slides (Zero External Dependencies)"
+        scriptRef: "scripts/svg-slides.yaml"
+      - id: "mp4-compile"
+        name: "Compile Full HD MP4 with Complete Audio Loops (Optional FFmpeg + Browser)"
+        scriptRef: "scripts/mp4-compile.yaml"
+        dependsOn: ["slideshow/svg-slides"]

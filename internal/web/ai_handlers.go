@@ -26,10 +26,17 @@ func resolveAIConfigDir(cfg ServerConfig) string {
 }
 
 func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
+	registerAIRoutesWithLimiter(mux, cfg, nil)
+}
+
+func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRateLimiter) {
 	configDir := resolveAIConfigDir(cfg)
 	credStore := appai.NewCredentialStore(configDir)
 
 	mux.HandleFunc("/api/ai/config", func(w http.ResponseWriter, r *http.Request) {
+		if rl != nil && !rl.enforceHTTP(w, r) {
+			return
+		}
 		switch r.Method {
 		case http.MethodGet:
 			aiConfigMu.RLock()
@@ -85,32 +92,44 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			}
 
 			aiConfigMu.Lock()
-			err := appai.SaveConfig(configDir, pcfg)
-			aiConfigMu.Unlock()
-			if err != nil {
+			prevCfg := appai.LoadConfig(configDir)
+
+			// SEC-001: If the configured endpoint origin (scheme://host:port) changed and the caller
+			// did not explicitly supply a new API key, clear any previously stored API key BEFORE saving
+			// the new endpoint so an endpoint substitution cannot exfiltrate credentials to a different host.
+			prevOrigin := appai.EndpointOrigin(prevCfg.EndpointURL)
+			newOrigin := appai.EndpointOrigin(pcfg.EndpointURL)
+			endpointChanged := prevOrigin != "" && newOrigin != prevOrigin
+
+			if req.ClearAPIKey || (endpointChanged && strings.TrimSpace(req.APIKey) == "") {
+				if err := credStore.DeleteAPIKey(); err != nil {
+					aiConfigMu.Unlock()
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusInternalServerError)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to clear stored API key: " + err.Error()})
+					return
+				}
+			}
+
+			if err := appai.SaveConfig(configDir, pcfg); err != nil {
+				aiConfigMu.Unlock()
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusBadRequest)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 				return
 			}
 
-			if req.ClearAPIKey {
-				if err := credStore.DeleteAPIKey(); err != nil {
-					w.Header().Set("Content-Type", "application/json; charset=utf-8")
-					w.WriteHeader(http.StatusInternalServerError)
-					_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to clear stored API key: " + err.Error()})
-					return
-				}
-			} else if strings.TrimSpace(req.APIKey) != "" {
+			if !req.ClearAPIKey && strings.TrimSpace(req.APIKey) != "" {
 				if err := credStore.SetAPIKey(req.APIKey); err != nil {
+					aiConfigMu.Unlock()
 					w.Header().Set("Content-Type", "application/json; charset=utf-8")
 					w.WriteHeader(http.StatusInternalServerError)
 					_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to store API key: " + err.Error()})
 					return
 				}
 			}
-
 			key, _ := credStore.GetAPIKey()
+			aiConfigMu.Unlock()
 			pcfg.Normalize()
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -135,6 +154,9 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 	mux.HandleFunc("/api/ai/guidance", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if rl != nil && !rl.enforceHTTP(w, r) {
 			return
 		}
 		if !checkSameOrigin(r) {
@@ -200,6 +222,9 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if rl != nil && !rl.enforceHTTP(w, r) {
+			return
+		}
 		if !checkSameOrigin(r) {
 			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
 			return
@@ -263,6 +288,9 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if rl != nil && !rl.enforceHTTP(w, r) {
+			return
+		}
 		if !checkSameOrigin(r) {
 			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
 			return
@@ -324,6 +352,9 @@ func registerAIRoutes(mux *http.ServeMux, cfg ServerConfig) {
 	mux.HandleFunc("/api/ai/validate-plan", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if rl != nil && !rl.enforceHTTP(w, r) {
 			return
 		}
 		if !checkSameOrigin(r) {

@@ -56,6 +56,10 @@ func handleComponentSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !checkSameOrigin(r) {
+		http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxComponentSaveBodyBytes)
 	var req struct {
 		ComponentID    string   `json:"componentId"`
@@ -161,6 +165,11 @@ func handleComponentDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !checkSameOrigin(r) {
+		http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		ComponentID string `json:"componentId"`
 		Force       bool   `json:"force"`

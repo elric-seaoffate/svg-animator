@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -42,6 +43,7 @@ type workflowRunTrack struct {
 	RunID      string
 	ProjectID  string
 	Controller *appwf.RunController
+	cancelCtx  context.CancelFunc
 	Result     *appwf.ExecuteResult
 	Err        string
 	Done       bool
@@ -53,6 +55,7 @@ type workflowAPIState struct {
 	workspaceRoot string
 	tokens        *appwf.TokenManager
 	rateLimiter   *APIRateLimiter
+	desktopToken  string
 	runsMu        sync.RWMutex
 	runs          map[string]*workflowRunTrack
 }
@@ -73,7 +76,10 @@ func newWorkflowAPIStateWithRateLimit(cfg ServerConfig, maxReq int, window time.
 	if strings.TrimSpace(cfg.ConfigPath) == "" || cfgDir == "." {
 		cfgDir = dataDir
 	}
-	tm, _ := appwf.NewTokenManager(filepath.Join(cfgDir, "workflow_tokens.json"))
+	tm, tmErr := appwf.NewTokenManager(filepath.Join(cfgDir, "workflow_tokens.json"))
+	if tmErr != nil {
+		fmt.Fprintf(os.Stderr, "[workflow] WARNING: failed to initialize workflow token manager: %v\n", tmErr)
+	}
 	return &workflowAPIState{
 		cfg:           cfg,
 		workspaceRoot: wsRoot,
@@ -83,22 +89,64 @@ func newWorkflowAPIStateWithRateLimit(cfg ServerConfig, maxReq int, window time.
 	}
 }
 
-func (s *workflowAPIState) authorize(w http.ResponseWriter, r *http.Request, requiredScope enginewf.PermissionScope) bool {
-	if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+func (s *workflowAPIState) pruneCompletedRunsLocked(maxEntries int) {
+	if len(s.runs) < maxEntries {
+		return
+	}
+	for id, trk := range s.runs {
+		if trk == nil {
+			delete(s.runs, id)
+			continue
+		}
+		trk.mu.RLock()
+		done := trk.Done
+		trk.mu.RUnlock()
+		if done {
+			delete(s.runs, id)
+			if len(s.runs) < maxEntries {
+				break
+			}
+		}
+	}
+}
+
+func (s *workflowAPIState) isAuthorizedDesktopLoopback(r *http.Request) bool {
+	if !isDirectLoopbackRequest(r) || !checkSameOrigin(r) {
 		return false
 	}
+	if strings.EqualFold(strings.TrimSpace(s.cfg.Mode), "desktop") && s.desktopToken != "" {
+		cookie, err := r.Cookie("sva_desktop_session")
+		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.desktopToken)) != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *workflowAPIState) authorize(w http.ResponseWriter, r *http.Request, requiredScope enginewf.PermissionScope) bool {
 	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
 	if authHdr != "" {
 		if !strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
+			if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+				return false
+			}
 			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authorization header must use Bearer token")
 			return false
 		}
 		rawTok := strings.TrimSpace(authHdr[7:])
 		if s.tokens == nil {
+			if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+				return false
+			}
 			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Token manager unavailable")
 			return false
 		}
-		if _, err := s.tokens.Verify(rawTok, requiredScope); err != nil {
+		rec, err := s.tokens.Verify(rawTok, requiredScope)
+		if err != nil {
+			// Invalid/revoked/insufficient tokens always share the peer IP bucket so random fake headers cannot bypass rate limiting
+			if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+				return false
+			}
 			if strings.Contains(err.Error(), "INSUFFICIENT_SCOPE") {
 				writeWFError(w, http.StatusForbidden, "INSUFFICIENT_SCOPE", err.Error())
 				return false
@@ -106,13 +154,21 @@ func (s *workflowAPIState) authorize(w http.ResponseWriter, r *http.Request, req
 			writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", err.Error())
 			return false
 		}
+		// Valid tokens are rate-limited by opaque TokenID (never raw token characters)
+		if s.rateLimiter != nil && !s.rateLimiter.enforceKey(w, "tokid:"+rec.TokenID) {
+			return false
+		}
 		return true
 	}
 
-	// Browser Studio GUI same-origin loopback exemption (requires explicit Origin/Referer matching loopback Host)
+	if s.rateLimiter != nil && !s.rateLimiter.enforceHTTP(w, r) {
+		return false
+	}
+
+	// Browser Studio GUI direct same-origin loopback exemption (no proxy forwarding headers, loopback Host + RemoteAddr)
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	referer := strings.TrimSpace(r.Header.Get("Referer"))
-	if (origin != "" || referer != "") && isLoopbackRemote(r.RemoteAddr) && checkSameOrigin(r) {
+	if (origin != "" || referer != "") && s.isAuthorizedDesktopLoopback(r) {
 		return true
 	}
 
@@ -336,10 +392,13 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 		})
 	})
 
-	// 7. Token Management (Loopback same-origin Studio GUI only)
+	// 7. Token Management (Direct loopback same-origin Studio GUI only; desktop session cookie enforced in desktop mode)
 	mux.HandleFunc("/api/workflow/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackRemote(r.RemoteAddr) || !checkSameOrigin(r) {
-			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires loopback same-origin Studio GUI")
+		if st.rateLimiter != nil && !st.rateLimiter.enforceKey(w, "tokmgmt:"+rateLimitClientKey(r)) {
+			return
+		}
+		if !st.isAuthorizedDesktopLoopback(r) {
+			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires direct loopback same-origin Studio GUI")
 			return
 		}
 		if st.tokens == nil {
@@ -390,8 +449,11 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 
 	// 7b. Token Rotation & Path-Based Revocation (/api/workflow/v1/tokens/rotate, DELETE /api/workflow/v1/tokens/{id})
 	mux.HandleFunc("/api/workflow/v1/tokens/", func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackRemote(r.RemoteAddr) || !checkSameOrigin(r) {
-			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires loopback same-origin Studio GUI")
+		if st.rateLimiter != nil && !st.rateLimiter.enforceKey(w, "tokmgmt:"+rateLimitClientKey(r)) {
+			return
+		}
+		if !st.isAuthorizedDesktopLoopback(r) {
+			writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Token management requires direct loopback same-origin Studio GUI")
 			return
 		}
 		if st.tokens == nil {
@@ -441,13 +503,18 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if r.Header.Get("Authorization") != "" {
+		if r.Header.Get("Authorization") != "" || !isDirectLoopbackRequest(r) {
 			if !st.authorize(w, r, enginewf.ScopeValidate) {
 				return
 			}
-		} else if !checkSameOrigin(r) {
-			http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
-			return
+		} else {
+			if st.rateLimiter != nil && !st.rateLimiter.enforceHTTP(w, r) {
+				return
+			}
+			if !checkSameOrigin(r) {
+				http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+				return
+			}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4*1024*1024)
 		rawBody, err := io.ReadAll(r.Body)
@@ -586,7 +653,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				}
 			}
 			for rel, body := range req.ChildScripts {
-				target, err := appwf.ResolveSandboxedSubpath(ws.RootDir, rel)
+				target, _, err := appwf.ValidateWritableWorkspacePath(ws.RootDir, rel)
 				if err != nil {
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
 					return
@@ -705,7 +772,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 				return
 			}
-			target, err := appwf.ResolveSandboxedSubpath(wsDir, req.Path)
+			target, _, err := appwf.ValidateWritableWorkspacePath(wsDir, req.Path)
 			if err != nil {
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
 				return
@@ -805,7 +872,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if req.Scope == "" {
 				req.Scope = "full"
 			}
-			runID := fmt.Sprintf("run-%d", time.Now().UTC().UnixNano())
+			runID := generateSecureID("run")
 			ctrl := appwf.NewRunController()
 			opts := appwf.ExecuteOptions{
 				Scope:               req.Scope,
@@ -822,11 +889,14 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 
 			if req.Async {
-				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl}
+				runCtx, cancelRun := context.WithCancel(context.Background())
+				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runsMu.Lock()
+				st.pruneCompletedRunsLocked(128)
 				st.runs[runID] = trk
 				st.runsMu.Unlock()
 				go func() {
+					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
@@ -838,9 +908,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					defer ws.Close()
 					var res *appwf.ExecuteResult
 					if action == "rerun" {
-						res, err = appwf.ReviseAndRerun(context.Background(), ws, opts)
+						res, err = appwf.ReviseAndRerun(runCtx, ws, opts)
 					} else {
-						res, err = appwf.ExecuteWorkspace(context.Background(), ws, opts)
+						res, err = appwf.ExecuteWorkspace(runCtx, ws, opts)
 					}
 					trk.mu.Lock()
 					trk.Result = res
@@ -1105,13 +1175,26 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				EngineVersion:     st.cfg.Version,
 			}
 			if req.Async {
+				st.runsMu.Lock()
+				if existing, ok := st.runs[req.RunID]; ok && existing != nil {
+					existing.mu.RLock()
+					inFlight := !existing.Done
+					existing.mu.RUnlock()
+					if inFlight {
+						st.runsMu.Unlock()
+						writeWFError(w, http.StatusConflict, "RUN_ALREADY_ACTIVE", fmt.Sprintf("Run %q is already executing asynchronously", req.RunID))
+						return
+					}
+				}
+				st.pruneCompletedRunsLocked(128)
 				ctrl := appwf.NewRunController()
 				opts.Controller = ctrl
-				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl}
-				st.runsMu.Lock()
+				runCtx, cancelRun := context.WithCancel(context.Background())
+				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runs[req.RunID] = trk
 				st.runsMu.Unlock()
 				go func() {
+					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
@@ -1121,7 +1204,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 						return
 					}
 					defer ws.Close()
-					res, err := appwf.ResumeRun(context.Background(), ws, req.RunID, opts)
+					res, err := appwf.ResumeRun(runCtx, ws, req.RunID, opts)
 					trk.mu.Lock()
 					trk.Result = res
 					if err != nil {
@@ -1160,6 +1243,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			if len(parts) > 2 {
 				relPath := strings.Join(parts[2:], "/")
+				if appwf.IsProtectedWorkflowDBPath(relPath) {
+					writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Direct download of internal workflow database is not permitted")
+					return
+				}
 				fullPath, err := appwf.ResolveSandboxedSubpath(wsDir, relPath)
 				if err != nil {
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
@@ -1184,6 +1271,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					ct = "application/zip"
 				}
 				w.Header().Set("Content-Type", ct)
+				w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(filepath.Base(fullPath))))
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Content-Security-Policy", "sandbox")
 				_, _ = w.Write(raw)
 				return
 			}
@@ -1194,6 +1284,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				return
 			}
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(raw)
 
 		case "artifact":
@@ -1205,6 +1296,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				return
 			}
 			relPath := strings.TrimSpace(r.URL.Query().Get("path"))
+			if appwf.IsProtectedWorkflowDBPath(relPath) {
+				writeWFError(w, http.StatusForbidden, "FORBIDDEN", "Direct download of internal workflow database is not permitted")
+				return
+			}
 			fullPath, err := appwf.ResolveSandboxedSubpath(wsDir, relPath)
 			if err != nil {
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
@@ -1227,6 +1322,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				ct = "application/zip"
 			}
 			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(filepath.Base(fullPath))))
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Content-Security-Policy", "sandbox")
 			_, _ = w.Write(raw)
 
 		case "dt-export":
@@ -1285,10 +1383,18 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			sub = parts[1]
 		}
 		if sub == "" {
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
 			if !st.authorize(w, r, enginewf.ScopeDiscover) {
 				return
 			}
 		} else {
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
 			if !st.authorize(w, r, enginewf.ScopeExecute) {
 				return
 			}
@@ -1354,6 +1460,9 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "resumed"})
 		case "cancel":
 			trk.Controller.Cancel()
+			if trk.cancelCtx != nil {
+				trk.cancelCtx()
+			}
 			writeWFJSON(w, http.StatusOK, map[string]any{"runId": runID, "action": "cancelled"})
 		default:
 			writeWFError(w, http.StatusNotFound, "UNKNOWN_RUN_ACTION", sub)

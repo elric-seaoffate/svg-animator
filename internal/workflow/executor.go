@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -87,6 +89,13 @@ func (rc *RunController) waitOrCancel(ctx context.Context) error {
 	if rc == nil {
 		return nil
 	}
+	stop := context.AfterFunc(ctx, func() {
+		rc.mu.Lock()
+		rc.cond.Broadcast()
+		rc.mu.Unlock()
+	})
+	defer stop()
+
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	for rc.paused && !rc.cancelled {
@@ -106,6 +115,7 @@ type ExecuteResult struct {
 	Run                  enginewf.ExecutionRunRecord    `json:"run"`
 	TaskResults          []enginewf.TaskExecutionRecord `json:"taskResults"`
 	ManifestPath         string                         `json:"manifestPath,omitempty"`
+	LogPath              string                         `json:"logPath,omitempty"`
 	StaleMarked          int                            `json:"staleMarked,omitempty"`
 	ResumedFromRunID     string                         `json:"resumedFromRunId,omitempty"`
 	SkippedVerifiedTasks int                            `json:"skippedVerifiedTasks,omitempty"`
@@ -136,6 +146,12 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 	if ws == nil {
 		return nil, fmt.Errorf("workspace is nil")
 	}
+	unlock := lockCanonicalDir(ws.RootDir)
+	defer unlock()
+	return executeWorkspaceLocked(ctx, ws, opts)
+}
+
+func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOptions) (*ExecuteResult, error) {
 	loaded, err := ws.LoadAndValidate()
 	if err != nil {
 		return nil, err
@@ -344,10 +360,25 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			for k, v := range opts.ParamOverrides {
 				params[k] = v
 			}
+			assetMap := make(map[string]enginewf.AssetRef, len(loaded.Master.Assets))
+			for _, a := range loaded.Master.Assets {
+				assetMap[a.ID] = a
+			}
+			if vErrs := enginewf.ValidateSkillParams(gn.Task.Skill, params, assetMap, ws.extraComponentSkillsMap()); len(vErrs) > 0 {
+				msg := fmt.Sprintf("INVALID_PARAM_OVERRIDE: task %s override failed schema validation: %s", taskKey, vErrs[0].Message)
+				res.Run.Status = enginewf.StatusFailed
+				failedCount++
+				res.Logs = append(res.Logs, "[ERROR] "+msg)
+				_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, msg)
+				return res, fmt.Errorf("%s", msg)
+			}
 		}
 
-		// Evaluate allowlisted declarative `when` condition
-		if gn.Task.When != nil && !evaluateCondition(*gn.Task.When, gn.ResolvedTheme, params, caps) {
+		// Evaluate allowlisted declarative stage `when` and task `when` conditions BEFORE approval checks
+		// so conditionally skipped tasks do not fail with APPROVAL_REQUIRED (DBWF-014).
+		stageCondFalse := gn.StageWhen != nil && !evaluateCondition(*gn.StageWhen, gn.ResolvedTheme, params, caps)
+		taskCondFalse := gn.Task.When != nil && !evaluateCondition(*gn.Task.When, gn.ResolvedTheme, params, caps)
+		if stageCondFalse || taskCondFalse {
 			if isTarget {
 				rec, _ := ws.Store.RecordTaskExecution(enginewf.TaskExecutionRecord{
 					RunID:              runID,
@@ -370,6 +401,17 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				res.Logs = append(res.Logs, fmt.Sprintf("[SKIP] %s (condition false)", taskKey))
 			}
 			continue
+		}
+
+		// Enforce stage-level and task-level approval requirements on active targeted tasks
+		taskApprovalReq := gn.Task.ApprovalRequired != nil && *gn.Task.ApprovalRequired
+		if isTarget && !opts.Approved && (gn.StageApprovalRequired || taskApprovalReq) {
+			msg := fmt.Sprintf("APPROVAL_REQUIRED: task %q requires explicit user approval before execution", taskKey)
+			res.Run.Status = enginewf.StatusFailed
+			failedCount++
+			res.Logs = append(res.Logs, "[ERROR] "+msg)
+			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusFailed, completedCount, failedCount, msg)
+			return res, fmt.Errorf("%s", msg)
 		}
 
 		st := getStageState(gn.SubprojectID, gn.StageID)
@@ -410,6 +452,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 			attempts = 1 + maxRetries
 		}
 		lastAttempt := 1
+	retryLoop:
 		for attempt := 1; attempt <= attempts; attempt++ {
 			lastAttempt = attempt
 			if isTarget {
@@ -431,7 +474,7 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				}
 			}
 			if execErr == nil {
-				execOut, execErr = executeSkill(ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
+				execOut, execErr = executeSkill(ctx, ws, loaded, st, gn, params, nextVer, isTarget, opts.LibraryRoot)
 			}
 			if !isTarget {
 				break
@@ -443,11 +486,19 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				break
 			}
 			if attempt < attempts {
+				// Clean any partial unvalidated files written to the uncommitted v<nextVer> directory before retrying
+				partialVerDir := filepath.Join(ws.RootDir, "outputs", gn.SubprojectID, gn.StageID, gn.TaskID, fmt.Sprintf("v%d", nextVer))
+				_ = os.RemoveAll(partialVerDir)
 				res.Logs = append(res.Logs, fmt.Sprintf("[RETRY] %s attempt %d/%d failed: %s", gn.Key, attempt, attempts, execErr.Error()))
+				if ctx.Err() != nil {
+					execErr = ctx.Err()
+					break retryLoop
+				}
 				if retryBackoffMs > 0 {
 					select {
 					case <-ctx.Done():
-						break
+						execErr = ctx.Err()
+						break retryLoop
 					case <-time.After(time.Duration(retryBackoffMs) * time.Millisecond):
 					}
 				}
@@ -615,6 +666,9 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 				res.Run.CompletedTasks = completedCount
 				res.Run.FailedTasks = failedCount
 				res.Run.ErrorSummary = errDetails
+				if lp, lerr := ws.WriteRunLog(runID, res.Logs); lerr == nil {
+					res.LogPath = lp
+				}
 				return res, fmt.Errorf("task %s failed: %s", gn.Key, errDetails)
 			}
 		}
@@ -645,6 +699,9 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 
 	if mfPath, mfErr := ws.WriteOutputManifest(loaded.Master.Project.ID); mfErr == nil {
 		res.ManifestPath = mfPath
+	}
+	if lp, lerr := ws.WriteRunLog(runID, res.Logs); lerr == nil {
+		res.LogPath = lp
 	}
 	return res, nil
 }
@@ -766,7 +823,7 @@ type skillExecOutput struct {
 	primaryBytes []byte
 }
 
-func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
+func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error) {
 	var out skillExecOutput
 	s := st.scene
 	skill := strings.TrimSpace(gn.Task.Skill)
@@ -1328,6 +1385,9 @@ func executeSkill(ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState,
 			}
 			out.artifacts = append(out.artifacts, art)
 		}
+
+	case "slideshow.build":
+		return executeSlideshowBuild(ctx, ws, gn, p, version, writeOutputs)
 
 	case "primitive.update":
 		target := pStr(p, "target", "")
@@ -1950,6 +2010,31 @@ func evaluateCondition(cond enginewf.ConditionSpec, theme enginewf.ThemeConfig, 
 		return exists && fmt.Sprintf("%v", actual) == fmt.Sprintf("%v", cond.Value)
 	case enginewf.CondNotEquals:
 		return !exists || fmt.Sprintf("%v", actual) != fmt.Sprintf("%v", cond.Value)
+	case enginewf.CondIn, enginewf.CondNotIn:
+		inSet := false
+		if exists {
+			actualStr := fmt.Sprintf("%v", actual)
+			switch list := cond.Value.(type) {
+			case []any:
+				for _, item := range list {
+					if fmt.Sprintf("%v", item) == actualStr {
+						inSet = true
+						break
+					}
+				}
+			case []string:
+				for _, item := range list {
+					if item == actualStr {
+						inSet = true
+						break
+					}
+				}
+			}
+		}
+		if cond.Operator == enginewf.CondIn {
+			return inSet
+		}
+		return !inSet
 	case enginewf.CondGT, enginewf.CondGTE, enginewf.CondLT, enginewf.CondLTE:
 		a, ok1 := asFloat(actual)
 		b, ok2 := asFloat(cond.Value)
@@ -1999,6 +2084,49 @@ func runPostTaskValidations(checks []enginewf.ValidationCheck, s *scene.Scene, p
 			if cnt < minObj {
 				o.Passed, o.Message = false, fmt.Sprintf("scene object count %d < required minimum %d", cnt, minObj)
 			}
+		case "bounds_check":
+			snap := s.GetSnapshot()
+			cw, ch := snap.Canvas.Width, snap.Canvas.Height
+			if cw <= 0 || ch <= 0 {
+				o.Passed, o.Message = false, fmt.Sprintf("invalid canvas bounds %.1fx%.1f", cw, ch)
+				break
+			}
+			margin := pFloat(chk.Params, "margin", 0)
+			for _, n := range snap.Nodes {
+				// Nodes store percentage canvas coordinates (0..100), matching svg_compile.go
+				nx := (n.X / 100.0) * cw
+				ny := (n.Y / 100.0) * ch
+				if nx < -margin || ny < -margin || nx > cw+margin || ny > ch+margin {
+					o.Passed, o.Message = false, fmt.Sprintf("node %q center (%.1f, %.1f) exceeds canvas bounds %.1fx%.1f", n.Name, nx, ny, cw, ch)
+					break
+				}
+			}
+		case "contrast_min":
+			minRatio := pFloat(chk.Params, "minRatio", 3.0)
+			snap := s.GetSnapshot()
+			bg := snap.Canvas.BgColor
+			if bg == "" {
+				bg = "#070b14"
+			}
+			for _, n := range snap.Nodes {
+				fg := n.TextColor
+				if fg == "" {
+					fg = n.StrokeColor
+				}
+				surface := n.FillColor
+				if surface == "" || strings.EqualFold(surface, "none") || strings.EqualFold(surface, "transparent") {
+					surface = bg
+				}
+				if fg != "" && surface != "" {
+					if ratio, ok := hexContrastRatio(fg, surface); ok && ratio < minRatio {
+						o.Passed, o.Message = false, fmt.Sprintf("node %q contrast ratio %.2f < required %.2f (%s on %s)", n.Name, ratio, minRatio, fg, surface)
+						break
+					}
+				}
+			}
+		default:
+			o.Passed = false
+			o.Message = fmt.Sprintf("unsupported validation check type %q", chk.Type)
 		}
 		outcomes = append(outcomes, o)
 		if !o.Passed {
@@ -2006,6 +2134,43 @@ func runPostTaskValidations(checks []enginewf.ValidationCheck, s *scene.Scene, p
 		}
 	}
 	return outcomes, nil
+}
+
+func parseHexRGB(hexStr string) (r, g, b float64, ok bool) {
+	h := strings.TrimPrefix(strings.TrimSpace(hexStr), "#")
+	if len(h) == 3 {
+		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	}
+	if len(h) < 6 {
+		return 0, 0, 0, false
+	}
+	rv, err1 := strconv.ParseUint(h[0:2], 16, 8)
+	gv, err2 := strconv.ParseUint(h[2:4], 16, 8)
+	bv, err3 := strconv.ParseUint(h[4:6], 16, 8)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0, 0, 0, false
+	}
+	return float64(rv) / 255.0, float64(gv) / 255.0, float64(bv) / 255.0, true
+}
+
+func hexContrastRatio(fgHex, bgHex string) (float64, bool) {
+	r1, g1, b1, ok1 := parseHexRGB(fgHex)
+	r2, g2, b2, ok2 := parseHexRGB(bgHex)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	lin := func(c float64) float64 {
+		if c <= 0.03928 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	l1 := 0.2126*lin(r1) + 0.7152*lin(g1) + 0.0722*lin(b1)
+	l2 := 0.2126*lin(r2) + 0.7152*lin(g2) + 0.0722*lin(b2)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05), true
 }
 
 func pStr(m map[string]any, key, def string) string {

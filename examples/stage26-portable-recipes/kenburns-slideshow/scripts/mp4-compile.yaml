@@ -1,0 +1,28 @@
+schemaVersion: "1.0.0"
+id: "kenburns-mp4-compile-script"
+name: "Compile Framed Ken Burns MP4 with Complete Audio Loops"
+version: "1.0.0"
+tasks:
+  - id: "compile-slideshow-mp4"
+    name: "Compile framed Ken Burns MP4 with complete audio loops"
+    skill: "slideshow.build"
+    outputPath: "slideshow-mp4-plan.json"
+    params:
+      imageDir: "assets/slides"
+      audioFile: "assets/ambient_loop.wav"
+      loopAudio: true
+      minHoldSec: 2.0
+      minTransitionSec: 1.5
+      fps: 24
+      canvasWidth: 1280
+      canvasHeight: 720
+      maxImageHeight: 640
+      bgColor: "#0c0e14"
+      frameStyles: ["walnut", "gold", "obsidian"]
+      frameDepth: 36
+      frameShadow: 0.65
+      kenBurns: true
+      exportSvgSlides: false
+      exportMp4: true
+      outputFilename: "kenburns-gallery.mp4"
+      maxWorkers: 2

@@ -102,6 +102,9 @@ func PlanImpact(ws *Workspace, opts ImpactOptions) (*ImpactReport, error) {
 			continue
 		}
 		gn := loaded.Graph.Nodes[taskKey]
+		if gn.StageApprovalRequired || (gn.Task.ApprovalRequired != nil && *gn.Task.ApprovalRequired) {
+			report.ApprovalRequired = true
+		}
 		activeRec, _ := ws.Store.GetActiveTaskExecution(loaded.Master.Project.ID, taskKey)
 
 		// Detect components referenced or defined by this task

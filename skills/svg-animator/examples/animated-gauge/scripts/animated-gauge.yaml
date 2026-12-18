@@ -1,0 +1,73 @@
+schemaVersion: "1.0.0"
+id: "animated-gauge-script"
+name: "Animated CPU Ring Gauge"
+version: "1.0.0"
+tasks:
+  - id: "setup-canvas"
+    name: "Configure 220x220 gauge canvas"
+    skill: "canvas.configure"
+    params:
+      width: 220
+      height: 220
+      bgColor: "${theme.palette.bg}"
+      duration: 4.0
+  - id: "outer-frame"
+    name: "Create hexagonal bezel"
+    skill: "primitive.create"
+    dependsOn: ["setup-canvas"]
+    params:
+      kind: "regular-polygon"
+      name: "gauge-bezel"
+      sides: 6
+      x: 50
+      y: 50
+      width: 204
+      height: 204
+      fill: "${theme.palette.panel}"
+      stroke: "${theme.palette.accent}"
+      strokeWidth: 2.0
+  - id: "cpu-ring"
+    name: "Create CPU ring gauge"
+    skill: "lite.create"
+    dependsOn: ["outer-frame"]
+    params:
+      kind: "gauge-lite"
+      name: "cpu-load-gauge"
+      gaugeStyle: "ring"
+      x: 50
+      y: 50
+      width: 164
+      height: 164
+      value: 74
+      minValue: 0
+      maxValue: 100
+      unit: "%"
+      text: "CORE CPU"
+      color: "${theme.palette.accent}"
+  - id: "ring-tracer"
+    name: "Add animated polygonal perimeter tracer"
+    skill: "lite.create"
+    dependsOn: ["cpu-ring"]
+    params:
+      kind: "perimeter-tracer"
+      name: "gauge-bezel-tracer"
+      variant: "polygon"
+      sides: 6
+      x: 50
+      y: 50
+      width: 204
+      height: 204
+      color: "${theme.palette.warn}"
+      strokeWidth: 2.2
+      speed: 2.8
+      play: true
+  - id: "export-gauge-svg"
+    name: "Export standalone animated gauge SVG"
+    skill: "export.svg"
+    dependsOn: ["ring-tracer"]
+    outputPath: "cpu-ring-gauge.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true

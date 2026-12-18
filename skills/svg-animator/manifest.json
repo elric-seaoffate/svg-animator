@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "svg-animator",
+  "version": "1.4.0",
+  "description": "Portable Agent Skill for driving a remote or local SVG Animator Studio service via discovery, REST, HTTP MCP, and streaming export.",
+  "compatibleEngineVersions": ">=1.4.0-rc2 <2.0.0",
+  "apiVersions": {
+    "agent": "1.0.0",
+    "workflow": "1.0.0",
+    "macroSchema": "1.0.0",
+    "svaFormat": "1.0.0",
+    "projectSchema": "1.2.0",
+    "mcpProtocol": "2024-11-05"
+  },
+  "entryPoint": "SKILL.md",
+  "installPaths": {
+    "antigravityGlobal": "~/.gemini/config/skills/svg-animator",
+    "antigravityWorkspace": ".agents/skills/svg-animator",
+    "claudeCodeGlobal": "~/.claude/skills/svg-animator",
+    "geminiCliGlobal": "~/.gemini/skills/svg-animator"
+  },
+  "optionalClient": {
+    "name": "sva-remote",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "required": false,
+    "note": "Optional standalone zero-dependency Go CLI; ordinary HTTP clients (curl, fetch, Python) work without it."
+  },
+  "capabilities": {
+    "discoveryEndpoint": "/api/agent/v1/discovery",
+    "openapiEndpoint": "/api/agent/v1/openapi.json",
+    "skillBundleEndpoint": "/api/agent/v1/skill/bundle.zip",
+    "exportEndpoint": "/api/agent/v1/export",
+    "tempDownloadEndpoint": "/api/agent/v1/temp/{id}",
+    "storageStatusEndpoint": "/api/agent/v1/storage/status",
+    "mcpHttpEndpoint": "/api/agent/v1/mcp",
+    "workflowCapabilitiesEndpoint": "/api/workflow/v1/capabilities",
+    "appletExtensionPoint": "/api/agent/v1/applets"
+  },
+  "supportedExportFormats": [
+    "svg",
+    "png",
+    "webp",
+    "apng",
+    "mp4",
+    "sva",
+    "html",
+    "widget-package",
+    "dtpack"
+  ],
+  "deliveryModes": ["stream", "temp", "destination"]
+}

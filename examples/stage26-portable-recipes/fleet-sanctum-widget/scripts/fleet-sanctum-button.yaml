@@ -1,0 +1,68 @@
+schemaVersion: "1.0.0"
+id: "fleet-sanctum-button-script"
+name: "Fleet Sanctum Animated Menu Button"
+version: "1.0.0"
+tasks:
+  - id: "configure-canvas"
+    name: "Set compact 120x25 widget canvas"
+    skill: "canvas.configure"
+    params:
+      width: 120
+      height: 25
+      bgColor: "${theme.palette.bg}"
+      bgTransparent: true
+      duration: 4.0
+
+  - id: "button-body"
+    name: "Create Fleet Sanctum royal-blue pill button"
+    skill: "node.create"
+    dependsOn: ["configure-canvas"]
+    params:
+      name: "FleetSanctumButton"
+      shape: "pill"
+      x: 50
+      y: 50
+      width: 116
+      height: 21
+      fill: "${theme.palette.fill}"
+      stroke: "${theme.palette.gold}"
+      text: "Fleet Sanctum"
+      textColor: "${theme.palette.text}"
+      animation: "pulse-border"
+      animDur: 2.2
+
+  - id: "button-tracer"
+    name: "Add animated gold perimeter-tracer border"
+    skill: "lite.create"
+    dependsOn: ["button-body"]
+    params:
+      name: "FleetSanctumTracer"
+      kind: "perimeter-tracer"
+      variant: "rect"
+      x: 50
+      y: 50
+      width: 116
+      height: 21
+      color: "${theme.palette.gold}"
+      strokeWidth: 1.8
+      speed: 2.2
+      play: true
+
+  - id: "export-button-svg"
+    name: "Export standalone animated button SVG"
+    skill: "export.svg"
+    dependsOn: ["button-tracer"]
+    outputPath: "fleet-sanctum-button.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true
+
+  - id: "export-button-sva"
+    name: "Export editable Studio .sva project"
+    skill: "project.save_sva"
+    dependsOn: ["button-tracer"]
+    outputPath: "fleet-sanctum-button.sva"
+    params:
+      projectName: "Fleet Sanctum Menu Button"

@@ -1,0 +1,56 @@
+schemaVersion: "1.0.0"
+id: "fleet-button-script"
+name: "Fleet Sanctum Menu Button"
+version: "1.0.0"
+tasks:
+  - id: "setup-canvas"
+    name: "Configure 240x64 canvas"
+    skill: "canvas.configure"
+    params:
+      width: 240
+      height: 64
+      bgColor: "${theme.palette.bg}"
+      duration: 4.0
+  - id: "button-pill"
+    name: "Create Fleet Sanctum pill node"
+    skill: "node.create"
+    dependsOn: ["setup-canvas"]
+    params:
+      name: "FleetSanctumButton"
+      shape: "pill"
+      x: 50
+      y: 50
+      width: 212
+      height: 46
+      fill: "${theme.palette.royal}"
+      stroke: "${theme.palette.gold}"
+      text: "Fleet Sanctum"
+      textColor: "${theme.palette.gold}"
+      animation: "pulse-border"
+      animDur: 2.4
+  - id: "button-tracer"
+    name: "Add gold perimeter tracer"
+    skill: "lite.create"
+    dependsOn: ["button-pill"]
+    params:
+      name: "FleetSanctumTracer"
+      kind: "perimeter-tracer"
+      variant: "rounded"
+      x: 50
+      y: 50
+      width: 218
+      height: 52
+      color: "${theme.palette.tracer}"
+      strokeWidth: 2.5
+      speed: 3.0
+      play: true
+  - id: "export-svg"
+    name: "Export standalone animated SVG"
+    skill: "export.svg"
+    dependsOn: ["button-tracer"]
+    outputPath: "fleet-sanctum-button.svg"
+    validations:
+      - type: "valid_svg"
+      - type: "sha256_recorded"
+    params:
+      widgetIsolated: true

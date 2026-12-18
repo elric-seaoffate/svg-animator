@@ -149,9 +149,14 @@ func (s *Store) Close() error {
 	return nil
 }
 
+var errWorkflowStoreClosed = fmt.Errorf("workflow store is closed")
+
 func (s *Store) UpsertProject(p enginewf.ProjectRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return errWorkflowStoreClosed
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if p.MacroSchemaVersion == "" {
 		p.MacroSchemaVersion = enginewf.SchemaVersion
@@ -183,6 +188,9 @@ func (s *Store) UpsertProject(p enginewf.ProjectRecord) error {
 func (s *Store) GetProject(projectID string) (*enginewf.ProjectRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	var p enginewf.ProjectRecord
 	err := s.db.QueryRow(`
 		SELECT project_id, name, description, workspace_path, macro_schema_version, master_version, master_sha256, theme_name, theme_version, active_run_id, created_at, updated_at
@@ -200,6 +208,9 @@ func (s *Store) GetProject(projectID string) (*enginewf.ProjectRecord, error) {
 func (s *Store) SaveScriptRevision(r enginewf.ScriptRevisionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return errWorkflowStoreClosed
+	}
 	if r.MacroSchemaVersion == "" {
 		r.MacroSchemaVersion = enginewf.SchemaVersion
 	}
@@ -216,6 +227,9 @@ func (s *Store) SaveScriptRevision(r enginewf.ScriptRevisionRecord) error {
 func (s *Store) ListScriptRevisions(projectID string) ([]enginewf.ScriptRevisionRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	rows, err := s.db.Query(`
 		SELECT project_id, script_id, script_kind, macro_schema_version, version, content_sha256, snapshot_path, created_at
 		FROM workflow_script_revisions WHERE project_id = ? ORDER BY created_at ASC
@@ -238,6 +252,9 @@ func (s *Store) ListScriptRevisions(projectID string) ([]enginewf.ScriptRevision
 func (s *Store) CreateRun(r enginewf.ExecutionRunRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return errWorkflowStoreClosed
+	}
 	if r.MacroSchemaVersion == "" {
 		r.MacroSchemaVersion = enginewf.SchemaVersion
 	}
@@ -254,6 +271,9 @@ func (s *Store) CreateRun(r enginewf.ExecutionRunRecord) error {
 func (s *Store) UpdateRunStatus(runID string, status enginewf.TaskStatus, completed, failed int, errSummary string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return errWorkflowStoreClosed
+	}
 	completedAt := ""
 	if status == enginewf.StatusCompleted || status == enginewf.StatusFailed || status == enginewf.StatusCancelled {
 		completedAt = time.Now().UTC().Format(time.RFC3339)
@@ -268,6 +288,9 @@ func (s *Store) UpdateRunStatus(runID string, status enginewf.TaskStatus, comple
 func (s *Store) GetRun(runID string) (*enginewf.ExecutionRunRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	var r enginewf.ExecutionRunRecord
 	var status string
 	err := s.db.QueryRow(`
@@ -290,6 +313,9 @@ func (s *Store) GetRun(runID string) (*enginewf.ExecutionRunRecord, error) {
 func (s *Store) RecordTaskExecution(rec enginewf.TaskExecutionRecord, makeActive bool, supersedeApproved ...bool) (enginewf.TaskExecutionRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return rec, errWorkflowStoreClosed
+	}
 
 	allowSupersede := len(supersedeApproved) > 0 && supersedeApproved[0]
 
@@ -328,6 +354,9 @@ func (s *Store) RecordTaskExecution(rec enginewf.TaskExecutionRecord, makeActive
 	if activate {
 		var existingApproved int
 		err := tx.QueryRow(`SELECT approved FROM workflow_task_executions WHERE project_id = ? AND task_key = ? AND active = 1 LIMIT 1`, rec.ProjectID, rec.TaskKey).Scan(&existingApproved)
+		if err != nil && err != sql.ErrNoRows {
+			return rec, err
+		}
 		if err == nil && existingApproved != 0 && !allowSupersede {
 			return rec, fmt.Errorf("active version of task %q is approved; explicit supersede authorisation is required before replacing active version", rec.TaskKey)
 		}
@@ -371,31 +400,54 @@ func (s *Store) RecordTaskExecution(rec enginewf.TaskExecutionRecord, makeActive
 // SetActiveVersion restores a specific historical completed version as the active version for taskKey
 // without deleting or mutating any other historical version.
 func (s *Store) SetActiveVersion(projectID, taskKey string, version int) error {
+	_, err := s.SetActiveVersionAndMarkDownstreamStale(projectID, taskKey, version, nil, "")
+	return err
+}
+
+// SetActiveVersionAndMarkDownstreamStale atomically restores a historical completed version
+// as active AND marks downstream active tasks stale within a single SQLite transaction.
+func (s *Store) SetActiveVersionAndMarkDownstreamStale(projectID, taskKey string, version int, downstreamKeys []string, reason string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return 0, errWorkflowStoreClosed
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var status string
 	if err := tx.QueryRow(`SELECT status FROM workflow_task_executions WHERE project_id = ? AND task_key = ? AND version = ?`, projectID, taskKey, version).Scan(&status); err != nil {
 		if err == sql.ErrNoRows {
-			return fmt.Errorf("task %q version %d not found", taskKey, version)
+			return 0, fmt.Errorf("task %q version %d not found", taskKey, version)
 		}
-		return err
+		return 0, err
 	}
 	if enginewf.TaskStatus(status) != enginewf.StatusCompleted {
-		return fmt.Errorf("cannot activate version %d of task %q with status %q", version, taskKey, status)
+		return 0, fmt.Errorf("cannot activate version %d of task %q with status %q", version, taskKey, status)
 	}
 	if _, err := tx.Exec(`UPDATE workflow_task_executions SET active = 0 WHERE project_id = ? AND task_key = ?`, projectID, taskKey); err != nil {
-		return err
+		return 0, err
 	}
 	if _, err := tx.Exec(`UPDATE workflow_task_executions SET active = 1, stale = 0, stale_reason = '' WHERE project_id = ? AND task_key = ? AND version = ?`, projectID, taskKey, version); err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit()
+	staleMarked := 0
+	for _, k := range downstreamKeys {
+		res, err := tx.Exec(`UPDATE workflow_task_executions SET stale = 1, stale_reason = ? WHERE project_id = ? AND task_key = ? AND active = 1`, reason, projectID, k)
+		if err != nil {
+			return 0, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			staleMarked += int(n)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return staleMarked, nil
 }
 
 // MarkDownstreamStale marks the currently active execution of each downstream task key as stale
@@ -403,6 +455,9 @@ func (s *Store) SetActiveVersion(projectID, taskKey string, version int) error {
 func (s *Store) MarkDownstreamStale(projectID string, downstreamKeys []string, reason string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return 0, errWorkflowStoreClosed
+	}
 	if len(downstreamKeys) == 0 {
 		return 0, nil
 	}
@@ -432,6 +487,9 @@ func (s *Store) MarkDownstreamStale(projectID string, downstreamKeys []string, r
 func (s *Store) GetTaskHistory(projectID, taskKey string) ([]enginewf.TaskExecutionRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	rows, err := s.db.Query(`
 		SELECT execution_id, run_id, project_id, subproject_id, stage_id, task_id, task_key, version,
 		       macro_schema_version, skill, skill_version, script_version, script_sha256, resolved_params_json, theme_version,
@@ -460,6 +518,9 @@ func (s *Store) GetTaskHistory(projectID, taskKey string) ([]enginewf.TaskExecut
 func (s *Store) GetActiveTaskExecution(projectID, taskKey string) (*enginewf.TaskExecutionRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	row := s.db.QueryRow(`
 		SELECT execution_id, run_id, project_id, subproject_id, stage_id, task_id, task_key, version,
 		       macro_schema_version, skill, skill_version, script_version, script_sha256, resolved_params_json, theme_version,
@@ -484,6 +545,9 @@ func (s *Store) GetActiveTaskExecution(projectID, taskKey string) (*enginewf.Tas
 func (s *Store) RecoverInterruptedRuns() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return 0, errWorkflowStoreClosed
+	}
 	res, err := s.db.Exec(`UPDATE workflow_runs SET status = ?, error_summary = 'interrupted by process restart; resumable' WHERE status = ?`, string(enginewf.StatusPaused), string(enginewf.StatusRunning))
 	if err != nil {
 		return 0, err
@@ -522,6 +586,9 @@ type RecoveryReport struct {
 func (s *Store) UpsertCheckpoint(cp TaskCheckpointRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return errWorkflowStoreClosed
+	}
 	if cp.UpdatedAt == "" {
 		cp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -551,6 +618,9 @@ func (s *Store) UpsertCheckpoint(cp TaskCheckpointRecord) error {
 func (s *Store) ListRunCheckpoints(runID string) ([]TaskCheckpointRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	rows, err := s.db.Query(`
 		SELECT run_id, project_id, task_key, stage_key, status, attempt, version,
 		       artifact_path, artifact_sha256, scene_checkpoint_path, duration_ms, error_details, updated_at
@@ -580,6 +650,9 @@ func (s *Store) ListRunCheckpoints(runID string) ([]TaskCheckpointRecord, error)
 func (s *Store) ListLatestRuns(projectID string, limit int) ([]enginewf.ExecutionRunRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -615,6 +688,9 @@ func (s *Store) ListLatestRuns(projectID string, limit int) ([]enginewf.Executio
 func (s *Store) AverageTaskDurationMs(projectID, taskKey string) (int64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return 0, false
+	}
 	var avg sql.NullFloat64
 	err := s.db.QueryRow(`SELECT AVG(duration_ms) FROM workflow_checkpoints WHERE project_id = ? AND task_key = ? AND status = 'completed' AND duration_ms > 0`, projectID, taskKey).Scan(&avg)
 	if err == nil && avg.Valid && avg.Float64 > 0 {
@@ -627,6 +703,9 @@ func (s *Store) AverageTaskDurationMs(projectID, taskKey string) (int64, bool) {
 func (s *Store) ListAllActiveExecutions(projectID string) ([]enginewf.TaskExecutionRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errWorkflowStoreClosed
+	}
 	rows, err := s.db.Query(`
 		SELECT execution_id, run_id, project_id, subproject_id, stage_id, task_id, task_key, version,
 		       macro_schema_version, skill, skill_version, script_version, script_sha256, resolved_params_json, theme_version,

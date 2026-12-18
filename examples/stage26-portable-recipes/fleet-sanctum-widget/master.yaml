@@ -1,0 +1,23 @@
+schemaVersion: "1.0.0"
+project:
+  id: "fleet-sanctum-widget"
+  name: "Fleet Sanctum Animated Menu Button (Portable Stage 26 Recipe)"
+  version: "1.0.0"
+  description: "100% dependency-free portable YAML workflow creating a 120x25 animated pill menu button on Windows and Linux."
+approvalRequired: true
+failurePolicy: "stop"
+theme:
+  name: "fleet-sanctum-royal"
+  version: "1.0.0"
+  palette:
+    bg: "#040c12"
+    fill: "#1d4ed8"
+    gold: "#fbbf24"
+    text: "#fbbf24"
+subprojects:
+  - id: "widgets"
+    name: "Navigation Widgets"
+    stages:
+      - id: "menu-button"
+        name: "Fleet Sanctum Pill Menu Button"
+        scriptRef: "scripts/fleet-sanctum-button.yaml"

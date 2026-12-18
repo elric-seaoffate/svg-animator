@@ -155,19 +155,11 @@ func atomicWriteJSON(baseRoot, fullPath string, v any) ([]byte, error) {
 	if !isWithinDir(baseRoot, fullPath) {
 		return nil, fmt.Errorf("target path escapes sandbox")
 	}
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-		return nil, err
-	}
 	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	tmp := fullPath + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
-		return nil, err
-	}
-	if err := os.Rename(tmp, fullPath); err != nil {
-		_ = os.Remove(tmp)
+	if err := atomicWriteFileSafe(fullPath, raw, 0o644); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -175,6 +167,8 @@ func atomicWriteJSON(baseRoot, fullPath string, v any) ([]byte, error) {
 
 // PublishComponent stores an immutable versioned component definition in libName with compatibility checking and provenance.
 func (s *SharedLibraryStore) PublishComponent(libName, sourceProject string, def scene.CompositeDef, force bool) (*LibraryPublishResult, error) {
+	unlock := lockCanonicalDir(s.RootDir)
+	defer unlock()
 	if err := ValidateUntrustedComponentDef(def); err != nil {
 		return nil, err
 	}
@@ -373,6 +367,8 @@ func (s *SharedLibraryStore) ImportComponentWithDeps(libName, qualifiedName, ver
 
 // RestoreComponentVersion switches the active version of a shared library component back to a previously published immutable version.
 func (s *SharedLibraryStore) RestoreComponentVersion(libName, qualifiedName, version string) (*LibraryComponentVersion, error) {
+	unlock := lockCanonicalDir(s.RootDir)
+	defer unlock()
 	meta, dir, err := s.loadOrInitIndex(libName)
 	if err != nil {
 		return nil, err
@@ -407,6 +403,8 @@ func (s *SharedLibraryStore) RestoreComponentVersion(libName, qualifiedName, ver
 
 // PublishTheme persists an immutable versioned theme configuration into a shared library.
 func (s *SharedLibraryStore) PublishTheme(libName, sourceProject string, theme enginewf.ThemeConfig) (*LibraryThemeVersion, error) {
+	unlock := lockCanonicalDir(s.RootDir)
+	defer unlock()
 	meta, dir, err := s.loadOrInitIndex(libName)
 	if err != nil {
 		return nil, err

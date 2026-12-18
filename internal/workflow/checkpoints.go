@@ -56,12 +56,7 @@ func SaveStageCheckpoint(ws *Workspace, runID, stageKey, lastTaskKey string, st 
 	if !isWithinDir(ws.RootDir, absPath) {
 		return "", fmt.Errorf("checkpoint path escapes workspace sandbox")
 	}
-	tmpPath := absPath + ".tmp"
-	if err := os.WriteFile(tmpPath, raw, 0o644); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmpPath, absPath); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := atomicWriteFileSafe(absPath, raw, 0o644); err != nil {
 		return "", err
 	}
 	return relPath, nil
@@ -95,6 +90,15 @@ func LoadStageCheckpoint(ws *Workspace, relPath string) (*stageRuntimeState, err
 // RecoverAndReconcileRuns reconciles interrupted runs and in-flight task checkpoints against actual
 // on-disk artifact SHA-256 hashes after a crash, kill, or process restart (Stage 24).
 func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport, error) {
+	if ws == nil {
+		return nil, fmt.Errorf("workspace is nil")
+	}
+	unlock := lockCanonicalDir(ws.RootDir)
+	defer unlock()
+	return ws.recoverAndReconcileRunsLocked(projectID)
+}
+
+func (ws *Workspace) recoverAndReconcileRunsLocked(projectID string) (*RecoveryReport, error) {
 	report := &RecoveryReport{
 		ResumableRunIDs: make([]string, 0),
 	}
@@ -127,7 +131,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 					if readErr != nil || enginewf.ContentSHA256(raw) != cp.ArtifactSHA256 {
 						cp.Status = "needs_retry"
 						cp.ErrorDetails = "artifact missing or hash mismatch during crash recovery; marked for retry"
-						_ = ws.Store.UpsertCheckpoint(cp)
+						if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+							return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+						}
 						report.ReconciledForRetry++
 						report.Details = append(report.Details, fmt.Sprintf("%s/%s: artifact integrity mismatch -> needs_retry", r.RunID, cp.TaskKey))
 						continue
@@ -139,7 +145,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 					if _, statErr := ReadRegularFileSafe(ws.RootDir, absScene); statErr != nil {
 						cp.Status = "needs_retry"
 						cp.ErrorDetails = "scene checkpoint missing during recovery; marked for retry"
-						_ = ws.Store.UpsertCheckpoint(cp)
+						if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+							return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+						}
 						report.ReconciledForRetry++
 						continue
 					}
@@ -150,7 +158,9 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 				// Task was interrupted mid-flight with unknown completion status -> reconcile safely for retry
 				cp.Status = "needs_retry"
 				cp.ErrorDetails = "interrupted mid-task before checkpoint commit; reconciled for safe retry"
-				_ = ws.Store.UpsertCheckpoint(cp)
+				if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+					return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+				}
 				report.ReconciledForRetry++
 				report.Details = append(report.Details, fmt.Sprintf("%s/%s: interrupted in-flight -> needs_retry", r.RunID, cp.TaskKey))
 
@@ -165,9 +175,15 @@ func (ws *Workspace) RecoverAndReconcileRuns(projectID string) (*RecoveryReport,
 // ResumeRun reconciles interrupted checkpoints and resumes an interrupted/paused/failed run from
 // its durable checkpoints without unnecessarily regenerating already-verified tasks.
 func ResumeRun(ctx context.Context, ws *Workspace, runID string, opts ExecuteOptions) (*ExecuteResult, error) {
+	if ws == nil {
+		return nil, fmt.Errorf("workspace is nil")
+	}
 	if strings.TrimSpace(runID) == "" {
 		return nil, fmt.Errorf("resume requires a non-empty runId")
 	}
+	unlock := lockCanonicalDir(ws.RootDir)
+	defer unlock()
+
 	origRun, err := ws.Store.GetRun(runID)
 	if err != nil {
 		return nil, err
@@ -175,7 +191,7 @@ func ResumeRun(ctx context.Context, ws *Workspace, runID string, opts ExecuteOpt
 	if origRun == nil {
 		return nil, fmt.Errorf("run %q not found in workflow store", runID)
 	}
-	if _, err := ws.RecoverAndReconcileRuns(origRun.ProjectID); err != nil {
+	if _, err := ws.recoverAndReconcileRunsLocked(origRun.ProjectID); err != nil {
 		return nil, err
 	}
 	opts.ResumeRunID = runID
@@ -185,5 +201,5 @@ func ResumeRun(ctx context.Context, ws *Workspace, runID string, opts ExecuteOpt
 	if opts.Scope == "" {
 		opts.Scope = "full"
 	}
-	return ExecuteWorkspace(ctx, ws, opts)
+	return executeWorkspaceLocked(ctx, ws, opts)
 }

@@ -1,5 +1,29 @@
 # SVG Animator Studio — Release Notes
 
+## Stage 30 / 30.5 Unreleased Candidate (`stage30-release-readiness` / `stage30-5-config-user-guide`, Pending Merge & Rollout Approval)
+
+- **Native Cross-Platform Scripting & Slideshows (Stage 26 Addendum):** Added 42nd workflow skill `slideshow.build` (pure-Go mitered frames, Ken Burns SVG slides, FFmpeg 5–8 MP4 encoding with complete audio loops), persisted `history/run-*.log` & `outputs/last-run.log`, and verified 12/12 native Windows 11 Pro scripting checks with stripped `PATH` (zero Go/Python/Bash/WSL).
+- **Remote AI Integration (Stage 27):** Added `/api/agent/v1/{discovery,openapi.json,skill/manifest.json,skill/bundle.zip,storage/status,export,temp/{id},mcp}`, embedded portable `skills/svg-animator/` Agent Skill, bounded `output_storage` (stream/temp-TTL/named-destination), HTTP MCP, and standalone `sva-remote` CLI.
+- **Permanent AI Recovery KB (Stage 28):** Added `docs/ai-recovery/` and pure-Go CI validator (`internal/recoverycheck`).
+- **Engineering Audit, Security & Service Config Hardening (Stages 29–30.5):** Enforced `access_policy` middleware (`authenticated` default, `localhost_only`, `cidr_allowlist` rejecting reverse-proxy forwarding headers & protecting `POST /api/ai/config` unless `allow_lan_ai_config: true`, `public_unauthenticated`), XML-token SVG/HTML sanitizer, IP-first bounded rate limiting, `TokenManager` live disk hot-reload, `-print-config` non-secret diagnostic flag, unified `SVG_ANIMATOR_CONFIG` & relative `data_dir` anchoring, and updated BookStack Book `478` (*SVG Animator User Guide*).
+
+---
+
+## Release Candidate v1.4.0-rc2 (Stages 21–25 + Stage 26 Part 1 — Deployed on Kiwiberry `70aad1b`)
+
+- **Optional In-App AI Assistant (Stage 21 + Stage 26 Part 1):** Local Ollama & OpenAI-compatible provider support, OS Credential Manager storage (no plaintext Windows fallback), explicit remote consent, atomic undoable Scene & Presentation proposals, and `▶ Apply & Run`.
+- **Parametric Primitives, 2D Booleans, Nested Components & Workflows (Stages 22–24):** Parametric primitive/Bézier builder, 2D Boolean shape operations, clip/mask, layout constraints, nested reusable components & theme tokens, hierarchical `sva-macro` workflows (41 skills), durable checkpoints/resume, dry-run impact planning, shared component libraries, stdio MCP (19 tools), and Digital Twin `0.5.0-rc1` `.dtpack` export.
+- **Reliability & Scale Hardening (Stage 25):** Security hardening, 500-object endurance tests, and blind AI website widget demonstration.
+
+---
+
+## Release v1.3.0 (Stages 17–20 — Accepted)
+
+- **Timeline, Optical Effects, Camera Rig & Presentations (Stages 17–19):** Deterministic timeline scrubbing, animated optical effects, Camera Rig, Draft Preview, crash-recovery drafts, and multi-slide animated presentations with Live Presenter Mode.
+- **Cross-Platform Desktop/Server & Windows Installer (Stage 20):** Desktop vs Server mode, Linux `.deb`/portable tarballs, and per-user Windows Inno Setup installer (`SVG-Animator-Studio-1.3.0-setup-x64.exe`) with independent optional FFmpeg & Chrome/Edge consent and licensing notices (`THIRD_PARTY_NOTICES.md`).
+
+---
+
 ## Release v1.2.0 (Stable Release & Architecture Consolidation)
 
 **SVG Animator Studio v1.2.0** represents a major architectural milestone, completing the transition from a JavaScript-heavy browser studio to an authoritative **Go-first application powered by an embedded WebAssembly execution engine**.

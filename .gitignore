@@ -9,6 +9,8 @@ bin/
 release/v1.3.0/
 release/v1.4.0-rc1/
 release/v1.4.0-rc2/
+release/stage30-rc/
+release/stage31a-rc/
 
 # Test and coverage artifacts
 *.test

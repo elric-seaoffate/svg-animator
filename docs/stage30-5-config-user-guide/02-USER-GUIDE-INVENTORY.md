@@ -1,0 +1,19 @@
+# Stage 30.5 — Job D: BookStack Book 478 (*SVG Animator User Guide*) Inventory & Coverage Matrix
+
+- **Date:** 2026-12-17
+- **BookStack Book:** Book `478` — *SVG Animator User Guide* (9 existing chapters, 22 existing pages, last updated 2026-11-22 to 2026-12-01)
+
+## Coverage Matrix (Before Stage 30.5 Revision)
+
+| Chapter / Page | Last Updated | Current Status | Gaps vs. Implemented Stages 17–30 | Action Taken in Stage 30.5 |
+|---|---|---|---|---|
+| **Ch 479** — Getting Started & Workspace (`480`, `481`) | 2026-11-22..29 | **Accurate for Stage 16F; stale overview** | Missing Stages 17–30 overview, honest version labels (`v1.4.0-rc2` vs Stage 30 candidate vs future) | Update Page `480` preserving existing intro/screenshots + add complete capabilities & version availability matrix |
+| **Ch 507** — Obtaining, Installing & Running (`508`, `509`, `510`, `511`, `512`) | 2026-11-22 | **Significantly outdated (pre-Stage 20/30)** | Missing Stage 20 Windows Inno Setup installer (`SVG-Animator-Studio-*-setup-x64.exe`), independent FFmpeg/Edge consent screens, Desktop vs Server mode, exact `config.json` & `-print-config` discovery, Linux vs Windows dependency split, macOS `NOT TESTED` disclaimer, Python WAL-safe backups | Update Pages `508`, `509`, `510`, `511`, `512` preserving existing structure while updating install, service, config, dependency, and backup instructions |
+| **Ch 482** — Canvas, Backgrounds, Images & Docs (`483`, `484`, `485`) | 2026-11-22..12-01 | **Accurate for Stage 16F/18** | Page `484` covers early camera; missing Stage 18 Animated Optical Effects & Draft Preview; Page `485` missing Stage 19 Crash-Recovery Drafts | Update Pages `484` & `485` (preserve `483`) |
+| **Ch 486** — Shapes, Flows, Glows, Ripples & Layers (`487`, `488`, `489`) | 2026-11-22 | **Accurate for Stage 16F** | Page `487` missing Stage 22–23 Parametric Primitives, Bézier/Path editing, 2D Booleans, Clip/Mask & Layout Constraints; Page `488` missing Network Diagram workflow & reusable device components | Update Pages `487` & `488` (preserve `489`) |
+| **Ch 490** — Animation System & Low-Load Effects (`491`, `492`, `493`) | 2026-11-22..27 | **Accurate for Stage 16D/17-M1** | Page `491` missing Stage 17–18 deterministic timeline scrubbing & animation states | Update Page `491` (preserve `492`, `493`) |
+| **Ch 494** — Text and Typography (`495`, `496`) | 2026-11-22 | **Accurate (Stage 16D-C feature-complete)** | None | Preserve intact |
+| **Ch 497** — Groups, Mappings & Composites (`498`, `499`, `500`) | 2026-11-22 | **Accurate for Stage 16E** | Page `500` missing Stage 22–24 Parametric Reusable Components, Nested Components, Overrides, Theme Tokens, Versioning, Shared Libraries & distinction from future Go Applets | Update Page `500` (preserve `498`, `499`) |
+| **Ch 501** — Exporting Media & Widgets (`502`, `503`) | 2026-11-25 | **Accurate for Stage 16F** | Page `502` missing Stage 19 Multi-Slide Animated Presentations, Live Presenter Mode, Stage 27/30 remote export overview | Update Page `502` (preserve `503`, Stage 16F feature-frozen) |
+| **Ch 504** — Tutorials & Troubleshooting (`505`, `506`) | 2026-11-22 | **Accurate for Stage 16F** | Page `506` missing troubleshooting for FFmpeg/Chrome, `401`/`403` access policy, wrong config/data dir, `507` temp full, `410` expired temp, SQLite locking/corruption, Windows spaced paths, logs & glossary | Update Page `506` (preserve `505` tutorials + add Stage 26–30 tutorial pointers) |
+| **Missing Topics (Parts 6, 7, 8, 9, 10, 11)** | None | **Completely missing from Book 478** | Zero pages covering In-App AI Assistant, Native `sva-macro` Scripting, Native `slideshow.build`, External AI Agents/Skill/MCP/`sva-remote`, Digital Twin `.dtpack`, or Administration/Security/`access_policy` | Create 2 new chapters with 6 comprehensive, verified pages in Book `478` |

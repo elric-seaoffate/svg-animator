@@ -8,7 +8,7 @@ SVG Animator Studio itself is licensed under the **MIT License** (see `LICENSE`)
 
 | Component | Version | License | Source |
 |---|---|---|---|
-| Go Standard Library & `wasm_exec.js` | Go 1.26.0 | BSD-3-Clause | https://go.dev/ |
+| Go Standard Library, Statically Linked Runtime & `wasm_exec.js` | Go 1.26.0 | BSD-3-Clause | https://go.dev/LICENSE |
 | `github.com/chromedp/chromedp` | v0.21.0 | MIT | https://github.com/chromedp/chromedp |
 | `github.com/chromedp/cdproto` | v0.157.8 | MIT | https://github.com/chromedp/cdproto |
 | `modernc.org/sqlite` | v1.61.0 | BSD-3-Clause | https://gitlab.com/cznic/sqlite |

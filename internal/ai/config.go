@@ -4,13 +4,16 @@
 package ai
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -74,7 +77,80 @@ func (c *ProviderConfig) Normalize() {
 	}
 }
 
-// ValidateEndpointURL ensures only http:// or https:// URLs with a valid host are accepted.
+// isDisallowedAIAddr blocks cloud metadata, link-local, multicast, and unspecified
+// IP targets while continuing to permit loopback and RFC1918 LAN Ollama servers.
+func isDisallowedAIAddr(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
+// EndpointOrigin returns the canonical scheme://host:port origin of rawURL for
+// detecting endpoint host/scheme changes during configuration updates.
+func EndpointOrigin(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+}
+
+// NewSafeHTTPClient constructs an HTTP client for outbound AI provider requests
+// that disables redirects (preventing Bearer token / SSRF redirect leaks) and
+// rejects link-local / cloud-metadata / unspecified IP addresses at dial time.
+func NewSafeHTTPClient(timeout time.Duration) *http.Client {
+	if timeout <= 0 {
+		timeout = DefaultTimeoutSec * time.Second
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+				if isDisallowedAIAddr(ip) {
+					return nil, fmt.Errorf("AI provider connection to disallowed link-local/metadata IP %s blocked", ip.String())
+				}
+				return dialer.DialContext(ctx, network, addr)
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ipAddr := range ips {
+				if isDisallowedAIAddr(ipAddr.IP) {
+					return nil, fmt.Errorf("AI provider host %q resolved to disallowed link-local/metadata IP %s", host, ipAddr.IP.String())
+				}
+			}
+			var lastErr error
+			for _, ipAddr := range ips {
+				c, derr := dialer.DialContext(ctx, network, net.JoinHostPort(ipAddr.IP.String(), port))
+				if derr == nil {
+					return c, nil
+				}
+				lastErr = derr
+			}
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, fmt.Errorf("no routable address for AI provider host %q", host)
+		},
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return fmt.Errorf("AI provider HTTP redirects are disabled for security")
+		},
+	}
+}
+
+// ValidateEndpointURL ensures only http:// or https:// URLs with a valid host are accepted
+// and blocks link-local / cloud-metadata / unspecified literal IP addresses.
 func ValidateEndpointURL(rawURL string) error {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
@@ -88,8 +164,12 @@ func ValidateEndpointURL(rawURL string) error {
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("unsupported endpoint URL scheme %q (only http and https are allowed)", u.Scheme)
 	}
-	if strings.TrimSpace(u.Hostname()) == "" {
+	host := strings.TrimSpace(u.Hostname())
+	if host == "" {
 		return fmt.Errorf("endpoint URL must include a hostname")
+	}
+	if ip := net.ParseIP(host); ip != nil && isDisallowedAIAddr(ip) {
+		return fmt.Errorf("endpoint URL host %q targets a disallowed link-local, metadata, or unspecified IP address", host)
 	}
 	return nil
 }

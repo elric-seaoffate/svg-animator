@@ -225,6 +225,7 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 	// If no groupID supplied, resolve from items:
 	// - if items belong to a single existing group, use it
 	// - if items span multiple objects or nested child component groups, create a parent group cleanly
+	var preCopiedPayload *ClipboardPayload
 	if targetGroupID == "" {
 		if len(items) == 0 {
 			return CompositeDef{}, errors.New("select at least one object or group to save as a component")
@@ -284,9 +285,20 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 			seenDep = make(map[string]bool)
 			s.mu.Unlock()
 		} else {
+			// Run cycle detection BEFORE mutating scene state (ARCH-009)
+			compIDPre := strings.TrimSpace(opts.ComponentID)
+			if compIDPre == "" {
+				compIDPre = GenerateComponentID(name)
+			}
+			s.mu.Unlock()
+			if err := s.DetectComponentCycle(compIDPre, collectedDeps); err != nil {
+				return CompositeDef{}, err
+			}
+			s.mu.Lock()
+			prevSnapForRollback := s.getSnapshotLocked()
 			// Create a component wrapper group (supports 1+ members, and supports wrapping nested child component groups)
 			newGrpID := s.nextGroupID()
-			// If members belonged to previous child groups, record parent relationship / detach cleanly so each member has one owning group
+			// Record parent relationship cleanly so each child group nests inside the wrapper
 			for _, cgID := range childGroupIDs {
 				if cg, ok := s.groups[cgID]; ok {
 					cg.ParentGroupID = newGrpID
@@ -294,9 +306,10 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 				}
 			}
 			grp := Group{
-				ID:      newGrpID,
-				Name:    name,
-				Members: expanded,
+				ID:            newGrpID,
+				Name:          name,
+				Members:       expanded,
+				ChildGroupIDs: append([]StringID(nil), childGroupIDs...),
 			}
 			s.groups[newGrpID] = grp
 			s.groupIDs = append(s.groupIDs, newGrpID)
@@ -305,6 +318,14 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 			targetGroupID = newGrpID
 			s.revision++
 			s.mu.Unlock()
+
+			// Copy group payload now; if CopySelection fails, rollback temporary wrapper mutation cleanly
+			pCopy, copyErr := s.CopySelection(nil, targetGroupID)
+			if copyErr != nil {
+				s.SetFromSnapshot(prevSnapForRollback)
+				return CompositeDef{}, copyErr
+			}
+			preCopiedPayload = &pCopy
 		}
 	} else {
 		// Check if any child groups reference targetGroupID as ParentGroupID
@@ -327,10 +348,16 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 		return CompositeDef{}, err
 	}
 
-	// Copy group payload
-	payload, err := s.CopySelection(nil, targetGroupID)
-	if err != nil {
-		return CompositeDef{}, err
+	// Reuse pre-copied payload when already computed on wrapper creation branch
+	var payload ClipboardPayload
+	if preCopiedPayload != nil {
+		payload = *preCopiedPayload
+	} else {
+		var err error
+		payload, err = s.CopySelection(nil, targetGroupID)
+		if err != nil {
+			return CompositeDef{}, err
+		}
 	}
 
 	// Filter parameters if requested by the Save-as-Component UI

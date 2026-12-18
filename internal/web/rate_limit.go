@@ -9,7 +9,9 @@ import (
 	"time"
 )
 
-// APIRateLimiter provides a thread-safe per-client sliding-window request ceiling (Stage 25 security hardening).
+const maxRateLimitBuckets = 4096
+
+// APIRateLimiter provides a thread-safe per-client sliding-window request ceiling (Stage 25/29 security hardening).
 type APIRateLimiter struct {
 	mu      sync.Mutex
 	maxReq  int
@@ -43,11 +45,31 @@ func (rl *APIRateLimiter) Allow(clientKey string) (bool, int) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	// Opportunistic stale bucket pruning to bound memory usage
-	if len(rl.buckets) > 1024 {
+	// Bounded memory: prune expired buckets first, then evict oldest if still at ceiling
+	if len(rl.buckets) >= maxRateLimitBuckets {
 		for k, ts := range rl.buckets {
 			if len(ts) == 0 || ts[len(ts)-1].Before(cutoff) {
 				delete(rl.buckets, k)
+			}
+		}
+		if len(rl.buckets) >= maxRateLimitBuckets {
+			var oldestKey string
+			var oldestTime time.Time
+			for k, ts := range rl.buckets {
+				if k == clientKey {
+					continue
+				}
+				var last time.Time
+				if len(ts) > 0 {
+					last = ts[len(ts)-1]
+				}
+				if oldestKey == "" || last.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = last
+				}
+			}
+			if oldestKey != "" {
+				delete(rl.buckets, oldestKey)
 			}
 		}
 	}
@@ -72,27 +94,29 @@ func (rl *APIRateLimiter) Allow(clientKey string) (bool, int) {
 	return true, 0
 }
 
+// rateLimitClientKey keys strictly on peer IP address so attackers cannot
+// bypass rate limits or exhaust memory with random Authorization headers.
 func rateLimitClientKey(r *http.Request) string {
-	if auth := strings.TrimSpace(r.Header.Get("Authorization")); auth != "" {
-		// Group by prefix of auth header (avoid storing plaintext secrets in memory map keys)
-		if len(auth) > 18 {
-			return "tok:" + auth[:18]
-		}
-		return "tok:" + auth
-	}
 	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
 	if err != nil || host == "" {
 		host = strings.TrimSpace(r.RemoteAddr)
 	}
+	if host == "" {
+		host = "unknown"
+	}
 	return "ip:" + host
 }
 
-func (rl *APIRateLimiter) enforceHTTP(w http.ResponseWriter, r *http.Request) bool {
-	ok, retryAfter := rl.Allow(rateLimitClientKey(r))
+func (rl *APIRateLimiter) enforceKey(w http.ResponseWriter, key string) bool {
+	ok, retryAfter := rl.Allow(key)
 	if !ok {
 		w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))
 		writeWFError(w, http.StatusTooManyRequests, "RATE_LIMITED", fmt.Sprintf("Too many API requests; retry after %ds", retryAfter))
 		return false
 	}
 	return true
+}
+
+func (rl *APIRateLimiter) enforceHTTP(w http.ResponseWriter, r *http.Request) bool {
+	return rl.enforceKey(w, rateLimitClientKey(r))
 }

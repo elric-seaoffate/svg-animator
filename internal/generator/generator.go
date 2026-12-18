@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -175,17 +176,28 @@ func BuildStandaloneHTML(title string, width, height int, svgMarkup string) stri
 	return BuildStandaloneHTMLWithBackground(title, width, height, svgMarkup, false, "#0d1117")
 }
 
+var reSafeHTMLColor = regexp.MustCompile(`(?i)^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|transparent)$`)
+
+func sanitizeHTMLCSSColor(val, fallback string) string {
+	trimmed := strings.TrimSpace(val)
+	if trimmed == "" || !reSafeHTMLColor.MatchString(trimmed) {
+		return fallback
+	}
+	return trimmed
+}
+
 // BuildStandaloneHTMLWithBackground wraps the animated SVG in an HTML container with explicit background controls.
 func BuildStandaloneHTMLWithBackground(title string, width, height int, svgMarkup string, bgTransparent bool, bgColor string) string {
 	safeTitle := html.EscapeString(title)
+	safeBgColor := sanitizeHTMLCSSColor(bgColor, "#0d1117")
 	bodyBg := "#0d1117"
 	viewportBg := "#161b22"
 	if bgTransparent {
 		bodyBg = "transparent"
 		viewportBg = "transparent"
-	} else if bgColor != "" {
-		bodyBg = bgColor
-		viewportBg = bgColor
+	} else if strings.TrimSpace(bgColor) != "" {
+		bodyBg = safeBgColor
+		viewportBg = safeBgColor
 	}
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
@@ -203,7 +215,7 @@ func BuildStandaloneHTMLWithBackground(title string, width, height int, svgMarku
 <body data-bg-transparent="%t" data-bg-color="%s">
   <div class="viewport">%s</div>
 </body>
-</html>`, safeTitle, bodyBg, width, width, height, viewportBg, bgTransparent, html.EscapeString(bgColor), svgMarkup)
+</html>`, safeTitle, bodyBg, width, width, height, viewportBg, bgTransparent, html.EscapeString(safeBgColor), svgMarkup)
 }
 
 // BuildStandaloneWidgetSVG produces an isolated, collision-free reusable SVG widget string.
