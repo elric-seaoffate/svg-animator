@@ -28,7 +28,7 @@ Records directly observed verification evidence. Distinguishes unit tests, compi
 
 ## 2. Explicit Verification Caveats
 
-1. **Isolated client tests ≠ physical Elderberry acceptance:** Stage 27 Tests A–G proved the real compiled `sva-remote` binary + live HTTP server + real Project 36 + Chrome 155 pixels, but physical execution on Elderberry against an upgraded Kiwiberry awaits deployment approval and Elderberry access.
+1. **Isolated client tests ≠ physical Elderberry execution:** Stage 27 Tests A–G and Stage 31C isolated-client checks proved the real compiled `sva-remote` binary + upgraded Kiwiberry server (`29b8778`) + real Project 36 + Chrome 155 pixels + Fleet Sanctum 7-widget WebGUI, while direct execution on physical Elderberry (`192.168.100.77`) remains blocked pending Elderberry SSH access or local owner execution (`TODO-S27-002`).
 2. **Schema validation ≠ visual correctness:** Project 36 (`overlays[]`, missing border/corner fidelity) and the Core Router `breathe` CSS `transform` override both passed unit schema checks and were caught only by real rendering and PNG visual inspection.
 3. **Windows cross-build ≠ Windows runtime proof:** Always verify Windows runtime behaviour on physical Hazelnut (e.g., Stage 26 caught WinGet `Gyan.FFmpeg` 8.x removing `-filter_complex_script` only on physical Hazelnut).
 4. **Automated doc checks ≠ semantic proof:** `internal/recoverycheck` proves link, path, section, ID, and route/tool consistency, not prose accuracy; human/agent source verification remains mandatory.
