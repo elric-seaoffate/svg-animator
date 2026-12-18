@@ -15126,6 +15126,183 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 122 PASS: Stage 26 AI Assistant Apply vs Apply & Run UX verified.');
 
+  // =========================================================================
+  // Scenario 123: Stage 31D Built-in AI Assistant Apply & Run lite.create
+  // Gauge Creation, Bounds, Visual SVG Output, Editability, Save/Reload & Failures
+  // =========================================================================
+  {
+    const ensureEl = (id, tag) => {
+      let node = document.getElementById(id);
+      if (!node) {
+        node = document.createElement(tag || 'div');
+        node.id = id;
+        document.body.appendChild(node);
+      }
+      return node;
+    };
+    const modalEl = ensureEl('aiAssistantModal', 'div');
+    const statusEl = ensureEl('aiAuthorStatusOutput', 'div');
+    ensureEl('aiProposalPreviewBox', 'div');
+    ensureEl('aiProposalDiffList', 'div');
+    ensureEl('btnAiApproveApply', 'button');
+    ensureEl('btnAiApproveApplyAndRun', 'button');
+    ensureEl('btnAiRejectProposal', 'button');
+    const svgContainer = ensureEl('svgContainer', 'div');
+
+    try {
+      // 1. Exact reported user prompt with Ollama-style x=50,y=50,width=240,height=240,label,fillColor
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      const rev1 = window.EngineBridge.getSceneRevision();
+      const ollamaGaugePlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: 'Create a 240 × 240 circular CPU gauge displaying 74%, labelled CORE CPU, with dark-blue and gold styling.',
+        actions: [
+          {
+            type: 'lite.create',
+            description: 'Create CPU gauge',
+            params: {
+              kind: 'gauge-lite',
+              variant: 'circular',
+              label: 'CORE CPU',
+              value: 74,
+              color: '#0f172a',
+              fillColor: '#fbbf24',
+              width: 240,
+              height: 240,
+              x: 50,
+              y: 50
+            }
+          }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({
+        plan: ollamaGaugePlan,
+        baseRevision: rev1,
+        source: 'remote_provider',
+        validation: { valid: true, diffPreview: [{ index: 0, type: 'lite.create', category: 'create', summary: 'Create CPU gauge', destructive: false }] }
+      });
+      const r1 = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(r1.ok, true, 'S31D-01a: Ollama-dialect gauge Apply & Run succeeds');
+      assert.strictEqual(modalEl.style.display, 'none', 'S31D-01b: Modal closes on success');
+      assert.strictEqual(window.LiteEffects.list.length, 1, 'S31D-01c: Gauge present in LiteEffects.list');
+      const g1 = window.LiteEffects.list[0];
+      assert.strictEqual(g1.variant, 'ring', 'S31D-01d: circular normalized to ring');
+      assert.strictEqual(g1.value, 74, 'S31D-01e: value 74 preserved');
+      assert.strictEqual(g1.labelText, 'CORE CPU', 'S31D-01f: CORE CPU label preserved');
+      assert.strictEqual(g1.color, '#fbbf24', 'S31D-01g: gold active fill preserved');
+      assert.strictEqual(g1.bgColor, '#0f172a', 'S31D-01h: dark-blue track preserved');
+      assert.strictEqual(g1.x, 640, 'S31D-01i: percent-confused x=50 centered to 640 on 1280px canvas');
+      assert.strictEqual(g1.y, 360, 'S31D-01j: percent-confused y=50 centered to 360 on 720px canvas');
+
+      // Render SVG cleanly and verify DOM output + bounds + editability
+      if (typeof window.triggerRender === 'function') window.triggerRender();
+      assert.ok(svgContainer.innerHTML.includes('74%'), 'S31D-01k: Rendered SVG contains 74%');
+      assert.ok(svgContainer.innerHTML.includes('CORE CPU'), 'S31D-01l: Rendered SVG contains CORE CPU');
+      assert.ok(svgContainer.innerHTML.includes('#fbbf24'), 'S31D-01m: Rendered SVG contains gold arc color');
+
+      // 2. Canonical 240x240 widget canvas + gauge-lite + save/reload round-trip via .sva
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      const rev2 = window.EngineBridge.getSceneRevision();
+      const canonicalGaugePlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: '240x240 CORE CPU Gauge',
+        actions: [
+          { type: 'canvas.update', description: 'Set canvas 240x240', params: { width: 240, height: 240, bgColor: '#0b1222' } },
+          { type: 'lite.create', description: 'Create CPU gauge', params: { kind: 'gauge-lite', variant: 'ring', name: 'core-cpu', value: 74, minValue: 0, maxValue: 100, unit: '%', labelText: 'CORE CPU', color: '#f5c542', bgColor: '#1e293b', strokeWidth: 12, showGuide: true, x: 120, y: 120, width: 200, height: 200 } }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({
+        plan: canonicalGaugePlan,
+        baseRevision: rev2,
+        source: 'offline_deterministic',
+        validation: { valid: true, diffPreview: [] }
+      });
+      const r2 = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(r2.ok, true, 'S31D-02a: Canonical 240x240 gauge Apply & Run succeeds');
+      const g2 = window.LiteEffects.list[0];
+      assert.strictEqual(g2.x, 120, 'S31D-02b: Centered x=120');
+      assert.strictEqual(g2.y, 120, 'S31D-02c: Centered y=120');
+      assert.strictEqual(g2.width, 200, 'S31D-02d: Width 200 preserved');
+      assert.strictEqual(g2.height, 200, 'S31D-02e: Height 200 preserved');
+
+      // Undo/Redo button UI must stay synced with Go history even after state:restored
+      const btnUndo = ensureEl('btnUndo', 'button');
+      const btnRedo = ensureEl('btnRedo', 'button');
+      window.HistoryManager.undo();
+      assert.strictEqual(window.LiteEffects.list.length, 0, 'S31D-02e2: Undo removes gauge');
+      assert.strictEqual(btnRedo.disabled, false, 'S31D-02e3: Redo button remains enabled after state:restored');
+      window.HistoryManager.redo();
+      assert.strictEqual(window.LiteEffects.list.length, 1, 'S31D-02e4: Redo restores gauge');
+      assert.strictEqual(btnUndo.disabled, false, 'S31D-02e5: Undo button remains enabled after Redo');
+
+      // Select & edit existing AI-created gauge
+      if (window.AppCoordinator && typeof window.AppCoordinator.selectObject === 'function') {
+        window.AppCoordinator.selectObject('lite', g2.id);
+      }
+      window.LiteEffects.updateLiteEffect(g2.id, { value: 88 });
+      const edited = window.LiteEffects.list.find((l) => String(l.id) === String(g2.id));
+      assert.strictEqual(edited.value, 88, 'S31D-02f: AI-created gauge is selectable & editable');
+
+      // Save (.sva encode) & reload (.sva decode + syncFromGoSnapshot)
+      const snapNow = window.EngineBridge.dispatch('Scene.GetState', {}).snapshot;
+      const svaEnc = window.EngineBridge.encodeSVA('Stage31DGauge', JSON.stringify(snapNow));
+      assert.ok(svaEnc && svaEnc.success && svaEnc.dataB64, 'S31D-02g: .sva encode succeeds');
+      const svaDec = window.EngineBridge.decodeSVA(svaEnc.dataB64);
+      assert.ok(svaDec && svaDec.success && svaDec.state, 'S31D-02h: .sva decode succeeds');
+      window.ProjectManager.resetToNewProject();
+      assert.strictEqual(window.LiteEffects.list.length, 0, 'S31D-02h2: New project starts empty before reload');
+      window.AppCoordinator.syncFromGoSnapshot(svaDec.state);
+      assert.strictEqual(window.LiteEffects.list.length, 1, 'S31D-02i: Gauge restored on reload');
+      assert.strictEqual(window.LiteEffects.list[0].labelText, 'CORE CPU', 'S31D-02j: Gauge label survives reload');
+      assert.strictEqual(window.LiteEffects.list[0].value, 88, 'S31D-02k: Edited gauge value survives reload');
+
+      // 3. Other supported lite.create widget types (text-lite + radar-lite)
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      const rev3 = window.EngineBridge.getSceneRevision();
+      const multiLitePlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: 'Add text-lite banner and radar-lite ping',
+        actions: [
+          { type: 'lite.create', description: 'Create text banner', params: { kind: 'text-lite', text: 'FLEET ONLINE', variant: 'pill', color: '#38bdf8', fontSize: 18 } },
+          { type: 'lite.create', description: 'Create radar ping', params: { kind: 'radar-lite', variant: 'multi', rings: 4, color: '#22c55e', period: 2.0 } }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({ plan: multiLitePlan, baseRevision: rev3, source: 'offline_deterministic', validation: { valid: true, diffPreview: [] } });
+      const r3 = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(r3.ok, true, 'S31D-03a: text-lite + radar-lite Apply & Run succeeds');
+      assert.strictEqual(window.LiteEffects.list.length, 2, 'S31D-03b: Both lite widgets created');
+      assert.strictEqual(window.LiteEffects.list[0].labelText, 'FLEET ONLINE', 'S31D-03c: text-lite text preserved');
+      assert.strictEqual(window.LiteEffects.list[1].rings, 4, 'S31D-03d: radar-lite rings preserved');
+
+      // 4. Failed Apply & Run (unsupported kind / zero-applied) MUST keep modal OPEN and preserve pendingProposal
+      modalEl.style.display = 'flex';
+      const rev4 = window.EngineBridge.getSceneRevision();
+      const badLitePlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: 'Unsupported lite kind',
+        actions: [
+          { type: 'lite.create', description: 'Invalid kind', params: { kind: 'invalid-widget-kind' } }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({ plan: badLitePlan, baseRevision: rev4, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const rFail = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(rFail.ok, false, 'S31D-04a: Invalid lite.create returns failure');
+      assert.strictEqual(modalEl.style.display, 'flex', 'S31D-04b: Modal stays OPEN on failure');
+      assert.ok(statusEl.textContent.includes('rejected') || statusEl.textContent.includes('failed'), 'S31D-04c: Error status shown visibly');
+      assert.ok(window.AIAssistant.getPendingProposal() !== null, 'S31D-04d: Pending proposal preserved after error');
+    } finally {
+      window.ProjectManager.resetToNewProject();
+    }
+  }
+  console.log('[HARNESS] Scenario 123 PASS: Stage 31D AI Assistant Apply & Run lite.create gauge, visibility, editability, persistence & failure handling verified.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

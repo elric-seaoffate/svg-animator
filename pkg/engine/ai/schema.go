@@ -117,6 +117,17 @@ var allowedOpticalPresets = map[string]bool{
 	"bloom":            true,
 }
 
+var allowedLiteKinds = map[string]bool{
+	"perimeter-tracer":  true,
+	"pulse":             true,
+	"flash":             true,
+	"flow-lite":         true,
+	"radar-lite":        true,
+	"gauge-lite":        true,
+	"oscilloscope-lite": true,
+	"text-lite":         true,
+}
+
 // Plan represents a structured, versioned AI authoring response.
 type Plan struct {
 	SchemaVersion string   `json:"schemaVersion"`
@@ -304,6 +315,15 @@ func ValidatePlan(plan *Plan) ValidationResult {
 		if act.Type == ActionCanvasUpdate {
 			validateCanvasBounds(prefix+".params", act.Params, addErr)
 		}
+		if act.Type == ActionLiteCreate && act.Params != nil {
+			if rawKind, hasKind := act.Params["kind"]; hasKind {
+				kindStr, ok := rawKind.(string)
+				trimmed := strings.TrimSpace(kindStr)
+				if !ok || trimmed == "" || !allowedLiteKinds[trimmed] {
+					addErr(prefix+".params.kind", fmt.Sprintf("unsupported lite effect kind %q", kindStr))
+				}
+			}
+		}
 		if act.Type == ActionPresentationConfigure {
 			if presPreview == nil {
 				presPreview = &PresentationPreview{}
@@ -435,14 +455,11 @@ func categorizeAction(t ActionType) string {
 	if strings.HasSuffix(s, ".delete") {
 		return "delete"
 	}
-	if t == ActionCameraUpdate || t == ActionOpticsUpdate || strings.HasPrefix(s, "lite.") || strings.HasPrefix(s, "glow.") || strings.HasPrefix(s, "ripple.") {
-		if strings.HasSuffix(s, ".create") {
-			return "animation"
-		}
-		return "animation"
-	}
 	if strings.HasSuffix(s, ".create") || strings.HasSuffix(s, ".add") {
 		return "create"
+	}
+	if t == ActionCameraUpdate || t == ActionOpticsUpdate || strings.HasPrefix(s, "lite.") || strings.HasPrefix(s, "glow.") || strings.HasPrefix(s, "ripple.") {
+		return "animation"
 	}
 	return "modify"
 }

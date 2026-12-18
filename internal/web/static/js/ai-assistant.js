@@ -112,11 +112,24 @@
         window.triggerRender();
       }
     }
+    if (window.LiteEffects && typeof window.LiteEffects.renderList === 'function') {
+      try { window.LiteEffects.renderList(); } catch (_) {}
+    }
+    if (typeof window.renderLayersList === 'function') {
+      try { window.renderLayersList(); } catch (_) {}
+    }
     if (window.HistoryManager) {
       if (typeof window.HistoryManager.updateUI === 'function') {
         window.HistoryManager.updateUI();
       } else if (typeof window.HistoryManager.updateButtonsUI === 'function') {
-        window.HistoryManager.updateButtonsUI();
+        const hs = (window.EngineBridge && typeof window.EngineBridge.getHistoryState === 'function')
+          ? window.EngineBridge.getHistoryState()
+          : null;
+        if (hs && typeof window.HistoryManager.notifyStackChange === 'function') {
+          window.HistoryManager.notifyStackChange(hs);
+        } else {
+          window.HistoryManager.updateButtonsUI(hs || undefined);
+        }
       }
     }
   }
@@ -526,12 +539,17 @@
     try {
       const appliedPlan = pendingProposal.plan;
       const res = window.EngineBridge.applyAIPlan(appliedPlan, pendingProposal.baseRevision, true);
-      if (!res || res.error || res.success === false) {
+      const appliedOk = !!(res && !res.error && res.success !== false && res.snapshot && res.result && res.result.applied === true && Number(res.result.appliedActions) > 0);
+      if (!appliedOk) {
+        const errMsg = (res && res.error) || 'Go engine did not confirm any applied scene changes.';
         if (statusEl) {
           statusEl.style.color = '#f85149';
-          statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error');
+          statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + errMsg;
         }
-        return { ok: false, error: (res && res.error) || 'Unknown error' };
+        if (typeof window.showStudioNotification === 'function') {
+          window.showStudioNotification('AI plan apply failed: ' + errMsg, 'error');
+        }
+        return { ok: false, error: errMsg };
       }
 
       // Synchronise authoritative Go scene snapshot with browser BEFORE closing or playing
@@ -735,9 +753,14 @@
     try {
       const appliedPlan = pendingPresProposal.plan;
       const res = window.EngineBridge.applyAIPlan(appliedPlan, pendingPresProposal.baseRevision, true);
-      if (!res || res.error || res.success === false) {
-        if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + ((res && res.error) || 'Unknown error'); }
-        return { ok: false, error: (res && res.error) || 'Unknown error' };
+      const appliedOk = !!(res && !res.error && res.success !== false && res.snapshot && res.result && res.result.applied === true && Number(res.result.appliedActions) > 0);
+      if (!appliedOk) {
+        const errMsg = (res && res.error) || 'Go engine did not confirm any applied presentation changes.';
+        if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = '❌ Apply rejected (scene unchanged): ' + errMsg; }
+        if (typeof window.showStudioNotification === 'function') {
+          window.showStudioNotification('AI presentation apply failed: ' + errMsg, 'error');
+        }
+        return { ok: false, error: errMsg };
       }
 
       syncAuthoritativeSnapshot(res.snapshot);

@@ -2,6 +2,7 @@ package scene
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
@@ -346,20 +347,7 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		return nil
 
 	case engineai.ActionLiteCreate:
-		le := LiteEffect{
-			Kind:      strParam(p, "kind", "pulse"),
-			Name:      strParam(p, "name", ""),
-			X:         floatParam(p, "x", 50),
-			Y:         floatParam(p, "y", 50),
-			Width:     floatParam(p, "width", 140),
-			Height:    floatParam(p, "height", 60),
-			Color:     strParam(p, "color", "#38bdf8"),
-			Speed:     floatParam(p, "speed", 2.0),
-			LabelText: strParam(p, "text", strParam(p, "labelText", "")),
-		}
-		created := s.CreateLiteEffect(le)
-		createdIDs[refKey] = string(created.ID)
-		return nil
+		return s.executeLiteCreateAIAction(refKey, p, createdIDs)
 
 	case engineai.ActionLiteUpdate:
 		tid := StringID(resolveAIRef(act.Target, createdIDs))
@@ -463,8 +451,11 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 			}
 			cv.Height = v
 		}
-		if v, ok := p["bgColor"].(string); ok {
+		if v, ok := p["bgColor"].(string); ok && strings.TrimSpace(v) != "" {
 			cv.BgColor = v
+		}
+		if v, ok := p["pattern"].(string); ok && strings.TrimSpace(v) != "" {
+			cv.Pattern = v
 		}
 		if v, ok := p["duration"].(float64); ok && v > 0 {
 			cv.Duration = v
@@ -577,8 +568,220 @@ func strParam(p map[string]any, key, def string) string {
 }
 
 func floatParam(p map[string]any, key string, def float64) float64 {
-	if v, ok := p[key].(float64); ok {
+	if v, ok := toFloat(p[key]); ok {
 		return v
 	}
 	return def
+}
+
+func (s *Scene) executeLiteCreateAIAction(refKey string, p map[string]any, createdIDs map[string]string) error {
+	kind := strings.TrimSpace(strParam(p, "kind", "pulse"))
+	switch kind {
+	case "perimeter-tracer", "pulse", "flash", "flow-lite", "radar-lite", "gauge-lite", "oscilloscope-lite", "text-lite":
+	default:
+		return fmt.Errorf("unsupported lite effect kind %q", kind)
+	}
+
+	cv := s.Canvas()
+	cw, ch := cv.Width, cv.Height
+	if cw <= 0 {
+		cw = 1280
+	}
+	if ch <= 0 {
+		ch = 720
+	}
+
+	variant := strings.ToLower(strings.TrimSpace(strParam(p, "variant", strParam(p, "gaugeStyle", strParam(p, "waveform", strParam(p, "style", ""))))))
+	if kind == "gauge-lite" && variant != "" {
+		switch variant {
+		case "circular", "circle", "donut", "radial", "arc":
+			variant = "ring"
+		case "horizontal", "bar", "progress":
+			variant = "hbar"
+		case "vertical":
+			variant = "vbar"
+		}
+	}
+
+	radius, hasRadius := toFloat(p["radius"])
+	w, hasW := toFloat(p["width"])
+	h, hasH := toFloat(p["height"])
+	if hasW && w <= 0 {
+		return fmt.Errorf("lite.create width must be positive (got %.2f)", w)
+	}
+	if hasH && h <= 0 {
+		return fmt.Errorf("lite.create height must be positive (got %.2f)", h)
+	}
+	if !hasW || !hasH {
+		switch kind {
+		case "gauge-lite":
+			defSize := math.Max(MinCanvasDimension, math.Min(180, math.Min(cw, ch)*0.85))
+			if hasRadius && radius > 0 {
+				defSize = radius * 2
+			}
+			if !hasW {
+				if hasH {
+					w = h
+				} else {
+					w = defSize
+				}
+			}
+			if !hasH {
+				if hasW {
+					h = w
+				} else {
+					h = defSize
+				}
+			}
+		case "radar-lite", "pulse":
+			defSize := 140.0
+			if hasRadius && radius > 0 {
+				defSize = radius * 2
+			}
+			if !hasW {
+				w = defSize
+			}
+			if !hasH {
+				h = defSize
+			}
+		case "text-lite":
+			if !hasW {
+				w = math.Min(220, cw)
+			}
+			if !hasH {
+				h = math.Min(56, ch)
+			}
+		default:
+			if !hasW {
+				w = 140
+			}
+			if !hasH {
+				h = 60
+			}
+		}
+	}
+
+	rawX, hasX := toFloat(p["x"])
+	rawY, hasY := toFloat(p["y"])
+	x, y := cw/2.0, ch/2.0
+	if hasX {
+		x = rawX
+	}
+	if hasY {
+		y = rawY
+	}
+	if strings.EqualFold(strParam(p, "coordUnit", ""), "percent") {
+		if hasX {
+			x = (rawX / 100.0) * cw
+		}
+		if hasY {
+			y = (rawY / 100.0) * ch
+		}
+	} else if hasX && hasY && rawX >= 0 && rawX <= 100 && rawY >= 0 && rawY <= 100 && (cw >= 200 || ch >= 200) && ((rawX == 50 && rawY == 50) || rawX-w/2.0 < 0 || rawY-h/2.0 < 0) {
+		// LLMs sometimes emit canvas percentages (e.g. 50, 50 for center) instead of pixels;
+		// convert to canvas pixels when centered at (50,50) or when raw pixels would clip top/left.
+		x = (rawX / 100.0) * cw
+		y = (rawY / 100.0) * ch
+	}
+
+	// Keep newly AI-created objects inside canvas bounds so they remain visible on the stage.
+	if w <= cw {
+		x = math.Max(w/2.0, math.Min(cw-w/2.0, x))
+	} else {
+		x = cw / 2.0
+	}
+	if h <= ch {
+		y = math.Max(h/2.0, math.Min(ch-h/2.0, y))
+	} else {
+		y = ch / 2.0
+	}
+
+	color := strings.TrimSpace(strParam(p, "color", strParam(p, "accentColor", "")))
+	bgColor := strings.TrimSpace(strParam(p, "bgColor", strParam(p, "trackColor", strParam(p, "backgroundColor", ""))))
+	fillColor := strings.TrimSpace(strParam(p, "fillColor", ""))
+	if kind == "gauge-lite" && bgColor == "" && fillColor != "" && color != "" && !strings.EqualFold(fillColor, color) {
+		// Handle common LLM output where `color` holds the dark track colour and `fillColor` holds the bright arc fill.
+		bgColor = color
+		color = fillColor
+	} else if color == "" && fillColor != "" {
+		color = fillColor
+	}
+	if color == "" {
+		color = "#38bdf8"
+	}
+
+	labelText := ""
+	if v, ok := p["labelText"].(string); ok {
+		labelText = v
+	} else if v, ok := p["label"].(string); ok {
+		labelText = v
+	} else if v, ok := p["text"].(string); ok {
+		labelText = v
+	}
+
+	le := LiteEffect{
+		Kind:      kind,
+		Name:      strParam(p, "name", ""),
+		Variant:   variant,
+		Sides:     int(floatParam(p, "sides", 0)),
+		X:         x,
+		Y:         y,
+		Width:     w,
+		Height:    h,
+		Radius:    math.Max(0, radius),
+		Color:     color,
+		BgColor:   bgColor,
+		Speed:     floatParam(p, "speed", 2.0),
+		LabelText: labelText,
+	}
+	if le.Speed <= 0 {
+		le.Speed = 2.0
+	}
+	created := s.CreateLiteEffect(le)
+
+	patch := make(map[string]any, len(p)+8)
+	for k, v := range p {
+		patch[k] = v
+	}
+	patch["kind"] = kind
+	if variant != "" {
+		patch["variant"] = variant
+	}
+	patch["x"] = x
+	patch["y"] = y
+	patch["width"] = w
+	patch["height"] = h
+	patch["color"] = color
+	if bgColor != "" {
+		patch["bgColor"] = bgColor
+	}
+	if labelText != "" {
+		patch["labelText"] = labelText
+		if kind == "text-lite" {
+			patch["text"] = labelText
+		}
+	}
+	if _, hasShowGuide := patch["showGuide"]; !hasShowGuide {
+		if sv, ok := p["showValue"].(bool); ok {
+			patch["showGuide"] = sv
+		}
+	}
+	if kind == "pulse" || kind == "flash" {
+		if sp, hasSp := toFloat(p["speed"]); hasSp && sp > 0 {
+			if _, hasPeriod := patch["period"]; !hasPeriod {
+				patch["period"] = sp
+			}
+			if kind == "flash" {
+				if _, hasRI := patch["repeatInterval"]; !hasRI {
+					patch["repeatInterval"] = math.Max(0.2, math.Min(60.0, sp))
+				}
+			}
+		}
+	}
+
+	if _, err := s.UpdateLiteEffect(created.ID, patch); err != nil {
+		return err
+	}
+	createdIDs[refKey] = string(created.ID)
+	return nil
 }
