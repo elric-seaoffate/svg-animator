@@ -1,0 +1,26 @@
+<svg id="sva-widget-sva-widget" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 76" width="380" height="76" data-sva-widget-instance="sva-widget">
+  <defs>
+    <style>
+@keyframes sva-widget__sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-widget__sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-widget__sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-widget__sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-widget__sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-widget__sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+    #sva-widget-sva-widget .sva-anim-pulse-border { animation: sva-widget__sva-pulse-border 2.2s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-float { animation: sva-widget__sva-float 2.8s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-widget__sva-breathe 2.6s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-glow { animation: sva-widget__sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+    #sva-widget-sva-widget * { animation: none; transition: none; } }
+    #sva-widget-sva-widget html[data-reduced-motion="true"] * { animation: none; transition: none; }
+    #sva-widget-sva-widget .sva-flow-id-1 { animation: sva-widget__sva-flow-dash 1.80s linear infinite; }
+</style>
+  </defs>
+  <rect id="sva-widget__canvas-bg" x="0" y="0" width="380" height="76" fill="#0b1222"/>
+  <path id="sva-widget__uplink-10g-flow" class="sva-flow-id-1" d="M 45.60 48.64 L 334.40 48.64" fill="none" stroke="#f5c542" stroke-width="3" stroke-dasharray="18 12" stroke-linecap="round" opacity="1" data-semantic-target="flow-1" data-semantic-name="uplink-10g-flow"/>
+  <g id="sva-widget__uplink-frame" transform="translate(190,38)" opacity="1" data-semantic-target="node-1" data-semantic-name="uplink-frame"><rect height="60" rx="12" width="364" x="-182" y="-30" fill="#0f1c38" fill-opacity="0.92" stroke="#1d4ed8" stroke-width="2"/><text id="sva-widget__uplink-frame-label" x="0" y="2.90" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">Node 1</text></g>
+  <g id="sva-widget__uplink-label" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-1" data-semantic-name="uplink-label"><rect id="sva-widget__uplink-label-bg" x="60" y="12.80" width="260" height="20" rx="8" fill="none" stroke="#38bdf8" stroke-width="3"/><text id="sva-widget__uplink-label-text" x="190" y="27" text-anchor="middle" fill="#38bdf8" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="600">UPLINK 10GbE ACTIVE</text></g>
+</svg>

@@ -1,13 +1,13 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
 **Evidence Timestamp:** `2026-12-18` (UTC)
-**Checked-Out Branch:** `main` (Stages 26–31A merged via `--no-ff` at `803b760` in Stage 31B; Kiwiberry still running `v1.4.0-rc2` `70aad1b` awaiting Stage 31C deployment approval)
+**Checked-Out Branch:** `main` (Stages 26–31A merged at `803b760` in Stage 31B; Kiwiberry upgraded in Stage 31C to `v1.4.0-main` `29b8778`, SHA-256 `53162f78...`; awaiting owner manual acceptance & physical Elderberry execution)
 
 ## 1. Active Git Branches & Ancestries
 
 | Branch | Verified Commit | Remotes Synced | Status | Notes |
 |---|---|---|---|---|
-| `main` | `803b760` (+ Stage 31B KB doc commit) | `origin`, `gitea`, `github` | **MERGED & VERIFIED (Stage 31B); NOT YET DEPLOYED TO KIWIBERRY** | `--no-ff` merge of Stages 26–31A (`0ee7807`) into `70aad1b`; full Go/`-race`/vet/WASM/Node 122 + GH Actions Windows CI `50394069798` PASS |
+| `main` | `29b8778` (+ Stage 31C KB/demo commit) | `origin`, `gitea`, `github` | **MERGED & DEPLOYED TO KIWIBERRY (Stage 31C); AWAITING OWNER MANUAL ACCEPTANCE** | `--no-ff` merge `803b760` + Stage 31C deployment (`v1.4.0-main`, `29b8778`), GH Actions Windows CI `50394069798` PASS, BookStack Book `478` updated |
 | `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
 | `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
 | `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
@@ -21,7 +21,7 @@
 | Host | Role | Observed State | Status |
 |---|---|---|---|
 | **Blackgrape** (`192.168.100.47`) | Linux dev/build host | Debian Linux, Go `1.26.0`, FFmpeg `5.1.9`, Node `v24.22.2`; no local Chrome binary | **VERIFIED** |
-| **Kiwiberry** (`192.168.100.40:8088`) | Production-adjacent Studio server | Running `v1.4.0-rc2` (`70aad1b`, PID `1589027`), Chrome `155.0.8059.84`, FFmpeg `6.1.1`, 41 workflow skills, 17 projects (`5..36`, 42 MB `studio_library.db`), legacy CWD `config.json` (no `access_policy` set yet), Ollama on Quince configured | **DEPLOYED (Untouched; Pre-Stages 26 Addendum–30)** |
+| **Kiwiberry** (`192.168.100.40:8088`) | Production-adjacent Studio server | Upgraded in Stage 31C to `v1.4.0-main` (`29b8778`, PID `1775665`, SHA-256 `53162f78...`), started via `nohup /home/nigel/svg-animator -mode server -config /home/nigel/config.json -serve :8088`; `access_policy.mode: "cidr_allowlist"` (`192.168.100.0/24`, `allow_lan_ai_config: false`), bounded `output_storage` (256 MiB / 900s), Chrome `155.0.8059.84`, FFmpeg `6.1.1`, 42 skills, 19 MCP tools, all 17 historical projects (`[5..20, 36]`) intact, Quince Ollama live (`qwen-coder-big:latest`), backup `/home/nigel/backups/pre-stage31c-20261218T221052Z/` (8/8 OK) | **DEPLOYED (Stage 31C; Awaiting Owner Manual Acceptance)** |
 | **Hazelnut** (`192.168.111.20`) | Windows 11 Pro test VM | Stage 30 verified all 12 native Win11 scripting checks on stripped `PATH` (`C:\Windows\System32;C:\Windows`, spaces in paths, interrupt/recover/resume `2/8`→`8/8`, history, selective rerun, slideshow SVGs + WinGet FFmpeg MP4 `1,024,715` B, server restart/reload, `browserFound=True`, `ffmpegFound=True`); clean teardown | **VERIFIED (Stage 30)** |
 | **Elderberry** (`192.168.100.77`) | Independent AI client host | Reaches Kiwiberry on LAN; SSH from Blackgrape returned `Permission denied (publickey,password)` | **BLOCKED (No authorised SSH from Blackgrape)** |
 
@@ -34,8 +34,8 @@
 | Stage 26 Part 1 — AI Assistant `▶ Apply & Run` | **DEPLOYED / VERIFIED** | On `main` (`70aad1b`) and Kiwiberry; live Chrome + Quince Ollama verified |
 | Stage 26 Addendum — Native Scripting & `slideshow.build` | **VERIFIED** | On `stage26-native-scripting` (`887eabb`); Hazelnut Win11 CI `49596114188` + Linux manifest parity (7/10 SHA-256 identical); awaiting merge approval |
 | Stage 27 — Server Discovery, Skill Bundle, Export Storage, HTTP MCP, `sva-remote` | **TESTED** | On `stage27-remote-ai-integration` (`c01b3ff`) + hardened on Stages 29–30; Go + `-race` + 122 Node + isolated Linux Tests A–G + Stage 30 remote AI acceptance + Hazelnut Win11 E2E PASS |
-| Stage 27 — Live Kiwiberry Upgrade | **BLOCKED** | Requires explicit owner approval before replacing/restarting Kiwiberry `:8088` |
-| Stage 27 — Physical Elderberry Host Tests | **BLOCKED** | Blocked by (1) Kiwiberry upgrade approval and (2) SSH access from Blackgrape to Elderberry |
+| Stage 27 — Live Kiwiberry Upgrade | **DEPLOYED / VERIFIED (Stage 31C)** | Upgraded to `v1.4.0-main` (`29b8778`, PID `1775665`) with `cidr_allowlist`, 42 skills, 19 MCP tools, skill SHA `eefdc6bd...`; awaiting owner manual acceptance |
+| Stage 27 — Physical Elderberry Host Tests | **BLOCKED (SSH Access)** | Direct SSH from Blackgrape to `192.168.100.77` returned `Permission denied (publickey,password)`; all remote client flows verified from isolated repo-free client staging over LAN (`sva-remote` + downloaded skill + 7-widget Fleet Sanctum panel + selective `v1→v2` rerun + scope rejection); handoff kit & `0600` token staged on Kiwiberry |
 | Stage 28 — Permanent AI Recovery Knowledge Base | **VERIFIED** | Built on `stage28-ai-recovery-kb` (`a846f98`); 7/7 `internal/recoverycheck` checks + 12-question fresh-agent drill PASS |
 | Stage 29 — Engineering Audit, Security Hardening & Reliability | **VERIFIED (Awaiting Merge Approval)** | Built on `stage29-engineering-audit` (`97c7d33`); 55 findings + Job H & Job L drills PASS |
 | Stage 30 — Cumulative Consolidation, Integration Review & Release Readiness | **VERIFIED (Ready for Owner-Gated Rollout)** | Built on `stage30-release-readiness`; fixed `INT-001`–`INT-010` + Job 9 `RB-1`/`RB-2` & `NBD-1`–`NBD-4`; 18 Go / 16 `-race` / 122 Node / fuzz / 12/12 Hazelnut Win11 / 5-phase real Kiwiberry DB snapshot upgrade & rollback rehearsal PASS; `release/stage30-rc/` & `KIWIBERRY-ROLLOUT-PACKAGE.md` ready |
@@ -52,7 +52,8 @@
 
 ## 5. Required Owner Approvals & Next Executable Actions
 
-1. ~~**Approve merge chain**~~ — **DONE (Stage 31B, `803b760`):** Stages 26–31A merged into `main` via `--no-ff`, verified across Go/`-race`/vet/WASM/Node 122 + GH Actions Windows CI `50394069798` + independent reviewer, and pushed to `origin`/`gitea`/`github`.
-2. **Approve Stage 31C Kiwiberry production upgrade** using [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](../stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) (WAL-safe Python SQLite backup, `-print-config` preflight, `cidr_allowlist` config, explicit `-config /home/nigel/config.json` `nohup` startup, and scoped Bearer token with `workflow:artifacts:read`).
-3. **Run physical Elderberry acceptance** against upgraded Kiwiberry using [docs/stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md](../stage27-remote-ai/ELDERBERRY-INSTALL-AND-TESTS.md) (or grant authorised SSH access to Elderberry).
+1. ~~**Approve merge chain**~~ — **DONE (Stage 31B, `803b760`).**
+2. ~~**Approve Stage 31C Kiwiberry production upgrade**~~ — **DONE (Stage 31C, `v1.4.0-main` `29b8778`, PID `1775665`).**
+3. **Owner manual acceptance & physical Elderberry execution:** Inspect Studio UI on `http://192.168.100.40:8088/`, review the staged Fleet Sanctum WebGUI demo (`/home/nigel/stage31c-fleet-sanctum-panel/index.html` or `demo/stage31c-fleet-sanctum-panel/index.html`), copy the staged `sva-remote` binary + `0600` token from Kiwiberry (`/home/nigel/elderberry-handoff/`, `/home/nigel/.config/sva-remote/elderberry.token`) to Elderberry (`192.168.100.77`) to install the portable Agent Skill locally, and verify interactive in-browser AI Assistant proposal approval.
 4. **Decide release timing** for formal `v1.4.0` tag / GitHub Release (separate approval; never publish without owner authorisation).
+5. **Follow-up defect to schedule:** Investigate headless Chrome 155 multi-frame (`>= 6` frames) screenshot stall at tiny viewports (`height <= 128 px`, e.g. `240x64` — `640x360` 24-FPS MP4 completes in `2.09s`, single-frame `240x64` PNG completes in `<1s`; likely fixed by enforcing a minimum Chrome `--window-size` of `800,600` while retaining `SetDeviceMetricsOverride` for exact output dimensions).

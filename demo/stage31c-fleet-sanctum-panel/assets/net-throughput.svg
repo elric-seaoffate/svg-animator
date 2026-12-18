@@ -1,0 +1,25 @@
+<svg id="sva-widget-sva-widget" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 160" width="380" height="160" data-sva-widget-instance="sva-widget">
+  <defs>
+    <style>
+@keyframes sva-widget__sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-widget__sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-widget__sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-widget__sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-widget__sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-widget__sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+    #sva-widget-sva-widget .sva-anim-pulse-border { animation: sva-widget__sva-pulse-border 2.2s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-float { animation: sva-widget__sva-float 2.8s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-widget__sva-breathe 2.6s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-glow { animation: sva-widget__sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+    #sva-widget-sva-widget * { animation: none; transition: none; } }
+    #sva-widget-sva-widget html[data-reduced-motion="true"] * { animation: none; transition: none; }
+</style>
+  </defs>
+  <rect id="sva-widget__canvas-bg" x="0" y="0" width="380" height="160" fill="#0b1222"/>
+  <g id="sva-widget__tp-frame" transform="translate(190,80)" opacity="1" data-semantic-target="node-1" data-semantic-name="tp-frame"><rect height="144" rx="12" width="364" x="-182" y="-72" fill="#0f1c38" fill-opacity="0.92" stroke="#f5c542" stroke-width="2"/><text id="sva-widget__tp-frame-label" x="0" y="2.90" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">Node 1</text></g>
+  <g id="sva-widget__tp-title" opacity="1" data-lite-kind="text-lite" data-semantic-target="lite-1" data-semantic-name="tp-title"><rect id="sva-widget__tp-title-bg" x="30" y="21.20" width="320" height="28" rx="8" fill="none" stroke="#38bdf8" stroke-width="3"/><text id="sva-widget__tp-title-text" x="190" y="40.45" text-anchor="middle" fill="#f5c542" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">THROUGHPUT  1.42 Gbps</text></g>
+  <g id="sva-widget__tp-osc" opacity="1" data-lite-kind="oscilloscope-lite" data-semantic-target="lite-2" data-semantic-name="tp-osc"><rect id="sva-widget__tp-osc-bg" x="30" y="68.60" width="320" height="74" rx="6" fill="#0b1220" stroke="#334155" stroke-width="1.5"/><path id="sva-widget__tp-osc-wave" d="M 36 105.60 L 48.83 117.44 L 61.67 126.11 L 74.50 129.28 L 87.33 126.11 L 100.17 117.44 L 113 105.60 L 125.83 93.76 L 138.67 85.09 L 151.50 81.92 L 164.33 85.09 L 177.17 93.76 L 190 105.60 L 202.83 117.44 L 215.67 126.11 L 228.50 129.28 L 241.33 126.11 L 254.17 117.44 L 267 105.60 L 279.83 93.76 L 292.67 85.09 L 305.50 81.92 L 318.33 85.09 L 331.17 93.76 L 344 105.60" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/></g>
+</svg>

@@ -1,0 +1,28 @@
+<svg id="sva-widget-sva-widget" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" data-sva-widget-instance="sva-widget">
+  <defs>
+    <style>
+@keyframes sva-widget__sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-widget__sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-widget__sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-widget__sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-widget__sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-widget__sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-widget__sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+    #sva-widget-sva-widget .sva-anim-pulse-border { animation: sva-widget__sva-pulse-border 2.2s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-float { animation: sva-widget__sva-float 2.8s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-widget__sva-breathe 2.6s ease-in-out infinite; }
+    #sva-widget-sva-widget .sva-anim-glow { animation: sva-widget__sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+    #sva-widget-sva-widget * { animation: none; transition: none; } }
+    #sva-widget-sva-widget html[data-reduced-motion="true"] * { animation: none; transition: none; }
+    #sva-widget-sva-widget .sva-tr-id-2 { animation: sva-widget__sva-tracer-cw 2.80s linear infinite; }
+</style>
+  </defs>
+  <rect id="sva-widget__canvas-bg" x="0" y="0" width="240" height="240" fill="#0b1222"/>
+  <g id="sva-widget__fleet-cpu-assembly-group" class="scene-group" data-group-id="group-1" data-semantic-target="group-1" data-semantic-name="fleet-cpu-assembly" data-semantic-object="fleet-cpu-assembly" data-component-id="cmp-core-cpu-gauge-comp-6b884c67" data-component-version="1.0.0">
+    <g id="sva-widget__cpu-bezel" transform="translate(120,120)" opacity="1" data-semantic-target="node-1" data-semantic-name="cpu-bezel"><polygon points="0,-110 95.26,-55 95.26,55 0,110 -95.26,55 -95.26,-55" fill="#0f1c38" fill-opacity="0.95" stroke="#f5c542" stroke-width="2"/></g>
+    <g id="sva-widget__core-cpu-gauge" opacity="1" data-lite-kind="gauge-lite" data-semantic-target="lite-1" data-semantic-name="core-cpu-gauge"><circle id="sva-widget__core-cpu-gauge-track" cx="120" cy="120" r="64.60" fill="none" stroke="#1e293b" stroke-width="10"/><circle id="sva-widget__core-cpu-gauge-arc" cx="120" cy="120" r="64.60" fill="none" stroke="#f5c542" stroke-width="10" stroke-linecap="round" stroke-dasharray="300.36 405.89" transform="rotate(-90 120 120)"/><text id="sva-widget__core-cpu-gauge-value" x="120" y="126" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="28.42" font-weight="700">74%</text><text id="sva-widget__core-cpu-gauge-label" x="120" y="201.60" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="600">CORE CPU</text></g>
+    <g id="sva-widget__cpu-bezel-tracer" opacity="1" data-lite-kind="perimeter-tracer" data-semantic-target="lite-2" data-semantic-name="cpu-bezel-tracer"><path id="sva-widget__cpu-bezel-tracer-guide" d="M 120 10 L 215.26 65 L 215.26 175 L 120 230 L 24.74 175 L 24.74 65 Z" fill="none" stroke="#f5c542" stroke-width="1.44" opacity="0.22"/><path id="sva-widget__cpu-bezel-tracer-tracer" class="sva-tr-id-2" d="M 120 10 L 215.26 65 L 215.26 175 L 120 230 L 24.74 175 L 24.74 65 Z" pathLength="1000" fill="none" stroke="#f5c542" stroke-width="2.40" stroke-dasharray="220 780" stroke-linecap="round"/></g>
+  </g>
+</svg>

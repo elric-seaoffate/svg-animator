@@ -12,6 +12,7 @@ release/v1.4.0-rc2/
 release/stage30-rc/
 release/stage31a-rc/
 release/stage31b-main-verify/
+release/stage31c-prod-deploy/
 
 # Test and coverage artifacts
 *.test

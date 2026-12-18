@@ -1,0 +1,33 @@
+<svg id="sva-scene-root" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 320" width="920" height="320">
+  <defs>
+    <style>
+@keyframes sva-pulse-border { 0%,100% { opacity: 1; } 50% { opacity: 0.58; } }
+@keyframes sva-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes sva-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes sva-flow-dash { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-cw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@keyframes sva-tracer-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1000; } }
+@keyframes sva-flash { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes sva-radar-ping { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1.0); opacity: 0; } }
+.sva-anim-pulse-border { animation: sva-pulse-border 2.2s ease-in-out infinite; }
+.sva-anim-float { animation: sva-float 2.8s ease-in-out infinite; }
+.sva-anim-breathe { transform-box: fill-box; transform-origin: center; animation: sva-breathe 2.6s ease-in-out infinite; }
+.sva-anim-glow { animation: sva-pulse-border 2.0s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+html[data-reduced-motion="true"] * { animation: none; transition: none; }
+.sva-flow-id-1 { animation: sva-flow-dash 1.80s linear infinite; }
+.sva-flow-id-2 { animation: sva-flow-dash 1.60s linear infinite; }
+.sva-flow-id-3 { animation: sva-flow-dash 2s linear infinite; }
+.sva-le-id-1 { transform-box: fill-box; transform-origin: center; animation: sva-radar-ping 2.60s ease-in-out infinite; }
+</style>
+  </defs>
+  <rect id="canvas-bg" x="0" y="0" width="920" height="320" fill="#0b1222"/>
+  <path id="link-fw-core" class="sva-flow-id-1" d="M 230 160 L 358.80 160" fill="none" stroke="#f5c542" stroke-width="3" stroke-dasharray="18 12" stroke-linecap="round" opacity="1" data-semantic-target="flow-1" data-semantic-name="link-fw-core"/>
+  <path id="link-core-app" class="sva-flow-id-2" d="M 524.40 140.80 L 671.60 96" fill="none" stroke="#34d399" stroke-width="3" stroke-dasharray="18 12" stroke-linecap="round" opacity="1" data-semantic-target="flow-2" data-semantic-name="link-core-app"/>
+  <path id="link-core-telem" class="sva-flow-id-3" d="M 524.40 179.20 L 671.60 230.40" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="18 12" stroke-linecap="round" opacity="1" data-semantic-target="flow-3" data-semantic-name="link-core-telem"/>
+  <g id="edge-firewall" transform="translate(147.20,160)" opacity="1" data-semantic-target="node-1" data-semantic-name="edge-firewall"><g class="sva-anim-pulse-border"><rect height="76" rx="12" width="156" x="-78" y="-38" fill="#0f1c38" fill-opacity="0.92" stroke="#f5c542" stroke-width="2"/><text id="edge-firewall-label" x="0" y="2.90" text-anchor="middle" fill="#f5c542" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">EDGE-FW</text></g></g>
+  <g id="core-router" transform="translate(441.60,160)" opacity="1" data-semantic-target="node-2" data-semantic-name="core-router"><g class="sva-anim-breathe"><polygon points="-45.92,-41 45.92,-41 82,0 45.92,41 -45.92,41 -82,0" stroke-linejoin="round" fill="#1d4ed8" fill-opacity="0.92" stroke="#f5c542" stroke-width="2"/><text id="core-router-label" x="0" y="2.90" text-anchor="middle" fill="#f5c542" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">CORE-RTR</text></g></g>
+  <g id="fleet-app" transform="translate(754.40,89.60)" opacity="1" data-semantic-target="node-3" data-semantic-name="fleet-app"><g class="sva-anim-pulse-border"><rect height="68" rx="12" width="168" x="-84" y="-34" fill="#0f1c38" fill-opacity="0.92" stroke="#34d399" stroke-width="2"/><text id="fleet-app-label" x="0" y="2.90" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">FLEET-APP</text></g></g>
+  <g id="telemetry-db" transform="translate(754.40,236.80)" opacity="1" data-semantic-target="node-4" data-semantic-name="telemetry-db"><g class="sva-anim-pulse-border"><rect height="68" rx="12" width="168" x="-84" y="-34" fill="#0f1c38" fill-opacity="0.92" stroke="#38bdf8" stroke-width="2"/><text id="telemetry-db-label" x="0" y="2.90" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="15" font-weight="600">TELEMETRY</text></g></g>
+  <g id="core-ping" opacity="1" data-lite-kind="radar-lite" data-semantic-target="lite-1" data-semantic-name="core-ping"><circle id="core-ping-shape" class="sva-le-id-1" cx="441.60" cy="160" r="52" fill="none" stroke="#f5c542" stroke-width="2.5" opacity="0.88"/></g>
+</svg>
