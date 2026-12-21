@@ -1,14 +1,14 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
-**Evidence Timestamp:** `2026-12-18` (UTC)
-**Checked-Out Branch:** `main` (Stages 26–31A merged at `803b760` in Stage 31B; Kiwiberry upgraded in Stage 31C to `v1.4.0-main` `29b8778`, SHA-256 `53162f78...`; awaiting owner manual acceptance & physical Elderberry execution)
+**Evidence Timestamp:** `2026-12-21` (UTC)
+**Checked-Out Branch:** `main` (Stages 26–31A merged at `803b760` in Stage 31B; Kiwiberry upgraded in Stage 31C to `v1.4.0-main` `29b8778`, SHA-256 `53162f78...`; Stage 31D fix verified on `stage31d-ai-apply-run-fix`)
 
 ## 1. Active Git Branches & Ancestries
 
 | Branch | Verified Commit | Remotes Synced | Status | Notes |
 |---|---|---|---|---|
 | `main` | `c3e2917` (Stage 31C) | `origin`, `gitea`, `github` | **DEPLOYED TO KIWIBERRY (Stage 31C); PENDING STAGE 31D MERGE** | `--no-ff` merge `803b760` + Stage 31C deployment (`v1.4.0-main`, `29b8778`), GH Actions Windows CI `50394069798` PASS, BookStack Book `478` updated |
-| `stage31d-ai-apply-lite-fix` | Stage 31D dev branch (unmerged) | `origin`, `gitea`, `github` | **READY FOR OWNER ACCEPTANCE & MERGE/DEPLOY APPROVAL** | Fixes built-in AI Assistant `lite.create` parameter/coordinate drop, proposal categorisation (`lite.create`→`create`), offline/prompt gauge support, `executeProposalApply` error guards, and `HistoryManager.updateButtonsUI()` Go-history sync |
+| `stage31d-ai-apply-run-fix` | Stage 31D dev branch (descends from `stage31d-ai-apply-lite-fix` `e89c03e`, unmerged) | `origin`, `gitea`, `github` | **READY FOR OWNER ACCEPTANCE & MERGE/DEPLOY APPROVAL** | Fixes built-in AI Assistant `lite.create` parameter/coordinate drop, `node.create`/`node.update` aliases & pixel-to-percent/object-animation normalization, proposal categorisation (`lite.create`→`create`), offline/prompt gauge support, `executeProposalApply` error guards, and `HistoryManager.updateButtonsUI()` Go-history sync |
 | `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
 | `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
 | `stage28-ai-recovery-kb` | `a846f98` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Permanent `docs/ai-recovery/` KB, `AGENTS.md`/`AI_GUIDE.md` rules, Go validator & 12-question drill |
@@ -32,7 +32,7 @@
 |---|---|---|
 | Stage 20-M1..M3 Windows Installer & Licensing | **VERIFIED** | Accepted on Hazelnut; `release/v1.3.0/` preserved (8/8 SHA-256 OK) |
 | Stages 21–25 Merged into `main` | **VERIFIED** | Merged at `db91d11`; `release/v1.4.0-rc2/` preserved (14/14 SHA-256 OK) |
-| Stage 26 Part 1 — AI Assistant `▶ Apply & Run` | **DEPLOYED (v1.4.0-main); STAGE 31D `lite.create` FIX READY ON BRANCH** | Deployed on Kiwiberry `29b8778`; Stage 31D fixed `ActionLiteCreate` parameter drop / off-canvas clipping (`pkg/engine/scene/ai_apply.go`), `lite.create` categorisation (`pkg/engine/ai/schema.go`), `proposalSystemPrompt` / offline gauge support (`internal/ai/propose.go`), `executeProposalApply` guards (`ai-assistant.js`), and `HistoryManager.updateButtonsUI()` (`history.js`) on `stage31d-ai-apply-lite-fix` |
+| Stage 26 Part 1 — AI Assistant `▶ Apply & Run` | **DEPLOYED (v1.4.0-main); STAGE 31D `lite.create` & `node.create` FIX READY ON BRANCH** | Deployed on Kiwiberry `29b8778`; Stage 31D fixed `ActionLiteCreate` parameter drop / off-canvas clipping + `ActionNodeCreate`/`ActionNodeUpdate` aliases & object-animation normalization (`pkg/engine/scene/ai_apply.go`), `lite.create` categorisation (`pkg/engine/ai/schema.go`), `proposalSystemPrompt` / offline gauge support (`internal/ai/propose.go`), `executeProposalApply` guards (`ai-assistant.js`), and `HistoryManager.updateButtonsUI()` (`history.js`) on `stage31d-ai-apply-run-fix` |
 | Stage 26 Addendum — Native Scripting & `slideshow.build` | **MERGED / DEPLOYED (Stage 31B/31C)** | Merged in `803b760` (`887eabb`); Hazelnut Win11 CI `49596114188` + Linux manifest parity (7/10 SHA-256 identical); deployed to Kiwiberry `29b8778` |
 | Stage 27 — Server Discovery, Skill Bundle, Export Storage, HTTP MCP, `sva-remote` | **MERGED / DEPLOYED (Stage 31B/31C)** | Merged in `803b760` (`c01b3ff`) + hardened on Stages 29–30; deployed to Kiwiberry `29b8778`; isolated LAN client + Fleet Sanctum WebGUI workflow PASS |
 | Stage 27 — Live Kiwiberry Upgrade | **DEPLOYED / VERIFIED (Stage 31C)** | Upgraded to `v1.4.0-main` (`29b8778`, PID `1775665`) with `cidr_allowlist`, 42 skills, 19 MCP tools, skill SHA `eefdc6bd...`; awaiting owner manual acceptance |
@@ -58,5 +58,5 @@
 2. ~~**Approve Stage 31C Kiwiberry production upgrade**~~ — **DONE (Stage 31C, `v1.4.0-main` `29b8778`, PID `1775665`).**
 3. **Owner manual acceptance & physical Elderberry execution:** Inspect Studio UI on `http://192.168.100.40:8088/`, review the staged Fleet Sanctum WebGUI demo (`/home/nigel/stage31c-fleet-sanctum-panel/index.html` or `demo/stage31c-fleet-sanctum-panel/index.html`), copy the staged `sva-remote` binary + `0600` token from Kiwiberry (`/home/nigel/elderberry-handoff/`, `/home/nigel/.config/sva-remote/elderberry.token`) to Elderberry (`192.168.100.77`) to install the portable Agent Skill locally, and verify interactive in-browser AI Assistant proposal approval.
 4. **Decide release timing** for formal `v1.4.0` tag / GitHub Release (separate approval; never publish without owner authorisation).
-5. **Stage 31D acceptance & integration approval:** Owner review of `stage31d-ai-apply-lite-fix` fix (AI Assistant `lite.create` gauge/widget Apply & Run) and separate authorisation before merging into `main` or redeploying to Kiwiberry (`TODO-S31D-001`).
+5. **Stage 31D acceptance & integration approval:** Owner review of `stage31d-ai-apply-run-fix` fix (AI Assistant `lite.create` gauge, animated button, network status widget, & failure handling) and separate authorisation before merging into `main` or redeploying to Kiwiberry (`TODO-S31D-001`).
 6. **Follow-up defect to schedule:** Investigate headless Chrome 155 multi-frame (`>= 6` frames) screenshot stall at tiny viewports (`height <= 128 px`, e.g. `240x64` — `640x360` 24-FPS MP4 completes in `2.09s`, single-frame `240x64` PNG completes in `<1s`; likely fixed by enforcing a minimum Chrome `--window-size` of `800,600` while retaining `SetDeviceMetricsOverride` for exact output dimensions).

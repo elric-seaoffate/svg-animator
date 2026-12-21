@@ -67,8 +67,8 @@ Schema:
   ]
 }
 Parameter conventions:
-- canvas.update: emit this FIRST whenever the user asks for a specific canvas or widget size (e.g. 240x240 or 120x25); width and height are pixels (minimum 20x20); optional bgColor hex string (e.g. "#0b1222").
-- node.create / node.update: x and y are canvas percentages 0..100 (50, 50 is exact center); width and height are pixels; shape is rounded|pill|rect|circle|diamond|hex; colours use hex strings in fill, stroke, and textColor.
+- canvas.update: emit this FIRST whenever the user mentions specific widget or canvas dimensions (e.g. "240 × 240 gauge", "240 × 64 button", "240 × 80 widget") so width and height match those exact pixel dimensions (minimum 20x20); optional bgColor hex string (e.g. "#0b1222").
+- node.create / node.update: x and y are canvas percentages 0..100 (50, 50 is exact center); width and height are pixels; shape is rounded|pill|rect|circle|diamond|hex; colours MUST match user styling (e.g. dark-blue fill "#0f172a"/"#1e293b", gold stroke/text "#f5c542"); animation MUST be a plain string (none|pulse-border|breathe|float|glow — NEVER an object).
 - lite.create: kind is gauge-lite|perimeter-tracer|pulse|flash|radar-lite|text-lite|oscilloscope-lite|flow-lite. x and y are center PIXELS inside the canvas (e.g. canvasWidth/2, canvasHeight/2 for exact center); width and height are pixels (fit comfortably inside the canvas, e.g. 200x200 inside a 240x240 canvas).
   - For gauge-lite: variant is ring|hbar|vbar|segmented|level ("ring" for circular); value (number), minValue (0), maxValue (100), unit ("%" etc.), labelText (short label e.g. "CORE CPU"), color (active arc/bar hex e.g. gold "#f5c542"), bgColor (track hex e.g. dark-blue "#1e293b"), strokeWidth (10..14), showGuide (true).
   - For text-lite: text, variant (none|rect|rounded|pill|curved), color (text hex), bgColor, borderColor, fontSize, textAnim (none|fade|flash|typewriter|ticker-h|ticker-v|slide|scramble).

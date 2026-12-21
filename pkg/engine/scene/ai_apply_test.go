@@ -404,3 +404,111 @@ func TestApplyAIPlan_Stage31D_LiteCreateWidgetsButtonAndRollback(t *testing.T) {
 		t.Fatalf("atomic rollback failed after invalid lite.create: nodes=%d lites=%d", len(s.GetAllNodes()), len(s.GetLiteEffects()))
 	}
 }
+
+func TestApplyAIPlan_Stage31D_ButtonAndNetworkStatusWidgets(t *testing.T) {
+	// Test 2 — 240x64 animated button with pixel-confused node center & color aliases
+	sBtn := NewScene()
+	sBtn.RecordHistory()
+	btnPlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Create 240x64 animated menu button",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionCanvasUpdate, Params: map[string]any{"width": 240.0, "height": 64.0, "bgColor": "#0b1222"}},
+			{Type: engineai.ActionNodeCreate, Params: map[string]any{
+				"shape": "pill", "label": "FLEET STATUS",
+				"x": 120.0, "y": 32.0, "width": 220.0, "height": 48.0,
+				"fillColor": "#0f172a", "strokeColor": "#f5c542", "textColor": "#f5c542", "anim": "pulse-border",
+			}},
+			{Type: engineai.ActionLiteCreate, Params: map[string]any{
+				"kind": "perimeter-tracer", "x": 120.0, "y": 32.0, "width": 220.0, "height": 48.0, "color": "#f5c542", "speed": 2.0,
+			}},
+		},
+	}
+	if _, err := sBtn.ApplyAIPlan(btnPlan, sBtn.Revision(), true); err != nil {
+		t.Fatalf("ApplyAIPlan(animated button) failed: %v", err)
+	}
+	nodes := sBtn.GetAllNodes()
+	if len(nodes) != 1 || nodes[0].X != 50 || nodes[0].Y != 32 {
+		t.Fatalf("expected node x converted from 120px to 50%% and y=32%%, got %+v", nodes)
+	}
+	if nodes[0].Fill != "#0f172a" || nodes[0].Stroke != "#f5c542" || nodes[0].Animation != "pulse-border" {
+		t.Fatalf("node color/anim aliases dropped: %+v", nodes[0])
+	}
+
+	// Object-form animation emitted by local LLMs (e.g. {"type":"pulse","speed":1.5}) must also normalize
+	sAnim := NewScene()
+	sAnim.RecordHistory()
+	objAnimPlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Object animation form",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionNodeCreate, Params: map[string]any{
+				"shape": "pill", "text": "BTN", "animation": map[string]any{"type": "pulse", "speed": 1.5},
+			}},
+		},
+	}
+	if _, err := sAnim.ApplyAIPlan(objAnimPlan, sAnim.Revision(), true); err != nil {
+		t.Fatalf("ApplyAIPlan(object animation) failed: %v", err)
+	}
+	if n := sAnim.GetAllNodes()[0]; n.Animation != "pulse-border" || n.AnimDur != 1.5 {
+		t.Fatalf("expected object animation normalized to pulse-border (1.5s), got %q (%v)", n.Animation, n.AnimDur)
+	}
+	btnSVG, err := sBtn.CompileSVG(SVGCompileOptions{})
+	if err != nil {
+		t.Fatalf("CompileSVG(button) failed: %v", err)
+	}
+	if !strings.Contains(btnSVG, "FLEET STATUS") || !strings.Contains(btnSVG, "#f5c542") {
+		t.Fatalf("expected button label & gold colour in SVG:\n%s", btnSVG)
+	}
+
+	// Test 3 — Compact 240x80 network status widget (text-lite + animated green indicator)
+	sNet := NewScene()
+	sNet.RecordHistory()
+	netPlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Create 240x80 network status widget",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionCanvasUpdate, Params: map[string]any{"width": 240.0, "height": 80.0, "bgColor": "#0b1222"}},
+			{Type: engineai.ActionLiteCreate, Params: map[string]any{
+				"kind": "text-lite", "variant": "pill", "text": "NET: ONLINE",
+				"color": "#f8fafc", "bgColor": "#0f172a", "borderColor": "#22c55e",
+				"fontSize": 16.0, "x": 140.0, "y": 40.0, "width": 160.0, "height": 42.0,
+			}},
+			{Type: engineai.ActionLiteCreate, Params: map[string]any{
+				"kind": "radar-lite", "variant": "multi", "rings": 3.0,
+				"color": "#22c55e", "period": 1.6, "x": 36.0, "y": 40.0, "width": 36.0, "height": 36.0,
+			}},
+		},
+	}
+	if _, err := sNet.ApplyAIPlan(netPlan, sNet.Revision(), true); err != nil {
+		t.Fatalf("ApplyAIPlan(network status widget) failed: %v", err)
+	}
+	netSVG, err := sNet.CompileSVG(SVGCompileOptions{})
+	if err != nil {
+		t.Fatalf("CompileSVG(net status) failed: %v", err)
+	}
+	if !strings.Contains(netSVG, "NET: ONLINE") || !strings.Contains(netSVG, "#22c55e") {
+		t.Fatalf("expected status text and green colour in SVG:\n%s", netSVG)
+	}
+
+	// Test 4 helper — ValidateNode failure rolls back atomically
+	revBefore := sNet.Revision()
+	badNodePlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Negative node width rollback",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionCanvasUpdate, Params: map[string]any{"width": 500.0, "height": 500.0}},
+			{Type: engineai.ActionNodeCreate, Params: map[string]any{"text": "Broken", "width": -50.0}},
+		},
+	}
+	if _, err := sNet.ApplyAIPlan(badNodePlan, revBefore, true); err == nil {
+		t.Fatalf("expected negative node width to fail ValidateNode and roll back")
+	}
+	if sNet.Canvas().Width != 240 || len(sNet.GetAllNodes()) != 0 {
+		t.Fatalf("expected atomic rollback to preserve 240x80 canvas and 0 nodes")
+	}
+}

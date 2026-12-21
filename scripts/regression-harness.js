@@ -15260,17 +15260,48 @@ async function runHarness() {
       assert.strictEqual(window.LiteEffects.list[0].labelText, 'CORE CPU', 'S31D-02j: Gauge label survives reload');
       assert.strictEqual(window.LiteEffects.list[0].value, 88, 'S31D-02k: Edited gauge value survives reload');
 
-      // 3. Other supported lite.create widget types (text-lite + radar-lite)
+      // 3. Test 2 — 240x64 animated dark-blue/gold button (node + perimeter-tracer), editability & .sva round-trip
+      window.ProjectManager.resetToNewProject();
+      modalEl.style.display = 'flex';
+      const revBtn = window.EngineBridge.getSceneRevision();
+      const btnPlan = {
+        schemaVersion: '1.0.0',
+        mode: 'proposal',
+        summary: 'Create 240x64 animated button',
+        actions: [
+          { type: 'canvas.update', description: 'Set 240x64 canvas', params: { width: 240, height: 64, bgColor: '#0b1222' } },
+          { type: 'node.create', description: 'Add animated button', params: { shape: 'pill', label: 'FLEET STATUS', x: 120, y: 32, width: 216, height: 44, fillColor: '#0f172a', strokeColor: '#f5c542', textColor: '#f5c542', anim: 'pulse-border' } },
+          { type: 'lite.create', description: 'Add gold perimeter-tracer', params: { kind: 'perimeter-tracer', x: 120, y: 32, width: 216, height: 44, color: '#f5c542', speed: 2.0 } }
+        ]
+      };
+      window.AIAssistant._setPendingProposalForTest({ plan: btnPlan, baseRevision: revBtn, source: 'remote_provider', validation: { valid: true, diffPreview: [] } });
+      const rBtn = window.AIAssistant.applyAndRunProposal();
+      assert.strictEqual(rBtn.ok, true, 'S31D-Btn-01: 240x64 button Apply & Run succeeds');
+      assert.strictEqual(window.DiagramNodes.list.length, 1, 'S31D-Btn-02: Button node created');
+      assert.strictEqual(window.DiagramNodes.list[0].x, 50, 'S31D-Btn-03: Pixel-confused x=120 mapped to 50%');
+      assert.strictEqual(window.LiteEffects.list.length, 1, 'S31D-Btn-04: Tracer created');
+      if (typeof window.triggerRender === 'function') window.triggerRender();
+      assert.ok(svgContainer.innerHTML.includes('FLEET STATUS'), 'S31D-Btn-05: Button SVG displays label');
+      assert.ok(svgContainer.innerHTML.includes('#f5c542'), 'S31D-Btn-06: Button SVG uses gold accent');
+      window.DiagramNodes.updateNode(window.DiagramNodes.list[0].id, { text: 'FLEET READY' });
+      const btnEnc = window.EngineBridge.encodeSVA('Stage31DBtn', JSON.stringify(window.EngineBridge.dispatch('Scene.GetState', {}).snapshot));
+      const btnDec = window.EngineBridge.decodeSVA(btnEnc.dataB64);
+      window.ProjectManager.resetToNewProject();
+      window.AppCoordinator.syncFromGoSnapshot(btnDec.state);
+      assert.strictEqual(window.DiagramNodes.list[0].text, 'FLEET READY', 'S31D-Btn-07: Edited button label survives .sva save/reload');
+
+      // 4. Test 3 — 240x80 compact network status widget (text-lite + radar-lite), editability & .sva round-trip
       window.ProjectManager.resetToNewProject();
       modalEl.style.display = 'flex';
       const rev3 = window.EngineBridge.getSceneRevision();
       const multiLitePlan = {
         schemaVersion: '1.0.0',
         mode: 'proposal',
-        summary: 'Add text-lite banner and radar-lite ping',
+        summary: 'Add compact 240x80 network status widget',
         actions: [
-          { type: 'lite.create', description: 'Create text banner', params: { kind: 'text-lite', text: 'FLEET ONLINE', variant: 'pill', color: '#38bdf8', fontSize: 18 } },
-          { type: 'lite.create', description: 'Create radar ping', params: { kind: 'radar-lite', variant: 'multi', rings: 4, color: '#22c55e', period: 2.0 } }
+          { type: 'canvas.update', description: 'Set 240x80 canvas', params: { width: 240, height: 80, bgColor: '#0b1222' } },
+          { type: 'lite.create', description: 'Create status text banner', params: { kind: 'text-lite', text: 'FLEET ONLINE', variant: 'pill', color: '#f8fafc', bgColor: '#0f172a', borderColor: '#22c55e', fontSize: 16, x: 140, y: 40, width: 160, height: 42 } },
+          { type: 'lite.create', description: 'Create animated green indicator', params: { kind: 'radar-lite', variant: 'multi', rings: 4, color: '#22c55e', period: 2.0, x: 36, y: 40, width: 36, height: 36 } }
         ]
       };
       window.AIAssistant._setPendingProposalForTest({ plan: multiLitePlan, baseRevision: rev3, source: 'offline_deterministic', validation: { valid: true, diffPreview: [] } });
@@ -15279,8 +15310,17 @@ async function runHarness() {
       assert.strictEqual(window.LiteEffects.list.length, 2, 'S31D-03b: Both lite widgets created');
       assert.strictEqual(window.LiteEffects.list[0].labelText, 'FLEET ONLINE', 'S31D-03c: text-lite text preserved');
       assert.strictEqual(window.LiteEffects.list[1].rings, 4, 'S31D-03d: radar-lite rings preserved');
+      if (typeof window.triggerRender === 'function') window.triggerRender();
+      assert.ok(svgContainer.innerHTML.includes('FLEET ONLINE'), 'S31D-03e: Status SVG contains FLEET ONLINE');
+      assert.ok(svgContainer.innerHTML.includes('#22c55e'), 'S31D-03f: Status SVG contains animated green indicator');
+      window.LiteEffects.updateLiteEffect(window.LiteEffects.list[0].id, { labelText: 'LINK ACTIVE' });
+      const netEnc = window.EngineBridge.encodeSVA('Stage31DNet', JSON.stringify(window.EngineBridge.dispatch('Scene.GetState', {}).snapshot));
+      const netDec = window.EngineBridge.decodeSVA(netEnc.dataB64);
+      window.ProjectManager.resetToNewProject();
+      window.AppCoordinator.syncFromGoSnapshot(netDec.state);
+      assert.strictEqual(window.LiteEffects.list[0].labelText, 'LINK ACTIVE', 'S31D-03g: Edited status text survives .sva save/reload');
 
-      // 4. Failed Apply & Run (unsupported kind / zero-applied) MUST keep modal OPEN and preserve pendingProposal
+      // 5. Test 4 — Failed Apply & Run (unsupported kind / zero-applied) MUST keep modal OPEN and preserve pendingProposal
       modalEl.style.display = 'flex';
       const rev4 = window.EngineBridge.getSceneRevision();
       const badLitePlan = {

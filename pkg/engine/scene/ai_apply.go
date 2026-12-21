@@ -102,17 +102,36 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 
 	switch act.Type {
 	case engineai.ActionNodeCreate:
-		fill := strParam(p, "fill", strParam(p, "color", "#1e293b"))
-		stroke := strParam(p, "stroke", "#38bdf8")
-		anim := strParam(p, "animation", "")
-		txt := strParam(p, "text", strParam(p, "label", "Node"))
+		fill := strParam(p, "fill", strParam(p, "fillColor", strParam(p, "bgColor", strParam(p, "color", "#1e293b"))))
+		stroke := strParam(p, "stroke", strParam(p, "strokeColor", strParam(p, "borderColor", "#38bdf8")))
+		anim, animDurFromObj := extractNodeAnimationParam(p)
+		animDur := floatParam(p, "animDur", animDurFromObj)
+		txt := strParam(p, "text", strParam(p, "label", strParam(p, "labelText", "Node")))
+		nx := floatParam(p, "x", 50)
+		ny := floatParam(p, "y", 50)
+		cv := s.Canvas()
+		cw, ch := cv.Width, cv.Height
+		if cw <= 0 {
+			cw = 1280
+		}
+		if ch <= 0 {
+			ch = 720
+		}
+		if nx > 100 {
+			nx = (nx / cw) * 100.0
+		}
+		if ny > 100 {
+			ny = (ny / ch) * 100.0
+		}
+		nx = math.Max(0, math.Min(100, nx))
+		ny = math.Max(0, math.Min(100, ny))
 		n := Node{
 			Shape:       strParam(p, "shape", "rounded"),
 			Name:        strParam(p, "name", ""),
 			Text:        txt,
 			Label:       txt,
-			X:           floatParam(p, "x", 50),
-			Y:           floatParam(p, "y", 50),
+			X:           nx,
+			Y:           ny,
 			Width:       floatParam(p, "width", 160),
 			Height:      floatParam(p, "height", 72),
 			Fill:        fill,
@@ -120,11 +139,16 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 			Stroke:      stroke,
 			StrokeColor: stroke,
 			TextColor:   strParam(p, "textColor", "#f8fafc"),
+			StrokeWidth: floatParam(p, "strokeWidth", 0),
+			FontSize:    floatParam(p, "fontSize", 0),
 			Anim:        anim,
 			Animation:   anim,
-			AnimDur:     floatParam(p, "animDur", 0),
+			AnimDur:     animDur,
 			Opacity:     floatParam(p, "opacity", 1.0),
 			Rotation:    floatParam(p, "rotation", 0),
+		}
+		if err := ValidateNode(&n); err != nil {
+			return fmt.Errorf("invalid node create: %w", err)
 		}
 		created := s.CreateNode(n, nil, false)
 		createdIDs[refKey] = string(created.ID)
@@ -148,22 +172,46 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 			updated.Label = v
 			updated.Text = v
 		}
+		if v, ok := p["labelText"].(string); ok {
+			updated.Label = v
+			updated.Text = v
+		}
 		if v, ok := p["shape"].(string); ok {
 			updated.Shape = v
 		}
-		if v, ok := p["x"].(float64); ok {
-			updated.X = v
+		cvUpd := s.Canvas()
+		ucw, uch := cvUpd.Width, cvUpd.Height
+		if ucw <= 0 {
+			ucw = 1280
 		}
-		if v, ok := p["y"].(float64); ok {
-			updated.Y = v
+		if uch <= 0 {
+			uch = 720
 		}
-		if v, ok := p["width"].(float64); ok {
+		if v, ok := toFloat(p["x"]); ok {
+			if v > 100 {
+				v = (v / ucw) * 100.0
+			}
+			updated.X = math.Max(0, math.Min(100, v))
+		}
+		if v, ok := toFloat(p["y"]); ok {
+			if v > 100 {
+				v = (v / uch) * 100.0
+			}
+			updated.Y = math.Max(0, math.Min(100, v))
+		}
+		if v, ok := toFloat(p["width"]); ok {
 			updated.Width = v
 		}
-		if v, ok := p["height"].(float64); ok {
+		if v, ok := toFloat(p["height"]); ok {
 			updated.Height = v
 		}
 		if v, ok := p["fill"].(string); ok {
+			updated.Fill = v
+			updated.FillColor = v
+		} else if v, ok := p["fillColor"].(string); ok {
+			updated.Fill = v
+			updated.FillColor = v
+		} else if v, ok := p["bgColor"].(string); ok {
 			updated.Fill = v
 			updated.FillColor = v
 		} else if v, ok := p["color"].(string); ok {
@@ -173,21 +221,30 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		if v, ok := p["stroke"].(string); ok {
 			updated.Stroke = v
 			updated.StrokeColor = v
+		} else if v, ok := p["strokeColor"].(string); ok {
+			updated.Stroke = v
+			updated.StrokeColor = v
+		} else if v, ok := p["borderColor"].(string); ok {
+			updated.Stroke = v
+			updated.StrokeColor = v
 		}
 		if v, ok := p["textColor"].(string); ok {
 			updated.TextColor = v
 		}
-		if v, ok := p["animation"].(string); ok {
+		if v, d := extractNodeAnimationParam(p); v != "" {
 			updated.Animation = v
 			updated.Anim = v
+			if d > 0 {
+				updated.AnimDur = d
+			}
 		}
-		if v, ok := p["animDur"].(float64); ok {
+		if v, ok := toFloat(p["animDur"]); ok {
 			updated.AnimDur = v
 		}
-		if v, ok := p["opacity"].(float64); ok {
+		if v, ok := toFloat(p["opacity"]); ok {
 			updated.Opacity = v
 		}
-		if v, ok := p["rotation"].(float64); ok {
+		if v, ok := toFloat(p["rotation"]); ok {
 			updated.Rotation = v
 		}
 		if err := ValidateNode(&updated); err != nil {
@@ -572,6 +629,38 @@ func floatParam(p map[string]any, key string, def float64) float64 {
 		return v
 	}
 	return def
+}
+
+func extractNodeAnimationParam(p map[string]any) (string, float64) {
+	normalizeAnim := func(s string) string {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "":
+			return ""
+		case "pulse", "pulse-border", "pulseborder":
+			return "pulse-border"
+		case "breathe", "breath":
+			return "breathe"
+		case "float", "hover":
+			return "float"
+		case "glow":
+			return "glow"
+		case "none":
+			return "none"
+		default:
+			return strings.TrimSpace(s)
+		}
+	}
+	for _, key := range []string{"animation", "anim"} {
+		switch v := p[key].(type) {
+		case string:
+			return normalizeAnim(v), 0
+		case map[string]any:
+			name := normalizeAnim(strParam(v, "type", strParam(v, "kind", strParam(v, "name", ""))))
+			dur := floatParam(v, "dur", floatParam(v, "animDur", floatParam(v, "speed", 0)))
+			return name, dur
+		}
+	}
+	return "", 0
 }
 
 func (s *Scene) executeLiteCreateAIAction(refKey string, p map[string]any, createdIDs map[string]string) error {
