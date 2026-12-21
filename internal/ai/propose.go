@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,9 +67,14 @@ Schema:
   ]
 }
 Parameter conventions:
-- node.create / node.update: x and y are canvas percentages 0..100 (50, 50 is exact center); width and height are pixels; shape is rounded|pill|rect|circle|diamond|hex; colours use hex strings in fill, stroke, and textColor.
-- canvas.update: width and height are pixels (minimum 20x20).
-- lite.create: kind is perimeter-tracer|pulse|flash|radar-lite|text-lite|gauge-lite; x, y, width, height are pixels; color is hex string; speed is seconds.
+- canvas.update: emit this FIRST whenever the user mentions specific widget or canvas dimensions (e.g. "240 × 240 gauge", "240 × 64 button", "240 × 80 widget") so width and height match those exact pixel dimensions (minimum 20x20); optional bgColor hex string (e.g. "#0b1222").
+- node.create / node.update: x and y are canvas percentages 0..100 (50, 50 is exact center); width and height are pixels; shape is rounded|pill|rect|circle|diamond|hex; colours MUST match user styling (e.g. dark-blue fill "#0f172a"/"#1e293b", gold stroke/text "#f5c542"); animation MUST be a plain string (none|pulse-border|breathe|float|glow — NEVER an object).
+- lite.create: kind is gauge-lite|perimeter-tracer|pulse|flash|radar-lite|text-lite|oscilloscope-lite|flow-lite. x and y are center PIXELS inside the canvas (e.g. canvasWidth/2, canvasHeight/2 for exact center); width and height are pixels (fit comfortably inside the canvas, e.g. 200x200 inside a 240x240 canvas).
+  - For gauge-lite: variant is ring|hbar|vbar|segmented|level ("ring" for circular); value (number), minValue (0), maxValue (100), unit ("%" etc.), labelText (short label e.g. "CORE CPU"), color (active arc/bar hex e.g. gold "#f5c542"), bgColor (track hex e.g. dark-blue "#1e293b"), strokeWidth (10..14), showGuide (true).
+  - For text-lite: text, variant (none|rect|rounded|pill|curved), color (text hex), bgColor, borderColor, fontSize, textAnim (none|fade|flash|typewriter|ticker-h|ticker-v|slide|scramble).
+  - For radar-lite: variant (single|multi|fading-ping), rings (1..6), color, speed (seconds).
+  - For oscilloscope-lite: variant (ecg|sine|square|triangle|sawtooth|polyline|bezier), playbackMode (static|animated|sampled), color, speed.
+  - For perimeter-tracer / pulse / flash: color, speed (seconds), play (true).
 Use $ref:<actionIndex> to reference an object created by an earlier action in the same plan. Never include scripts, HTML, event handlers, or shell commands.`
 
 // ProposePlan queries the configured OpenAI-compatible provider, extracts JSON,
@@ -280,7 +287,98 @@ func OfflineProposePlan(req ProposalRequest) ProposalResponse {
 		}
 	}
 
-	// 2. Network / Architecture / Flow creation
+	// 2. Standalone Gauge / Meter widget creation (deterministic offline support)
+	isDiagramPrompt := strings.Contains(q, "network") || strings.Contains(q, "flow") || strings.Contains(q, "diagram") || strings.Contains(q, "server") || strings.Contains(q, "architecture")
+	if len(actions) == 0 && (strings.Contains(q, "gauge") || strings.Contains(q, "meter") || (strings.Contains(q, "cpu") && !isDiagramPrompt)) {
+		cw, ch := parseRequestedCanvasSize(req.Prompt)
+		hasCanvasResize := cw > 0 && ch > 0
+		if !hasCanvasResize {
+			cw, ch = 240, 240
+		}
+		variant := "ring"
+		if strings.Contains(q, "horizontal") || strings.Contains(q, "hbar") {
+			variant = "hbar"
+		} else if strings.Contains(q, "vertical") || strings.Contains(q, "vbar") {
+			variant = "vbar"
+		} else if strings.Contains(q, "segment") {
+			variant = "segmented"
+		} else if strings.Contains(q, "level") {
+			variant = "level"
+		}
+		val, unit := parseGaugeValueAndUnit(req.Prompt)
+		labelText := parseRequestedLabel(req.Prompt)
+		if labelText == "" && strings.Contains(q, "cpu") {
+			labelText = "CPU"
+		}
+		accentCol := "#38bdf8"
+		trackCol := "#1e293b"
+		canvasBg := "#0b1222"
+		if strings.Contains(q, "gold") || strings.Contains(q, "amber") {
+			accentCol = "#f5c542"
+		} else if strings.Contains(q, "green") {
+			accentCol = "#22c55e"
+		} else if strings.Contains(q, "red") {
+			accentCol = "#ef4444"
+		}
+		if strings.Contains(q, "dark-blue") || strings.Contains(q, "dark blue") || strings.Contains(q, "navy") {
+			trackCol = "#1e293b"
+			canvasBg = "#0b1222"
+		}
+		gaugeW := cw * 0.84
+		gaugeH := ch * 0.84
+		if variant == "ring" {
+			side := gaugeW
+			if gaugeH < side {
+				side = gaugeH
+			}
+			gaugeW, gaugeH = side, side
+		}
+		summary = fmt.Sprintf("Create %g × %g %s gauge (%g%s%s)", cw, ch, variant, val, unit, func() string {
+			if labelText != "" {
+				return ", " + labelText
+			}
+			return ""
+		}())
+		liteParams := map[string]any{
+			"kind":        "gauge-lite",
+			"variant":     variant,
+			"name":        "gauge-1",
+			"value":       val,
+			"minValue":    float64(0),
+			"maxValue":    float64(100),
+			"unit":        unit,
+			"labelText":   labelText,
+			"color":       accentCol,
+			"bgColor":     trackCol,
+			"strokeWidth": float64(12),
+			"showGuide":   true,
+			"width":       gaugeW,
+			"height":      gaugeH,
+		}
+		if hasCanvasResize {
+			actions = append(actions, engineai.Action{
+				Type:        engineai.ActionCanvasUpdate,
+				Description: fmt.Sprintf("Set canvas size to %gx%g px", cw, ch),
+				Params:      map[string]any{"width": cw, "height": ch, "bgColor": canvasBg},
+			})
+			liteParams["x"] = cw / 2.0
+			liteParams["y"] = ch / 2.0
+		} else {
+			summary = fmt.Sprintf("Create %s gauge (%g%s%s)", variant, val, unit, func() string {
+				if labelText != "" {
+					return ", " + labelText
+				}
+				return ""
+			}())
+		}
+		actions = append(actions, engineai.Action{
+			Type:        engineai.ActionLiteCreate,
+			Description: "Create gauge widget",
+			Params:      liteParams,
+		})
+	}
+
+	// 3. Network / Architecture / Flow creation
 	if len(actions) == 0 && (strings.Contains(q, "network") || strings.Contains(q, "flow") || strings.Contains(q, "diagram") || strings.Contains(q, "server") || strings.Contains(q, "architecture")) {
 		summary = "Create 3-node animated network diagram with data flows and pulse indicator"
 		actions = []engineai.Action{
@@ -292,7 +390,7 @@ func OfflineProposePlan(req ProposalRequest) ProposalResponse {
 		}
 	}
 
-	// 3. Camera / Zoom / Animation enhancement
+	// 4. Camera / Zoom / Animation enhancement
 	if strings.Contains(q, "zoom") || strings.Contains(q, "camera") || strings.Contains(q, "ken burns") {
 		if len(actions) == 0 {
 			summary = "Add smooth Ken Burns camera zoom animation"
@@ -304,12 +402,12 @@ func OfflineProposePlan(req ProposalRequest) ProposalResponse {
 		})
 	}
 
-	// 4. Default fallback: create an animated callout node + pulse
+	// 5. Default fallback: create an animated callout node + pulse
 	if len(actions) == 0 {
 		summary = "Create an editable animated callout node with low-load pulse effect"
 		actions = []engineai.Action{
 			{Type: engineai.ActionNodeCreate, Description: "Create editable Callout node", Params: map[string]any{"shape": "rounded", "text": "Key Highlight", "x": float64(50), "y": float64(50), "width": float64(180), "height": float64(72), "fill": "#1e293b", "stroke": "#38bdf8", "animation": "pulse-border"}},
-			{Type: engineai.ActionLiteCreate, Description: "Add low-load pulse accent", Params: map[string]any{"kind": "pulse", "x": float64(50), "y": float64(50), "color": "#38bdf8", "speed": float64(2.0)}},
+			{Type: engineai.ActionLiteCreate, Description: "Add low-load pulse accent", Params: map[string]any{"kind": "pulse", "color": "#38bdf8", "speed": float64(2.0)}},
 		}
 	}
 
@@ -328,6 +426,45 @@ func OfflineProposePlan(req ProposalRequest) ProposalResponse {
 		ContextSent:  false,
 		Applied:      false,
 	}
+}
+
+var (
+	reCanvasDims  = regexp.MustCompile(`(?i)\b(\d{2,4})\s*(?:x|×|\*)\s*(\d{2,4})\b`)
+	rePercentVal  = regexp.MustCompile(`(-?\d+(?:\.\d+)?)\s*%`)
+	reLabelClause = regexp.MustCompile(`(?i)\blabell?ed\s+(?:"([^"]+)"|'([^']+)'|([^,"'.;\n]+))`)
+)
+
+func parseRequestedCanvasSize(prompt string) (float64, float64) {
+	m := reCanvasDims.FindStringSubmatch(prompt)
+	if len(m) != 3 {
+		return 0, 0
+	}
+	w, err1 := strconv.ParseFloat(m[1], 64)
+	h, err2 := strconv.ParseFloat(m[2], 64)
+	if err1 != nil || err2 != nil || w < 20 || w > 3840 || h < 20 || h > 3840 {
+		return 0, 0
+	}
+	return w, h
+}
+
+func parseGaugeValueAndUnit(prompt string) (float64, string) {
+	if m := rePercentVal.FindStringSubmatch(prompt); len(m) == 2 {
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			return v, "%"
+		}
+	}
+	return 65, "%"
+}
+
+func parseRequestedLabel(prompt string) string {
+	if m := reLabelClause.FindStringSubmatch(prompt); len(m) == 4 {
+		for _, grp := range m[1:] {
+			if strings.TrimSpace(grp) != "" {
+				return strings.TrimSpace(grp)
+			}
+		}
+	}
+	return ""
 }
 
 func extractJSONPayload(content string) string {

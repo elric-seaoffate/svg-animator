@@ -191,3 +191,55 @@ func TestExtractJSONPayload_StripsLLMCommentsAndPreservesURLs(t *testing.T) {
 		t.Fatalf("expected valid JSON after stripping comments/trailing commas, got err=%v\ncleaned=%s", err, cleaned)
 	}
 }
+
+func TestStage31D_OfflineProposePlanGaugeAndFallback(t *testing.T) {
+	prop := OfflineProposePlan(ProposalRequest{
+		Prompt:       "Create a 240 × 240 circular CPU gauge displaying 74%, labelled CORE CPU, with dark-blue and gold styling.",
+		BaseRevision: 4,
+	})
+	if !prop.Validation.Valid || prop.Plan == nil || len(prop.Plan.Actions) != 2 {
+		t.Fatalf("expected valid 2-action gauge proposal, got %+v", prop)
+	}
+	if prop.Plan.Actions[0].Type != "canvas.update" {
+		t.Fatalf("expected first action canvas.update, got %q", prop.Plan.Actions[0].Type)
+	}
+	if prop.Plan.Actions[0].Params["width"] != float64(240) || prop.Plan.Actions[0].Params["height"] != float64(240) {
+		t.Fatalf("expected 240x240 canvas.update, got %+v", prop.Plan.Actions[0].Params)
+	}
+	act := prop.Plan.Actions[1]
+	if act.Type != "lite.create" || act.Params["kind"] != "gauge-lite" || act.Params["variant"] != "ring" {
+		t.Fatalf("unexpected gauge action: %+v", act)
+	}
+	if act.Params["value"] != float64(74) || act.Params["labelText"] != "CORE CPU" {
+		t.Fatalf("unexpected gauge value/label: %+v", act.Params)
+	}
+	if act.Params["color"] != "#f5c542" || act.Params["x"] != float64(120) || act.Params["y"] != float64(120) {
+		t.Fatalf("unexpected gauge colour/center: %+v", act.Params)
+	}
+	if prop.Validation.DiffPreview[1].Category != "create" {
+		t.Fatalf("expected lite.create DiffPreview category 'create', got %q", prop.Validation.DiffPreview[1].Category)
+	}
+
+	// Default fallback must NOT hardcode x:50, y:50 raw pixels on lite.create
+	fb := OfflineProposePlan(ProposalRequest{Prompt: "Create a stylish spotlight callout banner", BaseRevision: 1})
+	if !fb.Validation.Valid || len(fb.Plan.Actions) < 2 {
+		t.Fatalf("expected valid fallback proposal: %+v", fb)
+	}
+	liteAct := fb.Plan.Actions[1]
+	if _, hasX := liteAct.Params["x"]; hasX {
+		t.Fatalf("expected fallback lite.create to omit hardcoded x, got %+v", liteAct.Params)
+	}
+
+	// Gauge prompt without dimensions must omit hardcoded x/y so Go centers on canvas, and handle quoted labels
+	noDims := OfflineProposePlan(ProposalRequest{Prompt: `Create a circular CPU gauge displaying 82% labelled "GPU TEMP" with green styling`, BaseRevision: 2})
+	if !noDims.Validation.Valid || len(noDims.Plan.Actions) != 1 {
+		t.Fatalf("expected 1-action gauge proposal without resize, got %+v", noDims)
+	}
+	noDimsAct := noDims.Plan.Actions[0]
+	if noDimsAct.Params["labelText"] != "GPU TEMP" || noDimsAct.Params["value"] != float64(82) {
+		t.Fatalf("expected quoted label GPU TEMP and value 82, got %+v", noDimsAct.Params)
+	}
+	if _, hasX := noDimsAct.Params["x"]; hasX {
+		t.Fatalf("expected gauge without canvas resize to omit hardcoded x, got %+v", noDimsAct.Params)
+	}
+}

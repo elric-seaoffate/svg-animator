@@ -151,3 +151,43 @@ func TestValidatePresentationSlideLimitsAndTransitions(t *testing.T) {
 		t.Fatalf("expected >=4 validation errors for invalid slide parameters, got %+v", res.Errors)
 	}
 }
+
+func TestStage31D_LiteCreateCategoryAndKindValidation(t *testing.T) {
+	raw := []byte(`{
+		"schemaVersion": "1.0.0",
+		"mode": "proposal",
+		"summary": "Create gauge and update it",
+		"actions": [
+			{"type": "lite.create", "description": "Create CPU gauge", "params": {"kind": "gauge-lite", "value": 74}},
+			{"type": "lite.update", "target": "$ref:0", "description": "Update gauge", "params": {"value": 80}},
+			{"type": "glow.create", "description": "Add glow", "params": {"color": "#fbbf24"}},
+			{"type": "ripple.create", "description": "Add ripple", "params": {"color": "#38bdf8"}}
+		]
+	}`)
+	_, res, err := ParseAndValidatePlan(raw)
+	if err != nil || !res.Valid {
+		t.Fatalf("expected valid plan, got err=%v errors=%+v", err, res.Errors)
+	}
+	if res.DiffPreview[0].Category != "create" {
+		t.Fatalf("expected lite.create category 'create', got %q", res.DiffPreview[0].Category)
+	}
+	if res.DiffPreview[1].Category != "animation" {
+		t.Fatalf("expected lite.update category 'animation', got %q", res.DiffPreview[1].Category)
+	}
+	if res.DiffPreview[2].Category != "create" || res.DiffPreview[3].Category != "create" {
+		t.Fatalf("expected glow.create/ripple.create category 'create', got %q/%q", res.DiffPreview[2].Category, res.DiffPreview[3].Category)
+	}
+
+	badRaw := []byte(`{
+		"schemaVersion": "1.0.0",
+		"mode": "proposal",
+		"summary": "Unsupported lite kind",
+		"actions": [
+			{"type": "lite.create", "description": "Bad lite kind", "params": {"kind": "3d-hologram"}}
+		]
+	}`)
+	_, badRes, badErr := ParseAndValidatePlan(badRaw)
+	if badErr == nil || badRes.Valid {
+		t.Fatalf("expected unsupported lite.create kind to fail validation")
+	}
+}

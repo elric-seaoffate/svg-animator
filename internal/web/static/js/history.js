@@ -831,8 +831,14 @@ window.HistoryManager = {
   updateButtonsUI(e) {
     const btnUndo = document.getElementById('btnUndo');
     const btnRedo = document.getElementById('btnRedo');
-    const canUndo = (e && typeof e.canUndo === 'boolean') ? e.canUndo : (this.undoStack.length > 1);
-    const canRedo = (e && typeof e.canRedo === 'boolean') ? e.canRedo : (this.redoStack.length > 0);
+    let state = e;
+    if ((!state || typeof state.canUndo !== 'boolean' || typeof state.canRedo !== 'boolean') &&
+      window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady() &&
+      typeof window.EngineBridge.getHistoryState === 'function') {
+      state = window.EngineBridge.getHistoryState() || state;
+    }
+    const canUndo = (state && typeof state.canUndo === 'boolean') ? state.canUndo : (this.undoStack.length > 1);
+    const canRedo = (state && typeof state.canRedo === 'boolean') ? state.canRedo : (this.redoStack.length > 0);
     if (btnUndo) btnUndo.disabled = !canUndo;
     if (btnRedo) btnRedo.disabled = !canRedo;
   }
