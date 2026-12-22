@@ -1,13 +1,14 @@
 # SVG Animator Studio — Current State & Continuation Checkpoint
 
-**Evidence Timestamp:** `2026-12-21` (UTC)
-**Checked-Out Branch:** `main` (`803a45d`, Stages 26–31D merged via `7c8f484` + WASM sync `803a45d`; Kiwiberry upgraded in Stage 31E to `v1.4.0-main` `803a45d`, SHA-256 `458bbfcd...`; awaiting owner manual acceptance)
+**Evidence Timestamp:** `2026-12-22` (UTC)
+**Checked-Out Branch:** `stage32-reverse-proxy-compatibility` (branched from `main` `818d9ca`; Stage 32 candidate awaiting deployment/merge approval; Kiwiberry remains untouched on Stage 31E `v1.4.0-main` `803a45d` PID `1940652`)
 
 ## 1. Active Git Branches & Ancestries
 
 | Branch | Verified Commit | Remotes Synced | Status | Notes |
 |---|---|---|---|---|
-| `main` | `803a45d` (Stage 31E) | `origin`, `gitea`, `github` | **MERGED & DEPLOYED TO KIWIBERRY (Stage 31E); AWAITING OWNER MANUAL ACCEPTANCE** | `--no-ff` merge `7c8f484` of `stage31d-ai-apply-run-fix` (`ae78db9`) + WASM sync `803a45d`; deployed to Kiwiberry PID `1940652`, BookStack Page `602` updated |
+| `stage32-reverse-proxy-compatibility` | Stage 32 Candidate (branching from `818d9ca`) | `origin`, `gitea`, `github` | **CANDIDATE VERIFIED; AWAITING OWNER DEPLOYMENT/MERGE APPROVAL** | Adds `trusted_proxies`, strict RFC 7239 `Forwarded` / `X-Forwarded-For` / `X-Real-IP` parsing & conflict rejection, `trusted_proxy_auth`, browser Studio sessions (`/api/auth/{session,login,logout}` + `studio_users.json` PBKDF2-SHA256 + CSRF), proxy-aware `checkSameOrigin` & rate limiting, `X-Accel-Buffering: no`, `Cache-Control: no-store`, public discovery/UI reachability behind proxies under `cidr_allowlist` |
+| `main` | `818d9ca` (Stage 31E) | `origin`, `gitea`, `github` | **MERGED & DEPLOYED TO KIWIBERRY (Stage 31E `803a45d`, docs `818d9ca`); AWAITING OWNER MANUAL ACCEPTANCE** | `--no-ff` merge `7c8f484` of `stage31d-ai-apply-run-fix` (`ae78db9`) + WASM sync `803a45d`; deployed to Kiwiberry PID `1940652`, BookStack Page `602` updated |
 | `stage31d-ai-apply-run-fix` | `ae78db9` (descends from `stage31d-ai-apply-lite-fix` `e89c03e`) | `origin`, `gitea`, `github` | **MERGED INTO `main` (`7c8f484`)** | Fixed built-in AI Assistant `lite.create` parameter/coordinate drop, `node.create`/`node.update` aliases & pixel-to-percent/object-animation normalization, proposal categorisation (`lite.create`→`create`), offline/prompt gauge support, `executeProposalApply` error guards, and `HistoryManager.updateButtonsUI()` Go-history sync |
 | `stage26-native-scripting` | `887eabb` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Native Go `slideshow.build` (42nd skill), run logs, Hazelnut Win11 & Linux 10-point parity |
 | `stage27-remote-ai-integration` | `c01b3ff` | `origin`, `gitea`, `github` | **MERGED INTO `main`** | Discovery, OpenAPI, embedded skill, streaming/temp/dest export, HTTP MCP, `sva-remote` |
@@ -40,6 +41,8 @@
 | Stage 28 — Permanent AI Recovery Knowledge Base | **MERGED / VERIFIED** | Built on `stage28-ai-recovery-kb` (`a846f98`), merged in `803b760`; 7/7 `internal/recoverycheck` checks + 12-question fresh-agent drill PASS |
 | Stage 29 — Engineering Audit, Security Hardening & Reliability | **MERGED / DEPLOYED (Stage 31B/31C)** | Built on `stage29-engineering-audit` (`97c7d33`), merged in `803b760`, deployed to Kiwiberry `29b8778`; 55 findings + Job H & Job L drills PASS |
 | Stage 30 — Cumulative Consolidation, Integration Review & Release Readiness | **MERGED / DEPLOYED (Stage 31B/31C)** | Built on `stage30-release-readiness` (`4b1198a`), merged in `803b760`, deployed to Kiwiberry `29b8778`; `INT-001`–`INT-010` + `RB-1`/`RB-2` + 12/12 Hazelnut Win11 + 5-phase Kiwiberry DB rehearsal PASS |
+| Stage 31D–31E — AI Assistant `Apply & Run` Fix & Kiwiberry Deployment | **DEPLOYED (Stage 31E `803a45d`)** | Kiwiberry `:8088` PID `1940652`; live Chrome 155 + Quince Ollama verified |
+| Stage 32 — Reverse-Proxy Compatibility & External Auth | **CANDIDATE VERIFIED (Branch `stage32-reverse-proxy-compatibility`; Live `raisin` SSH/vhost BLOCKED)** | `TestStage32_*`, isolated TLS `httputil.ReverseProxy` + `sva-remote` + cookie-jar E2E, `123/123` Node PASS; live `raisin` (`192.168.100.9`) vhost inspection `BLOCKED` (`Permission denied`) awaiting owner hostname confirmation |
 | Custom Compiled Go Applets | **AGREED REQUIREMENT / NOT IMPLEMENTED (Extension Point Reserved Only)** | `/api/agent/v1/discovery` reserves `applets.supported: false` (`/api/agent/v1/applets`); runtime NOT implemented or authorised yet |
 | macOS Native Runtime | **NOT TESTED** | No macOS test host; never claim verified |
 

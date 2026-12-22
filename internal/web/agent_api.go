@@ -219,9 +219,12 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"tokenProvisioning":     "Administrator runs 'svg-animator -workflow-token-create <label>' on server or uses loopback Studio GUI",
 				"scopes":                enginewf.AllPermissionScopes(),
 				"accessPolicy": map[string]any{
-					"mode":             policyMode,
-					"allowedCidrs":     effectivePolicy.AllowedCIDRs,
-					"allowLanAiConfig": effectivePolicy.AllowLanAIConfig,
+					"mode":                     policyMode,
+					"allowedCidrs":             effectivePolicy.AllowedCIDRs,
+					"allowLanAiConfig":         effectivePolicy.AllowLanAIConfig,
+					"trustedProxiesConfigured": len(effectivePolicy.TrustedProxies) > 0,
+					"trustedProxyAuthEnabled":  effectivePolicy.TrustedProxyAuth.Enabled,
+					"browserSessionSupported":  true,
 				},
 			},
 			"capabilityMatrix": map[string][]string{
@@ -338,6 +341,8 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		w.Header().Set("X-Artifact-Size", strconv.FormatInt(rec.SizeBytes, 10))
 		w.Header().Set("X-Artifact-Expires-At", rec.ExpiresAt.Format(time.RFC3339))
 		w.Header().Set("X-Delivery-Mode", "temp")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Accel-Buffering", "no")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})
@@ -434,6 +439,8 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			w.Header().Set("X-Artifact-SHA256", shaHex)
 			w.Header().Set("X-Artifact-Size", strconv.Itoa(len(artBytes)))
 			w.Header().Set("X-Delivery-Mode", "stream")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Accel-Buffering", "no")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(artBytes)
 
@@ -931,6 +938,9 @@ func buildAgentOpenAPISpec(engineVersion string) map[string]any {
 			},
 			"/api/system/health":      map[string]any{"get": map[string]any{"summary": "Service health check"}},
 			"/api/system/diagnostics": map[string]any{"get": map[string]any{"summary": "FFmpeg and browser availability diagnostics"}},
+			"/api/auth/session":       map[string]any{"get": map[string]any{"summary": "Inspect browser Studio session state, login requirement, and active CSRF token metadata"}},
+			"/api/auth/login":         map[string]any{"post": map[string]any{"summary": "Sign in as a provisioned Studio browser user (sets HttpOnly SameSite=Lax cookie; returns per-session CSRF token)"}},
+			"/api/auth/logout":        map[string]any{"post": map[string]any{"summary": "Sign out of an active browser Studio session (requires X-CSRF-Token)"}},
 			"/api/projects":           map[string]any{"get": map[string]any{"summary": "List SQLite Studio projects"}},
 			"/api/projects/get":       map[string]any{"get": map[string]any{"summary": "Get SQLite Studio project by id query param"}},
 			"/api/projects/save":      map[string]any{"post": map[string]any{"summary": "Create or update SQLite Studio project"}},

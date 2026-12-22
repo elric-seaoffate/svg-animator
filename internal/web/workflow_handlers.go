@@ -54,6 +54,7 @@ type workflowAPIState struct {
 	cfg           ServerConfig
 	workspaceRoot string
 	tokens        *appwf.TokenManager
+	studioAuth    *studioSessionManager
 	rateLimiter   *APIRateLimiter
 	desktopToken  string
 	runsMu        sync.RWMutex
@@ -1325,6 +1326,8 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(filepath.Base(fullPath))))
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Content-Security-Policy", "sandbox")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Accel-Buffering", "no")
 			_, _ = w.Write(raw)
 
 		case "dt-export":

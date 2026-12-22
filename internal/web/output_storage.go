@@ -37,12 +37,28 @@ type OutputStorageConfig struct {
 	NamedDestinations    map[string]string `json:"named_destinations,omitempty"`     // name -> admin-approved directory
 }
 
+// TrustedProxyAuthConfig configures optional upstream reverse-proxy identity
+// header authentication (for example Authelia, Authentik, or vouch-proxy).
+// Disabled by default and strictly gated on TrustedProxies membership.
+type TrustedProxyAuthConfig struct {
+	Enabled            bool     `json:"enabled,omitempty"`
+	UserHeader         string   `json:"user_header,omitempty"`
+	AllowedUsers       []string `json:"allowed_users,omitempty"`
+	SharedSecretHeader string   `json:"shared_secret_header,omitempty"`
+	SharedSecretEnv    string   `json:"shared_secret_env,omitempty"`
+}
+
 // AccessPolicyConfig records the server's external access policy in config.json.
 // Conservative default is "authenticated" (non-loopback access requires Bearer token).
 type AccessPolicyConfig struct {
-	Mode             string   `json:"mode,omitempty"` // "authenticated" (default) | "localhost_only" | "cidr_allowlist" | "public_unauthenticated"
-	AllowedCIDRs     []string `json:"allowed_cidrs,omitempty"`
-	AllowLanAIConfig bool     `json:"allow_lan_ai_config,omitempty"` // Under cidr_allowlist, permit POST /api/ai/config without Bearer auth (default false)
+	Mode             string                 `json:"mode,omitempty"` // "authenticated" (default) | "localhost_only" | "cidr_allowlist" | "public_unauthenticated"
+	AllowedCIDRs     []string               `json:"allowed_cidrs,omitempty"`
+	AllowLanAIConfig bool                   `json:"allow_lan_ai_config,omitempty"` // Under cidr_allowlist, permit POST /api/ai/config without Bearer auth (default false)
+	TrustedProxies   []string               `json:"trusted_proxies,omitempty"`
+	TrustedProxyAuth TrustedProxyAuthConfig `json:"trusted_proxy_auth,omitempty"`
+	ExternalOrigins  []string               `json:"external_origins,omitempty"`
+	SessionTTLHours  int                    `json:"session_ttl_hours,omitempty"`
+	SessionIdleMins  int                    `json:"session_idle_minutes,omitempty"`
 }
 
 // TempArtifactRecord tracks one bounded temporary artifact awaiting download.

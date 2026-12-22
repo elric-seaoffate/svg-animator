@@ -18,13 +18,16 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 
 ## 2. System, SQLite Project Library & Component Library Endpoints
 
-> **Access Policy Note:** Under the default `access_policy.mode: "authenticated"`, non-loopback calls to `/api/projects*`, `/api/components*`, and `/api/export*` require a Bearer token (`workflow:discover` for reads, `workflow:modify` for project/component writes, `workflow:artifacts:read` for exports). Under `cidr_allowlist` (recommended for trusted LAN Studio browsers), direct LAN peers in `allowed_cidrs` can use Studio editing without a Bearer token while `/api/workflow/v1/tokens*` remains loopback-only and `POST /api/ai/config` requires Bearer `workflow:modify` unless `allow_lan_ai_config: true`.
+> **Access Policy & Reverse-Proxy Note:** Under the default `access_policy.mode: "authenticated"`, non-loopback calls to `/api/projects*`, `/api/components*`, and `/api/export*` require either a Bearer token (`workflow:discover` for reads, `workflow:modify` for writes, `workflow:artifacts:read` for exports) or an authenticated browser Studio session (`/api/auth/login`, protected by `HttpOnly` cookie + `X-CSRF-Token`, or verified `trusted_proxy_auth` behind `trusted_proxies`). Under `cidr_allowlist`, direct non-proxied LAN peers in `allowed_cidrs` can use Studio editing without credentials, while proxied requests (via `trusted_proxies` or carrying `X-Forwarded-For`/`X-Real-IP`/`Forwarded`) **never** inherit LAN CIDR or loopback trust and must present Bearer auth (agents) or a browser session (Studio UI). Public discovery, OpenAPI, skill ZIP, and static assets remain reachable (`200 OK`) behind proxies. Streamed/temp downloads emit `Cache-Control: no-store` and `X-Accel-Buffering: no`.
 
 | Method & Path | Purpose |
 |---|---|
 | `GET /api/system/health` | Liveness, app version, mode, PID |
 | `GET /api/system/diagnostics` | FFmpeg & Chrome/Edge availability and media encoder readiness |
 | `GET /api/system/notices` | Third-party licensing notices |
+| `GET /api/auth/session` | Inspect browser Studio session status, `loginRequired`, and active CSRF token metadata |
+| `POST /api/auth/login` | Sign in as a provisioned Studio user (`-studio-user-create`) and receive `HttpOnly`/`SameSite=Lax` cookie + `X-CSRF-Token` |
+| `POST /api/auth/logout` | Sign out and revoke active browser Studio session (`X-CSRF-Token` required) |
 | `GET /api/projects` | List saved SQLite Studio projects |
 | `GET /api/projects/get?id=<N>` | Fetch full project record including `schemaJson` |
 | `POST /api/projects/save` | Create or update a SQLite Studio project |

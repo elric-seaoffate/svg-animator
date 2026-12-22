@@ -141,19 +141,31 @@ func buildEffectiveConfigSummary(mode string, paths appruntime.AppPaths, cfg App
 			"configuredData": cfg.DataDir,
 		},
 		"resolvedPaths": map[string]any{
-			"dataDir":          dataDir,
-			"sqliteDb":         filepath.Join(dataDir, "studio_library.db"),
-			"workflowsRoot":    filepath.Join(dataDir, "workflows"),
-			"renderWorkspace":  filepath.Join(dataDir, "render_workspace"),
-			"cacheDir":         paths.CacheDir,
-			"aiConfigFile":     filepath.Join(cfgDir, "ai_config.json"),
-			"tokenStoreFile":   filepath.Join(cfgDir, "workflow_tokens.json"),
-			"lockFile":         paths.LockFile,
+			"dataDir":         dataDir,
+			"sqliteDb":        filepath.Join(dataDir, "studio_library.db"),
+			"workflowsRoot":   filepath.Join(dataDir, "workflows"),
+			"renderWorkspace": filepath.Join(dataDir, "render_workspace"),
+			"cacheDir":        paths.CacheDir,
+			"aiConfigFile":    filepath.Join(cfgDir, "ai_config.json"),
+			"tokenStoreFile":  filepath.Join(cfgDir, "workflow_tokens.json"),
+			"studioUsersFile": filepath.Join(cfgDir, "studio_users.json"),
+			"lockFile":        paths.LockFile,
 		},
 		"accessPolicy": map[string]any{
-			"mode":             effPolicy.Mode,
-			"allowedCidrs":     effPolicy.AllowedCIDRs,
-			"allowLanAiConfig": effPolicy.AllowLanAIConfig,
+			"mode":               effPolicy.Mode,
+			"allowedCidrs":       effPolicy.AllowedCIDRs,
+			"allowLanAiConfig":   effPolicy.AllowLanAIConfig,
+			"trustedProxies":     effPolicy.TrustedProxies,
+			"externalOrigins":    effPolicy.ExternalOrigins,
+			"sessionTtlHours":    effPolicy.SessionTTLHours,
+			"sessionIdleMinutes": effPolicy.SessionIdleMins,
+			"trustedProxyAuth": map[string]any{
+				"enabled":            effPolicy.TrustedProxyAuth.Enabled,
+				"userHeader":         effPolicy.TrustedProxyAuth.UserHeader,
+				"allowedUsersCount":  len(effPolicy.TrustedProxyAuth.AllowedUsers),
+				"sharedSecretHeader": effPolicy.TrustedProxyAuth.SharedSecretHeader,
+				"sharedSecretEnv":    effPolicy.TrustedProxyAuth.SharedSecretEnv,
+			},
 		},
 		"outputStorage": map[string]any{
 			"tempDir":              cfg.OutputStorage.TempDir,
@@ -303,6 +315,12 @@ func main() {
 	workflowDTOutFlag := flag.String("workflow-dt-out", "", "Output path for -workflow-dt-export (.dtpack)")
 	workflowTokenCreateFlag := flag.String("workflow-token-create", "", "Create a scoped Bearer token for external AI workflow API access (label)")
 	workflowScopesFlag := flag.String("workflow-scopes", "", "Comma-separated permission scopes for -workflow-token-create")
+	studioUserCreateFlag := flag.String("studio-user-create", "", "Provision a browser Studio user (username)")
+	studioUserRoleFlag := flag.String("studio-user-role", "editor", "Role for -studio-user-create: editor or admin")
+	studioPasswordEnvFlag := flag.String("studio-password-env", "", "Environment variable holding password for -studio-user-create")
+	studioPasswordStdinFlag := flag.Bool("studio-password-stdin", false, "Read password from stdin for -studio-user-create")
+	studioUserDeleteFlag := flag.String("studio-user-delete", "", "Delete a provisioned browser Studio user (username)")
+	studioUserListFlag := flag.Bool("studio-user-list", false, "List provisioned browser Studio users (without password hashes)")
 	workflowMCPFlag := flag.Bool("workflow-mcp", false, "Run the Stage 22/24 JSON-RPC 2.0 MCP stdio server")
 	workflowRootFlag := flag.String("workflow-root", "", "Workspace directory or sandbox root for Stage 22/24 CLI / MCP operations")
 	workflowImpactFlag := flag.String("workflow-impact", "", "Stage 24 dry-run impact analysis for a workflow workspace directory")
@@ -366,6 +384,15 @@ func main() {
 	}
 	if strings.TrimSpace(*workflowTokenCreateFlag) != "" {
 		os.Exit(runWorkflowTokenCreateCLI(*workflowRootFlag, *configPath, *dataDirFlag, *modeFlag, *workflowTokenCreateFlag, *workflowScopesFlag))
+	}
+	if strings.TrimSpace(*studioUserCreateFlag) != "" {
+		os.Exit(runStudioUserCreateCLI(*workflowRootFlag, *configPath, *dataDirFlag, *modeFlag, *studioUserCreateFlag, *studioUserRoleFlag, *studioPasswordEnvFlag, *studioPasswordStdinFlag))
+	}
+	if strings.TrimSpace(*studioUserDeleteFlag) != "" {
+		os.Exit(runStudioUserDeleteCLI(*workflowRootFlag, *configPath, *dataDirFlag, *modeFlag, *studioUserDeleteFlag))
+	}
+	if *studioUserListFlag {
+		os.Exit(runStudioUserListCLI(*workflowRootFlag, *configPath, *dataDirFlag, *modeFlag))
 	}
 	if *workflowMCPFlag {
 		os.Exit(runWorkflowMCPCLI(*workflowRootFlag))
