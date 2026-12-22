@@ -16,6 +16,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -113,16 +114,44 @@ func checkSameOrigin(r *http.Request) bool {
 		return false
 	}
 
+	pctx, hasPctx := proxyContextFromRequest(r)
+
+	matchesRequestOrigin := func(u *url.URL) bool {
+		if u == nil {
+			return false
+		}
+		scheme := strings.ToLower(strings.TrimSpace(u.Scheme))
+		host := strings.ToLower(strings.TrimSpace(u.Host))
+		if (scheme != "http" && scheme != "https") || host == "" {
+			return false
+		}
+		if hasPctx {
+			if pctx.ForwardingConflict {
+				return false
+			}
+			// Reject HTTP->HTTPS origin downgrade when client terminated TLS at server or trusted proxy.
+			if strings.EqualFold(pctx.EffectiveScheme, "https") && scheme != "https" {
+				return false
+			}
+			if len(pctx.AllowedExternalOrigins) > 0 && pctx.AllowedExternalOrigins[scheme+"://"+host] {
+				return true
+			}
+			if pctx.FromTrustedProxy && pctx.EffectiveHost != "" && strings.EqualFold(host, pctx.EffectiveHost) {
+				return true
+			}
+		} else if r.TLS != nil && scheme != "https" {
+			return false
+		}
+		return strings.EqualFold(host, strings.TrimSpace(r.Host))
+	}
+
 	origin := r.Header.Get("Origin")
 	if origin != "" {
 		u, err := url.Parse(origin)
 		if err != nil {
 			return false
 		}
-		if !strings.EqualFold(u.Host, r.Host) {
-			return false
-		}
-		return true
+		return matchesRequestOrigin(u)
 	}
 
 	referer := r.Header.Get("Referer")
@@ -131,10 +160,7 @@ func checkSameOrigin(r *http.Request) bool {
 		if err != nil {
 			return false
 		}
-		if !strings.EqualFold(u.Host, r.Host) {
-			return false
-		}
-		return true
+		return matchesRequestOrigin(u)
 	}
 
 	return true
@@ -560,8 +586,29 @@ func StartServerWithConfig(cfg ServerConfig) error {
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
-	effectivePolicy := normalizeAccessPolicy(cfg.AccessPolicy)
-	rootHandler, policyErr := wrapAccessPolicy(mux, effectivePolicy, wfState)
+	effectivePolicy, policyErr := ValidateAccessPolicy(cfg.AccessPolicy)
+	if policyErr != nil {
+		_ = db.CloseDB()
+		return fmt.Errorf("configuring access_policy: %w", policyErr)
+	}
+	trust, trustErr := compileProxyTrust(effectivePolicy)
+	if trustErr != nil {
+		_ = db.CloseDB()
+		return fmt.Errorf("configuring trusted_proxies: %w", trustErr)
+	}
+	var allowedPrefixes []netip.Prefix
+	if effectivePolicy.Mode == "cidr_allowlist" {
+		allowedPrefixes, policyErr = parseCIDRorIPList(effectivePolicy.AllowedCIDRs, "allowed_cidrs")
+		if policyErr != nil {
+			_ = db.CloseDB()
+			return fmt.Errorf("configuring allowed_cidrs: %w", policyErr)
+		}
+	}
+	studioAuth := newStudioSessionManager(cfg, effectivePolicy, trust)
+	wfState.studioAuth = studioAuth
+	registerStudioAuthRoutes(mux, studioAuth, effectivePolicy, allowedPrefixes)
+
+	rootHandler, policyErr := wrapAccessPolicyWithAuth(mux, effectivePolicy, wfState, studioAuth)
 	if policyErr != nil {
 		_ = db.CloseDB()
 		return fmt.Errorf("configuring access_policy: %w", policyErr)
@@ -973,6 +1020,8 @@ func handleExportSVA(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/vnd.svg-animator.project+zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.sva\"", safeFilename))
 	w.Header().Set("Content-Length", strconv.Itoa(len(svaBytes)))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(svaBytes)
 }
@@ -1086,6 +1135,8 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.zip\"", safeFilename))
 	w.Header().Set("Content-Length", strconv.Itoa(len(zipBytes)))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(zipBytes)
 }
@@ -1277,6 +1328,8 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="export%s"`, ext))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
 	io.Copy(w, file)
 }
 
@@ -1600,6 +1653,8 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="export%s"`, outExt))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
 	io.Copy(w, file)
 }
 

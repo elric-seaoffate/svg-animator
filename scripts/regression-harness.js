@@ -95,6 +95,7 @@ async function runHarness() {
   // 1 & 2: WASM runtime & EngineBridge (exact order of index.html)
   loadProductionScript('wasm_exec.js');
   loadProductionScript('engine-bridge.js');
+  loadProductionScript('studio-auth.js');
 
   // Instantiate Go WebAssembly engine at startup so Go authority is active throughout harness
   const earlyWasmPath = path.join(__dirname, '..', 'internal', 'web', 'static', 'wasm', 'engine.wasm');
@@ -2247,10 +2248,11 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 34, 'index.html must contain exactly 34 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 35, 'index.html must contain exactly 35 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
+    'js/studio-auth.js',
     'js/effects.js',
     'js/scene-state.js',
     'js/coordinator.js',
@@ -2284,7 +2286,7 @@ async function runHarness() {
     'js/stage23-authoring.js',
     'js/stage24-orchestration.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '34 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '35 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9184,8 +9186,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 34, 'Test 1: index.html must declare exactly 34 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 34, 'Test 1: Harness must load exactly 34 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 35, 'Test 1: index.html must declare exactly 35 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 35, 'Test 1: Harness must load exactly 35 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],

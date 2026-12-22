@@ -43,12 +43,18 @@ assuming static schemas or reverse-engineering `js/*.js`.
    - `GET /api/workflow/v1/schemas` — exact `sva-macro` v1.0.0 JSON Schemas for
      `master.yaml` and child scripts.
 
-3. **Authenticate for workflow & MCP operations**
-   - Public read-only discovery works without credentials.
+3. **Authenticate for workflow, MCP & HTTPS reverse-proxy operations**
+   - Public read-only discovery (`/api/agent/v1/discovery`, `/openapi.json`,
+     `/skill/*`, `/storage/status`, `/api/system/*`, `/api/workflow/v1/{capabilities,schemas*,skills*,examples}`)
+     works without credentials — including behind reverse proxies in Stage 32+.
    - Executing workflows (`/api/workflow/v1/projects/*`, `/runs/*`, `/libraries/*`)
      and invoking remote MCP tools (`POST /api/agent/v1/mcp`) require a scoped
      `Authorization: Bearer <token>` provisioned by the server administrator via
      `svg-animator -workflow-token-create "<label>"` or the loopback Studio GUI.
+   - Browser Studio users accessing the GUI via an HTTPS reverse proxy sign in
+     through `/api/auth/login` (provisioned via `-studio-user-create`) or
+     verified upstream proxy auth headers (`trusted_proxy_auth`). Do **not**
+     supply Bearer tokens in browser URLs or `localStorage`.
    - Never print or embed tokens inside project files, scripts, or logs.
 
 4. **Author graphics, components, diagrams, or slideshows**

@@ -2,9 +2,7 @@ package web
 
 import (
 	"fmt"
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 )
@@ -94,17 +92,12 @@ func (rl *APIRateLimiter) Allow(clientKey string) (bool, int) {
 	return true, 0
 }
 
-// rateLimitClientKey keys strictly on peer IP address so attackers cannot
-// bypass rate limits or exhaust memory with random Authorization headers.
+// rateLimitClientKey keys on validated forwarded client IP only when arriving
+// via an explicitly configured trusted_proxies peer without conflicting headers;
+// otherwise it uses the direct socket peer IP so attackers cannot spoof headers
+// to evade rate limits.
 func rateLimitClientKey(r *http.Request) string {
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err != nil || host == "" {
-		host = strings.TrimSpace(r.RemoteAddr)
-	}
-	if host == "" {
-		host = "unknown"
-	}
-	return "ip:" + host
+	return "ip:" + effectiveClientIPForRateLimit(r)
 }
 
 func (rl *APIRateLimiter) enforceKey(w http.ResponseWriter, key string) bool {

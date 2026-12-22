@@ -15,9 +15,14 @@ func hasProxyForwardingHeaders(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	return strings.TrimSpace(r.Header.Get("X-Forwarded-For")) != "" ||
-		strings.TrimSpace(r.Header.Get("X-Real-IP")) != "" ||
-		strings.TrimSpace(r.Header.Get("Forwarded")) != ""
+	for _, hdr := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
+		for _, v := range r.Header.Values(hdr) {
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isLoopbackHost(hostPort string) bool {
@@ -37,10 +42,16 @@ func isLoopbackHost(hostPort string) bool {
 }
 
 // isDirectLoopbackRequest returns true only when the TCP peer is loopback,
-// the HTTP Host header targets loopback, and no reverse-proxy forwarding headers are present.
+// the HTTP Host header targets loopback, no reverse-proxy forwarding headers are present,
+// and the socket peer is not configured as a trusted reverse proxy.
 func isDirectLoopbackRequest(r *http.Request) bool {
 	if r == nil {
 		return false
+	}
+	if pctx, ok := proxyContextFromRequest(r); ok {
+		if pctx.FromTrustedProxy || pctx.HasForwardingHeaders {
+			return false
+		}
 	}
 	return isLoopbackRemote(r.RemoteAddr) && isLoopbackHost(r.Host) && !hasProxyForwardingHeaders(r)
 }
@@ -67,7 +78,8 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 		strings.HasPrefix(p, "/css/") ||
 		strings.HasPrefix(p, "/js/") ||
 		strings.HasPrefix(p, "/wasm/") ||
-		strings.HasPrefix(p, "/assets/") {
+		strings.HasPrefix(p, "/assets/") ||
+		p == "/api/auth/session" {
 		return true
 	}
 	switch p {
@@ -97,31 +109,24 @@ func ValidateAccessPolicy(policy AccessPolicyConfig) (AccessPolicyConfig, error)
 	norm := normalizeAccessPolicy(policy)
 	switch norm.Mode {
 	case "authenticated", "localhost_only", "public_unauthenticated":
-		return norm, nil
 	case "cidr_allowlist":
-		if len(norm.AllowedCIDRs) == 0 {
-			return norm, fmt.Errorf("access_policy mode cidr_allowlist requires at least one entry in allowed_cidrs")
+		prefixes, err := parseCIDRorIPList(norm.AllowedCIDRs, "allowed_cidrs")
+		if err != nil {
+			return norm, fmt.Errorf("invalid access_policy CIDR: %w", err)
 		}
-		valid := 0
-		for _, raw := range norm.AllowedCIDRs {
-			raw = strings.TrimSpace(raw)
-			if raw == "" {
-				continue
-			}
-			if _, err := netip.ParsePrefix(raw); err != nil {
-				if _, aerr := netip.ParseAddr(raw); aerr != nil {
-					return norm, fmt.Errorf("invalid access_policy CIDR %q: %w", raw, err)
-				}
-			}
-			valid++
+		if len(prefixes) == 0 {
+			return norm, fmt.Errorf("access_policy mode cidr_allowlist requires at least one valid entry in allowed_cidrs")
 		}
-		if valid == 0 {
-			return norm, fmt.Errorf("access_policy mode cidr_allowlist requires at least one valid CIDR")
-		}
-		return norm, nil
 	default:
 		return norm, fmt.Errorf("unsupported access_policy mode %q", policy.Mode)
 	}
+	trust, err := compileProxyTrust(norm)
+	if err != nil {
+		return norm, err
+	}
+	norm.SessionTTLHours = trust.sessionTTLHours
+	norm.SessionIdleMins = trust.sessionIdleMins
+	return norm, nil
 }
 
 // normalizeAccessPolicy ensures empty mode defaults consistently to "authenticated"
@@ -168,41 +173,34 @@ func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
 }
 
 // wrapAccessPolicy enforces ServerConfig.AccessPolicy (localhost_only, cidr_allowlist,
-// authenticated, or public_unauthenticated) at the HTTP server boundary.
+// authenticated, or public_unauthenticated) at the HTTP server boundary along with
+// explicit trusted-proxy validation and optional browser Studio session enforcement.
 func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *workflowAPIState) (http.Handler, error) {
-	policy = normalizeAccessPolicy(policy)
+	var studioAuth *studioSessionManager
+	if wfState != nil {
+		studioAuth = wfState.studioAuth
+	}
+	return wrapAccessPolicyWithAuth(next, policy, wfState, studioAuth)
+}
+
+func wrapAccessPolicyWithAuth(next http.Handler, policy AccessPolicyConfig, wfState *workflowAPIState, studioAuth *studioSessionManager) (http.Handler, error) {
+	policy, err := ValidateAccessPolicy(policy)
+	if err != nil {
+		return nil, err
+	}
 	mode := policy.Mode
-	if mode == "public_unauthenticated" {
-		return next, nil
+
+	trust, err := compileProxyTrust(policy)
+	if err != nil {
+		return nil, err
 	}
 
 	var prefixes []netip.Prefix
 	if mode == "cidr_allowlist" {
-		if len(policy.AllowedCIDRs) == 0 {
-			return nil, fmt.Errorf("access_policy mode cidr_allowlist requires at least one entry in allowed_cidrs")
+		prefixes, err = parseCIDRorIPList(policy.AllowedCIDRs, "allowed_cidrs")
+		if err != nil {
+			return nil, err
 		}
-		for _, raw := range policy.AllowedCIDRs {
-			raw = strings.TrimSpace(raw)
-			if raw == "" {
-				continue
-			}
-			pfx, err := netip.ParsePrefix(raw)
-			if err != nil {
-				// Also accept a bare IP address by converting to /32 or /128
-				if addr, aerr := netip.ParseAddr(raw); aerr == nil {
-					addr = addr.Unmap()
-					pfx = netip.PrefixFrom(addr, addr.BitLen())
-				} else {
-					return nil, fmt.Errorf("invalid access_policy CIDR %q: %w", raw, err)
-				}
-			}
-			prefixes = append(prefixes, pfx)
-		}
-		if len(prefixes) == 0 {
-			return nil, fmt.Errorf("access_policy mode cidr_allowlist requires at least one valid CIDR")
-		}
-	} else if mode != "localhost_only" && mode != "authenticated" {
-		return nil, fmt.Errorf("unsupported access_policy mode %q", policy.Mode)
 	}
 
 	authorizeBearer := func(w http.ResponseWriter, r *http.Request) bool {
@@ -219,7 +217,51 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 		return true
 	}
 
+	tryAuthorizeBrowser := func(w http.ResponseWriter, r *http.Request) (handled bool) {
+		if studioAuth == nil {
+			return false
+		}
+		ident, ok := studioAuth.authenticateRequest(r)
+		if !ok {
+			return false
+		}
+		allowed, bearerOnly, forbiddenMsg := isBrowserSessionRouteAllowed(r, ident.Role)
+		if !allowed {
+			if bearerOnly {
+				writeWFError(w, http.StatusUnauthorized, "UNAUTHORIZED", forbiddenMsg)
+				return true
+			}
+			writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", forbiddenMsg)
+			return true
+		}
+		if okMut, code, errCode, errMsg := studioAuth.verifyBrowserMutation(r, ident); !okMut {
+			writeWFError(w, code, errCode, errMsg)
+			return true
+		}
+		next.ServeHTTP(w, r)
+		return true
+	}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pctx := buildProxyContext(r, trust)
+		r = withProxyContext(r, pctx)
+
+		if shouldSetNoStoreHeader(r.URL.Path) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+		}
+
+		// Fail closed whenever a trusted proxy sends malformed or conflicting forwarding headers.
+		if pctx.ForwardingConflict && !isPublicAuthenticatedDiscoveryRoute(r) && !isAuthPublicRoute(r.URL.Path) {
+			writeWFError(w, http.StatusBadRequest, "INVALID_PROXY_HEADERS", "Conflicting or malformed reverse-proxy forwarding headers: "+pctx.ConflictReason)
+			return
+		}
+
+		if mode == "public_unauthenticated" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		switch mode {
 		case "localhost_only":
 			if !isDirectLoopbackRequest(r) {
@@ -234,17 +276,14 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 				next.ServeHTTP(w, r)
 				return
 			}
-			proxied := hasProxyForwardingHeaders(r)
+			if isAuthPublicRoute(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			isProxied := pctx.FromTrustedProxy || pctx.HasForwardingHeaders
 			allowedCIDR := false
-			if !proxied {
-				if peerIP, ok := parseRemoteAddrIP(r.RemoteAddr); ok {
-					for _, pfx := range prefixes {
-						if pfx.Contains(peerIP) {
-							allowedCIDR = true
-							break
-						}
-					}
-				}
+			if !isProxied && pctx.PeerIPValid && peerInPrefixes(pctx.PeerIP, prefixes) {
+				allowedCIDR = true
 			}
 			if allowedCIDR {
 				// Distinguish normal LAN Studio editing from privileged AI provider/credential reconfiguration:
@@ -257,22 +296,37 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 				next.ServeHTTP(w, r)
 				return
 			}
-			// Outside unauthenticated CIDR allowance (or arriving through reverse-proxy forwarding headers):
-			// never inherit unauthenticated CIDR trust, but permit explicitly authenticated Bearer clients.
+			// Explicit Bearer authentication always takes precedence for external AI agents/CLI tools.
 			if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
 				authorizeBearer(w, r)
 				return
 			}
-			if proxied {
-				writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Proxied requests with forwarding headers cannot inherit cidr_allowlist trust; Bearer authentication required")
+			// Read-only Studio assets, discovery, OpenAPI, skill downloads & health remain reachable behind a proxy.
+			if isPublicAuthenticatedDiscoveryRoute(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			// Authenticated browser Studio session (cookie+CSRF or verified trusted_proxy_auth).
+			if tryAuthorizeBrowser(w, r) {
+				return
+			}
+			if isProxied {
+				writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Proxied requests cannot inherit cidr_allowlist trust; Bearer authentication or Studio login required")
 				return
 			}
 			writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Client IP is not permitted by server access_policy cidr_allowlist")
 			return
 
 		case "authenticated":
-			if isDirectLoopbackRequest(r) || isPublicAuthenticatedDiscoveryRoute(r) {
+			if isDirectLoopbackRequest(r) || isPublicAuthenticatedDiscoveryRoute(r) || isAuthPublicRoute(r.URL.Path) {
 				next.ServeHTTP(w, r)
+				return
+			}
+			if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
+				authorizeBearer(w, r)
+				return
+			}
+			if tryAuthorizeBrowser(w, r) {
 				return
 			}
 			authorizeBearer(w, r)
@@ -284,12 +338,44 @@ func wrapAccessPolicy(next http.Handler, policy AccessPolicyConfig, wfState *wor
 // NewAccessPolicyHandlerForTest constructs an http.Handler wrapped with wrapAccessPolicy
 // for security and access-policy verification tests.
 func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Duration) (http.Handler, *workflowAPIState, error) {
+	normPolicy, err := ValidateAccessPolicy(cfg.AccessPolicy)
+	if err != nil {
+		return nil, nil, err
+	}
+	trust, err := compileProxyTrust(normPolicy)
+	if err != nil {
+		return nil, nil, err
+	}
+	var allowedPrefixes []netip.Prefix
+	if normPolicy.Mode == "cidr_allowlist" {
+		allowedPrefixes, err = parseCIDRorIPList(normPolicy.AllowedCIDRs, "allowed_cidrs")
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
 	mux := http.NewServeMux()
 	wfState := newWorkflowAPIStateWithRateLimit(cfg, maxReq, window)
+	wfState.studioAuth = newStudioSessionManager(cfg, normPolicy, trust)
+
 	storage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
+	registerStudioAuthRoutes(mux, wfState.studioAuth, normPolicy, allowedPrefixes)
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
 	registerAgentRoutes(mux, cfg, wfState, storage)
 	registerAIRoutesWithLimiter(mux, cfg, wfState.rateLimiter)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte("<!DOCTYPE html><html><head><title>SVG Animator Studio</title></head><body></body></html>"))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/js/") {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			_, _ = w.Write([]byte("// static js stub\n"))
+			return
+		}
+		http.NotFound(w, r)
+	})
 	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
 		writeWFJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
@@ -310,7 +396,7 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 	mux.HandleFunc("/api/components/delete", handleComponentDelete)
 	mux.HandleFunc("/api/recovery-draft", handleRecoveryDraft)
 	mux.HandleFunc("/api/export/widget-package", handleExportWidgetPackage)
-	h, err := wrapAccessPolicy(mux, normalizeAccessPolicy(cfg.AccessPolicy), wfState)
+	h, err := wrapAccessPolicyWithAuth(mux, normPolicy, wfState, wfState.studioAuth)
 	if err != nil {
 		return nil, nil, err
 	}

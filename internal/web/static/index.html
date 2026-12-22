@@ -23,6 +23,8 @@
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
         <button type="button" class="history-btn" id="btnHeaderAiAssistant" style="border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Open Optional Read-Only AI Studio Assistant (Works 100% Offline)">🤖 AI Assistant</button>
         <button type="button" class="history-btn" id="btnHeaderWorkflowStudio" style="border-color: rgba(56,189,248,0.5); color: #79c0ff;" title="Open Stage 22 Scriptable Workflows, Primitives &amp; Parametric Components">⚙️ Workflows</button>
+        <span id="studioUserBadge" class="project-pill-badge" style="display: none; border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Authenticated Studio User"></span>
+        <button type="button" class="history-btn" id="btnStudioLogout" style="display: none; border-color: rgba(248,81,73,0.45); color: #ff7b72;" title="Sign out of Studio Session">Sign Out</button>
         <button type="button" class="history-btn" id="btnDesktopQuit" style="display: none; border-color: rgba(248,81,73,0.55); color: #ff7b72;" title="Stop the local SVG Animator Studio desktop server cleanly">⏻ Quit</button>
       </div>
       <label class="solo-toggle-label" title="When enabled, opening a panel automatically collapses other panels in the same sidebar">
@@ -6163,12 +6165,39 @@
     </div>
   </div>
 
+  <!-- Studio Browser Sign-In Modal (Reverse Proxy / Authenticated Server Mode) -->
+  <div id="studioAuthModal" style="display: none; position: fixed; inset: 0; z-index: 12000; background: rgba(1,4,9,0.82); align-items: center; justify-content: center; padding: 16px;">
+    <div style="width: 100%; max-width: 400px; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; padding: 20px; box-shadow: 0 18px 48px rgba(0,0,0,0.65); color: #e6edf3;">
+      <h2 style="margin: 0 0 6px 0; font-size: 1.05rem;">🔐 Sign In to SVG Animator Studio</h2>
+      <p style="margin: 0 0 14px 0; font-size: 0.8rem; color: #8b949e; line-height: 1.45;">
+        External / reverse-proxy access requires an authenticated Studio session. Automation and agent APIs continue using scoped Bearer tokens.
+      </p>
+      <div id="studioAuthConfigNotice" style="display: none; padding: 10px 12px; margin-bottom: 12px; background: rgba(210,153,34,0.12); border: 1px solid rgba(210,153,34,0.45); border-radius: 6px; font-size: 0.78rem; color: #f2cc60; line-height: 1.45;">
+        No Studio browser users are provisioned on this server yet. An administrator must provision a user on the server host with:<br>
+        <code style="display:block; margin-top:6px; color:#e6edf3;">svg-animator -config /path/to/config.json -studio-user-create &lt;user&gt; -studio-password-stdin</code>
+      </div>
+      <div id="studioAuthError" style="display: none; padding: 8px 10px; margin-bottom: 12px; background: rgba(248,81,73,0.12); border: 1px solid rgba(248,81,73,0.45); border-radius: 6px; font-size: 0.78rem; color: #ff7b72;"></div>
+      <form id="studioAuthForm" style="display: flex; flex-direction: column; gap: 10px;">
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #c9d1d9;">
+          Username
+          <input type="text" id="studioAuthUsername" autocomplete="username" style="padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.85rem;">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #c9d1d9;">
+          Password
+          <input type="password" id="studioAuthPassword" autocomplete="current-password" style="padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; font-size: 0.85rem;">
+        </label>
+        <button type="submit" id="btnStudioLoginSubmit" class="btn btn-primary" style="margin-top: 4px; padding: 8px 12px;">Sign In</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Studio Non-Blocking Notification / Toast Container -->
   <div id="studioNotificationContainer" class="studio-notification-container" aria-live="polite"></div>
 
   <!-- MODULAR SCRIPTS (BUMPED TO v6.0 TO FLUSH CACHE) -->
   <script src="js/wasm_exec.js?v=6.0"></script>
   <script src="js/engine-bridge.js?v=6.0"></script>
+  <script src="js/studio-auth.js?v=6.0"></script>
   <script src="js/effects.js?v=6.0"></script>
   <script src="js/scene-state.js?v=6.0"></script>
   <script src="js/coordinator.js?v=6.1"></script>

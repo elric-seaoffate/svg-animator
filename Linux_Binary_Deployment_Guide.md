@@ -143,3 +143,29 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
   ```
   `TokenManager` automatically reloads `workflow_tokens.json` on disk change with zero restart required.
 - **WAL-Safe SQLite Backups (No `sqlite3` CLI Required):** Use `python3` `sqlite3.Connection.backup()` before upgrading. See [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) for the complete preflight, backup, upgrade, and rollback runbook.
+
+---
+
+## 7. Stage 32 Candidate: Reverse-Proxy Support & Browser Studio Authentication
+
+> **Availability:** Implemented and verified on development branch **`stage32-reverse-proxy-compatibility` (not yet merged to `main` or deployed to Kiwiberry)**.
+
+When placing SVG Animator behind an Nginx, Apache, Caddy, or Cloudflare TLS reverse proxy:
+
+1. **Configure Explicit Proxy Trust (`access_policy.trusted_proxies`):**
+   - Never rely on forwarding headers from arbitrary peers. List only the exact proxy IP(s)/CIDR(s) connecting to SVG Animator (e.g., `"trusted_proxies": ["192.168.100.9/32"]`) and list allowed public origin(s) in `"external_origins": ["https://svg.example.net"]`.
+   - Under `cidr_allowlist`, requests arriving from `trusted_proxies` (or carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded`) **never** inherit unauthenticated LAN or loopback privileges (`403` on `/api/projects*` until signed in or authenticated with Bearer), while public discovery (`/api/agent/v1/discovery`, `/openapi.json`, `/skill/*`, `/api/system/health`) and static Studio assets load cleanly (`200 OK`).
+   - Conflicting or malformed `X-Forwarded-For`, `X-Real-IP`, `Forwarded`, `X-Forwarded-Proto`, or `X-Forwarded-Host` headers from a trusted proxy fail closed (`400 INVALID_PROXY_HEADERS`).
+
+2. **Provision Browser Studio Users (Human UI):**
+   ```bash
+   # Pass password via stdin or env var (never as a CLI argument):
+   svg-animator -config /path/to/config.json -studio-user-create "alice" -studio-user-role "editor" -studio-password-stdin
+   svg-animator -config /path/to/config.json -studio-user-list
+   ```
+   - Human users sign in through `/api/auth/login` using PBKDF2-SHA256 (`600,000` iterations), receiving an `HttpOnly`, `SameSite=Lax` session cookie (with `Secure` automatically enabled when `X-Forwarded-Proto: https` arrives from `trusted_proxies`) and an in-memory per-session `X-CSRF-Token`.
+   - Only `role: "admin"` Studio sessions can modify `POST /api/ai/config`, while `/api/workflow/v1/*`, `/api/agent/v1/mcp`, and `/api/workflow/v1/tokens*` remain strictly blocked for browser cookies (Bearer/loopback only).
+   - Optional upstream proxy identity (`trusted_proxy_auth`) can validate `Remote-User` + `shared_secret_header`/`shared_secret_env` ONLY from `trusted_proxies`.
+
+3. **Nginx Reverse-Proxy Recommendations:**
+   - Set `proxy_buffering off;`, `proxy_request_buffering off;`, `proxy_read_timeout 300s;`, `client_max_body_size 50M;`, and pass `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`. See [docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md](docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md) for full configuration and rollback instructions.
