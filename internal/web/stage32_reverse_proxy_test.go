@@ -151,6 +151,49 @@ func TestStage32_TrustedProxyCIDRAndHeaderSecurity(t *testing.T) {
 		t.Fatalf("trusted proxy on loopback accessed /api/workflow/v1/tokens (%d)", rrLoopProxy.Code)
 	}
 
+	// 3b. Non-canonical hostname (e.g. e3animator.seaoffate.net when ExternalOrigins=["https://svg.example.test"]) MUST be rejected on login & mutations!
+	if _, err := st.studioAuth.users.CreateUser("canoncheck", "stage32-canonical-pw!", "editor"); err != nil {
+		t.Fatalf("CreateUser canoncheck: %v", err)
+	}
+	nonCanonLogin := httptest.NewRequest(http.MethodPost, "http://192.168.100.40:8088/api/auth/login",
+		strings.NewReader(`{"username":"canoncheck","password":"stage32-canonical-pw!"}`))
+	nonCanonLogin.RemoteAddr = "192.168.100.9:51237"
+	nonCanonLogin.Host = "alt.example.test"
+	nonCanonLogin.Header.Set("X-Forwarded-For", "203.0.113.44")
+	nonCanonLogin.Header.Set("X-Forwarded-Proto", "https")
+	nonCanonLogin.Header.Set("Origin", "https://alt.example.test")
+	rrNonCanon := httptest.NewRecorder()
+	h.ServeHTTP(rrNonCanon, nonCanonLogin)
+	if rrNonCanon.Code != http.StatusForbidden {
+		t.Fatalf("non-canonical external origin login expected 403, got %d: %s", rrNonCanon.Code, rrNonCanon.Body.String())
+	}
+
+	nonCanonHeaderlessLogin := httptest.NewRequest(http.MethodPost, "http://192.168.100.40:8088/api/auth/login",
+		strings.NewReader(`{"username":"canoncheck","password":"stage32-canonical-pw!"}`))
+	nonCanonHeaderlessLogin.RemoteAddr = "192.168.100.9:51237"
+	nonCanonHeaderlessLogin.Host = "alt.example.test"
+	nonCanonHeaderlessLogin.Header.Set("X-Forwarded-For", "203.0.113.44")
+	nonCanonHeaderlessLogin.Header.Set("X-Forwarded-Proto", "https")
+	rrNonCanonHL := httptest.NewRecorder()
+	h.ServeHTTP(rrNonCanonHL, nonCanonHeaderlessLogin)
+	if rrNonCanonHL.Code != http.StatusForbidden {
+		t.Fatalf("non-canonical Host headerless login expected 403, got %d: %s", rrNonCanonHL.Code, rrNonCanonHL.Body.String())
+	}
+
+	nonCanonSave := httptest.NewRequest(http.MethodPost, "http://192.168.100.40:8088/api/projects/save",
+		strings.NewReader(`{"name":"AltBlocked","width":100,"height":100,"schemaJson":"{\"version\":\"1.2.0\"}"}`))
+	nonCanonSave.RemoteAddr = "192.168.100.9:51237"
+	nonCanonSave.Host = "alt.example.test"
+	nonCanonSave.Header.Set("X-Forwarded-For", "203.0.113.44")
+	nonCanonSave.Header.Set("X-Forwarded-Proto", "https")
+	nonCanonSave.Header.Set("Origin", "https://alt.example.test")
+	nonCanonSave.Header.Set("Authorization", "Bearer "+fullTok)
+	rrNonCanonSave := httptest.NewRecorder()
+	h.ServeHTTP(rrNonCanonSave, nonCanonSave)
+	if rrNonCanonSave.Code != http.StatusForbidden {
+		t.Fatalf("non-canonical Origin save expected 403, got %d: %s", rrNonCanonSave.Code, rrNonCanonSave.Body.String())
+	}
+
 	// 4. Direct non-proxy LAN client (192.168.100.55) STILL works directly!
 	lanReq := httptest.NewRequest(http.MethodGet, "http://192.168.100.40:8088/api/projects", nil)
 	lanReq.RemoteAddr = "192.168.100.55:44001"

@@ -133,8 +133,13 @@ func checkSameOrigin(r *http.Request) bool {
 			if strings.EqualFold(pctx.EffectiveScheme, "https") && scheme != "https" {
 				return false
 			}
-			if len(pctx.AllowedExternalOrigins) > 0 && pctx.AllowedExternalOrigins[scheme+"://"+host] {
-				return true
+			if len(pctx.AllowedExternalOrigins) > 0 {
+				if pctx.FromTrustedProxy {
+					return pctx.AllowedExternalOrigins[scheme+"://"+host]
+				}
+				if pctx.AllowedExternalOrigins[scheme+"://"+host] {
+					return true
+				}
 			}
 			if pctx.FromTrustedProxy && pctx.EffectiveHost != "" && strings.EqualFold(host, pctx.EffectiveHost) {
 				return true

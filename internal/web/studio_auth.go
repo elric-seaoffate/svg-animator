@@ -742,6 +742,13 @@ func registerStudioAuthRoutes(mux *http.ServeMux, mgr *studioSessionManager, pol
 			writeWFError(w, http.StatusBadRequest, "INVALID_PROXY_HEADERS", "Conflicting or malformed forwarding headers")
 			return
 		}
+		if pctx.FromTrustedProxy && len(pctx.AllowedExternalOrigins) > 0 {
+			effOrigin := strings.ToLower(strings.TrimSpace(pctx.EffectiveScheme)) + "://" + strings.ToLower(strings.TrimSpace(pctx.EffectiveHost))
+			if !pctx.AllowedExternalOrigins[effOrigin] {
+				writeWFError(w, http.StatusForbidden, "CROSS_ORIGIN_BLOCKED", "Request external host is not permitted by configured external_origins")
+				return
+			}
+		}
 		if mode == "localhost_only" && !isDirectLoopbackRequest(r) {
 			writeWFError(w, http.StatusForbidden, "ACCESS_POLICY_DENIED", "Server access_policy is localhost_only")
 			return
