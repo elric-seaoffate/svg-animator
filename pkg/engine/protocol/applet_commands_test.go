@@ -114,4 +114,44 @@ func TestAppletProtocolCommandsAndUndoRedo(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("expected SetGroupPropertyMapping to succeed after RunAtomic panic: %v", err)
 	}
+
+	// Sequential transitions (35 -> 78 -> 96) with idempotent sync bumps undo in exact 1-step increments back to empty.
+	activeScene.Reset()
+	activeScene.RecordHistory()
+	for _, cpu := range []float64{35, 78, 96} {
+		reqP, _ := json.Marshal(map[string]any{
+			"appletId":     "cpu-server-status",
+			"mode":         "upsert",
+			"instanceName": "step-srv",
+			"params":       map[string]any{"cpuPercent": cpu},
+		})
+		if _, err := Dispatch("Applet.Invoke", reqP); err != nil {
+			t.Fatalf("upsert cpu=%v failed: %v", cpu, err)
+		}
+		// Simulate Revision-only render sync bump.
+		snap := activeScene.GetSnapshot()
+		activeScene.UpdateCamera(snap.Camera)
+		activeScene.UpdateOptical(snap.Optical)
+		activeScene.RecordHistory()
+	}
+	// Failed invalid update must not add extra undo entries or change revision state.
+	badReq, _ := json.Marshal(map[string]any{
+		"appletId":     "cpu-server-status",
+		"mode":         "update",
+		"instanceName": "step-srv",
+		"params":       map[string]any{"cpuPercent": 150},
+	})
+	if _, err := Dispatch("Applet.Invoke", badReq); err == nil {
+		t.Fatalf("expected invalid cpuPercent=150 update to fail")
+	}
+	// 3 valid ops -> exact 3 undos back to empty scene (0 groups, 0 nodes).
+	for step := 1; step <= 3; step++ {
+		if _, err := Dispatch("History.Undo", nil); err != nil {
+			t.Fatalf("History.Undo step %d failed: %v", step, err)
+		}
+	}
+	snapEmpty := activeScene.GetSnapshot()
+	if len(snapEmpty.Groups) != 0 || len(snapEmpty.Nodes) != 0 || len(snapEmpty.LiteEffects) != 0 {
+		t.Fatalf("expected 3 single-step undos to restore empty scene, got groups=%d nodes=%d lites=%d", len(snapEmpty.Groups), len(snapEmpty.Nodes), len(snapEmpty.LiteEffects))
+	}
 }

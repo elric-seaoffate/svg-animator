@@ -7515,7 +7515,7 @@ document.addEventListener('DOMContentLoaded', () => {
       dim.innerHTML = currentImage.width + ' &times; ' + currentImage.height + (currentImage.isBlankCanvas ? ' (Canvas)' : '');
     }
 
-    if (window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady() && typeof window.EngineBridge.updateCanvas === 'function') {
+    if (!window.__svaSkipEngineSyncOnRender && !(window.__svaSkipEngineSyncDepth > 0) && window.EngineBridge && typeof window.EngineBridge.isReady === 'function' && window.EngineBridge.isReady() && typeof window.EngineBridge.updateCanvas === 'function') {
       const engCanvas = typeof window.EngineBridge.getCanvas === 'function' ? window.EngineBridge.getCanvas() : null;
       if (!engCanvas || engCanvas.width !== currentImage.width || engCanvas.height !== currentImage.height || engCanvas.duration !== state.duration || engCanvas.loop !== state.loop) {
         window.EngineBridge.updateCanvas({

@@ -701,14 +701,21 @@ window.HistoryManager = {
           redoCount: res.redoCount
         });
 
-        if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {
-          window.AppCoordinator.coordinatePostRestore({
-            source: 'undo',
-            restoredSelection: res.selection || null
-          });
-        }
-        if (typeof window.triggerRender === 'function') {
-          window.triggerRender();
+        window.__svaSkipEngineSyncDepth = (window.__svaSkipEngineSyncDepth || 0) + 1;
+        window.__svaSkipEngineSyncOnRender = true;
+        try {
+          if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {
+            window.AppCoordinator.coordinatePostRestore({
+              source: 'undo',
+              restoredSelection: res.selection || null
+            });
+          }
+          if (typeof window.triggerRender === 'function') {
+            window.triggerRender();
+          }
+        } finally {
+          window.__svaSkipEngineSyncDepth = Math.max(0, (window.__svaSkipEngineSyncDepth || 1) - 1);
+          window.__svaSkipEngineSyncOnRender = window.__svaSkipEngineSyncDepth > 0;
         }
         return;
       } else if (res && !res.success) {
@@ -759,14 +766,21 @@ window.HistoryManager = {
           redoCount: res.redoCount
         });
 
-        if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {
-          window.AppCoordinator.coordinatePostRestore({
-            source: 'redo',
-            restoredSelection: res.selection || null
-          });
-        }
-        if (typeof window.triggerRender === 'function') {
-          window.triggerRender();
+        window.__svaSkipEngineSyncDepth = (window.__svaSkipEngineSyncDepth || 0) + 1;
+        window.__svaSkipEngineSyncOnRender = true;
+        try {
+          if (window.AppCoordinator && typeof window.AppCoordinator.coordinatePostRestore === 'function') {
+            window.AppCoordinator.coordinatePostRestore({
+              source: 'redo',
+              restoredSelection: res.selection || null
+            });
+          }
+          if (typeof window.triggerRender === 'function') {
+            window.triggerRender();
+          }
+        } finally {
+          window.__svaSkipEngineSyncDepth = Math.max(0, (window.__svaSkipEngineSyncDepth || 1) - 1);
+          window.__svaSkipEngineSyncOnRender = window.__svaSkipEngineSyncDepth > 0;
         }
         return;
       } else if (res && !res.success) {

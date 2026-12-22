@@ -1406,17 +1406,21 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 			}
 		}
 
-		res, err := applets.DefaultRegistry().Invoke(s, applets.InvokeRequest{
-			AppletID:      appletID,
-			Mode:          mode,
-			InstanceName:  instName,
-			Params:        appletParams,
-			ResizeCanvas:  resizeCanvas,
-			DTSafe:        dtSafe,
-			CompileSVG:    true,
-			MetricBinding: mb,
-		})
-		if err != nil {
+		var res *applets.InvokeResult
+		if err := s.RunAtomic(func() error {
+			var invErr error
+			res, invErr = applets.DefaultRegistry().Invoke(s, applets.InvokeRequest{
+				AppletID:      appletID,
+				Mode:          mode,
+				InstanceName:  instName,
+				Params:        appletParams,
+				ResizeCanvas:  resizeCanvas,
+				DTSafe:        dtSafe,
+				CompileSVG:    true,
+				MetricBinding: mb,
+			})
+			return invErr
+		}); err != nil {
 			return out, err
 		}
 		if res.InstanceName != "" && res.GroupID != "" {

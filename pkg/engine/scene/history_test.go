@@ -367,3 +367,25 @@ func TestBatch3_EmptyGroupsAndDisabledFrameSnapshotRoundtrip(t *testing.T) {
 		t.Errorf("expected frame disabled in snapshot")
 	}
 }
+
+func TestHistoryRecordDeduplicatesRevisionOnlyChanges(t *testing.T) {
+	s := NewScene()
+	s.RecordHistory()
+	s.CreateNode(Node{Name: "Card", Shape: "rect", X: 50, Y: 50, Width: 100, Height: 60}, nil, false)
+	if recorded := s.RecordHistory(); !recorded {
+		t.Fatalf("expected initial mutation to record history")
+	}
+	uBefore, _, _, _ := s.History().GetState()
+
+	// Bump scene revision via idempotent camera/optics re-apply with identical state.
+	snap := s.GetSnapshot()
+	s.UpdateCamera(snap.Camera)
+	s.UpdateOptical(snap.Optical)
+	if recorded := s.RecordHistory(); recorded {
+		t.Fatalf("expected identical scene state with bumped revision to be deduplicated")
+	}
+	uAfter, _, _, _ := s.History().GetState()
+	if uAfter != uBefore {
+		t.Fatalf("expected undo stack depth %d after no-op revision bump, got %d", uBefore, uAfter)
+	}
+}

@@ -1,6 +1,6 @@
 # Stage 33 — Compiled Go Applet Architecture & Initial Implementation
 
-**Status:** Initial Implementation Verified on Branch `stage33-compiled-go-applets` (Pending Merge & Deployment Approval)  
+**Status:** Stage 33A Browser & Windows 11 Acceptance Verified on Branch `stage33a-applet-acceptance` (Pending Merge & Deployment Approval)  
 **Authoritative Package:** `pkg/engine/applets/`  
 **Reference Applet:** `cpu-server-status` (`v1.0.0`)
 
@@ -74,5 +74,5 @@ Constructs and updates a 5-object grouped Studio status card (`card` Node, thres
 
 ## 5. Implemented vs. Tested vs. Proposed Classification
 
-- **Implemented & Tested:** Core `pkg/engine/applets` foundation, `cpu-server-status` applet (create/update/upsert, thresholds, themes, SVG/DT/widget/`.sva` round-trip), `Scene.RunAtomic`, WASM commands + `engine-bridge.js` helpers, `applet.invoke` workflow skill + static validation + selective rerun, REST endpoints + `access_policy.go` + CSRF/Bearer enforcement, MCP tools (`applet_list`, `applet_get`, `applet_invoke`), Linux/Windows CLI compilation & Linux CLI execution, Node/WASM `123/123` regression harness, and `internal/recoverycheck` + `skills` parity checks.
+- **Implemented & Tested:** Core `pkg/engine/applets` foundation, `cpu-server-status` applet (create/update/upsert, thresholds, themes, SVG/DT/widget/`.sva` round-trip), `Scene.RunAtomic` (including workflow `applet.invoke` retry rollback in `internal/workflow/executor.go`), Revision-insensitive `HistoryManager.Record` deduplication + guarded Studio render sync (`__svaSkipEngineSyncDepth`), WASM commands + `engine-bridge.js` helpers, `applet.invoke` workflow skill + static validation + selective rerun, REST endpoints + `access_policy.go` + CSRF/Bearer enforcement, MCP tools (`applet_list`, `applet_get`, `applet_invoke`), Linux/Windows CLI compilation & unit tests (`cmd/svg-animator/applet_cli_test.go`), real Chrome 155 Studio acceptance on isolated `:18093` (35%/78%/96% states, TimelinePlayer + standalone CSS animation, direct Studio edit, exact 1-step Undo/Redo, SQLite save/reload, standalone SVG + widget package export, 5 visually inspected PNGs), physical Hazelnut Windows 11 stripped-`PATH` CLI + headless Chrome verification (spaces in paths, `.svg`/`.sva`, invalid rejection, 1 visually inspected PNG), full Go `-count=1` & `-race`, Linux/Windows `go vet`, Windows cross-builds, 123/123 Node/WASM scenarios, independent `research` review (`64e03acb`), and `internal/recoverycheck` + `skills` parity checks.
 - **Proposed (Not Implemented in Stage 33):** Dynamic Studio GUI parameter form auto-generated from `AppletManifest.Parameters`, additional domain applets (network rack, storage array, multi-node cluster), live DT telemetry subscriber pushing updates directly to active scenes, and signed external Go applet distribution.
