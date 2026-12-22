@@ -36,10 +36,11 @@ assuming static schemas or reverse-engineering `js/*.js`.
 
 2. **Retrieve live schemas, skills & OpenAPI**
    - `GET /api/agent/v1/openapi.json` — machine-readable REST contract.
+   - `GET /api/agent/v1/applets` — self-describing catalogue of installed compiled Go applets (including `cpu-server-status` v1.0.0 with parameter bounds, outputs, and optional telemetry bindings).
    - `GET /api/workflow/v1/skills` — authoritative catalogue of all built-in
-     visual-generation skills (42 built-in skills including parametric
+     visual-generation skills (43 built-in skills including parametric
      primitives, 2D Booleans, nested components, low-load effects, presentations,
-     Digital Twin exports, and `slideshow.build`).
+     Digital Twin exports, `slideshow.build`, and `applet.invoke`).
    - `GET /api/workflow/v1/schemas` — exact `sva-macro` v1.0.0 JSON Schemas for
      `master.yaml` and child scripts.
 
@@ -103,6 +104,7 @@ Read only the references relevant to your current task:
 
 - [Fleet Sanctum Animated Pill Button](./examples/fleet-button/master.yaml)
 - [Animated Telemetry Ring Gauge](./examples/animated-gauge/master.yaml)
+- [CPU/Server Status Compiled Go Applet](./examples/cpu-server-status-applet/master.yaml)
 - [Multi-Device Network Topology Diagram](./examples/network-diagram/master.yaml)
 - [Portable Framed Ken Burns Slideshow](./examples/slideshow/master.yaml)
 - [Client & Script Usage Notes](./scripts/README.md)

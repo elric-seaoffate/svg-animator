@@ -151,10 +151,10 @@ tasks:
 	if caps["resources"] == nil {
 		t.Fatalf("expected resources capability in MCP initialize response")
 	}
-	// Verify 19 MCP tools
+	// Verify MCP tool count matches live catalog (Stage 24 base 19 + Stage 33 applet tools)
 	tools := respTools["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 19 {
-		t.Fatalf("expected 19 MCP tools in Stage 24, got %d", len(tools))
+	if len(tools) != len(MCPToolCatalog()) || len(tools) < 22 {
+		t.Fatalf("expected %d MCP tools (>=22), got %d", len(MCPToolCatalog()), len(tools))
 	}
 	// Verify resources/list returns core workflow:// URIs
 	resources := respRes["result"].(map[string]any)["resources"].([]any)

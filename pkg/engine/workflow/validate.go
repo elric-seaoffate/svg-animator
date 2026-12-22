@@ -5,6 +5,8 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
 )
 
 // ValidationError is the structured error contract returned to Studio users and external AI agents
@@ -578,6 +580,55 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 		}
 	}
 
+	// Specifically check compiled Go applet contract for applet.invoke
+	if spec.ID == "applet.invoke" {
+		rawAppletID, _ := resolved["applet"].(string)
+		trimmedAppletID := strings.TrimSpace(rawAppletID)
+		if trimmedAppletID != "" && !strings.Contains(trimmedAppletID, "${") {
+			if _, aok := applets.DefaultRegistry().Get(trimmedAppletID); !aok {
+				*errs = append(*errs, ValidationError{
+					ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
+					Field: "params.applet", Parameter: "applet", Category: "parameter", Code: "APPLET_NOT_FOUND",
+					Message:    fmt.Sprintf("compiled applet %q is not registered", trimmedAppletID),
+					Suggestion: "Inspect GET /api/agent/v1/applets for registered compiled Go applets.",
+				})
+			} else if rawAppletParams, hasP := resolved["params"].(map[string]any); hasP {
+				concreteParams := make(map[string]any, len(rawAppletParams))
+				hasTemplatedThreshold := false
+				for pk, pv := range rawAppletParams {
+					if ps, ok := pv.(string); ok && strings.Contains(ps, "${") {
+						*errs = append(*errs, ValidationError{
+							ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
+							Field: "params.params." + pk, Parameter: pk, Category: "parameter", Code: "UNRESOLVED_THEME_TOKEN",
+							Message:    fmt.Sprintf("unresolved theme/asset token %q in applet parameter %q", ps, pk),
+							Expected:   "defined ${theme.palette.<key>} token or concrete typed value",
+							Suggestion: "Define the referenced key under master script theme.palette.",
+						})
+						if pk == "warnThreshold" || pk == "critThreshold" {
+							hasTemplatedThreshold = true
+						}
+						continue
+					}
+					concreteParams[pk] = pv
+				}
+				if hasTemplatedThreshold {
+					delete(concreteParams, "warnThreshold")
+					delete(concreteParams, "critThreshold")
+				}
+				if len(concreteParams) > 0 {
+					if _, aerr := applets.DefaultRegistry().Validate(trimmedAppletID, concreteParams); aerr != nil {
+						*errs = append(*errs, ValidationError{
+							ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
+							Field: "params.params", Parameter: "params", Category: "parameter", Code: "INVALID_APPLET_PARAMS",
+							Message:    aerr.Error(),
+							Suggestion: fmt.Sprintf("Inspect GET /api/agent/v1/applets/%s for typed parameter constraints.", trimmedAppletID),
+						})
+					}
+				}
+			}
+		}
+	}
+
 	// Reject unknown parameters on explicitly authored task params so typos don't fail silently
 	for k := range resolved {
 		if _, ok := known[k]; !ok {
@@ -934,4 +985,24 @@ func cloneAnyMap(src map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+func containsTemplateString(v any) bool {
+	switch val := v.(type) {
+	case string:
+		return strings.Contains(val, "${")
+	case map[string]any:
+		for _, sub := range val {
+			if containsTemplateString(sub) {
+				return true
+			}
+		}
+	case []any:
+		for _, sub := range val {
+			if containsTemplateString(sub) {
+				return true
+			}
+		}
+	}
+	return false
 }

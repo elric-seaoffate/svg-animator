@@ -477,11 +477,13 @@ func applyLiteEffectDefaults(l *LiteEffect) {
 			l.Height = 80
 		}
 	}
-	if l.X == 0 {
-		l.X = 240
-	}
-	if l.Y == 0 {
-		l.Y = 180
+	if l.OriginMode == "" {
+		if l.X == 0 {
+			l.X = 240
+		}
+		if l.Y == 0 {
+			l.Y = 180
+		}
 	}
 
 	switch l.Kind {

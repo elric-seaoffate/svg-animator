@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -331,7 +332,8 @@ func TestStage27AuthenticatedMCPOverHTTP(t *testing.T) {
 	reqCap.Header.Set("Authorization", "Bearer "+fullTok)
 	rrCap := httptest.NewRecorder()
 	mux.ServeHTTP(rrCap, reqCap)
-	if rrCap.Code != http.StatusOK || !strings.Contains(rrCap.Body.String(), `"skillCount":42`) {
-		t.Fatalf("expected 200 MCP workflow_discover_capabilities with 42 skills, got %d: %s", rrCap.Code, rrCap.Body.String())
+	wantSkillsStr := fmt.Sprintf(`"skillCount":%d`, len(enginewf.ListSkills("")))
+	if rrCap.Code != http.StatusOK || !strings.Contains(rrCap.Body.String(), wantSkillsStr) {
+		t.Fatalf("expected 200 MCP workflow_discover_capabilities with %s, got %d: %s", wantSkillsStr, rrCap.Code, rrCap.Body.String())
 	}
 }

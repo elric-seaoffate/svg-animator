@@ -1008,6 +1008,46 @@ func buildSkillCatalogue() map[string]SkillSpec {
 				},
 			}},
 		},
+		{
+			ID: "applet.invoke", Version: "1.0.0", Category: "applets",
+			Summary:     "Invoke a registered compiled Go applet to create or update a reusable graphical component",
+			Description: "Executes a registered in-process compiled Go applet against the active stage Scene, producing or updating editable grouped Studio objects, semantic widget parameters, optional DT metric binding metadata, and optional compiled SVG output.",
+			Parameters: []ParameterSchema{
+				{Name: "applet", Type: ParamString, Required: true, Description: "Registered compiled Go applet identifier (e.g. 'cpu-server-status')."},
+				{Name: "instance", Type: ParamString, Required: false, Description: "Logical component instance name for create/update targeting."},
+				{Name: "mode", Type: ParamString, Required: false, Default: "upsert", Enum: []string{"upsert", "create", "update"}, Description: "Invocation mode: upsert (default), create, or update."},
+				{Name: "params", Type: ParamObject, Required: false, Description: "Typed parameter map passed directly to the compiled applet."},
+				{Name: "resizeCanvas", Type: ParamBoolean, Required: false, Default: false, Description: "Resize the active scene canvas to fit the applet dimensions."},
+				{Name: "dtSafe", Type: ParamBoolean, Required: false, Default: false, Description: "Compile and validate Digital Twin 0.5.0-rc1 Safe-SVG output."},
+				{Name: "metricTopic", Type: ParamString, Required: false, Description: "Optional future Digital Twin metric topic descriptor recorded on the component binding."},
+				{Name: "metricSource", Type: ParamString, Required: false, Description: "Optional future telemetry source identifier."},
+			},
+			Outputs:         []string{"scene.group", "image/svg+xml"},
+			Errors:          []string{"APPLET_NOT_FOUND", "INVALID_PARAM", "OUT_OF_RANGE", "CONSTRAINT_VIOLATION"},
+			Permissions:     []PermissionScope{ScopeExecute},
+			SideEffects:     "Creates or updates a persistent applet-managed Group and member objects in the active Go Scene.",
+			MinMacroVersion: SchemaVersion,
+			Examples: []TaskSpec{{
+				ID: "render-cpu-status", Name: "Invoke CPU/Server Status Applet", Skill: "applet.invoke",
+				OutputPath: "srv-01-cpu.svg",
+				Params: map[string]any{
+					"applet":       "cpu-server-status",
+					"instance":     "rack-srv-01",
+					"mode":         "upsert",
+					"resizeCanvas": true,
+					"dtSafe":       true,
+					"params": map[string]any{
+						"cpuPercent":    74.0,
+						"serverName":    "SRV-01",
+						"warnThreshold": 70.0,
+						"critThreshold": 90.0,
+						"width":         260.0,
+						"height":        260.0,
+						"theme":         "dark-blue-gold",
+					},
+				},
+			}},
+		},
 	}
 
 	cat := make(map[string]SkillSpec, len(skills))

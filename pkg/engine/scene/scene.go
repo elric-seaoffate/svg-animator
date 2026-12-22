@@ -1,6 +1,8 @@
 package scene
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -66,8 +68,9 @@ type Scene struct {
 
 	theme *ThemeConfig
 
-	selection SelectionState
-	history   *HistoryManager
+	selection         SelectionState
+	history           *HistoryManager
+	historySuppressed bool
 }
 
 // NewScene initializes an empty Scene with default configuration.
@@ -803,6 +806,60 @@ func (s *Scene) RecordHistory() bool {
 	snap := s.GetSnapshot()
 	sel := s.GetSelection()
 	return s.history.Record(snap, sel)
+}
+
+func (s *Scene) recordHistoryIfEnabledLocked() {
+	if s.history != nil && !s.historySuppressed {
+		s.history.Record(s.getSnapshotLocked(), s.selection)
+	}
+}
+
+// RunAtomic executes a multi-step scene mutation with intermediate history recording suppressed,
+// rolling back to the pre-execution snapshot and selection if fn returns an error or panics,
+// and recording a single atomic undo/redo history entry on success.
+func (s *Scene) RunAtomic(fn func() error) error {
+	s.aiApplyMu.Lock()
+	defer s.aiApplyMu.Unlock()
+
+	s.RecordHistory()
+	beforeSnap := s.GetSnapshot()
+	beforeSel := s.GetSelection()
+
+	s.mu.Lock()
+	prevSuppressed := s.historySuppressed
+	s.historySuppressed = true
+	s.mu.Unlock()
+
+	committed := false
+	defer func() {
+		s.mu.Lock()
+		s.historySuppressed = prevSuppressed
+		s.mu.Unlock()
+		if r := recover(); r != nil {
+			s.SetFromSnapshot(beforeSnap)
+			s.mu.Lock()
+			s.restoreSelectionLocked(beforeSel)
+			s.mu.Unlock()
+			panic(r)
+		}
+		if !committed {
+			s.SetFromSnapshot(beforeSnap)
+			s.mu.Lock()
+			s.restoreSelectionLocked(beforeSel)
+			s.mu.Unlock()
+		}
+	}()
+
+	err := fn()
+	if err != nil {
+		return err
+	}
+	committed = true
+	s.mu.Lock()
+	s.historySuppressed = prevSuppressed
+	s.mu.Unlock()
+	s.RecordHistory()
+	return nil
 }
 
 // UndoHistory restores the previous scene snapshot and selection.
@@ -1804,4 +1861,33 @@ func (s *Scene) CommitBackgroundCrop(newB64 string, discardVersions bool) (*Back
 	s.revision++
 
 	return s.getBackgroundLocked(), nil
+}
+
+// ParseStudioSnapshot unmarshals Studio project JSON, normalizing legacy or externally authored
+// schemas where "overlays" may be an empty JSON array [] alongside a separate "frame" object.
+func ParseStudioSnapshot(schemaBytes []byte) (Snapshot, error) {
+	var snap Snapshot
+	if err := json.Unmarshal(schemaBytes, &snap); err == nil {
+		return snap, nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(schemaBytes, &raw); err != nil {
+		return snap, err
+	}
+	if ov, ok := raw["overlays"]; ok {
+		trimmed := bytes.TrimSpace(ov)
+		if len(trimmed) > 0 && trimmed[0] == '[' {
+			if fr, hasFrame := raw["frame"]; hasFrame && len(bytes.TrimSpace(fr)) > 0 && bytes.TrimSpace(fr)[0] == '{' {
+				raw["overlays"] = fr
+			} else {
+				delete(raw, "overlays")
+			}
+		}
+	}
+	normalized, err := json.Marshal(raw)
+	if err != nil {
+		return snap, err
+	}
+	err = json.Unmarshal(normalized, &snap)
+	return snap, err
 }

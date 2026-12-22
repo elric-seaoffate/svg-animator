@@ -1,0 +1,21 @@
+schemaVersion: "1.0.0"
+project:
+  id: "cpu-server-status-applet-example"
+  name: "CPU / Server Status Compiled Go Applet Example"
+  version: "1.0.0"
+  description: "Invokes the built-in compiled Go applet 'cpu-server-status' via workflow skill 'applet.invoke'."
+approvalRequired: true
+failurePolicy: "stop"
+theme:
+  name: "dark-blue-gold"
+  version: "1.0.0"
+  palette:
+    bg: "#0a101d"
+    accent: "#f5c542"
+subprojects:
+  - id: "telemetry"
+    name: "Server Telemetry"
+    stages:
+      - id: "cpu-status"
+        name: "Server CPU Card"
+        scriptRef: "scripts/cpu-status.yaml"

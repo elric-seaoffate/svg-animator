@@ -14,11 +14,12 @@ This document records long-term requirements and architectural ideas. **Presence
 
 | Item | Classification | Notes / Extension Point |
 |---|---|---|
-| Custom compiled Go applets (extension model, NOT replacement for core Go engine) | `AGREED REQUIREMENT` | Reserved extension point in `GET /api/agent/v1/discovery` (`applets.supported: false`, `/api/agent/v1/applets`) |
-| Self-describing applet catalogue & automatic AI discovery | `AGREED REQUIREMENT` | Must auto-publish ID, version, parameter schema, defaults, outputs, and invocation contract without rewriting `skills/svg-animator/SKILL.md` (`AGENTS.md` §21) |
-| Generated Studio parameter forms for installed applets | `PROPOSED` | Driven directly from applet parameter schemas |
-| Script / GUI / REST / MCP invocation parity for applets | `AGREED REQUIREMENT` | Single Go applet registration backing GUI, `sva-macro`, REST, and MCP |
-| Applet provenance, content hashing & versioned outputs | `PROPOSED` | Integrate with Stage 24 workflow artifact provenance |
+| Custom compiled Go applets (`pkg/engine/applets/`, `cpu-server-status` reference applet) | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | Registered compiled-in Go registry backing WASM (`Applet.*`), `applet.invoke` skill, REST `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI (`-applet-list`, `-applet-invoke`) |
+| Self-describing applet catalogue & automatic AI discovery | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | `/api/agent/v1/discovery` publishes `applets.supported: true`, `installed[]`, parameter constraints, outputs, and metric bindings dynamically |
+| Script / GUI / REST / MCP invocation parity for applets | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | Single Go `pkg/engine/applets` registry backing WASM/JS bridge, `sva-macro`, REST, MCP, and CLI |
+| Generated Studio parameter forms for installed applets | `PROPOSED` | Dynamic Studio UI modal form auto-generated from `AppletManifest.Parameters` |
+| Additional domain applets & live DT telemetry ingestion | `PROPOSED` | Rack/cluster/storage applets & optional live telemetry subscriber feeding `MetricBindingSpec` |
+| Applet provenance, content hashing & versioned outputs | `PROPOSED` | Integrate compiled applet outputs more deeply with Stage 24 shared library provenance |
 
 ## 2. Bespoke Go/SVG WebGUI Construction & Responsive Graphics
 

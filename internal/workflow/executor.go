@@ -13,6 +13,7 @@ import (
 	"time"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
@@ -357,9 +358,7 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 			params[k] = v
 		}
 		if isTarget && len(opts.ParamOverrides) > 0 {
-			for k, v := range opts.ParamOverrides {
-				params[k] = v
-			}
+			mergeParamMaps(params, opts.ParamOverrides)
 			assetMap := make(map[string]enginewf.AssetRef, len(loaded.Master.Assets))
 			for _, a := range loaded.Master.Assets {
 				assetMap[a.ID] = a
@@ -1389,6 +1388,55 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 	case "slideshow.build":
 		return executeSlideshowBuild(ctx, ws, gn, p, version, writeOutputs)
 
+	case "applet.invoke":
+		appletID := pStr(p, "applet", "")
+		instName := pStr(p, "instance", gn.TaskID)
+		mode := applets.InvokeMode(strings.ToLower(pStr(p, "mode", "upsert")))
+		resizeCanvas := pBool(p, "resizeCanvas", false)
+		dtSafe := pBool(p, "dtSafe", false)
+		appletParams, _ := p["params"].(map[string]any)
+
+		var mb *applets.RuntimeMetricBinding
+		topic := pStr(p, "metricTopic", "")
+		source := pStr(p, "metricSource", "")
+		if topic != "" || source != "" {
+			mb = &applets.RuntimeMetricBinding{
+				Topic:  topic,
+				Source: source,
+			}
+		}
+
+		res, err := applets.DefaultRegistry().Invoke(s, applets.InvokeRequest{
+			AppletID:      appletID,
+			Mode:          mode,
+			InstanceName:  instName,
+			Params:        appletParams,
+			ResizeCanvas:  resizeCanvas,
+			DTSafe:        dtSafe,
+			CompileSVG:    true,
+			MetricBinding: mb,
+		})
+		if err != nil {
+			return out, err
+		}
+		if res.InstanceName != "" && res.GroupID != "" {
+			st.groupsByName[res.InstanceName] = res.GroupID
+		}
+		if grp, ok := s.GetGroup(res.GroupID); ok {
+			for slotName, gm := range grp.Slots {
+				st.slots[res.InstanceName+"."+slotName] = gm
+			}
+		}
+		out.primaryBytes = []byte(res.SVG)
+		if writeOutputs {
+			relName := defaultStr(gn.Task.OutputPath, res.InstanceName+".svg")
+			art, err := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, relName, out.primaryBytes, "image/svg+xml")
+			if err != nil {
+				return out, err
+			}
+			out.artifacts = append(out.artifacts, art)
+		}
+
 	case "primitive.update":
 		target := pStr(p, "target", "")
 		nodeID := resolveNodeTarget(st, target)
@@ -2216,4 +2264,21 @@ func defaultStr(v, def string) string {
 		return v
 	}
 	return def
+}
+
+func mergeParamMaps(dst, overrides map[string]any) {
+	for k, v := range overrides {
+		if overMap, ok := v.(map[string]any); ok {
+			if dstMap, exists := dst[k].(map[string]any); exists && dstMap != nil {
+				cp := make(map[string]any, len(dstMap)+len(overMap))
+				for dk, dv := range dstMap {
+					cp[dk] = dv
+				}
+				mergeParamMaps(cp, overMap)
+				dst[k] = cp
+				continue
+			}
+		}
+		dst[k] = v
+	}
 }

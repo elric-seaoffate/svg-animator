@@ -89,6 +89,7 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 		"/api/agent/v1/discovery",
 		"/api/agent/v1/openapi.json",
 		"/api/agent/v1/storage/status",
+		"/api/agent/v1/applets",
 		"/api/workflow/v1/capabilities",
 		"/api/workflow/v1/schemas",
 		"/api/workflow/v1/skills",
@@ -96,6 +97,7 @@ func isPublicAuthenticatedDiscoveryRoute(r *http.Request) bool {
 		return true
 	}
 	if strings.HasPrefix(p, "/api/agent/v1/skill/") ||
+		strings.HasPrefix(p, "/api/agent/v1/applets/") ||
 		strings.HasPrefix(p, "/api/workflow/v1/schemas/") ||
 		strings.HasPrefix(p, "/api/workflow/v1/skills/") {
 		return true
@@ -153,8 +155,11 @@ func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
 		}
 		return enginewf.ScopeModify
 	}
-	if p == "/api/export/cancel" {
+	if p == "/api/export/cancel" || (strings.HasPrefix(p, "/api/agent/v1/applets/") && strings.HasSuffix(p, "/invoke")) {
 		return enginewf.ScopeExecute
+	}
+	if strings.HasPrefix(p, "/api/agent/v1/applets/") && strings.HasSuffix(p, "/validate") {
+		return enginewf.ScopeValidate
 	}
 	if strings.HasPrefix(p, "/api/agent/v1/export") ||
 		strings.HasPrefix(p, "/api/agent/v1/temp/") ||

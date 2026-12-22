@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
@@ -5300,6 +5301,64 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		updated := activeScene.ApplyThemeTokens()
 		return json.Marshal(map[string]any{
 			"updated":  updated,
+			"revision": activeScene.Revision(),
+		})
+
+	case "Applet.List":
+		return json.Marshal(map[string]any{
+			"schemaVersion": applets.SchemaVersion,
+			"applets":       applets.DefaultRegistry().List(),
+		})
+
+	case "Applet.Get":
+		var req struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Applet.Get: %w", err)
+		}
+		m, ok := applets.DefaultRegistry().Manifest(req.ID)
+		if !ok {
+			return nil, fmt.Errorf("compiled applet %q not found", req.ID)
+		}
+		return json.Marshal(map[string]any{
+			"applet": m,
+		})
+
+	case "Applet.Validate":
+		var req struct {
+			ID     string         `json:"id"`
+			Params map[string]any `json:"params"`
+		}
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Applet.Validate: %w", err)
+		}
+		norm, err := applets.DefaultRegistry().Validate(req.ID, req.Params)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"valid":            true,
+			"appletId":         req.ID,
+			"normalizedParams": norm,
+		})
+
+	case "Applet.Invoke":
+		var req applets.InvokeRequest
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Applet.Invoke: %w", err)
+		}
+		var res *applets.InvokeResult
+		if err := activeScene.RunAtomic(func() error {
+			var invErr error
+			res, invErr = applets.DefaultRegistry().Invoke(activeScene, req)
+			return invErr
+		}); err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]any{
+			"result":   res,
+			"snapshot": activeScene.GetSnapshot(),
 			"revision": activeScene.Revision(),
 		})
 

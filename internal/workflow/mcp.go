@@ -12,11 +12,13 @@ import (
 	"time"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
 // MCPServer implements a genuine JSON-RPC 2.0 Model Context Protocol stdio adapter
-// exposing 12 sandboxed Stage 22 visual-generation workflow tools directly over the Go engine.
+// exposing 22 sandboxed Stage 22–33 visual-generation and compiled applet tools directly over the Go engine.
 type MCPServer struct {
 	WorkspaceRoot string
 	EngineVersion string
@@ -47,7 +49,7 @@ type mcpToolDef struct {
 	InputSchema map[string]any `json:"inputSchema"`
 }
 
-// MCPToolCatalog returns the exact 12 sandboxed MCP tools exposed by SVG Animator Studio.
+// MCPToolCatalog returns the exact 22 sandboxed MCP tools exposed by SVG Animator Studio.
 func MCPToolCatalog() []mcpToolDef {
 	return []mcpToolDef{
 		{
@@ -212,6 +214,32 @@ func MCPToolCatalog() []mcpToolDef {
 				"path":      map[string]any{"type": "string"},
 			}},
 		},
+		// Stage 33 — Compiled Go Applets Discovery & Invocation
+		{
+			Name:        "applet_list",
+			Description: "List all registered compiled Go applets and their self-describing parameter, output, and telemetry-binding manifests.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			Name:        "applet_get",
+			Description: "Retrieve the full manifest schema for a specific compiled Go applet by ID.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"id"}, "properties": map[string]any{
+				"id": map[string]any{"type": "string"},
+			}},
+		},
+		{
+			Name:        "applet_invoke",
+			Description: "Invoke a compiled Go applet cleanly against an authoritative Go Scene (new or supplied snapshot) and return typed outputs, updated scene snapshot, and compiled SVG.",
+			InputSchema: map[string]any{"type": "object", "required": []string{"id"}, "properties": map[string]any{
+				"id":           map[string]any{"type": "string"},
+				"instanceName": map[string]any{"type": "string"},
+				"mode":         map[string]any{"type": "string", "enum": []string{"upsert", "create", "update"}},
+				"params":       map[string]any{"type": "object"},
+				"resizeCanvas": map[string]any{"type": "boolean"},
+				"dtSafe":       map[string]any{"type": "boolean"},
+				"schemaJson":   map[string]any{"type": "object"},
+			}},
+		},
 	}
 }
 
@@ -287,14 +315,15 @@ func ParseMCPCallMetadata(raw []byte) (method string, toolName string, requiredS
 		}
 		switch toolName {
 		case "workflow_discover_capabilities", "workflow_list_skills", "workflow_get_schemas",
-			"workflow_list_projects", "workflow_list_libraries":
+			"workflow_list_projects", "workflow_list_libraries",
+			"applet_list", "applet_get":
 			requiredScope = enginewf.ScopeDiscover
 		case "workflow_validate_project", "workflow_plan_project", "workflow_plan_impact":
 			requiredScope = enginewf.ScopeValidate
 		case "workflow_init_project", "workflow_batch_update_scripts", "workflow_publish_library_component":
 			requiredScope = enginewf.ScopeModify
 		case "workflow_execute_project", "workflow_rerun_target",
-			"workflow_recover_runs", "workflow_resume_run":
+			"workflow_recover_runs", "workflow_resume_run", "applet_invoke":
 			requiredScope = enginewf.ScopeExecute
 		case "workflow_restore_version":
 			requiredScope = enginewf.ScopeRestore
@@ -413,6 +442,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 			"supportedSchemaVersions": enginewf.SupportedSchemaVersions,
 			"skillCount":              len(enginewf.ListSkills("")),
 			"mcpToolCount":            len(MCPToolCatalog()),
+			"appletCount":             len(applets.DefaultRegistry().List()),
 			"runtimeCapabilities": map[string]any{
 				"svg":              true,
 				"sva":              true,
@@ -791,6 +821,56 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 			"sizeBytes": len(raw),
 			"sha256":    enginewf.ContentSHA256(raw),
 			"content":   string(raw),
+		}, nil
+
+	case "applet_list":
+		list := applets.DefaultRegistry().List()
+		return map[string]any{
+			"schemaVersion": applets.SchemaVersion,
+			"count":         len(list),
+			"applets":       list,
+		}, nil
+
+	case "applet_get":
+		id := pStr(args, "id", "")
+		m, ok := applets.DefaultRegistry().Manifest(id)
+		if !ok {
+			return nil, fmt.Errorf("APPLET_NOT_FOUND: compiled applet %q is not registered", id)
+		}
+		return map[string]any{"applet": m}, nil
+
+	case "applet_invoke":
+		id := pStr(args, "id", "")
+		sc := scene.NewScene()
+		rawSnap, hasSnap := args["schemaJson"]
+		hasExisting := hasSnap && rawSnap != nil
+		if hasExisting {
+			b, err := json.Marshal(rawSnap)
+			if err != nil {
+				return nil, fmt.Errorf("encoding schemaJson: %w", err)
+			}
+			snap, err := scene.ParseStudioSnapshot(b)
+			if err != nil {
+				return nil, fmt.Errorf("decoding schemaJson snapshot: %w", err)
+			}
+			sc.SetFromSnapshot(snap)
+		}
+		appletParams, _ := args["params"].(map[string]any)
+		res, err := applets.DefaultRegistry().Invoke(sc, applets.InvokeRequest{
+			AppletID:     id,
+			Mode:         applets.InvokeMode(strings.ToLower(pStr(args, "mode", "upsert"))),
+			InstanceName: pStr(args, "instanceName", ""),
+			Params:       appletParams,
+			ResizeCanvas: pBool(args, "resizeCanvas", !hasExisting),
+			DTSafe:       pBool(args, "dtSafe", false),
+			CompileSVG:   true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"result":   res,
+			"snapshot": sc.GetSnapshot(),
 		}, nil
 
 	default:

@@ -807,7 +807,7 @@ func renderCompiledFlow(f Flow, nodes map[StringID]Node, cw, ch float64, allocID
 		animAttr = fmt.Sprintf(` class="%s"`, cls)
 	}
 	return fmt.Sprintf(`%s<path id="%s"%s d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-dasharray="18 12" stroke-linecap="round" opacity="%s" data-semantic-target="flow-%s" data-semantic-name="%s"/>`+"\n",
-		indent, domID, animAttr, d.String(), html.EscapeString(color), fmtSVGNum(lw), fmtSVGNum(defaultPos(f.Opacity, 1.0)), html.EscapeString(string(f.ID)), html.EscapeString(f.Name))
+		indent, domID, animAttr, html.EscapeString(d.String()), html.EscapeString(color), fmtSVGNum(lw), fmtSVGNum(defaultPos(f.Opacity, 1.0)), html.EscapeString(string(f.ID)), html.EscapeString(f.Name))
 }
 
 func renderCompiledGlow(g Glow, cw, ch float64, allocID func(string) string, defsBuf, styleBuf *strings.Builder, indent string) string {
@@ -892,6 +892,9 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 	semName := defaultNonEmpty(le.Name, "lite-"+string(le.ID))
 	domID := allocID(semName)
 
+	var extraAttrs strings.Builder
+	extraAttrs.WriteString(fmt.Sprintf(` data-lite-play="%t"`, le.IsPlaying()))
+
 	var inner strings.Builder
 	switch le.Kind {
 	case "perimeter-tracer":
@@ -940,11 +943,12 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			pathD = fmt.Sprintf("M %s %s L %s %s L %s %s L %s %s Z",
 				fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(x0+w), fmtSVGNum(y0), fmtSVGNum(x0+w), fmtSVGNum(y0+h), fmtSVGNum(x0), fmtSVGNum(y0+h))
 		}
+		escPathD := html.EscapeString(pathD)
 		if le.ShowGuide == nil || *le.ShowGuide {
 			inner.WriteString(fmt.Sprintf(`<path id="%s" d="%s" fill="none" stroke="%s" stroke-width="%s" opacity="0.22"/>`,
-				allocID(semName+"-guide"), pathD, html.EscapeString(color), fmtSVGNum(math.Max(1, sw*0.6))))
+				allocID(semName+"-guide"), escPathD, html.EscapeString(color), fmtSVGNum(math.Max(1, sw*0.6))))
 		}
-		clsAttr := ""
+		clsList := "lite-payload"
 		if le.IsPlaying() {
 			cls := "sva-tr-" + sanitizeDOMID(string(le.ID), "1")
 			kf := "sva-tracer-cw"
@@ -952,10 +956,12 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 				kf = "sva-tracer-ccw"
 			}
 			styleBuf.WriteString(fmt.Sprintf(".%s { animation: %s %ss linear infinite; }\n", cls, kf, fmtSVGNum(speed)))
-			clsAttr = fmt.Sprintf(` class="%s"`, cls)
+			clsList = cls + " lite-payload"
 		}
-		inner.WriteString(fmt.Sprintf(`<path id="%s"%s d="%s" pathLength="1000" fill="none" stroke="%s" stroke-width="%s" stroke-dasharray="220 780" stroke-linecap="round"/>`,
-			allocID(semName+"-tracer"), clsAttr, pathD, html.EscapeString(color), fmtSVGNum(sw)))
+		pbMode := defaultNonEmpty(le.PlaybackMode, "loop")
+		extraAttrs.WriteString(fmt.Sprintf(` data-playback-mode="%s"`, html.EscapeString(pbMode)))
+		inner.WriteString(fmt.Sprintf(`<path id="%s" class="%s" data-playback-mode="%s" d="%s" pathLength="1000" fill="none" stroke="%s" stroke-width="%s" stroke-dasharray="220 780" stroke-linecap="round"/>`,
+			allocID(semName+"-tracer"), clsList, html.EscapeString(pbMode), escPathD, html.EscapeString(color), fmtSVGNum(sw)))
 
 	case "gauge-lite":
 		minV := 0.0
@@ -987,26 +993,60 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 		if style == "" {
 			style = "ring"
 		}
+		trackBg := defaultNonEmpty(le.BgColor, "#1e293b")
 		unit := le.Unit
 		valText := fmt.Sprintf("%s%s", fmtSVGNum(val), unit)
+		extraAttrs.WriteString(fmt.Sprintf(
+			` data-gauge-variant="%s" data-gauge-min="%s" data-gauge-max="%s" data-gauge-value="%s" data-gauge-base-color="%s" data-gauge-bg-color="%s" data-gauge-use-thresholds="%t" data-gauge-unit="%s" data-gauge-label="%s"`,
+			html.EscapeString(style), fmtSVGNum(minV), fmtSVGNum(maxV), fmtSVGNum(val),
+			html.EscapeString(color), html.EscapeString(trackBg), le.UseThresholds,
+			html.EscapeString(unit), html.EscapeString(le.LabelText),
+		))
+		if le.WarnThreshold != nil {
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-warn-threshold="%s" data-gauge-warn-color="%s"`, fmtSVGNum(*le.WarnThreshold), html.EscapeString(defaultNonEmpty(le.WarnColor, "#f59e0b"))))
+		}
+		if le.CritThreshold != nil {
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-crit-threshold="%s" data-gauge-crit-color="%s"`, fmtSVGNum(*le.CritThreshold), html.EscapeString(defaultNonEmpty(le.CritColor, "#ef4444"))))
+		}
+		for idx, th := range le.Thresholds {
+			if idx >= 4 {
+				break
+			}
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-t%d-enabled="%t" data-gauge-t%d-value="%s" data-gauge-t%d-color="%s"`,
+				idx+1, th.Enabled, idx+1, fmtSVGNum(th.Value), idx+1, html.EscapeString(defaultNonEmpty(th.Color, color))))
+		}
 		if style == "hbar" || style == "level" {
 			barH := math.Min(h*0.42, 24)
 			x0, y0 := cx-w/2, cy-barH/2
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>`,
-				allocID(semName+"-track"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(barH)))
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="6" fill="%s"/>`,
-				allocID(semName+"-bar"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(math.Max(2, w*pct)), fmtSVGNum(barH), html.EscapeString(activeColor)))
-			inner.WriteString(fmt.Sprintf(`<text id="%s" x="%s" y="%s" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="14" font-weight="700">%s</text>`,
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-x="%s" data-gauge-y="%s" data-gauge-w="%s" data-gauge-h="%s" data-gauge-cr="6"`,
+				fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(barH)))
+			barW := math.Max(0, w*pct)
+			rxVal := 6.0
+			if barW < 12 {
+				rxVal = barW / 2
+			}
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-track" x="%s" y="%s" width="%s" height="%s" rx="6" fill="%s" stroke="#334155" stroke-width="1.5"/>`,
+				allocID(semName+"-track"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(barH), html.EscapeString(trackBg)))
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-hbar" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>`,
+				allocID(semName+"-bar"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(barW), fmtSVGNum(barH), fmtSVGNum(rxVal), html.EscapeString(activeColor)))
+			inner.WriteString(fmt.Sprintf(`<text id="%s" class="lite-gauge-value-text" x="%s" y="%s" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="14" font-weight="700">%s</text>`,
 				allocID(semName+"-value"), fmtSVGNum(cx), fmtSVGNum(y0-6), html.EscapeString(valText)))
 		} else {
 			r := math.Min(w, h) * 0.38
-			circ := 2.0 * math.Pi * r
-			dash := circ * pct
-			inner.WriteString(fmt.Sprintf(`<circle id="%s" cx="%s" cy="%s" r="%s" fill="none" stroke="#1e293b" stroke-width="10"/>`,
-				allocID(semName+"-track"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r)))
-			inner.WriteString(fmt.Sprintf(`<circle id="%s" cx="%s" cy="%s" r="%s" fill="none" stroke="%s" stroke-width="10" stroke-linecap="round" stroke-dasharray="%s %s" transform="rotate(-90 %s %s)"/>`,
-				allocID(semName+"-arc"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r), html.EscapeString(activeColor), fmtSVGNum(dash), fmtSVGNum(circ), fmtSVGNum(cx), fmtSVGNum(cy)))
-			inner.WriteString(fmt.Sprintf(`<text id="%s" x="%s" y="%s" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="%s" font-weight="700">%s</text>`,
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-x="%s" data-gauge-y="%s" data-gauge-w="%s" data-gauge-h="%s" data-gauge-cr="6"`,
+				fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h)))
+			arcLen := math.Round(pct*100*1000) / 1000
+			dashAttr := "0 200"
+			capAttr := "butt"
+			if arcLen > 0.001 {
+				dashAttr = fmt.Sprintf("%s 200", fmtSVGNum(arcLen))
+				capAttr = "round"
+			}
+			inner.WriteString(fmt.Sprintf(`<circle id="%s" class="lite-gauge-track" cx="%s" cy="%s" r="%s" fill="none" stroke="%s" stroke-width="10"/>`,
+				allocID(semName+"-track"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r), html.EscapeString(trackBg)))
+			inner.WriteString(fmt.Sprintf(`<circle id="%s" class="lite-gauge-arc" cx="%s" cy="%s" r="%s" pathLength="100" fill="none" stroke="%s" stroke-width="10" stroke-linecap="%s" stroke-dasharray="%s" transform="rotate(-90 %s %s)"/>`,
+				allocID(semName+"-arc"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r), html.EscapeString(activeColor), capAttr, dashAttr, fmtSVGNum(cx), fmtSVGNum(cy)))
+			inner.WriteString(fmt.Sprintf(`<text id="%s" class="lite-gauge-value-text" x="%s" y="%s" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="%s" font-weight="700">%s</text>`,
 				allocID(semName+"-value"), fmtSVGNum(cx), fmtSVGNum(cy+6), fmtSVGNum(math.Max(12, r*0.44)), html.EscapeString(valText)))
 		}
 		if strings.TrimSpace(le.LabelText) != "" {
@@ -1115,8 +1155,8 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			allocID(semName+"-flow"), clsAttr, d.String(), html.EscapeString(color), fmtSVGNum(defaultPos(le.StrokeWidth, 3))))
 	}
 
-	return fmt.Sprintf(`%s<g id="%s" opacity="%s" data-lite-kind="%s" data-semantic-target="lite-%s" data-semantic-name="%s">%s</g>`+"\n",
-		indent, domID, fmtSVGNum(opacity), html.EscapeString(le.Kind), html.EscapeString(string(le.ID)), html.EscapeString(le.Name), inner.String())
+	return fmt.Sprintf(`%s<g id="%s" opacity="%s" data-lite-kind="%s" data-semantic-target="lite-%s" data-semantic-name="%s"%s>%s</g>`+"\n",
+		indent, domID, fmtSVGNum(opacity), html.EscapeString(le.Kind), html.EscapeString(string(le.ID)), html.EscapeString(le.Name), extraAttrs.String(), inner.String())
 }
 
 func defaultNonEmpty(val, fallback string) string {
