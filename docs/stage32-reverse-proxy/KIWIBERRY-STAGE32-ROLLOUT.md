@@ -1,6 +1,20 @@
-# Kiwiberry Stage 32 Rollout & Rollback Runbook (Candidate — Do Not Execute Without Owner Approval)
+# Kiwiberry Stage 32 Deployment & Rollback Record (`https://echo4svg.seaoffate.net`)
 
-> **Status:** Stage 32 candidate developed on `stage32-reverse-proxy-compatibility`. Live Kiwiberry (`192.168.100.40:8088`, Stage 31E `803a45d`, PID `1940652`) and edge reverse proxy `raisin` (`192.168.100.9`) remain **untouched** until explicit owner approval and confirmation of the exact Nginx vhost/external hostname on `raisin`.
+> **Status:** Stage 32 merged into `main` (`9f01ee5`) and **deployed on Kiwiberry (`192.168.100.40:8088`, PID `1979605`, binary SHA-256 `5c66a468...`)**, fronted by **`raisin` (`192.168.100.9`, Nginx `/etc/nginx/sites-enabled/16-kiwiberry-svg.conf`)** at canonical external URL **`https://echo4svg.seaoffate.net`**. Pre-upgrade WAL-consistent backup saved at `/home/nigel/backups/pre-stage32-20261222T061144Z/` (6/6 SHA-256 OK).
+
+### Remaining Owner Actions After Deployment
+1. **Provision Studio admin account on Kiwiberry (zero restart required — `studio_users.json` hot-reloads):**
+   ```bash
+   ssh nigel@192.168.100.40 '/home/nigel/svg-animator -config /home/nigel/config.json -studio-user-create nigel -studio-user-role admin -studio-password-stdin'
+   ```
+   (Enter password >= 10 characters cleanly on stdin; `/home/nigel/studio_users.json` is written atomically with `0600` permissions.)
+2. **Optional Raisin Nginx additions (`/etc/nginx/sites-enabled/16-kiwiberry-svg.conf`):** Add inside `location /` (preserving existing TLS, bot-blocker, error-handler, `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, and 300s timeouts):
+   ```nginx
+   proxy_set_header X-Forwarded-Host $host;
+   proxy_buffering off;
+   proxy_request_buffering off;
+   ```
+3. **Secondary hostname `e3animator.seaoffate.net`:** Kiwiberry's `external_origins: ["https://echo4svg.seaoffate.net"]` strictly rejects login and cross-origin mutations targeting `e3animator.seaoffate.net` (`403` at backend; `405` when Raisin `error_page` intercepts `POST`). On `raisin`, either redirect `e3animator.seaoffate.net` (`return 301 https://echo4svg.seaoffate.net$request_uri;`) or remove it from `server_name` if no longer needed.
 
 ---
 
