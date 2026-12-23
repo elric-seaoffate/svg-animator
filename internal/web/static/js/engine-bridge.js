@@ -205,6 +205,26 @@
       return this.dispatch('Engine.Ping', {});
     },
 
+    listApplets() {
+      if (!this.isReady()) return null;
+      return this.dispatch('Applet.List', {});
+    },
+
+    getApplet(id) {
+      if (!this.isReady() || !id) return null;
+      return this.dispatch('Applet.Get', { id: String(id) });
+    },
+
+    validateApplet(id, params = {}) {
+      if (!this.isReady() || !id) return null;
+      return this.dispatch('Applet.Validate', { id: String(id), params: params || {} });
+    },
+
+    invokeApplet(request = {}) {
+      if (!this.isReady() || !request || !request.appletId) return null;
+      return this.dispatch('Applet.Invoke', request);
+    },
+
     generateFlowPath(nodes, curvature, width, height, routeMode = 'curve') {
       if (!this.isReady() || !nodes || nodes.length < 2) return null;
       const res = this.dispatch('Geometry.GenerateFlowPath', {

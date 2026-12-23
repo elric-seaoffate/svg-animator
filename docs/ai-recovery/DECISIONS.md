@@ -17,7 +17,7 @@ Preserves authoritative engineering decisions and explicitly rejected/superseded
 | `DEC-009` | **Windows requires real Hazelnut runtime verification** | Cross-compilation and `go vet` do not catch Windows-only runtime bugs (e.g. WinGet `Gyan.FFmpeg` 8.x removing `-filter_complex_script`, Windows Credential Manager behavior). See [ADR-006](./decisions/ADR-006-dependency-non-bundling-and-verification-discipline.md). |
 | `DEC-010` | **macOS runtime remains explicitly unverified** | No macOS host exists in the test lab; never claim macOS runtime verification. |
 | `DEC-011` | **Optional FFmpeg & Chromium/Edge are accepted but never bundled** | Keeps Studio lightweight and licence-clean; Windows installer presents explicit independent consent & licensing pages (`THIRD_PARTY_NOTICES.md`). |
-| `DEC-012` | **Future custom Go applets are extensions, not replacements** | Reserved `/api/agent/v1/applets` extension point; applets must self-describe schemas and plug into discovery without rewriting core engine or `SKILL.md`. |
+| `DEC-012` | **Compiled Go applets are bounded in-process extensions, not replacements or RCE** | Active `/api/agent/v1/applets*` and `pkg/engine/applets/` execute only registered compiled-in Go applets with typed schemas, no filesystem/network/subprocess access, and zero runtime compilation (`stage33-compiled-go-applets`). |
 | `DEC-013` | **Production deployment, merges & releases require explicit owner approval** | Kiwiberry `:8088`, `main` merges, release tags, and public routing are never altered autonomously. |
 
 ## 2. Rejected & Superseded Directions (Do NOT Reintroduce)

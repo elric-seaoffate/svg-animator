@@ -21,6 +21,7 @@ import (
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/rasterizer"
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/protocol"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
@@ -95,15 +96,15 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 
 		publicCaps := []string{
 			"discovery", "openapi", "skill-bundle-download", "system-health-and-diagnostics",
-			"workflow-schema-and-skill-catalogue",
+			"workflow-schema-and-skill-catalogue", "compiled-applet-catalogue",
 		}
 		authCaps := []string{
 			"stateless-workflow-validation",
 			"workflow-workspace-crud", "workflow-execution", "selective-regeneration",
 			"execution-history-and-version-restore", "dry-run-impact-planning",
 			"durable-checkpoint-recovery", "shared-component-libraries",
-			"mcp-over-http-19-tools", "workflow-artifact-streaming-and-dtpack",
-			"portable-slideshow-build",
+			fmt.Sprintf("mcp-over-http-%d-tools", len(mcpTools)), "workflow-artifact-streaming-and-dtpack",
+			"portable-slideshow-build", "compiled-applet-invocation",
 		}
 		if policyMode == "public_unauthenticated" || policyMode == "cidr_allowlist" {
 			publicCaps = append(publicCaps,
@@ -168,6 +169,10 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"workflowValidate":     "/api/workflow/v1/validate",
 				"workflowProjects":     "/api/workflow/v1/projects",
 				"workflowLibraries":    "/api/workflow/v1/libraries",
+				"applets":              "/api/agent/v1/applets",
+				"appletDetail":         "/api/agent/v1/applets/{id}",
+				"appletValidate":       "/api/agent/v1/applets/{id}/validate",
+				"appletInvoke":         "/api/agent/v1/applets/{id}/invoke",
 			},
 			"skill": skillInfo,
 			"workflowEngine": map[string]any{
@@ -239,11 +244,15 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				},
 			},
 			"applets": map[string]any{
-				"supported":      false,
-				"extensionPoint": "/api/agent/v1/applets",
-				"schemaVersion":  "1.0.0-reserved",
-				"installed":      []any{},
-				"note":           "Reserved extension point for future self-describing Go applets; not implemented in this release.",
+				"supported":       true,
+				"extensionPoint":  "/api/agent/v1/applets",
+				"invokeEndpoint":  "/api/agent/v1/applets/{id}/invoke",
+				"schemaVersion":   applets.SchemaVersion,
+				"executionModel":  "registered-compiled-go-in-process",
+				"count":           len(applets.DefaultRegistry().List()),
+				"installed":       applets.DefaultRegistry().List(),
+				"workflowSkillId": "applet.invoke",
+				"note":            "In-process compiled Go applets with typed parameter validation, scene integration, DT metric binding metadata, and workflow/REST/MCP/CLI parity.",
 			},
 		})
 	})
@@ -541,6 +550,173 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respBytes)
 	})
+
+	// 8. Compiled Go Applets Catalogue (Public, Read-Only)
+	mux.HandleFunc("/api/agent/v1/applets", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		list := applets.DefaultRegistry().List()
+		writeWFJSON(w, http.StatusOK, map[string]any{
+			"schemaVersion": applets.SchemaVersion,
+			"count":         len(list),
+			"applets":       list,
+		})
+	})
+
+	// 9. Compiled Go Applet Manifest, Stateless Validation & Invocation
+	mux.HandleFunc("/api/agent/v1/applets/", func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/agent/v1/applets/"), "/")
+		if rel == "" {
+			if r.Method == http.MethodGet {
+				list := applets.DefaultRegistry().List()
+				writeWFJSON(w, http.StatusOK, map[string]any{
+					"schemaVersion": applets.SchemaVersion,
+					"count":         len(list),
+					"applets":       list,
+				})
+				return
+			}
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		parts := strings.Split(rel, "/")
+		appletID := strings.TrimSpace(parts[0])
+		if appletID == "" || len(parts) > 2 {
+			writeWFError(w, http.StatusNotFound, "APPLET_NOT_FOUND", "Invalid applet endpoint path")
+			return
+		}
+
+		// GET /api/agent/v1/applets/{id}
+		if len(parts) == 1 {
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			m, ok := applets.DefaultRegistry().Manifest(appletID)
+			if !ok {
+				writeWFError(w, http.StatusNotFound, applets.ErrCodeNotFound, fmt.Sprintf("Compiled applet %q not found", appletID))
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{"applet": m})
+			return
+		}
+
+		action := parts[1]
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkSameOrigin(r) {
+			writeWFError(w, http.StatusForbidden, "CROSS_ORIGIN_BLOCKED", "Cross-origin request blocked")
+			return
+		}
+		if wfState != nil && wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+			return
+		}
+
+		switch action {
+		case "validate":
+			var payload struct {
+				Params map[string]any `json:"params"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1*1024*1024)).Decode(&payload); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			norm, err := applets.DefaultRegistry().Validate(appletID, payload.Params)
+			if err != nil {
+				var ae *applets.AppletError
+				if errors.As(err, &ae) {
+					status := http.StatusBadRequest
+					if ae.Code == applets.ErrCodeNotFound {
+						status = http.StatusNotFound
+					}
+					writeWFError(w, status, ae.Code, ae.Message)
+					return
+				}
+				writeWFError(w, http.StatusBadRequest, applets.ErrCodeInvalidParam, err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"valid":            true,
+				"appletId":         appletID,
+				"normalizedParams": norm,
+			})
+
+		case "invoke":
+			var payload struct {
+				InstanceName  string                        `json:"instanceName,omitempty"`
+				Mode          applets.InvokeMode            `json:"mode,omitempty"`
+				Params        map[string]any                `json:"params,omitempty"`
+				ResizeCanvas  *bool                         `json:"resizeCanvas,omitempty"`
+				DTSafe        bool                          `json:"dtSafe,omitempty"`
+				IncludeSVG    *bool                         `json:"includeSvg,omitempty"`
+				SchemaJSON    json.RawMessage               `json:"schemaJson,omitempty"`
+				MetricBinding *applets.RuntimeMetricBinding `json:"metricBinding,omitempty"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024*1024)).Decode(&payload); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			sc := scene.NewScene()
+			hasExistingScene := len(bytes.TrimSpace(payload.SchemaJSON)) > 0 && string(bytes.TrimSpace(payload.SchemaJSON)) != "null"
+			if hasExistingScene {
+				snap, err := parseStudioSnapshot(payload.SchemaJSON)
+				if err != nil {
+					writeWFError(w, http.StatusBadRequest, "INVALID_SNAPSHOT", err.Error())
+					return
+				}
+				sc.SetFromSnapshot(snap)
+			}
+			resize := !hasExistingScene
+			if payload.ResizeCanvas != nil {
+				resize = *payload.ResizeCanvas
+			}
+			compileSVG := true
+			if payload.IncludeSVG != nil {
+				compileSVG = *payload.IncludeSVG
+			}
+			res, err := applets.DefaultRegistry().Invoke(sc, applets.InvokeRequest{
+				AppletID:      appletID,
+				Mode:          payload.Mode,
+				InstanceName:  payload.InstanceName,
+				Params:        payload.Params,
+				ResizeCanvas:  resize,
+				DTSafe:        payload.DTSafe,
+				CompileSVG:    compileSVG || payload.DTSafe,
+				MetricBinding: payload.MetricBinding,
+			})
+			if err != nil {
+				var ae *applets.AppletError
+				if errors.As(err, &ae) {
+					status := http.StatusBadRequest
+					switch ae.Code {
+					case applets.ErrCodeNotFound, applets.ErrCodeTargetNotFound:
+						status = http.StatusNotFound
+					case applets.ErrCodeConflict:
+						status = http.StatusConflict
+					case applets.ErrCodeExecutionFailed:
+						status = http.StatusUnprocessableEntity
+					}
+					writeWFError(w, status, ae.Code, ae.Message)
+					return
+				}
+				writeWFError(w, http.StatusBadRequest, applets.ErrCodeExecutionFailed, err.Error())
+				return
+			}
+			dtManifest, _, _ := appwf.BuildDTTelemetryManifest(sc, res.InstanceName, res.InstanceName)
+			writeWFJSON(w, http.StatusOK, map[string]any{
+				"result":      res,
+				"snapshot":    sc.GetSnapshot(),
+				"dtTelemetry": dtManifest,
+			})
+
+		default:
+			writeWFError(w, http.StatusNotFound, "UNKNOWN_APPLET_ACTION", fmt.Sprintf("Unsupported applet action %q", action))
+		}
+	})
 }
 
 func isActiveMarkupContentType(ct string) bool {
@@ -821,32 +997,7 @@ func executeAgentExport(
 }
 
 func parseStudioSnapshot(schemaBytes []byte) (scene.Snapshot, error) {
-	var snap scene.Snapshot
-	if err := json.Unmarshal(schemaBytes, &snap); err == nil {
-		return snap, nil
-	}
-	// Normalize legacy or externally authored Studio v1.2.0 schemas where "overlays"
-	// may be an empty array [] alongside a separate "frame" object (e.g. Kiwiberry Project 36).
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(schemaBytes, &raw); err != nil {
-		return snap, err
-	}
-	if ov, ok := raw["overlays"]; ok {
-		trimmed := bytes.TrimSpace(ov)
-		if len(trimmed) > 0 && trimmed[0] == '[' {
-			if fr, hasFrame := raw["frame"]; hasFrame && len(bytes.TrimSpace(fr)) > 0 && bytes.TrimSpace(fr)[0] == '{' {
-				raw["overlays"] = fr
-			} else {
-				delete(raw, "overlays")
-			}
-		}
-	}
-	normalized, err := json.Marshal(raw)
-	if err != nil {
-		return snap, err
-	}
-	err = json.Unmarshal(normalized, &snap)
-	return snap, err
+	return scene.ParseStudioSnapshot(schemaBytes)
 }
 
 func sanitizeHeaderFilename(name string) string {
@@ -932,7 +1083,25 @@ func buildAgentOpenAPISpec(engineVersion string) map[string]any {
 			},
 			"/api/agent/v1/mcp": map[string]any{
 				"post": map[string]any{
-					"summary":  "Execute JSON-RPC 2.0 MCP tools over HTTP (shares the 19-tool Go workflow MCP server)",
+					"summary":  fmt.Sprintf("Execute JSON-RPC 2.0 MCP tools over HTTP (shares the %d-tool Go workflow and applet MCP server)", len(appwf.MCPToolCatalog())),
+					"security": []map[string][]string{{"bearerAuth": {}}},
+				},
+			},
+			"/api/agent/v1/applets": map[string]any{
+				"get": map[string]any{"summary": "List registered compiled Go applets and their self-describing parameter/output/metric schemas"},
+			},
+			"/api/agent/v1/applets/{id}": map[string]any{
+				"get": map[string]any{"summary": "Retrieve manifest metadata and bounds for a specific compiled Go applet"},
+			},
+			"/api/agent/v1/applets/{id}/validate": map[string]any{
+				"post": map[string]any{
+					"summary":  "Statelessly validate and normalize compiled Go applet input parameters",
+					"security": []map[string][]string{{"bearerAuth": {}}},
+				},
+			},
+			"/api/agent/v1/applets/{id}/invoke": map[string]any{
+				"post": map[string]any{
+					"summary":  "Invoke a compiled Go applet to create or update editable scene components, compiled SVG, and DT telemetry metadata",
 					"security": []map[string][]string{{"bearerAuth": {}}},
 				},
 			},

@@ -1,0 +1,39 @@
+schemaVersion: "1.0.0"
+id: "cpu-status-applet-script"
+name: "Generate Server CPU Status Component"
+version: "1.0.0"
+tasks:
+  - id: "setup-canvas"
+    name: "Configure 280x280 standalone canvas"
+    skill: "canvas.configure"
+    params:
+      width: 280
+      height: 280
+      bgColor: "${theme.palette.bg}"
+      duration: 6.0
+  - id: "render-cpu-card"
+    name: "Invoke cpu-server-status compiled Go applet"
+    skill: "applet.invoke"
+    dependsOn: ["setup-canvas"]
+    outputPath: "kiwiberry-cpu-status.svg"
+    validations:
+      - type: "dt_safe_svg"
+      - type: "sha256_recorded"
+    params:
+      applet: "cpu-server-status"
+      instance: "kiwiberry-core"
+      mode: "upsert"
+      resizeCanvas: true
+      dtSafe: true
+      metricTopic: "dt/kiwiberry/cpu/utilization"
+      metricSource: "digital-twin-metric"
+      params:
+        cpuPercent: 74
+        serverName: "KIWIBERRY"
+        warnThreshold: 70
+        critThreshold: 90
+        width: 260
+        height: 260
+        theme: "dark-blue-gold"
+        gaugeStyle: "ring"
+        animated: true

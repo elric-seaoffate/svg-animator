@@ -77,26 +77,33 @@
       const curState = window.SceneState ? window.SceneState.currentRenderState : window.currentRenderState;
       const prevW = (curState && curState.image && curState.image.width) ? Number(curState.image.width) : 0;
       const prevH = (curState && curState.image && curState.image.height) ? Number(curState.image.height) : 0;
-      if (window.EngineBridge && typeof window.EngineBridge.syncFromEngineSnapshot === 'function') {
-        window.EngineBridge.syncFromEngineSnapshot(snap);
-      }
-      if (typeof this.coordinatePostRestore === 'function') {
-        this.coordinatePostRestore({ source: 'go-snapshot-sync' });
-      }
-      if (window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
-        window.ProjectManager.markDirty();
-      }
-      if (window.HistoryManager && typeof window.HistoryManager.notifyStackChange === 'function') {
-        const hs = (window.EngineBridge && typeof window.EngineBridge.getHistoryState === 'function')
-          ? window.EngineBridge.getHistoryState()
-          : null;
-        if (hs) {
-          window.HistoryManager.notifyStackChange(hs);
-        } else if (typeof window.HistoryManager.updateButtonsUI === 'function') {
-          window.HistoryManager.updateButtonsUI();
+      window.__svaSkipEngineSyncDepth = (window.__svaSkipEngineSyncDepth || 0) + 1;
+      window.__svaSkipEngineSyncOnRender = true;
+      try {
+        if (window.EngineBridge && typeof window.EngineBridge.syncFromEngineSnapshot === 'function') {
+          window.EngineBridge.syncFromEngineSnapshot(snap);
         }
+        if (typeof this.coordinatePostRestore === 'function') {
+          this.coordinatePostRestore({ source: 'go-snapshot-sync' });
+        }
+        if (window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
+          window.ProjectManager.markDirty();
+        }
+        if (window.HistoryManager && typeof window.HistoryManager.notifyStackChange === 'function') {
+          const hs = (window.EngineBridge && typeof window.EngineBridge.getHistoryState === 'function')
+            ? window.EngineBridge.getHistoryState()
+            : null;
+          if (hs) {
+            window.HistoryManager.notifyStackChange(hs);
+          } else if (typeof window.HistoryManager.updateButtonsUI === 'function') {
+            window.HistoryManager.updateButtonsUI();
+          }
+        }
+        this.requestRender();
+      } finally {
+        window.__svaSkipEngineSyncDepth = Math.max(0, (window.__svaSkipEngineSyncDepth || 1) - 1);
+        window.__svaSkipEngineSyncOnRender = window.__svaSkipEngineSyncDepth > 0;
       }
-      this.requestRender();
       const newW = (snap.canvas && snap.canvas.width) ? Number(snap.canvas.width) : prevW;
       const newH = (snap.canvas && snap.canvas.height) ? Number(snap.canvas.height) : prevH;
       if ((newW !== prevW || newH !== prevH) && window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {

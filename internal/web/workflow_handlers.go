@@ -16,6 +16,7 @@ import (
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/applets"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
@@ -212,6 +213,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			"supportedSchemaVersions": enginewf.SupportedSchemaVersions,
 			"authoringFormats":        []string{"json", "yaml"},
 			"skillCount":              len(skills),
+			"appletCount":             len(applets.DefaultRegistry().List()),
 			"permissionScopes":        enginewf.AllPermissionScopes(),
 			"runtimeCapabilities": map[string]any{
 				"svg":              true,

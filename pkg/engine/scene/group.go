@@ -394,6 +394,42 @@ func (s *Scene) SetGroupPinToViewport(groupID StringID, pinned bool) (Group, err
 	return DeepCopyGroup(grp), nil
 }
 
+// SetGroupExtensionMetadata atomically updates named child slots, extension metadata,
+// and optional active animation state on an existing persistent group.
+func (s *Scene) SetGroupExtensionMetadata(groupID StringID, slots map[string]GroupMember, metadata map[string]any, activeAnimState *string) (Group, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	grp, exists := s.groups[groupID]
+	if !exists {
+		return Group{}, fmt.Errorf("group not found: %s", groupID)
+	}
+	if grp.IsLocked() {
+		return Group{}, fmt.Errorf("cannot update metadata on locked group: %s", groupID)
+	}
+	if slots != nil {
+		cpSlots := make(map[string]GroupMember, len(slots))
+		for k, v := range slots {
+			cpSlots[k] = v
+		}
+		grp.Slots = cpSlots
+	}
+	if metadata != nil {
+		if grp.Metadata == nil {
+			grp.Metadata = make(map[string]any, len(metadata))
+		}
+		for k, v := range metadata {
+			grp.Metadata[k] = v
+		}
+	}
+	if activeAnimState != nil {
+		grp.ActiveAnimationState = strings.TrimSpace(*activeAnimState)
+	}
+	s.groups[groupID] = grp
+	s.revision++
+	return DeepCopyGroup(grp), nil
+}
+
 // RenameGroup updates the display name of a group.
 func (s *Scene) RenameGroup(groupID StringID, newName string) (Group, error) {
 	s.mu.Lock()
@@ -1317,9 +1353,7 @@ func (s *Scene) SetGroupPropertyMapping(groupID StringID, mapping GroupPropertyM
 	s.groups[groupID] = grp
 	s.syncGroupMappingsToWidgetParamsLocked(groupID)
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 
 	return DeepCopyGroup(grp), nil
 }
@@ -1359,9 +1393,7 @@ func (s *Scene) RemoveGroupPropertyMapping(groupID StringID, alias string) (Grou
 	s.groups[groupID] = grp
 	s.syncGroupMappingsToWidgetParamsLocked(groupID)
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 
 	return DeepCopyGroup(grp), nil
 }

@@ -14,3 +14,4 @@ All subsystems below run in-process inside the single `cmd/svg-animator` executa
 | Remote AI Integration & Agent Skill | [remote-ai-integration.md](./remote-ai-integration.md) | `internal/web/agent_api.go`, `internal/web/output_storage.go`, `skills/`, `cmd/sva-remote/` |
 | Media Export & Native Slideshows | [media-slideshows.md](./media-slideshows.md) | `internal/workflow/slideshow.go`, `internal/rasterizer/`, `internal/runtime/deps.go` |
 | Digital Twin Interoperability | [digital-twin-integration.md](./digital-twin-integration.md) | `pkg/engine/scene/dt_compat.go`, `internal/workflow/dtpack_export.go`, `internal/workflow/dt_telemetry.go` |
+| Compiled Go Applets Architecture | [compiled-applets.md](./compiled-applets.md) | `pkg/engine/applets/`, `cmd/svg-animator/applet_cli.go`, `internal/web/agent_api.go` |

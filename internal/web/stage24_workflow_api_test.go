@@ -51,15 +51,15 @@ func TestStage24WorkflowRESTEndpointsAndSecurity(t *testing.T) {
 		return rr
 	}
 
-	// 1. Capabilities advertises Stage 24/26 MCP resources + 42 skills (incl. slideshow.build) + libraries endpoint
+	// 1. Capabilities advertises Stage 24/26 MCP resources + built-in skills (incl. slideshow.build & applet.invoke) + libraries endpoint
 	capRR := doReq("GET", "/api/workflow/v1/capabilities", "", nil)
 	if capRR.Code != http.StatusOK {
 		t.Fatalf("capabilities expected 200, got %d", capRR.Code)
 	}
 	var capObj map[string]any
 	_ = json.Unmarshal(capRR.Body.Bytes(), &capObj)
-	if int(capObj["skillCount"].(float64)) != 42 {
-		t.Fatalf("expected 42 built-in skills, got %v", capObj["skillCount"])
+	if int(capObj["skillCount"].(float64)) != len(enginewf.ListSkills("")) || int(capObj["skillCount"].(float64)) < 43 {
+		t.Fatalf("expected >=43 built-in skills matching live catalogue, got %v", capObj["skillCount"])
 	}
 
 	// 2. Security: unauthenticated & insufficient-scope requests denied

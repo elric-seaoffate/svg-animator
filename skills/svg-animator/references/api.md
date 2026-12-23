@@ -12,9 +12,13 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `GET /api/agent/v1/skill/manifest.json` | Public | Skill metadata, compatible engine versions, and SHA-256 |
 | `GET /api/agent/v1/skill/bundle.zip` | Public | Deterministic portable `svg-animator` skill archive (`X-Content-SHA256`) |
 | `GET /api/agent/v1/storage/status` | Public | Read-only temp storage limits/usage and configured named destination keys (never exposes host paths) |
-| `POST /api/agent/v1/export` | Same-origin / Bearer (`workflow:artifacts:read` required for workflow artifacts and `delivery: "destination"`; enforced under `access_policy: "authenticated"`) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
+| `POST /api/agent/v1/export` | Same-origin / Bearer (`workflow:artifacts:read` required for workflow sources and `delivery: "destination"`; enforced under `access_policy: "authenticated"`) | Render & deliver `svg`, `png`, `webp`, `apng`, `mp4`, `sva`, `html`, `widget-package`, or `dtpack` via `stream`, `temp`, or `destination` |
 | `GET /api/agent/v1/temp/{id}` | Bearer `workflow:artifacts:read` under `authenticated` policy; public within `cidr_allowlist` / `public_unauthenticated` (unguessable 128-bit ID) | Download unexpired temporary artifact (`X-Artifact-SHA256`, `X-Artifact-Expires-At`) |
 | `POST /api/agent/v1/mcp` | Bearer token (per-tool & per-resource scope) | JSON-RPC 2.0 Model Context Protocol over HTTP backed directly by `internal/workflow/mcp.go` |
+| `GET /api/agent/v1/applets` | Public | List installed compiled Go applets and parameter/output/metric schemas |
+| `GET /api/agent/v1/applets/{id}` | Public | Inspect manifest schema for one compiled Go applet |
+| `POST /api/agent/v1/applets/{id}/validate` | Same-origin + Bearer `workflow:validate` (or Studio session) | Statelessly validate and normalize compiled Go applet parameters |
+| `POST /api/agent/v1/applets/{id}/invoke` | Same-origin + Bearer `workflow:execute` (or Studio session) | Create or update an applet-managed component in a Go Scene and return outputs, snapshot, DT telemetry manifest, and compiled SVG |
 
 ## 2. System, SQLite Project Library & Component Library Endpoints
 
@@ -44,9 +48,9 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 
 | Method & Path | Auth Scope | Purpose |
 |---|---|---|
-| `GET /api/workflow/v1/capabilities` | Public | Workflow engine version, 42 built-in skills, schema versions, MCP tool count |
+| `GET /api/workflow/v1/capabilities` | Public | Workflow engine version, 43 built-in skills, schema versions, MCP tool count |
 | `GET /api/workflow/v1/schemas` | Public | JSON Schemas for `sva-macro` master & child scripts |
-| `GET /api/workflow/v1/skills` | Public | Full parameter schemas, defaults, constraints, and examples for all 42 built-in skills |
+| `GET /api/workflow/v1/skills` | Public | Full parameter schemas, defaults, constraints, and examples for all 43 built-in skills |
 | `GET /api/workflow/v1/skills/{skillId}` | Public | Detailed schema for one skill |
 | `GET /api/workflow/v1/examples` | Public | Runnable master & child script examples |
 | `POST /api/workflow/v1/validate` | `workflow:validate` (or direct loopback Studio GUI) | Stateless dry-run validation of master + child YAML/JSON |
@@ -73,14 +77,15 @@ Send standard JSON-RPC 2.0 MCP requests with `Authorization: Bearer <token>`:
 {"jsonrpc":"2.0","id":1,"method":"tools/list"}
 ```
 
-All 19 MCP tools are shared with `-workflow-mcp` (stdio):
+All 22 MCP tools are shared with `-workflow-mcp` (stdio):
 `workflow_discover_capabilities`, `workflow_list_skills`, `workflow_get_schemas`,
 `workflow_list_projects`, `workflow_init_project`, `workflow_validate_project`,
 `workflow_plan_project`, `workflow_execute_project`, `workflow_get_history`,
 `workflow_rerun_target`, `workflow_compare_versions`, `workflow_restore_version`,
 `workflow_plan_impact`, `workflow_recover_runs`, `workflow_resume_run`,
 `workflow_batch_update_scripts`, `workflow_list_libraries`,
-`workflow_publish_library_component`, `workflow_read_artifact`.
+`workflow_publish_library_component`, `workflow_read_artifact`,
+`applet_list`, `applet_get`, `applet_invoke`.
 
 ## 5. Browser/WASM-Only Capabilities (Not Remote REST)
 

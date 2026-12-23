@@ -329,6 +329,13 @@ func main() {
 	workflowInterruptAfterFlag := flag.Int("workflow-interrupt-after", 0, "Stage 24 optional deterministic pause after N executed tasks (for testing recovery)")
 	workflowMaxRetriesFlag := flag.Int("workflow-max-retries", 0, "Stage 24 optional per-task retry count on transient failure (0..5)")
 	workflowLibListFlag := flag.Bool("workflow-lib-list", false, "Stage 24 list shared versioned component and theme libraries")
+	appletListFlag := flag.Bool("applet-list", false, "List installed compiled Go applets and schemas as JSON and exit")
+	appletInvokeFlag := flag.String("applet-invoke", "", "Invoke a registered compiled Go applet by ID and exit")
+	appletInstanceFlag := flag.String("applet-instance", "", "Instance name for -applet-invoke (optional)")
+	appletParamsFlag := flag.String("applet-params", "", "JSON parameter object for -applet-invoke (optional)")
+	appletOutFlag := flag.String("applet-out", "", "Output SVG file path for -applet-invoke (optional)")
+	appletSVAOutFlag := flag.String("applet-sva", "", "Output .sva project package path for -applet-invoke (optional)")
+	appletDTSafeFlag := flag.Bool("applet-dt-safe", false, "Validate compiled SVG against Digital Twin 0.5.0-rc1 rules in -applet-invoke")
 
 	flag.Parse()
 
@@ -365,6 +372,12 @@ func main() {
 	}
 	if *workflowLibListFlag {
 		os.Exit(runWorkflowLibListCLI(*workflowRootFlag))
+	}
+	if *appletListFlag {
+		os.Exit(runAppletListCLI())
+	}
+	if strings.TrimSpace(*appletInvokeFlag) != "" {
+		os.Exit(runAppletInvokeCLI(*appletInvokeFlag, *appletInstanceFlag, *appletParamsFlag, *appletOutFlag, *appletSVAOutFlag, *appletDTSafeFlag))
 	}
 	if strings.TrimSpace(*workflowHistoryFlag) != "" {
 		tk := ""

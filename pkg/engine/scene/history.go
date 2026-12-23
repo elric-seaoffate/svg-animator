@@ -43,21 +43,26 @@ func (h *HistoryManager) Record(snap Snapshot, sel SelectionState) bool {
 	normSnap := DeepCopySnapshot(snap)
 	normSel := DeepCopySelection(sel)
 
-	// Check if identical to top
+	// Check if semantically identical to top (ignore Revision-only metadata bumps).
 	if len(h.undoStack) > 0 {
 		top := h.undoStack[len(h.undoStack)-1]
-		if top.Snapshot.Revision == normSnap.Revision &&
-			len(top.Snapshot.Nodes) == len(normSnap.Nodes) &&
+		if len(top.Snapshot.Nodes) == len(normSnap.Nodes) &&
 			len(top.Snapshot.Flows) == len(normSnap.Flows) &&
 			len(top.Snapshot.Glows) == len(normSnap.Glows) &&
 			len(top.Snapshot.Ripples) == len(normSnap.Ripples) &&
 			len(top.Snapshot.LiteEffects) == len(normSnap.LiteEffects) &&
 			len(top.Snapshot.Groups) == len(normSnap.Groups) &&
+			len(top.Snapshot.Composites) == len(normSnap.Composites) &&
 			len(top.Snapshot.Images) == len(normSnap.Images) &&
 			len(top.Snapshot.Layers) == len(normSnap.Layers) &&
+			len(top.Snapshot.Parameters) == len(normSnap.Parameters) &&
 			top.Selection.Equal(normSel) {
-			topB, _ := json.Marshal(top.Snapshot)
-			curB, _ := json.Marshal(normSnap)
+			topCmp := top.Snapshot
+			topCmp.Revision = 0
+			curCmp := normSnap
+			curCmp.Revision = 0
+			topB, _ := json.Marshal(topCmp)
+			curB, _ := json.Marshal(curCmp)
 			if string(topB) == string(curB) {
 				return false
 			}

@@ -90,6 +90,7 @@ func TestSkillExampleRecipesValidateAgainstAuthoritativeMacroEngine(t *testing.T
 	}{
 		{"svg-animator/examples/fleet-button", "master.yaml", "scripts/fleet-button.yaml"},
 		{"svg-animator/examples/animated-gauge", "master.yaml", "scripts/animated-gauge.yaml"},
+		{"svg-animator/examples/cpu-server-status-applet", "master.yaml", "scripts/cpu-status.yaml"},
 		{"svg-animator/examples/network-diagram", "master.yaml", "scripts/network-diagram.yaml"},
 		{"svg-animator/examples/slideshow", "master.yaml", "scripts/slideshow.yaml"},
 	}
