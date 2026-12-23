@@ -126,9 +126,9 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
 
 ---
 
-## 6. Stage 30 / 30.5 Candidate: `access_policy`, `output_storage`, `-print-config` & Remote AI
+## 6. Deployed Configuration & Security Features (`access_policy`, `output_storage`, `-print-config` & Remote AI)
 
-> **Availability:** These features are implemented and verified on the **Stage 31A cumulative candidate** (`stage31a-preflight-candidate`, incorporating Stages 26–30.5) and are pending owner-approved merge/rollout.
+> **Availability:** Deployed on Kiwiberry (`v1.4.0-main`, Stage 33B) from merged `main`.
 
 - **Inspect Effective Configuration Before Starting:**
   ```bash
@@ -146,9 +146,9 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
 
 ---
 
-## 7. Stage 32 Candidate: Reverse-Proxy Support & Browser Studio Authentication
+## 7. Reverse-Proxy Support, Browser Studio Auth & Compiled Go Applets (Stages 32–33B)
 
-> **Availability:** Implemented and verified on development branch **`stage32-reverse-proxy-compatibility` (not yet merged to `main` or deployed to Kiwiberry)**.
+> **Availability:** Merged into `main` and deployed on Kiwiberry (`192.168.100.40:8088`, fronted by Raisin `192.168.100.9` at canonical `https://echo4svg.seaoffate.net`).
 
 When placing SVG Animator behind an Nginx, Apache, Caddy, or Cloudflare TLS reverse proxy:
 
@@ -169,3 +169,13 @@ When placing SVG Animator behind an Nginx, Apache, Caddy, or Cloudflare TLS reve
 
 3. **Nginx Reverse-Proxy Recommendations:**
    - Set `proxy_buffering off;`, `proxy_request_buffering off;`, `proxy_read_timeout 300s;`, `client_max_body_size 50M;`, and pass `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`. See [docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md](docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md) for full configuration and rollback instructions.
+
+4. **Compiled Go Applets (CLI & REST/MCP, Stage 33B):**
+   - List installed applets or invoke `cpu-server-status` directly from the Linux binary:
+     ```bash
+     /home/nigel/svg-animator -applet-list
+     /home/nigel/svg-animator -applet-invoke cpu-server-status -applet-instance srv-01 \
+       -applet-params '{"cpuPercent":78,"serverName":"KIWIBERRY-01"}' \
+       -applet-out srv.svg -applet-sva srv.sva -applet-dt-safe
+     ```
+   - Over HTTP/HTTPS, `GET /api/agent/v1/applets` and `GET /api/agent/v1/applets/{id}` are public read-only discovery endpoints, while `POST .../validate` (`workflow:validate`), `POST .../invoke` (`workflow:execute`), MCP tools (`applet_list`, `applet_get`, `applet_invoke`), and native workflow skill `applet.invoke` obey `access_policy` and Studio CSRF protections. Stage 34's schema-driven GUI Applet Panel in Studio is planned and not yet implemented.

@@ -120,3 +120,14 @@ And visually verify:
 - **FFmpeg MP4 Slideshows:** When `exportMp4: true` is used in `slideshow.build`, Studio automatically discovers WinGet `Gyan.FFmpeg` (including FFmpeg 8.x) and encodes H.264/AAC MP4 videos natively.
 - **Optional Remote Client (`sva-remote.exe`):** Standalone zero-dependency CLI for discovering capabilities, fetching the portable `svg-animator` Agent Skill, invoking HTTP MCP, and streaming rendered exports from a remote Linux/Windows Studio server.
 - **macOS Note:** macOS native desktop and CLI runtime remain **NOT TESTED** (best-effort only).
+
+---
+
+## 8. Persistent User-Owned Folder Installation & Compiled Go Applets (Stage 33B)
+
+Verified on physical **Windows 11 Pro (`NT 10.0.26300.0`)** without Administrator elevation or any external scripting runtime (`PATH=C:\Windows\System32;C:\Windows`):
+
+- **Install Location:** `C:\SVGAnimator\` (or `%USERPROFILE%\SVGAnimator\` if `C:\` is read-only) containing `svg-animator.exe`, `sva-remote.exe`, `config.json`, `data\` (`studio_library.db`), `demos\`, `Start-SVGAnimator.ps1`, `Stop-SVGAnimator.ps1`, `Run-CPUAppletDemo.ps1`, and an optional non-privileged Desktop shortcut (`SVG Animator Studio.lnk`).
+- **Localhost Binding:** `config.json` sets `"host": "127.0.0.1"`, `"port": 8088`, `"data_dir": "./data"`, and `"access_policy": { "mode": "localhost_only", "remote_agent_enabled": true, "allow_insecure_http_mcp": true }`.
+- **Starting / Stopping:** Double-click the Desktop shortcut or run `C:\SVGAnimator\Start-SVGAnimator.ps1` (opens `http://127.0.0.1:8088/`). Stop cleanly via `C:\SVGAnimator\Stop-SVGAnimator.ps1`. Projects persist in `C:\SVGAnimator\data\studio_library.db` across restarts.
+- **Compiled Go Applets CLI (`cpu-server-status`):** Run `C:\SVGAnimator\Run-CPUAppletDemo.ps1` or `svg-animator.exe -applet-invoke cpu-server-status -applet-params ... -applet-out out.svg -applet-sva out.sva -applet-dt-safe`, then open or import the `.sva` in Studio (**Projects → Import .sva**). Stage 34's schema-driven GUI Applet Panel is planned and not yet implemented.

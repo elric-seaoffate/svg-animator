@@ -14,9 +14,9 @@ This document records long-term requirements and architectural ideas. **Presence
 
 | Item | Classification | Notes / Extension Point |
 |---|---|---|
-| Custom compiled Go applets (`pkg/engine/applets/`, `cpu-server-status` reference applet) | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | Registered compiled-in Go registry backing WASM (`Applet.*`), `applet.invoke` skill, REST `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI (`-applet-list`, `-applet-invoke`) |
-| Self-describing applet catalogue & automatic AI discovery | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | `/api/agent/v1/discovery` publishes `applets.supported: true`, `installed[]`, parameter constraints, outputs, and metric bindings dynamically |
-| Script / GUI / REST / MCP invocation parity for applets | `IMPLEMENTED (Stage 33 branch stage33-compiled-go-applets)` | Single Go `pkg/engine/applets` registry backing WASM/JS bridge, `sva-macro`, REST, MCP, and CLI |
+| Custom compiled Go applets (`pkg/engine/applets/`, `cpu-server-status` reference applet) | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | Registered compiled-in Go registry backing WASM (`Applet.*`), `applet.invoke` skill, REST `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI (`-applet-list`, `-applet-invoke`) |
+| Self-describing applet catalogue & automatic AI discovery | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | `/api/agent/v1/discovery` publishes `applets.supported: true`, `installed[]`, parameter constraints, outputs, and metric bindings dynamically |
+| Script / GUI / REST / MCP invocation parity for applets | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | Single Go `pkg/engine/applets` registry backing WASM/JS bridge, `sva-macro`, REST, MCP, and CLI |
 | Generated Studio parameter forms for installed applets | `PROPOSED` | Dynamic Studio UI modal form auto-generated from `AppletManifest.Parameters` |
 | Additional domain applets & live DT telemetry ingestion | `PROPOSED` | Rack/cluster/storage applets & optional live telemetry subscriber feeding `MetricBindingSpec` |
 | Applet provenance, content hashing & versioned outputs | `PROPOSED` | Integrate compiled applet outputs more deeply with Stage 24 shared library provenance |
@@ -32,7 +32,7 @@ This document records long-term requirements and architectural ideas. **Presence
 
 | Item | Classification | Notes |
 |---|---|---|
-| Enforce `access_policy` middleware (`authenticated` default, `localhost_only`, `cidr_allowlist`, `public_unauthenticated`) on SQLite project/component writes and `/api/ai/*` | `IMPLEMENTED (Stage 29, awaiting merge)` | Implemented in `internal/web/access_policy.go` on `stage29-engineering-audit` (`TODO-SEC-001` resolved); configure `access_policy` explicitly before upgrading Kiwiberry |
+| Enforce `access_policy` middleware (`authenticated` default, `localhost_only`, `cidr_allowlist`, `public_unauthenticated`) on SQLite project/component writes and `/api/ai/*` | `IMPLEMENTED (Merged & Deployed Stages 31C–33B)` | Implemented in `internal/web/access_policy.go` and live on Kiwiberry (`cidr_allowlist` + `trusted_proxies`) |
 | Public internet / Cloudflare / Raisin reverse-proxy authentication & hosted-chat integration | `DEFERRED` | Explicitly out of scope for Stages 27–28; requires dedicated security design and owner approval |
 | Studio GUI Settings panel for `output_storage` (temp dir/TTL/quota, named destinations) & `access_policy` | `PROPOSED` | Currently configured via `config.json` and readable at `/api/agent/v1/storage/status` |
 

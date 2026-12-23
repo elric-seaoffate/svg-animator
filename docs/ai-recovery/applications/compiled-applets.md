@@ -1,7 +1,7 @@
 # Compiled Go Applets Subsystem
 
 - **Purpose:** Extends SVG Animator Studio's authoritative Go engine with registered, self-describing, parameter-validated compiled Go applets (starting with `cpu-server-status` v1.0.0) that construct and update editable grouped SVG components across WASM, workflow scripts, REST, MCP, and CLI.
-- **Status:** `IMPLEMENTED ON BRANCH` (`stage33-compiled-go-applets`; pending merge & Kiwiberry deployment approval).
+- **Status:** `FOUNDATION PHASE COMPLETE` (`main` `97a3dce`; deployed on Kiwiberry `:8088` PID `2033437` and persistent Hazelnut Windows 11 `C:\SVGAnimator\`).
 - **Ownership:** `pkg/engine/applets/`.
 - **Entrypoints:** `applets.DefaultRegistry()`, `applets.Registry.Invoke`, `protocol.Dispatch("Applet.*")`, `applet.invoke` workflow skill, `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI `-applet-list` / `-applet-invoke`.
 - **Primary source files:** `pkg/engine/applets/types.go`, `pkg/engine/applets/registry.go`, `pkg/engine/applets/cpu_server_status.go`, `pkg/engine/scene/scene.go` (`RunAtomic`), `pkg/engine/scene/group.go` (`SetGroupExtensionMetadata`), `cmd/svg-animator/applet_cli.go`.
