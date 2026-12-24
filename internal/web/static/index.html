@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SVG Animator Studio</title>
-  <link rel="stylesheet" href="css/style.css?v=5.9">
+  <link rel="stylesheet" href="css/style.css?v=6.0">
   <link rel="stylesheet" href="css/export-modal.css?v=5.9">
 </head>
 <body>
@@ -22,6 +22,7 @@
         <button type="button" class="history-btn" id="btnLaunchPresenter" style="border-color: rgba(56,189,248,0.55); color: #58a6ff;" title="Launch Fullscreen Presentation Mode (F5)">&#x25B6; Present</button>
         <button type="button" class="history-btn" id="btnHeaderExport" style="border-color: rgba(163,113,247,0.5); color: #d2a8ff;" title="Open Export &amp; Render Studio">🚀 Export</button>
         <button type="button" class="history-btn" id="btnHeaderAiAssistant" style="border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Open Optional Read-Only AI Studio Assistant (Works 100% Offline)">🤖 AI Assistant</button>
+        <button type="button" class="history-btn" id="btnHeaderAppletStudio" style="border-color: rgba(245,197,66,0.55); color: #f5c542;" title="Open Visual Applet Studio (Compiled Go Engineering Applets)">🧩 Applets</button>
         <button type="button" class="history-btn" id="btnHeaderWorkflowStudio" style="border-color: rgba(56,189,248,0.5); color: #79c0ff;" title="Open Stage 22 Scriptable Workflows, Primitives &amp; Parametric Components">⚙️ Workflows</button>
         <span id="studioUserBadge" class="project-pill-badge" style="display: none; border-color: rgba(63,185,80,0.45); color: #7ee787;" title="Authenticated Studio User"></span>
         <button type="button" class="history-btn" id="btnStudioLogout" style="display: none; border-color: rgba(248,81,73,0.45); color: #ff7b72;" title="Sign out of Studio Session">Sign Out</button>
@@ -3983,6 +3984,14 @@
             <label for="fctx-groupNameInput">Name</label>
             <input type="text" id="fctx-groupNameInput" class="text-field-input" placeholder="Group name">
           </div>
+          <div id="fctx-appletBanner" class="fctx-applet-banner" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
+              <span id="fctx-appletBadgeText" style="font-size: 0.74rem; font-weight: 600; color: #f5c542;">🧩 Applet Instance</span>
+              <span id="fctx-appletStatusPill" class="applet-status-mini">READY</span>
+            </div>
+            <div id="fctx-appletMetaLine" style="font-size: 0.7rem; color: #94a3b8; margin-bottom: 6px;"></div>
+            <button type="button" class="btn-floating-action" id="fctx-btnEditApplet" style="width: 100%; background: rgba(245,197,66,0.16); color: #f5c542; border: 1px solid rgba(245,197,66,0.45); font-weight: 600;" title="Reopen Visual Applet Studio to inspect or update this instance">🧩 Edit Applet Parameters...</button>
+          </div>
           <div class="floating-prop-row">
             <label for="fctx-groupPinToViewportChk" title="Keep this entire group stationary in viewport space (above camera moves and optical blurs)">📌 Pin to Viewport</label>
             <input type="checkbox" id="fctx-groupPinToViewportChk">
@@ -6446,11 +6455,140 @@
     </div>
   </div>
 
+  <!-- Stage 34: Visual Applet Studio & Schema-Driven Parameter Editor Modal -->
+  <div id="appletStudioModal" class="modal-overlay" style="display: none; z-index: 2185;" role="dialog" aria-modal="true" aria-label="Visual Applet Studio">
+    <div class="applet-studio-modal">
+      <div class="applet-studio-header">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <h2>🧩 Visual Applet Studio</h2>
+          <span id="appletModeBadge" class="applet-mode-pill mode-create">Create New Instance</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" class="history-btn" id="btnRefreshApplets" title="Reload Registered Go Applets and Scene Instances">↻ Refresh</button>
+          <button type="button" class="history-btn" id="btnCloseAppletStudio" title="Close Visual Applet Studio">✕ Close</button>
+        </div>
+      </div>
+
+      <div id="appletBrowserStatus" class="applet-status-bar">Ready — Go Applet Engine authoritative.</div>
+
+      <div class="applet-split-layout">
+        <!-- LEFT PANE: Registered Applets Browser & Active Scene Instances -->
+        <aside class="applet-browser-pane">
+          <div class="applet-pane-section">
+            <div class="applet-pane-heading">Registered Go Applets</div>
+            <div class="applet-filter-row">
+              <input type="search" id="appletSearchInput" class="applet-input" placeholder="Search applets (e.g. cpu, network, rack)...">
+              <select id="appletCategoryFilter" class="applet-select" title="Filter by Category">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <div id="appletCatalogList" class="applet-catalog-list">
+              <div class="applet-empty-state">Loading compiled Go applets...</div>
+            </div>
+          </div>
+
+          <div class="applet-pane-section" style="margin-top: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span class="applet-pane-heading" style="margin-bottom: 0;">Scene Applet Instances</span>
+              <button type="button" class="mini-panel-btn" id="btnAppletNewMode" title="Switch back to creating a new applet instance">+ New Instance</button>
+            </div>
+            <div id="appletInstancesList" class="applet-instances-list">
+              <div class="applet-empty-state">No applet instances in current scene yet.</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT PANE: Schema-Driven Parameter Form & Non-Mutating Go Preview -->
+        <section class="applet-editor-pane">
+          <div id="appletSelectedHeader" class="applet-selected-header">
+            <div id="appletSelectedTitle" style="font-size: 0.98rem; font-weight: 700; color: #f0f6fc;">Select an applet</div>
+            <div id="appletSelectedMeta" style="font-size: 0.76rem; color: #8b949e; margin-top: 2px;"></div>
+            <div id="appletSelectedDesc" style="font-size: 0.78rem; color: #c9d1d9; margin-top: 4px;"></div>
+          </div>
+
+          <div id="appletUpdateNotice" class="applet-notice-banner" style="display: none;">
+            <strong>Editing Existing Instance:</strong> Updating regenerates this applet's managed group members in-place (preserving omitted parameters) and may overwrite manual edits made to individual member objects. Single-step Undo (Ctrl+Z) restores prior edits cleanly.
+          </div>
+
+          <div class="applet-instance-controls">
+            <div class="applet-control-col">
+              <label for="appletInstanceNameInput">Instance Identifier</label>
+              <input type="text" id="appletInstanceNameInput" class="applet-input" placeholder="Auto-generated if left blank (e.g. cpu-srv-01)">
+            </div>
+            <div class="applet-control-col">
+              <label>Quick Placement</label>
+              <div class="applet-placement-btns">
+                <button type="button" class="mini-panel-btn applet-place-btn" data-place-x="50" data-place-y="50">Center</button>
+                <button type="button" class="mini-panel-btn applet-place-btn" data-place-x="25" data-place-y="25">Top-L</button>
+                <button type="button" class="mini-panel-btn applet-place-btn" data-place-x="75" data-place-y="25">Top-R</button>
+                <button type="button" class="mini-panel-btn applet-place-btn" data-place-x="25" data-place-y="75">Bot-L</button>
+                <button type="button" class="mini-panel-btn applet-place-btn" data-place-x="75" data-place-y="75">Bot-R</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="applet-options-row">
+            <label class="applet-check-label" title="Resize canvas dimensions to match the applet card size">
+              <input type="checkbox" id="appletResizeCanvasChk"> Resize Canvas to Fit
+            </label>
+            <label class="applet-check-label" title="Verify compiled SVG passes Digital Twin Safe-SVG constraints">
+              <input type="checkbox" id="appletDtSafeChk"> DT-Safe Check
+            </label>
+            <label class="applet-check-label" title="Automatically refresh isolated Go SVG preview when parameters change">
+              <input type="checkbox" id="appletAutoPreviewChk" checked> Auto-Preview
+            </label>
+          </div>
+
+          <div class="applet-editor-body-grid">
+            <div class="applet-form-wrap">
+              <div class="applet-pane-heading">Parameters (Go Manifest Schema)</div>
+              <div id="appletParamForm" class="applet-param-form">
+                <div class="applet-empty-state">Choose an applet from the browser on the left to configure its parameters.</div>
+              </div>
+            </div>
+
+            <div class="applet-preview-wrap">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <span class="applet-pane-heading" style="margin-bottom: 0;">Go Preview (Isolated)</span>
+                <span id="appletPreviewStatusPill" class="applet-status-mini">NOT PREVIEWED</span>
+              </div>
+              <div id="appletPreviewSvgStage" class="applet-preview-box">
+                <div class="applet-empty-state">Click Preview to render isolated Go SVG without altering the active scene.</div>
+              </div>
+              <div id="appletPreviewMeta" class="applet-preview-meta"></div>
+              <div id="appletPreviewPlacementWarning" class="applet-warning-banner" style="display: none;">
+                <span id="appletPreviewWarningText">Placement extends outside canvas.</span>
+                <div style="display: flex; gap: 6px; margin-top: 4px;">
+                  <button type="button" class="mini-panel-btn" id="btnAppletCenterPlacement">Center (50%, 50%)</button>
+                  <button type="button" class="mini-panel-btn" id="btnAppletEnableResize">Enable Resize Canvas</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="appletValidationBanner" class="applet-error-banner" style="display: none;" role="alert"></div>
+
+          <div class="applet-studio-footer">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="history-btn" id="btnAppletValidate">✓ Validate (Go)</button>
+              <button type="button" class="history-btn" id="btnAppletPreview">👁️ Preview (Go)</button>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="history-btn" id="btnAppletCancel">Cancel</button>
+              <button type="button" class="history-btn applet-btn-primary" id="btnAppletApply">✨ Create Applet</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <script src="js/still-export-modal.js?v=6.0"></script>
   <script src="js/export-modal.js?v=6.0"></script>
   <script src="js/presentation.js?v=6.0"></script>
   <script src="js/ai-assistant.js?v=6.2"></script>
   <script src="js/workflow-studio.js?v=6.0"></script>
+  <script src="js/applet-studio.js?v=6.0"></script>
   <script src="js/stage23-authoring.js?v=6.0"></script>
   <script src="js/stage24-orchestration.js?v=6.0"></script>
 </body>

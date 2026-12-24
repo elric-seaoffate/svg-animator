@@ -191,3 +191,36 @@ func TestStage31D_LiteCreateCategoryAndKindValidation(t *testing.T) {
 		t.Fatalf("expected unsupported lite.create kind to fail validation")
 	}
 }
+
+func TestStage34_AppletInvokeAISchemaValidation(t *testing.T) {
+	goodRaw := []byte(`{
+		"schemaVersion": "1.0.0",
+		"mode": "proposal",
+		"summary": "Create CPU status applet",
+		"actions": [
+			{"type": "applet.invoke", "description": "Add CPU applet", "params": {
+				"appletId": "cpu-server-status",
+				"mode": "upsert",
+				"instanceName": "ai-cpu-01",
+				"params": {"cpuPercent": 62, "serverName": "AI-NODE"}
+			}}
+		]
+	}`)
+	_, res, err := ParseAndValidatePlan(goodRaw)
+	if err != nil || !res.Valid {
+		t.Fatalf("expected valid applet.invoke plan, got err=%v errors=%+v", err, res.Errors)
+	}
+
+	badRaw := []byte(`{
+		"schemaVersion": "1.0.0",
+		"mode": "proposal",
+		"summary": "Invalid applet id traversal",
+		"actions": [
+			{"type": "applet.invoke", "params": {"appletId": "../evil", "mode": "exec"}}
+		]
+	}`)
+	_, badRes, badErr := ParseAndValidatePlan(badRaw)
+	if badErr == nil || badRes.Valid || len(badRes.Errors) < 2 {
+		t.Fatalf("expected invalid applet.invoke plan to fail with >=2 errors, got err=%v errors=%+v", badErr, badRes.Errors)
+	}
+}

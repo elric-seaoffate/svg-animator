@@ -5343,6 +5343,17 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 			"normalizedParams": norm,
 		})
 
+	case "Applet.Preview":
+		var req applets.InvokeRequest
+		if err := json.Unmarshal(payloadJSON, &req); err != nil {
+			return nil, fmt.Errorf("decoding Applet.Preview: %w", err)
+		}
+		prev, err := applets.DefaultRegistry().Preview(activeScene, req)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(prev)
+
 	case "Applet.Invoke":
 		var req applets.InvokeRequest
 		if err := json.Unmarshal(payloadJSON, &req); err != nil {

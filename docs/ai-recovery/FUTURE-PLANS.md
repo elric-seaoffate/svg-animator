@@ -17,8 +17,8 @@ This document records long-term requirements and architectural ideas. **Presence
 | Custom compiled Go applets (`pkg/engine/applets/`, `cpu-server-status` reference applet) | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | Registered compiled-in Go registry backing WASM (`Applet.*`), `applet.invoke` skill, REST `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI (`-applet-list`, `-applet-invoke`) |
 | Self-describing applet catalogue & automatic AI discovery | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | `/api/agent/v1/discovery` publishes `applets.supported: true`, `installed[]`, parameter constraints, outputs, and metric bindings dynamically |
 | Script / GUI / REST / MCP invocation parity for applets | `IMPLEMENTED (Merged main 97a3dce, Deployed Stage 33B)` | Single Go `pkg/engine/applets` registry backing WASM/JS bridge, `sva-macro`, REST, MCP, and CLI |
-| Generated Studio parameter forms for installed applets | `PROPOSED` | Dynamic Studio UI modal form auto-generated from `AppletManifest.Parameters` |
-| Additional domain applets & live DT telemetry ingestion | `PROPOSED` | Rack/cluster/storage applets & optional live telemetry subscriber feeding `MetricBindingSpec` |
+| Generated Studio parameter forms for installed applets | `IMPLEMENTED ON BRANCH (stage34-visual-applet-studio)` | Dynamic Visual Applet Studio modal (`#appletStudioModal`, `js/applet-studio.js`) auto-generated from `AppletManifest.Parameters` + isolated `Applet.Preview`; awaiting owner merge/deployment approval |
+| Additional domain applets (`network-link-status`, `server-rack-status`) | `IMPLEMENTED ON BRANCH (stage34-visual-applet-studio)` | Compiled Go `network-link-status` & `server-rack-status` registered in `DefaultRegistry()`; live DT telemetry subscribers remain `PROPOSED` |
 | Applet provenance, content hashing & versioned outputs | `PROPOSED` | Integrate compiled applet outputs more deeply with Stage 24 shared library provenance |
 
 ## 2. Bespoke Go/SVG WebGUI Construction & Responsive Graphics

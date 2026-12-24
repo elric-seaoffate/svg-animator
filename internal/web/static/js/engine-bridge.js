@@ -220,6 +220,11 @@
       return this.dispatch('Applet.Validate', { id: String(id), params: params || {} });
     },
 
+    previewApplet(request = {}) {
+      if (!this.isReady() || !request || !request.appletId) return null;
+      return this.dispatch('Applet.Preview', request);
+    },
+
     invokeApplet(request = {}) {
       if (!this.isReady() || !request || !request.appletId) return null;
       return this.dispatch('Applet.Invoke', request);

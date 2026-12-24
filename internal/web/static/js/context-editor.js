@@ -843,6 +843,41 @@ window.FloatingPropertiesEditor = {
         }
         this._setVal('fctx-groupNameInput', grp.name || '');
         this._setChk('fctx-groupPinToViewportChk', Boolean(grp.pinToViewport));
+
+        const appletBanner = document.getElementById('fctx-appletBanner');
+        if (appletBanner) {
+          const meta = grp.metadata && typeof grp.metadata === 'object' ? grp.metadata : null;
+          const rawAppletId = meta && meta.appletId !== undefined ? String(meta.appletId || '').trim() : '';
+          if (rawAppletId) {
+            appletBanner.style.display = 'block';
+            const badgeTextEl = document.getElementById('fctx-appletBadgeText');
+            const statusPillEl = document.getElementById('fctx-appletStatusPill');
+            const metaLineEl = document.getElementById('fctx-appletMetaLine');
+            const instName = (meta.appletInstance && String(meta.appletInstance).trim()) || grp.name || grp.id;
+            const statusLabel = (meta.statusLabel && String(meta.statusLabel).trim()) || 'APPLET';
+            const ver = (meta.appletVersion && String(meta.appletVersion).trim()) || '';
+            const regRes = (window.EngineBridge && typeof window.EngineBridge.getApplet === 'function')
+              ? window.EngineBridge.getApplet(rawAppletId)
+              : null;
+            const isRegistered = Boolean(regRes && regRes.applet);
+            if (badgeTextEl) {
+              badgeTextEl.textContent = isRegistered
+                ? `🧩 ${(regRes.applet.name || rawAppletId)}`
+                : `⚠️ Unknown Applet: ${rawAppletId}`;
+              badgeTextEl.style.color = isRegistered ? '#f5c542' : '#ff7b72';
+            }
+            if (statusPillEl) {
+              statusPillEl.textContent = isRegistered ? statusLabel : 'UNREGISTERED';
+            }
+            if (metaLineEl) {
+              metaLineEl.textContent = isRegistered
+                ? `Instance: ${instName}${ver ? ' · v' + ver : ''}`
+                : `Metadata references missing applet "${rawAppletId}" (group remains editable).`;
+            }
+          } else {
+            appletBanner.style.display = 'none';
+          }
+        }
         const memberCountEl = document.getElementById('fctx-groupMemberCount');
         const members = Array.isArray(grp.members) ? grp.members : [];
         if (memberCountEl) {
@@ -2035,6 +2070,15 @@ window.FloatingPropertiesEditor = {
           } else {
             this.close();
           }
+        }
+      });
+    }
+
+    const btnEditApplet = document.getElementById('fctx-btnEditApplet');
+    if (btnEditApplet) {
+      btnEditApplet.addEventListener('click', () => {
+        if (this.activeType === 'group' && this.activeId && window.AppletStudio && typeof window.AppletStudio.openForGroup === 'function') {
+          window.AppletStudio.openForGroup(this.activeId);
         }
       });
     }
