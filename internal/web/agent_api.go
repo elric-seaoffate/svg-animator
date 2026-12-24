@@ -172,6 +172,7 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"applets":              "/api/agent/v1/applets",
 				"appletDetail":         "/api/agent/v1/applets/{id}",
 				"appletValidate":       "/api/agent/v1/applets/{id}/validate",
+				"appletPreview":        "/api/agent/v1/applets/{id}/preview",
 				"appletInvoke":         "/api/agent/v1/applets/{id}/invoke",
 			},
 			"skill": skillInfo,
@@ -645,6 +646,54 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"normalizedParams": norm,
 			})
 
+		case "preview":
+			var payload struct {
+				InstanceName  string                        `json:"instanceName,omitempty"`
+				Mode          applets.InvokeMode            `json:"mode,omitempty"`
+				Params        map[string]any                `json:"params,omitempty"`
+				ResizeCanvas  bool                          `json:"resizeCanvas,omitempty"`
+				DTSafe        bool                          `json:"dtSafe,omitempty"`
+				SchemaJSON    json.RawMessage               `json:"schemaJson,omitempty"`
+				MetricBinding *applets.RuntimeMetricBinding `json:"metricBinding,omitempty"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024*1024)).Decode(&payload); err != nil {
+				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			var baseSc *scene.Scene
+			if len(bytes.TrimSpace(payload.SchemaJSON)) > 0 && string(bytes.TrimSpace(payload.SchemaJSON)) != "null" {
+				snap, err := parseStudioSnapshot(payload.SchemaJSON)
+				if err != nil {
+					writeWFError(w, http.StatusBadRequest, "INVALID_SNAPSHOT", err.Error())
+					return
+				}
+				baseSc = scene.NewScene()
+				baseSc.SetFromSnapshot(snap)
+			}
+			prev, err := applets.DefaultRegistry().Preview(baseSc, applets.InvokeRequest{
+				AppletID:      appletID,
+				Mode:          payload.Mode,
+				InstanceName:  payload.InstanceName,
+				Params:        payload.Params,
+				ResizeCanvas:  payload.ResizeCanvas,
+				DTSafe:        payload.DTSafe,
+				MetricBinding: payload.MetricBinding,
+			})
+			if err != nil {
+				var ae *applets.AppletError
+				if errors.As(err, &ae) {
+					status := http.StatusBadRequest
+					if ae.Code == applets.ErrCodeNotFound || ae.Code == applets.ErrCodeTargetNotFound {
+						status = http.StatusNotFound
+					}
+					writeWFError(w, status, ae.Code, ae.Message)
+					return
+				}
+				writeWFError(w, http.StatusBadRequest, applets.ErrCodeInvalidParam, err.Error())
+				return
+			}
+			writeWFJSON(w, http.StatusOK, prev)
+
 		case "invoke":
 			var payload struct {
 				InstanceName  string                        `json:"instanceName,omitempty"`
@@ -1096,6 +1145,12 @@ func buildAgentOpenAPISpec(engineVersion string) map[string]any {
 			"/api/agent/v1/applets/{id}/validate": map[string]any{
 				"post": map[string]any{
 					"summary":  "Statelessly validate and normalize compiled Go applet input parameters",
+					"security": []map[string][]string{{"bearerAuth": {}}},
+				},
+			},
+			"/api/agent/v1/applets/{id}/preview": map[string]any{
+				"post": map[string]any{
+					"summary":  "Generate a non-mutating isolated Go SVG preview for a compiled Go applet configuration",
 					"security": []map[string][]string{{"bearerAuth": {}}},
 				},
 			},

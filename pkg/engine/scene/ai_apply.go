@@ -4,10 +4,24 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 
 	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 )
+
+var (
+	aiAppletInvokerMu sync.RWMutex
+	aiAppletInvokerFn func(s *Scene, rawParams map[string]any) (string, error)
+)
+
+// RegisterAIAppletInvoker registers the compiled Go applet dispatcher used by ApplyAIPlan
+// without introducing a circular package import between scene and applets.
+func RegisterAIAppletInvoker(fn func(s *Scene, rawParams map[string]any) (string, error)) {
+	aiAppletInvokerMu.Lock()
+	aiAppletInvokerFn = fn
+	aiAppletInvokerMu.Unlock()
+}
 
 // ApplyAIPlanResult reports the outcome of an atomic, undoable Stage 21-M2 plan execution.
 type ApplyAIPlanResult struct {
@@ -62,14 +76,30 @@ func (s *Scene) ApplyAIPlan(plan *engineai.Plan, expectedRevision int64, approve
 	beforeSnap := s.GetSnapshot()
 	createdIDs := make(map[string]string)
 
+	s.mu.Lock()
+	prevSuppressed := s.historySuppressed
+	s.historySuppressed = true
+	s.mu.Unlock()
+	var restoreOnce sync.Once
+	restoreSuppressed := func() {
+		restoreOnce.Do(func() {
+			s.mu.Lock()
+			s.historySuppressed = prevSuppressed
+			s.mu.Unlock()
+		})
+	}
+	defer restoreSuppressed()
+
 	for i, act := range plan.Actions {
 		if err := s.executeAIAction(i, act, createdIDs); err != nil {
 			// Atomic rollback: restore exact pre-plan snapshot
+			restoreSuppressed()
 			s.SetFromSnapshot(beforeSnap)
 			return ApplyAIPlanResult{}, fmt.Errorf("action %d (%s) failed, rolled back all changes: %w", i, act.Type, err)
 		}
 	}
 
+	restoreSuppressed()
 	// Record a single atomic undoable history entry for the entire plan
 	s.RecordHistory()
 
@@ -459,6 +489,22 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 		gid := StringID(resolveAIRef(act.Target, createdIDs))
 		delMembers, _ := p["deleteMembers"].(bool)
 		return s.DeleteGroup(gid, delMembers)
+
+	case engineai.ActionAppletInvoke:
+		aiAppletInvokerMu.RLock()
+		fn := aiAppletInvokerFn
+		aiAppletInvokerMu.RUnlock()
+		if fn == nil {
+			return fmt.Errorf("compiled Go applet dispatcher is not initialized")
+		}
+		gid, err := fn(s, p)
+		if err != nil {
+			return err
+		}
+		if gid != "" {
+			createdIDs[refKey] = gid
+		}
+		return nil
 
 	case engineai.ActionCameraUpdate:
 		cam := s.GetCamera()

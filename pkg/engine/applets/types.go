@@ -169,6 +169,19 @@ type InvokeResult struct {
 	Warnings          []string          `json:"warnings,omitempty"`
 }
 
+// PreviewResult contains a non-mutating Go-generated SVG preview of an applet configuration
+// compiled inside an isolated temporary Scene without modifying the caller's active Scene.
+type PreviewResult struct {
+	Result           *InvokeResult  `json:"result"`
+	SVG              string         `json:"svg"`
+	SVGSHA256        string         `json:"svgSha256"`
+	NormalizedParams map[string]any `json:"normalizedParams"`
+	CanvasWidth      float64        `json:"canvasWidth"`
+	CanvasHeight     float64        `json:"canvasHeight"`
+	OffCanvas        bool           `json:"offCanvas"`
+	Warnings         []string       `json:"warnings,omitempty"`
+}
+
 // Applet defines the core interface implemented by every registered compiled Go applet.
 type Applet interface {
 	Manifest() AppletManifest

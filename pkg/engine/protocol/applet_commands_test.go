@@ -154,4 +154,35 @@ func TestAppletProtocolCommandsAndUndoRedo(t *testing.T) {
 	if len(snapEmpty.Groups) != 0 || len(snapEmpty.Nodes) != 0 || len(snapEmpty.LiteEffects) != 0 {
 		t.Fatalf("expected 3 single-step undos to restore empty scene, got groups=%d nodes=%d lites=%d", len(snapEmpty.Groups), len(snapEmpty.Nodes), len(snapEmpty.LiteEffects))
 	}
+
+	// Stage 34: Verify Applet.List returns all 3 built-in engineering applets and Applet.Preview leaves activeScene untouched
+	rawList2, err := Dispatch("Applet.List", nil)
+	if err != nil {
+		t.Fatalf("Applet.List (Stage 34) failed: %v", err)
+	}
+	var listResp2 struct {
+		Applets []applets.AppletManifest `json:"applets"`
+	}
+	_ = json.Unmarshal(rawList2, &listResp2)
+	if len(listResp2.Applets) < 3 {
+		t.Fatalf("expected at least 3 registered applets, got %d", len(listResp2.Applets))
+	}
+
+	revBeforePreview := activeScene.Revision()
+	rawPrev, err := Dispatch("Applet.Preview", []byte(`{
+		"appletId": "network-link-status",
+		"mode": "create",
+		"instanceName": "prev-link",
+		"params": {"linkName": "CORE-UPLINK", "utilizationPercent": 82}
+	}`))
+	if err != nil {
+		t.Fatalf("Applet.Preview failed: %v", err)
+	}
+	var prevResp applets.PreviewResult
+	if err := json.Unmarshal(rawPrev, &prevResp); err != nil || prevResp.SVG == "" || prevResp.Result == nil {
+		t.Fatalf("invalid Applet.Preview response: err=%v resp=%+v", err, prevResp)
+	}
+	if activeScene.Revision() != revBeforePreview || len(activeScene.GetAllGroups()) != 0 {
+		t.Fatalf("Applet.Preview mutated activeScene! rev %d -> %d, groups=%d", revBeforePreview, activeScene.Revision(), len(activeScene.GetAllGroups()))
+	}
 }

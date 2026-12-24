@@ -55,6 +55,7 @@ Allowed action types:
 - ripple.create, ripple.update, ripple.delete
 - lite.create, lite.update, lite.delete
 - group.create, group.update, group.delete
+- applet.invoke
 - camera.update, optics.update, canvas.update
 Schema:
 {
@@ -75,6 +76,7 @@ Parameter conventions:
   - For radar-lite: variant (single|multi|fading-ping), rings (1..6), color, speed (seconds).
   - For oscilloscope-lite: variant (ecg|sine|square|triangle|sawtooth|polyline|bezier), playbackMode (static|animated|sampled), color, speed.
   - For perimeter-tracer / pulse / flash: color, speed (seconds), play (true).
+- applet.invoke: invoke a compiled Go engineering applet (cpu-server-status|network-link-status|server-rack-status) with params: {"appletId": "...", "mode": "upsert|create|update", "instanceName": "optional-id", "resizeCanvas": false, "params": {...}}.
 Use $ref:<actionIndex> to reference an object created by an earlier action in the same plan. Never include scripts, HTML, event handlers, or shell commands.`
 
 // ProposePlan queries the configured OpenAI-compatible provider, extracts JSON,

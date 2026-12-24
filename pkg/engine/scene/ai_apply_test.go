@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -510,5 +511,66 @@ func TestApplyAIPlan_Stage31D_ButtonAndNetworkStatusWidgets(t *testing.T) {
 	}
 	if sNet.Canvas().Width != 240 || len(sNet.GetAllNodes()) != 0 {
 		t.Fatalf("expected atomic rollback to preserve 240x80 canvas and 0 nodes")
+	}
+}
+
+func TestApplyAIPlan_Stage34AppletInvokeHookAndRollback(t *testing.T) {
+	s := NewScene()
+	s.RecordHistory()
+	baseRev := s.Revision()
+
+	// Register temporary deterministic invoker for isolated scene unit test
+	RegisterAIAppletInvoker(func(sc *Scene, rawParams map[string]any) (string, error) {
+		aid, _ := rawParams["appletId"].(string)
+		if aid == "fail-applet" {
+			return "", fmt.Errorf("simulated applet failure")
+		}
+		n1 := sc.CreateNode(Node{Name: "card", Shape: "rounded", X: 50, Y: 50, Width: 200, Height: 200}, nil, false)
+		n2 := sc.CreateNode(Node{Name: "badge", Shape: "pill", X: 50, Y: 80, Width: 100, Height: 30}, nil, false)
+		grp, err := sc.CreateGroup("ai-applet", []GroupMember{{Type: SelectionNode, ID: n1.ID}, {Type: SelectionNode, ID: n2.ID}})
+		if err != nil {
+			return "", err
+		}
+		return string(grp.ID), nil
+	})
+	t.Cleanup(func() { RegisterAIAppletInvoker(nil) })
+
+	plan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Invoke applet via AI proposal",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionAppletInvoke, Params: map[string]any{"appletId": "cpu-server-status"}},
+		},
+	}
+	res, err := s.ApplyAIPlan(plan, baseRev, true)
+	if err != nil || !res.Applied || len(s.GetAllGroups()) != 1 {
+		t.Fatalf("expected ApplyAIPlan applet.invoke success, err=%v groups=%d", err, len(s.GetAllGroups()))
+	}
+
+	// Single-step undo cleanly reverts the created group
+	if _, err := s.UndoHistory(); err != nil {
+		t.Fatalf("UndoHistory failed: %v", err)
+	}
+	if len(s.GetAllGroups()) != 0 || len(s.GetAllNodes()) != 0 {
+		t.Fatalf("expected undo to clear AI applet group, got groups=%d nodes=%d", len(s.GetAllGroups()), len(s.GetAllNodes()))
+	}
+
+	// Failed applet.invoke rolls back preceding canvas change atomically
+	revFailBefore := s.Revision()
+	badPlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Canvas + failing applet",
+		Actions: []engineai.Action{
+			{Type: engineai.ActionCanvasUpdate, Params: map[string]any{"width": 320.0, "height": 320.0}},
+			{Type: engineai.ActionAppletInvoke, Params: map[string]any{"appletId": "fail-applet"}},
+		},
+	}
+	if _, err := s.ApplyAIPlan(badPlan, revFailBefore, true); err == nil {
+		t.Fatalf("expected failing applet.invoke to fail ApplyAIPlan")
+	}
+	if s.Canvas().Width == 320.0 || len(s.GetAllNodes()) != 0 {
+		t.Fatalf("expected atomic rollback on failed applet.invoke")
 	}
 }

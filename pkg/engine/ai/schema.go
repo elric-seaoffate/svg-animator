@@ -68,6 +68,7 @@ const (
 	ActionPresentationSlideAdd    ActionType = "presentation.slide.add"
 	ActionPresentationSlideUpdate ActionType = "presentation.slide.update"
 	ActionPresentationSlideDelete ActionType = "presentation.slide.delete"
+	ActionAppletInvoke            ActionType = "applet.invoke"
 )
 
 var allowedActions = map[ActionType]bool{
@@ -96,6 +97,7 @@ var allowedActions = map[ActionType]bool{
 	ActionPresentationSlideAdd:    true,
 	ActionPresentationSlideUpdate: true,
 	ActionPresentationSlideDelete: true,
+	ActionAppletInvoke:            true,
 }
 
 var allowedTransitions = map[string]bool{
@@ -324,6 +326,9 @@ func ValidatePlan(plan *Plan) ValidationResult {
 				}
 			}
 		}
+		if act.Type == ActionAppletInvoke {
+			validateAppletInvokeParams(prefix+".params", act.Params, addErr)
+		}
 		if act.Type == ActionPresentationConfigure {
 			if presPreview == nil {
 				presPreview = &PresentationPreview{}
@@ -455,13 +460,51 @@ func categorizeAction(t ActionType) string {
 	if strings.HasSuffix(s, ".delete") {
 		return "delete"
 	}
-	if strings.HasSuffix(s, ".create") || strings.HasSuffix(s, ".add") {
+	if strings.HasSuffix(s, ".create") || strings.HasSuffix(s, ".add") || t == ActionAppletInvoke {
 		return "create"
 	}
 	if t == ActionCameraUpdate || t == ActionOpticsUpdate || strings.HasPrefix(s, "lite.") || strings.HasPrefix(s, "glow.") || strings.HasPrefix(s, "ripple.") {
 		return "animation"
 	}
 	return "modify"
+}
+
+func validateAppletInvokeParams(path string, params map[string]any, addErr func(string, string)) {
+	if params == nil {
+		addErr(path, "applet.invoke requires params with appletId")
+		return
+	}
+	aid, _ := params["appletId"].(string)
+	aid = strings.TrimSpace(aid)
+	if aid == "" {
+		addErr(path+".appletId", "applet.invoke requires non-empty string appletId")
+	} else {
+		for _, r := range aid {
+			isAlphaNum := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-'
+			if !isAlphaNum {
+				addErr(path+".appletId", fmt.Sprintf("invalid appletId %q (expected lowercase slug)", aid))
+				break
+			}
+		}
+	}
+	if modeRaw, hasMode := params["mode"]; hasMode {
+		m, ok := modeRaw.(string)
+		m = strings.ToLower(strings.TrimSpace(m))
+		if !ok || (m != "" && m != "upsert" && m != "create" && m != "update") {
+			addErr(path+".mode", fmt.Sprintf("invalid applet.invoke mode %v (expected upsert, create, or update)", modeRaw))
+		}
+	}
+	if instRaw, hasInst := params["instanceName"]; hasInst {
+		inst, ok := instRaw.(string)
+		if !ok || strings.Contains(inst, "..") || strings.ContainsAny(inst, `/\`) || len(strings.TrimSpace(inst)) > 64 {
+			addErr(path+".instanceName", "instanceName must be a safe identifier up to 64 characters")
+		}
+	}
+	if apRaw, hasAP := params["params"]; hasAP && apRaw != nil {
+		if _, ok := apRaw.(map[string]any); !ok {
+			addErr(path+".params", "nested applet params must be a JSON object")
+		}
+	}
 }
 
 func requiresTarget(t ActionType) bool {

@@ -247,6 +247,54 @@ func (s *Scene) CreateGroup(name string, members []GroupMember) (Group, error) {
 	return grp, nil
 }
 
+// AddGroupMembers appends validated ungrouped scene objects to an existing persistent group.
+func (s *Scene) AddGroupMembers(groupID StringID, newMembers []GroupMember) (Group, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	grp, exists := s.groups[groupID]
+	if !exists {
+		return Group{}, fmt.Errorf("group not found: %s", groupID)
+	}
+	if grp.IsLocked() {
+		return Group{}, fmt.Errorf("cannot add members to locked group: %s", groupID)
+	}
+
+	seen := make(map[string]bool, len(grp.Members)+len(newMembers))
+	for _, m := range grp.Members {
+		seen[string(m.Type)+":"+string(m.ID)] = true
+	}
+
+	added := false
+	for _, m := range newMembers {
+		key := string(m.Type) + ":" + string(m.ID)
+		if seen[key] {
+			continue
+		}
+		if m.Type == SelectionGroup {
+			return Group{}, errors.New("nested groups are not supported")
+		}
+		if !s.objectExistsLocked(m.Type, m.ID) {
+			return Group{}, fmt.Errorf("cannot add member: %s %s does not exist", m.Type, m.ID)
+		}
+		if existingGrp, found := s.findGroupByMemberLocked(m.Type, m.ID); found && existingGrp.ID != groupID {
+			return Group{}, fmt.Errorf("cannot add member: %s %s already belongs to group %q (%s)", m.Type, m.ID, existingGrp.Name, existingGrp.ID)
+		}
+		seen[key] = true
+		grp.Members = append(grp.Members, m)
+		added = true
+	}
+	if !added {
+		return DeepCopyGroup(grp), nil
+	}
+
+	s.groups[groupID] = grp
+	s.ensureLayersInitializedLocked()
+	s.coalesceGroupMembersInLayersLocked(grp)
+	s.revision++
+	return DeepCopyGroup(grp), nil
+}
+
 // Ungroup disbands a persistent group while keeping all member objects intact in the scene.
 func (s *Scene) Ungroup(groupID StringID) ([]GroupMember, error) {
 	s.mu.Lock()

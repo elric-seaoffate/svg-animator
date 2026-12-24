@@ -1432,6 +1432,7 @@ async function runHarness() {
   loadProductionScript('presentation.js');
   loadProductionScript('ai-assistant.js');
   loadProductionScript('workflow-studio.js');
+  loadProductionScript('applet-studio.js');
   loadProductionScript('stage23-authoring.js');
   loadProductionScript('stage24-orchestration.js');
 
@@ -2248,7 +2249,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 35, 'index.html must contain exactly 35 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 36, 'index.html must contain exactly 36 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2283,10 +2284,11 @@ async function runHarness() {
     'js/presentation.js',
     'js/ai-assistant.js',
     'js/workflow-studio.js',
+    'js/applet-studio.js',
     'js/stage23-authoring.js',
     'js/stage24-orchestration.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '35 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '36 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9186,8 +9188,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 35, 'Test 1: index.html must declare exactly 35 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 35, 'Test 1: Harness must load exactly 35 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 36, 'Test 1: index.html must declare exactly 36 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 36, 'Test 1: Harness must load exactly 36 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -15344,6 +15346,142 @@ async function runHarness() {
     }
   }
   console.log('[HARNESS] Scenario 123 PASS: Stage 31D AI Assistant Apply & Run lite.create gauge, visibility, editability, persistence & failure handling verified.');
+
+  // ===========================================================================
+  // SCENARIOS 124–128: Stage 34 Visual Applet Studio, Preview Isolation,
+  //                     Additional Applets, .sva Metadata & AI applet.invoke
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 124: WASM Applet Catalog, Schema Metadata & AppletStudio Module Contract...');
+  assert.ok(window.AppletStudio && typeof window.AppletStudio.open === 'function', 'S34-124a: window.AppletStudio loaded');
+  const s34List = window.EngineBridge.listApplets();
+  assert.ok(s34List && Array.isArray(s34List.applets) && s34List.applets.length >= 3, 'S34-124b: Applet.List returns at least 3 registered applets');
+  const s34Ids = s34List.applets.map((a) => a.id);
+  assert.ok(s34Ids.includes('cpu-server-status') && s34Ids.includes('network-link-status') && s34Ids.includes('server-rack-status'), 'S34-124c: Registry exposes cpu-server-status, network-link-status & server-rack-status');
+  const cpuManifestRes = window.EngineBridge.getApplet('cpu-server-status');
+  assert.ok(cpuManifestRes && cpuManifestRes.applet && Array.isArray(cpuManifestRes.applet.parameters) && cpuManifestRes.applet.parameters.length >= 15, 'S34-124d: cpu-server-status schema parameters populated');
+  console.log('[HARNESS] Scenario 124 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 125: Applet.Preview Non-Mutating Isolation & Off-Canvas Detection...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const revBeforePrev = window.EngineBridge.getSceneRevision();
+    const groupsBeforePrev = window.EngineBridge.listGroups().length;
+    const prevOK = window.EngineBridge.previewApplet({
+      appletId: 'cpu-server-status',
+      mode: 'create',
+      instanceName: 'prev-isolated-cpu',
+      params: { cpuPercent: 78, serverName: 'EDGE-PREV' }
+    });
+    assert.ok(prevOK && typeof prevOK.svg === 'string' && prevOK.svg.includes('EDGE-PREV') && prevOK.svg.includes('WARNING'), 'S34-125a: Applet.Preview returns isolated Go-compiled SVG with WARNING badge');
+    assert.strictEqual(window.EngineBridge.getSceneRevision(), revBeforePrev, 'S34-125b: Applet.Preview does NOT mutate active scene revision');
+    assert.strictEqual(window.EngineBridge.listGroups().length, groupsBeforePrev, 'S34-125c: Applet.Preview does NOT add groups to active scene');
+
+    const prevOff = window.EngineBridge.previewApplet({
+      appletId: 'cpu-server-status',
+      mode: 'create',
+      params: { x: 2, width: 280, height: 280 }
+    });
+    assert.strictEqual(prevOff.offCanvas, true, 'S34-125d: Applet.Preview detects off-canvas placement');
+    assert.ok(Array.isArray(prevOff.warnings) && prevOff.warnings.length > 0, 'S34-125e: Off-canvas preview returns placement warning');
+  }
+  console.log('[HARNESS] Scenario 125 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 126: network-link-status & server-rack-status Create/Update/Rollback/Undo...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const netCreate = window.EngineBridge.invokeApplet({
+      appletId: 'network-link-status',
+      mode: 'create',
+      instanceName: 's34-link-1',
+      params: { linkName: 'CORE-WAN', linkState: 'online', utilizationPercent: 45, bandwidthLabel: '40 Gbps' }
+    });
+    assert.ok(netCreate && netCreate.result && netCreate.result.operation === 'created', 'S34-126a: network-link-status created');
+    const netUpd = window.EngineBridge.invokeApplet({
+      appletId: 'network-link-status',
+      mode: 'update',
+      instanceName: 's34-link-1',
+      params: { linkState: 'offline' }
+    });
+    assert.strictEqual(netUpd.result.groupId, netCreate.result.groupId, 'S34-126b: in-place update keeps same groupId');
+    assert.strictEqual(netUpd.result.outputs.statusLabel, 'OFFLINE', 'S34-126c: state updates to OFFLINE');
+    assert.strictEqual(netUpd.result.outputs.linkName, 'CORE-WAN', 'S34-126d: omitted linkName preserved');
+
+    const rackCreate = window.EngineBridge.invokeApplet({
+      appletId: 'server-rack-status',
+      mode: 'create',
+      instanceName: 's34-rack-1',
+      params: { rackId: 'RACK-B02', slotCount: 3, slotStates: 'ok,warn,ok' }
+    });
+    assert.strictEqual(rackCreate.result.outputs.statusLabel, 'WARNING', 'S34-126e: server-rack-status created with WARNING');
+    const rackFail = window.EngineBridge.invokeApplet({
+      appletId: 'server-rack-status',
+      mode: 'update',
+      instanceName: 's34-rack-1',
+      params: { slotCount: 99 }
+    });
+    assert.strictEqual(rackFail, null, 'S34-126f: invalid slotCount update rejected');
+    const grpAfterFail = window.EngineBridge.getGroup(rackCreate.result.groupId);
+    assert.strictEqual(grpAfterFail.metadata.slotCount, 3, 'S34-126g: failed update rolled back cleanly');
+  }
+  console.log('[HARNESS] Scenario 126 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 127: .sva Export/Re-Import Preserves Applet Metadata & Widget Params...');
+  {
+    const curSnap = JSON.stringify(window.EngineBridge.dispatch('Scene.GetState', {}).snapshot);
+    const encS34 = window.EngineBridge.encodeSVA('Stage34Applets', curSnap);
+    assert.ok(encS34 && encS34.dataB64, 'S34-127a: encodeSVA succeeds with applet groups');
+    const decS34 = window.EngineBridge.decodeSVA(encS34.dataB64);
+    assert.ok(decS34 && decS34.state, 'S34-127b: decodeSVA decoded state');
+    window.ProjectManager.resetToNewProject();
+    window.ProjectManager.applyStudioState(decS34.state);
+    const restoredGroups = window.EngineBridge.listGroups();
+    assert.strictEqual(restoredGroups.length, 2, 'S34-127c: Both applet groups restored from .sva');
+    assert.ok(restoredGroups.some((g) => g.metadata && g.metadata.appletId === 'network-link-status'), 'S34-127d: Applet metadata preserved across .sva round-trip');
+    const wParams = window.EngineBridge.getWidgetParameters();
+    assert.ok(Array.isArray(wParams) && wParams.length >= 4, 'S34-127e: Applet semantic widget parameters preserved');
+  }
+  console.log('[HARNESS] Scenario 127 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 128: Built-In AI applet.invoke Proposal Validation, Execution & Single-Step Undo...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const aiRev = window.EngineBridge.getSceneRevision();
+    const aiPlan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Create CPU status widget via applet.invoke',
+      actions: [
+        {
+          type: 'applet.invoke',
+          description: 'Add AI CPU applet',
+          params: {
+            appletId: 'cpu-server-status',
+            mode: 'create',
+            instanceName: 'ai-cpu-s34',
+            params: { cpuPercent: 84, serverName: 'AI-SRV' }
+          }
+        }
+      ]
+    };
+    const badAiPlan = {
+      schemaVersion: '1.0.0',
+      mode: 'proposal',
+      summary: 'Invalid appletId traversal',
+      actions: [
+        { type: 'applet.invoke', params: { appletId: '../evil', mode: 'exec' } }
+      ]
+    };
+    const badRes = window.EngineBridge.dispatch('AI.ApplyPlan', { plan: badAiPlan, expectedRevision: aiRev, approved: true });
+    assert.strictEqual(badRes, null, 'S34-128a: AI.ApplyPlan rejects unsafe applet.invoke plan');
+    const appRes = window.EngineBridge.dispatch('AI.ApplyPlan', { plan: aiPlan, expectedRevision: aiRev, approved: true });
+    assert.ok(appRes && appRes.result && appRes.result.applied && appRes.result.appliedActions === 1, 'S34-128b: AI.ApplyPlan executes applet.invoke atomically');
+    const aiGroups = window.EngineBridge.listGroups();
+    assert.strictEqual(aiGroups.length, 1, 'S34-128c: Created 1 applet group');
+    assert.strictEqual(aiGroups[0].metadata.appletInstance, 'ai-cpu-s34', 'S34-128d: AI-created applet retains editable instance metadata');
+    const undoAi = window.EngineBridge.undoHistory();
+    assert.ok(undoAi && undoAi.success && undoAi.snapshot.groups.length === 0, 'S34-128e: Single Undo cleanly removes AI-created applet');
+  }
+  console.log('[HARNESS] Scenario 128 PASS.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

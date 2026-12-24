@@ -146,7 +146,10 @@ func normalizeAccessPolicy(policy AccessPolicyConfig) AccessPolicyConfig {
 // Crucially, legacy project CRUD aliases (/api/export/projects*) map to ScopeDiscover/ScopeModify
 // rather than ScopeArtifact (INT-002), and /api/export/cancel maps to ScopeExecute.
 func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
-	p := r.URL.Path
+	p := strings.TrimRight(r.URL.Path, "/")
+	if p == "" {
+		p = "/"
+	}
 	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 
 	if strings.HasPrefix(p, "/api/export/projects") {
@@ -158,7 +161,7 @@ func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
 	if p == "/api/export/cancel" || (strings.HasPrefix(p, "/api/agent/v1/applets/") && strings.HasSuffix(p, "/invoke")) {
 		return enginewf.ScopeExecute
 	}
-	if strings.HasPrefix(p, "/api/agent/v1/applets/") && strings.HasSuffix(p, "/validate") {
+	if strings.HasPrefix(p, "/api/agent/v1/applets/") && (strings.HasSuffix(p, "/validate") || strings.HasSuffix(p, "/preview")) {
 		return enginewf.ScopeValidate
 	}
 	if strings.HasPrefix(p, "/api/agent/v1/export") ||

@@ -218,4 +218,60 @@ func TestStage33AppletsDiscoveryOpenAPIRESTAndSQLiteReload(t *testing.T) {
 	if rrCSRF.Code != http.StatusOK {
 		t.Fatalf("expected 200 for Studio session invoke with valid CSRF, got %d: %s", rrCSRF.Code, rrCSRF.Body.String())
 	}
+
+	// 6. Stage 34: /api/agent/v1/applets lists all 3 built-in applets & /preview validates scope without mutating DB
+	rrAll := proxiedReq(http.MethodGet, "/api/agent/v1/applets", nil, "")
+	if rrAll.Code != http.StatusOK || !strings.Contains(rrAll.Body.String(), "network-link-status") || !strings.Contains(rrAll.Body.String(), "server-rack-status") {
+		t.Fatalf("expected network-link-status and server-rack-status in /api/agent/v1/applets, got %d %s", rrAll.Code, rrAll.Body.String())
+	}
+	// Discovery token cannot preview without validate scope? Actually ScopeDiscover fails ScopeValidate!
+	rrPrevDenied := proxiedReq(http.MethodPost, "/api/agent/v1/applets/network-link-status/preview", map[string]any{
+		"params": map[string]any{"linkName": "CORE-01"},
+	}, discTok)
+	if rrPrevDenied.Code != http.StatusForbidden {
+		t.Fatalf("expected ScopeDiscover token to fail /preview (requires validate scope), got %d", rrPrevDenied.Code)
+	}
+	// Missing CSRF on Studio session fails /preview
+	reqPrevNoCSRF := httptest.NewRequest(http.MethodPost, "/api/agent/v1/applets/network-link-status/preview", bytes.NewReader([]byte(`{"params":{"linkName":"CORE-01"}}`)))
+	reqPrevNoCSRF.RemoteAddr = "192.168.100.9:54321"
+	reqPrevNoCSRF.Host = "echo4svg.seaoffate.net"
+	reqPrevNoCSRF.Header.Set("Origin", "https://echo4svg.seaoffate.net")
+	for _, c := range cookies {
+		reqPrevNoCSRF.AddCookie(c)
+	}
+	rrPrevNoCSRF := httptest.NewRecorder()
+	h.ServeHTTP(rrPrevNoCSRF, reqPrevNoCSRF)
+	if rrPrevNoCSRF.Code != http.StatusForbidden {
+		t.Fatalf("expected missing CSRF to block /preview with 403, got %d", rrPrevNoCSRF.Code)
+	}
+	// Authorized execute/validate Bearer token succeeds on /preview and returns valid SVG
+	rrPrevOK := proxiedReq(http.MethodPost, "/api/agent/v1/applets/server-rack-status/preview", map[string]any{
+		"instanceName": "prev-rack",
+		"params":       map[string]any{"rackId": "RACK-Z9", "slotCount": 3, "slotStates": "ok,warn,crit"},
+	}, execTok)
+	if rrPrevOK.Code != http.StatusOK || !strings.Contains(rrPrevOK.Body.String(), "RACK-Z9") || !strings.Contains(rrPrevOK.Body.String(), "CRITICAL") {
+		t.Fatalf("expected 200 OK preview for server-rack-status, got %d %s", rrPrevOK.Code, rrPrevOK.Body.String())
+	}
+
+	// Trailing-slash route normalization prevents scope downgrade on /invoke/ and /preview/
+	modTok, _, err := st.tokens.CreateToken("s34-mod-only", []enginewf.PermissionScope{enginewf.ScopeModify})
+	if err != nil {
+		t.Fatalf("CreateToken mod: %v", err)
+	}
+	if rr := proxiedReq(http.MethodPost, "/api/agent/v1/applets/cpu-server-status/invoke/", map[string]any{
+		"instanceName": "slash-bypass",
+		"mode":         "create",
+	}, modTok); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected ScopeModify token to be denied 403 on trailing-slash /invoke/, got %d", rr.Code)
+	}
+	if rr := proxiedReq(http.MethodPost, "/api/agent/v1/applets/cpu-server-status/preview/", map[string]any{
+		"params": map[string]any{"cpuPercent": 50},
+	}, modTok); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected ScopeModify token to be denied 403 on trailing-slash /preview/, got %d", rr.Code)
+	}
+	if rr := proxiedReq(http.MethodPost, "/api/agent/v1/applets/cpu-server-status/preview/", map[string]any{
+		"params": map[string]any{"cpuPercent": 50},
+	}, execTok); rr.Code != http.StatusOK {
+		t.Fatalf("expected execute token (with ScopeValidate) to succeed on trailing-slash /preview/, got %d %s", rr.Code, rr.Body.String())
+	}
 }
