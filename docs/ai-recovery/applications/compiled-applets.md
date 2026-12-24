@@ -1,7 +1,7 @@
 # Compiled Go Applets Subsystem
 
 - **Purpose:** Extends SVG Animator Studio's authoritative Go engine with registered, self-describing, parameter-validated compiled Go applets (`cpu-server-status`, `network-link-status`, `server-rack-status` v1.0.0) and the schema-driven Visual Applet Studio UI that construct, preview, and update editable grouped SVG components across Studio GUI, WASM, workflow scripts, built-in AI (`applet.invoke`), REST, MCP, and CLI.
-- **Status:** `FOUNDATION DEPLOYED ON MAIN (Stage 33B main 97a3dce)` | `STAGE 34 VISUAL APPLET STUDIO IMPLEMENTED ON BRANCH stage34-visual-applet-studio (Ready for Owner Merge/Deployment Review)`.
+- **Status:** `STAGE 34A MERGED (de0098b / 6b59ef0) & DEPLOYED ON KIWIBERRY (PID 2117217) + HAZELNUT WINDOWS 11 (C:\SVGAnimator\)`.
 - **Ownership:** `pkg/engine/applets/` (engine) + `internal/web/static/js/applet-studio.js` (Layer 1 GUI adapter).
 - **Entrypoints:** `applets.DefaultRegistry()`, `applets.Registry.{Preview,Invoke}`, `protocol.Dispatch("Applet.*")`, `window.AppletStudio`, `applet.invoke` workflow & AI skill, `/api/agent/v1/applets*`, MCP `applet_{list,get,invoke}`, and CLI `-applet-list` / `-applet-invoke`.
 - **Primary source files:** `pkg/engine/applets/types.go`, `pkg/engine/applets/registry.go`, `pkg/engine/applets/cpu_server_status.go`, `pkg/engine/applets/network_link_status.go`, `pkg/engine/applets/server_rack_status.go`, `pkg/engine/scene/scene.go` (`RunAtomic`), `pkg/engine/scene/group.go` (`AddGroupMembers`, `SetGroupExtensionMetadata`), `internal/web/static/js/applet-studio.js`, `cmd/svg-animator/applet_cli.go`.

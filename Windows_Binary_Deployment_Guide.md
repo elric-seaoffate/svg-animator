@@ -123,11 +123,11 @@ And visually verify:
 
 ---
 
-## 8. Persistent User-Owned Folder Installation & Compiled Go Applets (Stage 33B)
+## 8. Persistent User-Owned Folder Installation & Visual Applet Studio (Stages 33B–34A)
 
 Verified on physical **Windows 11 Pro (`NT 10.0.26300.0`)** without Administrator elevation or any external scripting runtime (`PATH=C:\Windows\System32;C:\Windows`):
 
 - **Install Location:** `C:\SVGAnimator\` (or `%USERPROFILE%\SVGAnimator\` if `C:\` is read-only) containing `svg-animator.exe`, `sva-remote.exe`, `config.json`, `data\` (`studio_library.db`), `demos\`, `Start-SVGAnimator.ps1`, `Stop-SVGAnimator.ps1`, `Run-CPUAppletDemo.ps1`, and an optional non-privileged Desktop shortcut (`SVG Animator Studio.lnk`).
 - **Localhost Binding:** `config.json` sets `"host": "127.0.0.1"`, `"port": 8088`, `"data_dir": "./data"`, and `"access_policy": { "mode": "localhost_only", "remote_agent_enabled": true, "allow_insecure_http_mcp": true }`.
 - **Starting / Stopping:** Double-click the Desktop shortcut or run `C:\SVGAnimator\Start-SVGAnimator.ps1` (opens `http://127.0.0.1:8088/`). Stop cleanly via `C:\SVGAnimator\Stop-SVGAnimator.ps1`. Projects persist in `C:\SVGAnimator\data\studio_library.db` across restarts.
-- **Compiled Go Applets CLI (`cpu-server-status`):** Run `C:\SVGAnimator\Run-CPUAppletDemo.ps1` or `svg-animator.exe -applet-invoke cpu-server-status -applet-params ... -applet-out out.svg -applet-sva out.sva -applet-dt-safe`, then open or import the `.sva` in Studio (**Projects → Import .sva**). Stage 34's schema-driven GUI Applet Panel is planned and not yet implemented.
+- **Visual Applet Studio & Compiled Go Applets (`cpu-server-status`, `network-link-status`, `server-rack-status`):** Click **`🧩 Applets`** in the Studio header to browse applets, preview non-mutating Go renders, create/edit instances in place with Undo/Redo, and save/export SVG/`.sva`/Widget packages natively. CLI scripts such as `C:\SVGAnimator\Run-CPUAppletDemo.ps1` or `svg-animator.exe -applet-invoke ...` also produce `.svg` and `.sva` files directly openable via **Projects → Import .sva**.
