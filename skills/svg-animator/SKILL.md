@@ -36,7 +36,7 @@ assuming static schemas or reverse-engineering `js/*.js`.
 
 2. **Retrieve live schemas, skills & OpenAPI**
    - `GET /api/agent/v1/openapi.json` — machine-readable REST contract.
-   - `GET /api/agent/v1/applets` — self-describing catalogue of installed compiled Go applets (including `cpu-server-status` v1.0.0 with parameter bounds, outputs, and optional telemetry bindings).
+   - `GET /api/agent/v1/applets` — self-describing catalogue of installed compiled Go applets (currently `cpu-server-status`, `network-link-status`, and `server-rack-status` `v1.0.0` with parameter bounds, outputs, and optional telemetry bindings; `POST /api/agent/v1/applets/{id}/preview` provides non-mutating SVG preview).
    - `GET /api/workflow/v1/skills` — authoritative catalogue of all built-in
      visual-generation skills (43 built-in skills including parametric
      primitives, 2D Booleans, nested components, low-load effects, presentations,

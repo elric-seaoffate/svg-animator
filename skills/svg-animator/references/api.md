@@ -18,6 +18,7 @@ Fetch the live machine-readable OpenAPI 3.1 document at `GET /api/agent/v1/opena
 | `GET /api/agent/v1/applets` | Public | List installed compiled Go applets and parameter/output/metric schemas |
 | `GET /api/agent/v1/applets/{id}` | Public | Inspect manifest schema for one compiled Go applet |
 | `POST /api/agent/v1/applets/{id}/validate` | Same-origin + Bearer `workflow:validate` (or Studio session) | Statelessly validate and normalize compiled Go applet parameters |
+| `POST /api/agent/v1/applets/{id}/preview` | Same-origin + Bearer `workflow:validate` (or Studio session) | Render an isolated, non-mutating Go SVG preview and placement bounds check |
 | `POST /api/agent/v1/applets/{id}/invoke` | Same-origin + Bearer `workflow:execute` (or Studio session) | Create or update an applet-managed component in a Go Scene and return outputs, snapshot, DT telemetry manifest, and compiled SVG |
 
 ## 2. System, SQLite Project Library & Component Library Endpoints
