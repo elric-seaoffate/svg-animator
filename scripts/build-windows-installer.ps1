@@ -59,6 +59,17 @@ go build -trimpath -ldflags="$BaseLdflags -H=windowsgui" -o (Join-Path $StageDir
 Write-Host ">> Building svg-animator-console.exe (Diagnostic Console)..."
 go build -trimpath -ldflags="$BaseLdflags" -o (Join-Path $StageDir "svg-animator-console.exe") .\cmd\svg-animator
 
+Write-Host ">> Building sva-remote.exe (Remote AI & MCP Client)..."
+$SvaRemoteStage = Join-Path $StageDir "bin\sva-remote.exe"
+$SvaRemoteOut = Join-Path $OutDir "sva-remote.exe"
+go build -trimpath -ldflags="-s -w" -o $SvaRemoteStage .\cmd\sva-remote
+Copy-Item $SvaRemoteStage $SvaRemoteOut -Force
+
+Write-Host ">> Exporting matching portable Agent Skill bundle..."
+$SkillZipOut = Join-Path $OutDir "svg-animator-skill-$Version.zip"
+& (Join-Path $StageDir "svg-animator-console.exe") -export-skill-bundle $SkillZipOut
+if ($LASTEXITCODE -ne 0) { throw "Failed to export embedded Agent Skill bundle ($LASTEXITCODE)" }
+
 Copy-Item "packaging\windows\svg-animator.ico" $StageDir
 Copy-Item "packaging\windows\README-FFMPEG.txt" (Join-Path $StageDir "bin")
 Copy-Item "LICENSE", "THIRD_PARTY_NOTICES.md", "Windows_Binary_Deployment_Guide.md" $StageDir

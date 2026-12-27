@@ -111,18 +111,25 @@ func NewOutputStorageManager(cfg OutputStorageConfig, defaultCacheDir string) *O
 		ttlSec = 86400
 	}
 
+	var initialUsedBytes int64
 	tempDir := strings.TrimSpace(cfg.TempDir)
 	if tempDir != "" {
 		if abs, err := filepath.Abs(tempDir); err == nil {
 			tempDir = abs
 		}
 		_ = os.MkdirAll(tempDir, 0o700)
-		// Sweep orphaned temporary artifacts left behind by prior server runs so restarts never leak disk quota
+		// Sweep orphaned temporary artifacts left behind by prior server runs so restarts never leak disk quota,
+		// and account for any remaining regular files inside tempDir against initialUsedBytes (SEC-06).
 		if entries, err := os.ReadDir(tempDir); err == nil {
 			for _, ent := range entries {
 				name := ent.Name()
+				full := filepath.Join(tempDir, name)
 				if !ent.IsDir() && strings.HasPrefix(name, "tmp-") && (strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".part")) {
-					_ = os.Remove(filepath.Join(tempDir, name))
+					_ = os.Remove(full)
+					continue
+				}
+				if info, serr := ent.Info(); serr == nil && info.Mode().IsRegular() {
+					initialUsedBytes += info.Size()
 				}
 			}
 		}
@@ -163,8 +170,63 @@ func NewOutputStorageManager(cfg OutputStorageConfig, defaultCacheDir string) *O
 		scratchDir:    scratchDir,
 		namedDest:     named,
 		items:         make(map[string]*TempArtifactRecord),
+		usedBytes:     initialUsedBytes,
 		exportSem:     make(chan struct{}, maxConc),
 		maxConcurrent: maxConc,
+	}
+}
+
+// RestrictProtectedDirectories prunes or rejects any named_destinations entry that overlaps
+// (including via symlinks) with the server's protected DataDir or ConfigFile directory (SEC-06).
+func (m *OutputStorageManager) RestrictProtectedDirectories(protectedDirs ...string) {
+	if m == nil || len(m.namedDest) == 0 {
+		return
+	}
+	canonical := func(p string) string {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			return ""
+		}
+		abs, err := filepath.Abs(trimmed)
+		if err != nil {
+			return filepath.Clean(trimmed)
+		}
+		cur := filepath.Clean(abs)
+		var suffix []string
+		for {
+			if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+				out := resolved
+				for i := len(suffix) - 1; i >= 0; i-- {
+					out = filepath.Join(out, suffix[i])
+				}
+				return filepath.Clean(out)
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				break
+			}
+			suffix = append(suffix, filepath.Base(cur))
+			cur = parent
+		}
+		return filepath.Clean(abs)
+	}
+	prot := make([]string, 0, len(protectedDirs))
+	for _, p := range protectedDirs {
+		if c := canonical(p); c != "" {
+			prot = append(prot, c)
+		}
+	}
+	for key, dest := range m.namedDest {
+		cDest := canonical(dest)
+		for _, pDir := range prot {
+			// Disallow named destination equal to DataDir/ConfigDir or targeting workflows/database internals.
+			if cDest == pDir || strings.HasPrefix(pDir, cDest+string(filepath.Separator)) ||
+				strings.HasPrefix(cDest, filepath.Join(pDir, "workflows")+string(filepath.Separator)) ||
+				cDest == filepath.Join(pDir, "workflows") {
+				delete(m.namedDest, key)
+				break
+			}
+		}
 	}
 }
 
@@ -324,6 +386,11 @@ func (m *OutputStorageManager) WriteNamedDestination(destName, relPath string, d
 	target, serr := appwf.ResolveSandboxedSubpath(baseDir, rel)
 	if serr != nil {
 		return "", "", 0, fmt.Errorf("%w: %v", ErrUnsafeDestination, serr)
+	}
+	lowerBase := strings.ToLower(filepath.Base(target))
+	if strings.HasSuffix(lowerBase, ".db") || strings.HasSuffix(lowerBase, ".db-wal") || strings.HasSuffix(lowerBase, ".db-shm") ||
+		lowerBase == "config.json" || lowerBase == "workflow_tokens.json" || lowerBase == "studio_users.json" || lowerBase == "ai_config.json" {
+		return "", "", 0, fmt.Errorf("%w: refusing to overwrite protected database or configuration filename %q", ErrUnsafeDestination, filepath.Base(target))
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", "", 0, fmt.Errorf("creating destination directory: %w", err)

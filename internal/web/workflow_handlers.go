@@ -51,6 +51,8 @@ type workflowRunTrack struct {
 	mu         sync.RWMutex
 }
 
+const maxConcurrentWorkflowRuns = 4
+
 type workflowAPIState struct {
 	cfg           ServerConfig
 	workspaceRoot string
@@ -60,6 +62,10 @@ type workflowAPIState struct {
 	desktopToken  string
 	runsMu        sync.RWMutex
 	runs          map[string]*workflowRunTrack
+	asyncSem      chan struct{}
+	asyncWG       sync.WaitGroup
+	baseCtx       context.Context
+	cancelBase    context.CancelFunc
 }
 
 func newWorkflowAPIState(cfg ServerConfig) *workflowAPIState {
@@ -82,12 +88,42 @@ func newWorkflowAPIStateWithRateLimit(cfg ServerConfig, maxReq int, window time.
 	if tmErr != nil {
 		fmt.Fprintf(os.Stderr, "[workflow] WARNING: failed to initialize workflow token manager: %v\n", tmErr)
 	}
+	baseCtx, cancelBase := context.WithCancel(context.Background())
 	return &workflowAPIState{
 		cfg:           cfg,
 		workspaceRoot: wsRoot,
 		tokens:        tm,
 		rateLimiter:   NewAPIRateLimiter(maxReq, window),
 		runs:          make(map[string]*workflowRunTrack),
+		asyncSem:      make(chan struct{}, maxConcurrentWorkflowRuns),
+		baseCtx:       baseCtx,
+		cancelBase:    cancelBase,
+	}
+}
+
+func (s *workflowAPIState) shutdownAsyncRuns(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	if s.cancelBase != nil {
+		s.cancelBase()
+	}
+	s.runsMu.RLock()
+	for _, trk := range s.runs {
+		if trk != nil && trk.cancelCtx != nil {
+			trk.cancelCtx()
+		}
+	}
+	s.runsMu.RUnlock()
+
+	done := make(chan struct{})
+	go func() {
+		s.asyncWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }
 
@@ -892,13 +928,26 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 
 			if req.Async {
-				runCtx, cancelRun := context.WithCancel(context.Background())
+				select {
+				case st.asyncSem <- struct{}{}:
+				default:
+					writeWFError(w, http.StatusTooManyRequests, "WORKFLOW_CAPACITY_FULL", "Maximum concurrent async workflow runs reached; retry shortly")
+					return
+				}
+				parentCtx := st.baseCtx
+				if parentCtx == nil {
+					parentCtx = context.Background()
+				}
+				runCtx, cancelRun := context.WithCancel(parentCtx)
 				trk := &workflowRunTrack{RunID: runID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runsMu.Lock()
 				st.pruneCompletedRunsLocked(128)
 				st.runs[runID] = trk
 				st.runsMu.Unlock()
+				st.asyncWG.Add(1)
 				go func() {
+					defer st.asyncWG.Done()
+					defer func() { <-st.asyncSem }()
 					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
@@ -1178,6 +1227,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				EngineVersion:     st.cfg.Version,
 			}
 			if req.Async {
+				select {
+				case st.asyncSem <- struct{}{}:
+				default:
+					writeWFError(w, http.StatusTooManyRequests, "WORKFLOW_CAPACITY_FULL", "Maximum concurrent async workflow runs reached; retry shortly")
+					return
+				}
 				st.runsMu.Lock()
 				if existing, ok := st.runs[req.RunID]; ok && existing != nil {
 					existing.mu.RLock()
@@ -1185,6 +1240,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					existing.mu.RUnlock()
 					if inFlight {
 						st.runsMu.Unlock()
+						<-st.asyncSem
 						writeWFError(w, http.StatusConflict, "RUN_ALREADY_ACTIVE", fmt.Sprintf("Run %q is already executing asynchronously", req.RunID))
 						return
 					}
@@ -1192,11 +1248,18 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				st.pruneCompletedRunsLocked(128)
 				ctrl := appwf.NewRunController()
 				opts.Controller = ctrl
-				runCtx, cancelRun := context.WithCancel(context.Background())
+				parentCtx := st.baseCtx
+				if parentCtx == nil {
+					parentCtx = context.Background()
+				}
+				runCtx, cancelRun := context.WithCancel(parentCtx)
 				trk := &workflowRunTrack{RunID: req.RunID, ProjectID: projID, Controller: ctrl, cancelCtx: cancelRun}
 				st.runs[req.RunID] = trk
 				st.runsMu.Unlock()
+				st.asyncWG.Add(1)
 				go func() {
+					defer st.asyncWG.Done()
+					defer func() { <-st.asyncSem }()
 					defer cancelRun()
 					ws, err := appwf.InitWorkspace(wsDir)
 					if err != nil {
@@ -1494,11 +1557,14 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			writeWFError(w, http.StatusInternalServerError, "LIBRARY_LIST_ERROR", err.Error())
 			return
 		}
-		writeWFJSON(w, http.StatusOK, map[string]any{
-			"libraryRoot": libStore.RootDir,
-			"count":       len(libs),
-			"libraries":   libs,
-		})
+		resp := map[string]any{
+			"count":     len(libs),
+			"libraries": libs,
+		}
+		if isDirectLoopbackRequest(r) {
+			resp["libraryRoot"] = libStore.RootDir
+		}
+		writeWFJSON(w, http.StatusOK, resp)
 	})
 
 	mux.HandleFunc("/api/workflow/v1/libraries/", func(w http.ResponseWriter, r *http.Request) {

@@ -134,7 +134,26 @@ func OpenStore(dbPath string) (*Store, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("initializing workflow schema: %w", err)
 	}
+	if err := runWorkflowMigrations(conn); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("running workflow schema migrations: %w", err)
+	}
 	return &Store{db: conn}, nil
+}
+
+const CurrentWorkflowUserVersion = 1
+
+func runWorkflowMigrations(conn *sql.DB) error {
+	var uv int
+	if err := conn.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
+		return err
+	}
+	if uv < 1 {
+		if _, err := conn.Exec(`PRAGMA user_version = 1`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close closes the underlying SQLite connection.

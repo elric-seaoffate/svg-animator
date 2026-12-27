@@ -110,7 +110,7 @@ func generateSecureID(prefix string) string {
 }
 
 func checkSameOrigin(r *http.Request) bool {
-	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs == "cross-site" {
+	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
 		return false
 	}
 
@@ -133,16 +133,13 @@ func checkSameOrigin(r *http.Request) bool {
 			if strings.EqualFold(pctx.EffectiveScheme, "https") && scheme != "https" {
 				return false
 			}
-			if len(pctx.AllowedExternalOrigins) > 0 {
-				if pctx.FromTrustedProxy {
+			if pctx.FromTrustedProxy {
+				if len(pctx.AllowedExternalOrigins) > 0 {
 					return pctx.AllowedExternalOrigins[scheme+"://"+host]
 				}
-				if pctx.AllowedExternalOrigins[scheme+"://"+host] {
-					return true
+				if pctx.EffectiveHost != "" {
+					return strings.EqualFold(host, pctx.EffectiveHost)
 				}
-			}
-			if pctx.FromTrustedProxy && pctx.EffectiveHost != "" && strings.EqualFold(host, pctx.EffectiveHost) {
-				return true
 			}
 		} else if r.TLS != nil && scheme != "https" {
 			return false
@@ -429,26 +426,33 @@ func StartServerWithConfig(cfg ServerConfig) error {
 
 	// System Health, Diagnostics & Desktop Lifecycle Endpoints
 	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		resp := map[string]any{
 			"status":  "ok",
 			"app":     appruntime.AppSlug,
 			"mode":    mode,
 			"version": cfg.Version,
-			"pid":     os.Getpid(),
-		})
+		}
+		if isDirectLoopbackRequest(r) {
+			resp["pid"] = os.Getpid()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
 	})
 
 	mux.HandleFunc("/api/system/diagnostics", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		diag := appruntime.DiscoverDependencies(r.Context())
+		if !isDirectLoopbackRequest(r) {
+			diag.Browser.Path = ""
+			diag.FFmpeg.Path = ""
+		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"version":      cfg.Version,
@@ -590,6 +594,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
+	outStorage.RestrictProtectedDirectories(cfg.DataDir, filepath.Dir(cfg.ConfigPath))
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
 	effectivePolicy, policyErr := ValidateAccessPolicy(cfg.AccessPolicy)
 	if policyErr != nil {
@@ -703,6 +708,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
+		wfState.shutdownAsyncRuns(shutdownCtx)
 		_ = db.CloseDB()
 		cleanupStaleWorkspaces(renderWorkspace)
 		fmt.Println(">> Server stopped cleanly.")
@@ -747,13 +753,20 @@ func writeDecodeError(w http.ResponseWriter, err error) {
 }
 
 func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 100*1024*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, 40*1024*1024)
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if !checkSameOrigin(r) {
 		http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+		return
+	}
+	select {
+	case renderSemaphore <- struct{}{}:
+		defer func() { <-renderSemaphore }()
+	default:
+		http.Error(w, "Server is currently at maximum media processing capacity. Please try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 
@@ -772,6 +785,10 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 	rawAudio, err := base64.StdEncoding.DecodeString(req.AudioB64)
 	if err != nil || len(rawAudio) == 0 {
 		http.Error(w, "Invalid audio data", http.StatusBadRequest)
+		return
+	}
+	if len(rawAudio) > 25*1024*1024 {
+		http.Error(w, "Audio file exceeds 25 MiB inspection limit", http.StatusRequestEntityTooLarge)
 		return
 	}
 
@@ -926,6 +943,7 @@ func handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 			id = parsed
 		}
 	} else if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 		var req struct {
 			ID int64 `json:"id"`
 		}
@@ -1217,6 +1235,10 @@ func handleImportSVA(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleExportProgress(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	jobID := r.URL.Query().Get("jobId")
 	if jobID == "" {
 		http.Error(w, "Missing jobId", http.StatusBadRequest)
@@ -1265,6 +1287,7 @@ func handleExportCancel(w http.ResponseWriter, r *http.Request) {
 
 	jobID := r.URL.Query().Get("jobId")
 	if jobID == "" && r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 		var req struct {
 			JobID string `json:"jobId"`
 		}
@@ -1290,6 +1313,10 @@ func handleExportCancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleExportBundle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	bundleID := r.URL.Query().Get("bundleId")
 	format := r.URL.Query().Get("fmt")
 	if bundleID == "" || (format != "webp" && format != "apng" && format != "mp4") {

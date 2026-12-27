@@ -67,8 +67,8 @@ jobs:
       - name: Run Windows Go unit tests
         shell: pwsh
         run: |
-          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator
-          go test -v ./pkg/engine/ai/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/rasterizer/...
+          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          go test -v ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./cmd/sva-remote/... ./skills/...
 
       - name: Build Windows portable ZIP and Inno Setup installer
         shell: pwsh
@@ -77,8 +77,12 @@ jobs:
           $outDir = "release\v$($env:RELEASE_VERSION)"
           $setupExe = Join-Path $outDir "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe"
           $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
+          $remoteExe = Join-Path $outDir "sva-remote.exe"
+          $skillZip = Join-Path $outDir "svg-animator-skill-$($env:RELEASE_VERSION).zip"
           if (-not (Test-Path $setupExe)) { throw "Expected installer missing: $setupExe" }
           if (-not (Test-Path $zipFile)) { throw "Expected portable ZIP missing: $zipFile" }
+          if (-not (Test-Path $remoteExe)) { throw "Expected sva-remote.exe missing: $remoteExe" }
+          if (-not (Test-Path $skillZip)) { throw "Expected Agent Skill bundle missing: $skillZip" }
           Get-ChildItem $outDir | Format-Table Name, Length, LastWriteTime
 
       - name: Run Windows Desktop Mode runtime verification
@@ -99,6 +103,8 @@ jobs:
           path: |
             release/v${{ env.RELEASE_VERSION }}/SVG-Animator-Studio-${{ env.RELEASE_VERSION }}-setup-x64.exe
             release/v${{ env.RELEASE_VERSION }}/svg-animator_${{ env.RELEASE_VERSION }}_windows_amd64.zip
+            release/v${{ env.RELEASE_VERSION }}/sva-remote.exe
+            release/v${{ env.RELEASE_VERSION }}/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
             release/v${{ env.RELEASE_VERSION }}/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

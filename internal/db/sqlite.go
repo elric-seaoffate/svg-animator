@@ -127,11 +127,30 @@ func InitDB(dbPath string) error {
 		_ = database.Close()
 		return fmt.Errorf("initializing sqlite schema: %w", err)
 	}
+	if err := runStudioMigrations(database); err != nil {
+		_ = database.Close()
+		return fmt.Errorf("running sqlite schema migrations: %w", err)
+	}
 
 	if conn != nil && conn != database {
 		_ = conn.Close()
 	}
 	conn = database
+	return nil
+}
+
+const CurrentStudioUserVersion = 1
+
+func runStudioMigrations(database *sql.DB) error {
+	var uv int
+	if err := database.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
+		return err
+	}
+	if uv < 1 {
+		if _, err := database.Exec(`PRAGMA user_version = 1`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -210,14 +229,20 @@ func SaveProject(p ProjectRecord) (*ProjectSummary, error) {
 		p.CanvasHeight = 720
 	}
 
+	tx, err := conn.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	if p.ID > 0 {
 		var existingCreatedAt string
-		_ = conn.QueryRow(`SELECT created_at FROM projects WHERE id = ?`, p.ID).Scan(&existingCreatedAt)
+		_ = tx.QueryRow(`SELECT created_at FROM projects WHERE id = ?`, p.ID).Scan(&existingCreatedAt)
 		if existingCreatedAt == "" {
 			existingCreatedAt = nowStr
 		}
 
-		res, err := conn.Exec(`
+		res, err := tx.Exec(`
 			UPDATE projects
 			SET name = ?, description = ?, canvas_width = ?, canvas_height = ?, schema_json = ?, updated_at = ?
 			WHERE id = ?
@@ -227,6 +252,9 @@ func SaveProject(p ProjectRecord) (*ProjectSummary, error) {
 		}
 		affected, _ := res.RowsAffected()
 		if affected > 0 {
+			if err := tx.Commit(); err != nil {
+				return nil, err
+			}
 			return &ProjectSummary{
 				ID:           p.ID,
 				Name:         p.Name,
@@ -239,7 +267,7 @@ func SaveProject(p ProjectRecord) (*ProjectSummary, error) {
 		}
 	}
 
-	res, err := conn.Exec(`
+	res, err := tx.Exec(`
 		INSERT INTO projects (name, description, canvas_width, canvas_height, schema_json, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`, p.Name, p.Description, p.CanvasWidth, p.CanvasHeight, p.SchemaJSON, nowStr, nowStr)
@@ -249,6 +277,9 @@ func SaveProject(p ProjectRecord) (*ProjectSummary, error) {
 
 	newID, err := res.LastInsertId()
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 

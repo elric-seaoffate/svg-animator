@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -15,9 +16,73 @@ var (
 		"foreignobject": true,
 		"handler":       true,
 		"listener":      true,
+		"meta":          true,
+		"base":          true,
+		"link":          true,
+		"form":          true,
+		"input":         true,
+		"button":        true,
+		"textarea":      true,
+		"select":        true,
+		"option":        true,
+		"details":       true,
+		"marquee":       true,
+		"audio":         true,
+		"video":         true,
+		"source":        true,
+		"applet":        true,
+		"frame":         true,
+		"frameset":      true,
+		"bgsound":       true,
+		"portal":        true,
+		"math":          true,
 	}
-	reDangerousCSS = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b)`)
+	reDangerousCSS    = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b)`)
+	reCSSComment      = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	reCSSHexEscape    = regexp.MustCompile(`\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?`)
+	reStyleEndBreak   = regexp.MustCompile(`(?i)<\s*/?\s*(?:style|script)\b`)
+	textOnlySVGTags   = map[string]bool{
+		"desc":  true,
+		"title": true,
+	}
 )
+
+func decodeCSSBackslashEscapes(s string) string {
+	s = reCSSHexEscape.ReplaceAllStringFunc(s, func(m string) string {
+		hexStr := strings.TrimSpace(strings.TrimPrefix(m, `\`))
+		cp, err := strconv.ParseInt(hexStr, 16, 32)
+		if err != nil || cp <= 0 || cp > 0x10FFFF {
+			return ""
+		}
+		return string(rune(cp))
+	})
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			next := s[i+1]
+			if next != '\n' && next != '\r' && next != '\f' {
+				b.WriteByte(next)
+				i++
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func sanitizeCSSChunk(chunk string) string {
+	norm := decodeCSSBackslashEscapes(reCSSComment.ReplaceAllString(chunk, ""))
+	if reDangerousCSS.MatchString(norm) {
+		cleaned := reCSSComment.ReplaceAllString(chunk, " ")
+		cleaned = decodeCSSBackslashEscapes(cleaned)
+		chunk = reDangerousCSS.ReplaceAllString(cleaned, "/*sanitized*/")
+	} else {
+		chunk = reDangerousCSS.ReplaceAllString(chunk, "/*sanitized*/")
+	}
+	return reStyleEndBreak.ReplaceAllString(chunk, "/*sanitized*/")
+}
 
 func svgLocalName(name string) string {
 	if idx := strings.LastIndexByte(name, ':'); idx >= 0 {
@@ -175,6 +240,7 @@ func sanitizeSVGMarkup(svg string) string {
 	i := 0
 	skipStack := []string{}
 	inStyle := false
+	inTextOnlyDepth := 0
 
 	for i < n {
 		lt := strings.IndexByte(svg[i:], '<')
@@ -182,7 +248,7 @@ func sanitizeSVGMarkup(svg string) string {
 			chunk := svg[i:]
 			if len(skipStack) == 0 {
 				if inStyle {
-					chunk = reDangerousCSS.ReplaceAllString(chunk, "/*sanitized*/")
+					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
 			}
@@ -192,7 +258,7 @@ func sanitizeSVGMarkup(svg string) string {
 			chunk := svg[i : i+lt]
 			if len(skipStack) == 0 {
 				if inStyle {
-					chunk = reDangerousCSS.ReplaceAllString(chunk, "/*sanitized*/")
+					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
 			}
@@ -228,8 +294,7 @@ func sanitizeSVGMarkup(svg string) string {
 			if len(skipStack) == 0 {
 				inner := svg[i+9 : i+9+end]
 				if inStyle {
-					inner = reDangerousCSS.ReplaceAllString(inner, "/*sanitized*/")
-					inner = strings.ReplaceAll(strings.ReplaceAll(inner, "</style", "/*sanitized*/"), "</STYLE", "/*sanitized*/")
+					inner = sanitizeCSSChunk(inner)
 				}
 				out.WriteString("<![CDATA[")
 				out.WriteString(inner)
@@ -306,6 +371,13 @@ func sanitizeSVGMarkup(svg string) string {
 			if disallowedSVGLocalTags[local] {
 				continue
 			}
+			if inTextOnlyDepth > 0 && !textOnlySVGTags[local] {
+				// Strip closing tag of any HTML integration-point child element nested inside <desc> or <title>.
+				continue
+			}
+			if textOnlySVGTags[local] && inTextOnlyDepth > 0 {
+				inTextOnlyDepth--
+			}
 			if local == "style" {
 				inStyle = false
 			}
@@ -330,6 +402,17 @@ func sanitizeSVGMarkup(svg string) string {
 				skipStack = append(skipStack, local)
 			}
 			continue
+		}
+		// Prevent HTML5 foreign-content integration point breakouts (<svg><desc><meta ...></desc></svg>):
+		// <desc> and <title> may contain plain text only, never nested child elements.
+		if inTextOnlyDepth > 0 {
+			if !selfClosing {
+				skipStack = append(skipStack, local)
+			}
+			continue
+		}
+		if textOnlySVGTags[local] && !selfClosing {
+			inTextOnlyDepth++
 		}
 
 		// Block SMIL <set>/<animate> targeting href, xlink:href, or on* event attributes (entity-decoded)
@@ -371,7 +454,7 @@ func sanitizeSVGMarkup(svg string) string {
 			al := svgLocalName(a.name)
 			if strings.HasPrefix(al, "on") ||
 				((al == "src" || al == "action" || al == "formaction" || al == "href") && isDangerousSVGURI(a.val)) ||
-				(al == "style" && reDangerousCSS.MatchString(a.val)) ||
+				(al == "style" && reDangerousCSS.MatchString(decodeCSSBackslashEscapes(reCSSComment.ReplaceAllString(a.val, "")))) ||
 				isDangerousSVGURI(a.val) {
 				modified = true
 				break
@@ -402,7 +485,7 @@ func sanitizeSVGMarkup(svg string) string {
 				out.WriteString(`=""`)
 				continue
 			}
-			if al == "style" && reDangerousCSS.MatchString(a.val) {
+			if al == "style" && reDangerousCSS.MatchString(decodeCSSBackslashEscapes(reCSSComment.ReplaceAllString(a.val, ""))) {
 				// Drop the entire inline style attribute when it contains dangerous CSS expressions/schemes
 				continue
 			}

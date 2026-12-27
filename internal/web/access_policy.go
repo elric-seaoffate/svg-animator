@@ -1,13 +1,17 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
@@ -171,6 +175,7 @@ func requiredScopeForRoute(r *http.Request) enginewf.PermissionScope {
 		p == "/api/export/bundle" ||
 		p == "/api/export/audio/inspect" ||
 		p == "/api/export/sva" ||
+		p == "/api/projects/export-sva" ||
 		p == "/api/export/widget-package" {
 		return enginewf.ScopeArtifact
 	}
@@ -260,12 +265,24 @@ func wrapAccessPolicyWithAuth(next http.Handler, policy AccessPolicyConfig, wfSt
 		}
 
 		// Fail closed whenever a trusted proxy sends malformed or conflicting forwarding headers.
-		if pctx.ForwardingConflict && !isPublicAuthenticatedDiscoveryRoute(r) && !isAuthPublicRoute(r.URL.Path) {
+		if pctx.ForwardingConflict {
 			writeWFError(w, http.StatusBadRequest, "INVALID_PROXY_HEADERS", "Conflicting or malformed reverse-proxy forwarding headers: "+pctx.ConflictReason)
 			return
 		}
 
+		// Rate-limit non-loopback public API discovery & diagnostic endpoints so unauthenticated external callers cannot flood them.
+		if strings.HasPrefix(r.URL.Path, "/api/") && !isDirectLoopbackRequest(r) && isPublicAuthenticatedDiscoveryRoute(r) {
+			if wfState != nil && wfState.rateLimiter != nil && !wfState.rateLimiter.enforceHTTP(w, r) {
+				return
+			}
+		}
+
 		if mode == "public_unauthenticated" {
+			if r.URL.Path == "/api/ai/config" && r.Method != http.MethodGet && r.Method != http.MethodHead && !isDirectLoopbackRequest(r) && !policy.AllowLanAIConfig {
+				if wfState == nil || !wfState.authorize(w, r, enginewf.ScopeModify) {
+					return
+				}
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -367,6 +384,7 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 	wfState.studioAuth = newStudioSessionManager(cfg, normPolicy, trust)
 
 	storage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
+	storage.RestrictProtectedDirectories(cfg.DataDir, filepath.Dir(cfg.ConfigPath))
 	registerStudioAuthRoutes(mux, wfState.studioAuth, normPolicy, allowedPrefixes)
 	registerWorkflowRoutesWithState(mux, cfg, wfState)
 	registerAgentRoutes(mux, cfg, wfState, storage)
@@ -385,7 +403,35 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 		http.NotFound(w, r)
 	})
 	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
-		writeWFJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+		resp := map[string]any{
+			"status":  "ok",
+			"app":     appruntime.AppSlug,
+			"mode":    cfg.Mode,
+			"version": cfg.Version,
+		}
+		if isDirectLoopbackRequest(r) {
+			resp["pid"] = os.Getpid()
+		}
+		writeWFJSON(w, http.StatusOK, resp)
+	})
+	mux.HandleFunc("/api/system/diagnostics", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		diag := appruntime.DiscoverDependencies(r.Context())
+		if !isDirectLoopbackRequest(r) {
+			diag.Browser.Path = ""
+			diag.FFmpeg.Path = ""
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"version":      cfg.Version,
+			"browser":      diag.Browser,
+			"ffmpeg":       diag.FFmpeg,
+			"mediaReady":   diag.MediaReady,
+			"capabilities": diag.Capabilities,
+		})
 	})
 	mux.HandleFunc("/api/system/notices", func(w http.ResponseWriter, r *http.Request) {
 		writeWFJSON(w, http.StatusOK, map[string]any{"notices": []string{}})
@@ -394,6 +440,10 @@ func NewAccessPolicyHandlerForTest(cfg ServerConfig, maxReq int, window time.Dur
 	mux.HandleFunc("/api/projects/get", handleProjectGet)
 	mux.HandleFunc("/api/projects/save", handleProjectSave)
 	mux.HandleFunc("/api/projects/delete", handleProjectDelete)
+	mux.HandleFunc("/api/projects/export-sva", handleExportSVA)
+	mux.HandleFunc("/api/export/sva", handleExportSVA)
+	mux.HandleFunc("/api/export/progress", handleExportProgress)
+	mux.HandleFunc("/api/export/bundle", handleExportBundle)
 	mux.HandleFunc("/api/export/projects", handleProjectsList)
 	mux.HandleFunc("/api/export/projects/get", handleProjectGet)
 	mux.HandleFunc("/api/export/projects/save", handleProjectSave)

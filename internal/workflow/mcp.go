@@ -17,11 +17,12 @@ import (
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
 
-// MCPServer implements a genuine JSON-RPC 2.0 Model Context Protocol stdio adapter
+// MCPServer implements a genuine JSON-RPC 2.0 Model Context Protocol stdio/HTTP adapter
 // exposing 22 sandboxed Stage 22–33 visual-generation and compiled applet tools directly over the Go engine.
 type MCPServer struct {
-	WorkspaceRoot string
-	EngineVersion string
+	WorkspaceRoot   string
+	EngineVersion   string
+	RedactHostPaths bool
 }
 
 type jsonRPCRequest struct {
@@ -502,6 +503,9 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 				projects = append(projects, e.Name())
 			}
 		}
+		if s.RedactHostPaths {
+			return map[string]any{"projects": projects}, nil
+		}
 		return map[string]any{"workspaceRoot": s.WorkspaceRoot, "projects": projects}, nil
 
 	case "workflow_init_project":
@@ -549,6 +553,9 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 					return nil, err
 				}
 			}
+		}
+		if s.RedactHostPaths {
+			return map[string]any{"projectId": projID, "initialized": true}, nil
 		}
 		return map[string]any{"projectId": projID, "workspaceDir": ws.RootDir, "initialized": true}, nil
 
@@ -766,6 +773,9 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		libs, err := libStore.ListLibraries()
 		if err != nil {
 			return nil, err
+		}
+		if s.RedactHostPaths {
+			return map[string]any{"count": len(libs), "libraries": libs}, nil
 		}
 		return map[string]any{"libraryRoot": libStore.RootDir, "count": len(libs), "libraries": libs}, nil
 

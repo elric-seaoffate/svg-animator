@@ -26,6 +26,8 @@ type ComponentSummary struct {
 // ComponentRecord holds the full persisted Component Definition including its JSON payload.
 type ComponentRecord struct {
 	ComponentSummary
+	Version        string `json:"version,omitempty"`
+	HeadVersion    string `json:"headVersion,omitempty"`
 	DefinitionJSON string `json:"definitionJson"`
 	Changelog      string `json:"changelog,omitempty"`
 }
@@ -143,6 +145,8 @@ func GetComponent(componentID, version string) (*ComponentRecord, error) {
 		rec.Tags = []string{}
 	}
 
+	rec.HeadVersion = rec.LatestVersion
+	rec.Version = rec.LatestVersion
 	reqVer := strings.TrimSpace(version)
 	if reqVer != "" && reqVer != rec.LatestVersion {
 		var revDef, revLog, revHash, revAt string
@@ -154,6 +158,7 @@ func GetComponent(componentID, version string) (*ComponentRecord, error) {
 		if err != nil {
 			return nil, fmt.Errorf("component %s version %s not found: %w", componentID, reqVer, err)
 		}
+		rec.Version = reqVer
 		rec.LatestVersion = reqVer
 		rec.DefinitionJSON = revDef
 		rec.Changelog = revLog

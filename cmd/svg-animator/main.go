@@ -16,6 +16,7 @@ import (
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/web"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/protocol"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/sva"
+	"gitea.seaoffate.net/blackgrape/svg-animator/skills"
 )
 
 var (
@@ -336,6 +337,7 @@ func main() {
 	appletOutFlag := flag.String("applet-out", "", "Output SVG file path for -applet-invoke (optional)")
 	appletSVAOutFlag := flag.String("applet-sva", "", "Output .sva project package path for -applet-invoke (optional)")
 	appletDTSafeFlag := flag.Bool("applet-dt-safe", false, "Validate compiled SVG against Digital Twin 0.5.0-rc1 rules in -applet-invoke")
+	exportSkillBundleFlag := flag.String("export-skill-bundle", "", "Write the embedded portable Agent Skill ZIP bundle to the given file path and exit")
 
 	flag.Parse()
 
@@ -344,6 +346,24 @@ func main() {
 		fmt.Printf("  Protocol Version:   %s\n", protocol.ProtocolVersion)
 		fmt.Printf("  SVA Format Version: %s\n", sva.CurrentFormatVersion)
 		fmt.Printf("  Project Schema:     1.2.0\n")
+		os.Exit(0)
+	}
+	if strings.TrimSpace(*exportSkillBundleFlag) != "" {
+		outPath := strings.TrimSpace(*exportSkillBundleFlag)
+		bundle, err := skills.BuildSkillBundle()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error building embedded skill bundle: %v\n", err)
+			os.Exit(1)
+		}
+		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "Error creating output directory for skill bundle: %v\n", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(outPath, bundle.ZipBytes, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "Error writing skill bundle to %s: %v\n", outPath, err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s  %s\n", bundle.SHA256, outPath)
 		os.Exit(0)
 	}
 	if strings.TrimSpace(*workflowDiscoverFlag) != "" {

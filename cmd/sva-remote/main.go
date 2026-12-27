@@ -127,9 +127,13 @@ func (c *remoteClient) doJSON(ctx context.Context, method, path string, payload 
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	raw, rerr := io.ReadAll(resp.Body)
+	const maxAPIJSONBytes = 64 * 1024 * 1024
+	raw, rerr := io.ReadAll(io.LimitReader(resp.Body, maxAPIJSONBytes+1))
 	if rerr != nil {
 		return resp.StatusCode, nil, resp.Header, rerr
+	}
+	if int64(len(raw)) > maxAPIJSONBytes {
+		return resp.StatusCode, nil, resp.Header, fmt.Errorf("API response exceeded %d MiB safety limit", maxAPIJSONBytes/(1024*1024))
 	}
 	return resp.StatusCode, raw, resp.Header, nil
 }
@@ -154,10 +158,14 @@ func downloadAtomic(resp *http.Response, outPath string) (written int64, shaHex 
 		}
 	}()
 
+	const maxDownloadBytes = 2 * 1024 * 1024 * 1024
 	h := sha256.New()
-	n, copyErr := io.Copy(io.MultiWriter(f, h), resp.Body)
+	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxDownloadBytes+1))
 	if copyErr != nil {
 		return 0, "", fmt.Errorf("streaming transfer interrupted: %w", copyErr)
+	}
+	if n > maxDownloadBytes {
+		return 0, "", fmt.Errorf("artifact download exceeded 2 GiB safety limit")
 	}
 	if syncErr := f.Sync(); syncErr != nil {
 		return 0, "", syncErr

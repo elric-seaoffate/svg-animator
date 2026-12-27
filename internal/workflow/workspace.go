@@ -174,11 +174,14 @@ func (w *Workspace) Close() error {
 func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 	masterPath := filepath.Join(w.RootDir, "master.yaml")
 	if _, err := os.Stat(masterPath); os.IsNotExist(err) {
-		alt := filepath.Join(w.RootDir, "master.json")
-		if _, err2 := os.Stat(alt); err2 == nil {
-			masterPath = alt
+		altYml := filepath.Join(w.RootDir, "master.yml")
+		altJSON := filepath.Join(w.RootDir, "master.json")
+		if _, errY := os.Stat(altYml); errY == nil {
+			masterPath = altYml
+		} else if _, err2 := os.Stat(altJSON); err2 == nil {
+			masterPath = altJSON
 		} else {
-			return nil, fmt.Errorf("neither master.yaml nor master.json found in %s", w.RootDir)
+			return nil, fmt.Errorf("neither master.yaml, master.yml, nor master.json found in %s", w.RootDir)
 		}
 	}
 

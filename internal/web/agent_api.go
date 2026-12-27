@@ -129,6 +129,18 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			mcpToolNames = append(mcpToolNames, t.Name)
 		}
 
+		apSummary := map[string]any{
+			"mode":                     policyMode,
+			"allowedCidrsConfigured":   len(effectivePolicy.AllowedCIDRs) > 0,
+			"allowLanAiConfig":         effectivePolicy.AllowLanAIConfig,
+			"trustedProxiesConfigured": len(effectivePolicy.TrustedProxies) > 0,
+			"trustedProxyAuthEnabled":  effectivePolicy.TrustedProxyAuth.Enabled,
+			"browserSessionSupported":  true,
+		}
+		if isDirectLoopbackRequest(r) {
+			apSummary["allowedCidrs"] = effectivePolicy.AllowedCIDRs
+		}
+
 		writeWFJSON(w, http.StatusOK, map[string]any{
 			"service":       appruntime.AppSlug,
 			"displayName":   appruntime.AppDisplayName,
@@ -224,14 +236,7 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				"scheme":                "Bearer",
 				"tokenProvisioning":     "Administrator runs 'svg-animator -workflow-token-create <label>' on server or uses loopback Studio GUI",
 				"scopes":                enginewf.AllPermissionScopes(),
-				"accessPolicy": map[string]any{
-					"mode":                     policyMode,
-					"allowedCidrs":             effectivePolicy.AllowedCIDRs,
-					"allowLanAiConfig":         effectivePolicy.AllowLanAIConfig,
-					"trustedProxiesConfigured": len(effectivePolicy.TrustedProxies) > 0,
-					"trustedProxyAuthEnabled":  effectivePolicy.TrustedProxyAuth.Enabled,
-					"browserSessionSupported":  true,
-				},
+				"accessPolicy":          apSummary,
 			},
 			"capabilityMatrix": map[string][]string{
 				"remotelyUsablePublic":        publicCaps,
@@ -539,8 +544,9 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			return
 		}
 		mcpSrv := &appwf.MCPServer{
-			WorkspaceRoot: wfState.workspaceRoot,
-			EngineVersion: cfg.Version,
+			WorkspaceRoot:   wfState.workspaceRoot,
+			EngineVersion:   cfg.Version,
+			RedactHostPaths: !isDirectLoopbackRequest(r),
 		}
 		respBytes, _, err := mcpSrv.HandleJSONRPCBytes(r.Context(), rawBody)
 		if err != nil {
@@ -1000,7 +1006,7 @@ func executeAgentExport(
 		mime := "application/octet-stream"
 		switch format {
 		case "png":
-			rasterFmt = "apng"
+			rasterFmt = "png"
 			fps = 1
 			dur = 1.0
 			ext = ".png"
