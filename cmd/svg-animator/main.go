@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -76,6 +77,8 @@ func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfig
 		return cfg, fmt.Errorf("reading config file %s: %w", configPath, err)
 	}
 
+	// Strip optional UTF-8 BOM produced by Windows PowerShell 5.1 / Notepad (WIN-01).
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("parsing config file %s: %w", configPath, err)
 	}

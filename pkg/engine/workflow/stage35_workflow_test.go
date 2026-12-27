@@ -43,4 +43,14 @@ func TestStage35_ResolveTaskParamsDeepMergesNestedMapsAndFlagsUnresolvedStringTo
 	if !found {
 		t.Fatalf("expected UNRESOLVED_THEME_TOKEN on ParamString text, got %+v", errs)
 	}
+
+	// WIN-01: UTF-8 BOM prefix on JSON/YAML master & child workflow scripts must parse cleanly
+	bomMasterJSON := append([]byte("\xef\xbb\xbf"), []byte(`{"schemaVersion":"1.0.0","project":{"id":"p1","name":"P1","version":"1.0.0"},"subprojects":[{"id":"s","name":"S","stages":[{"id":"st","name":"St","tasks":[{"id":"t","skill":"canvas.configure","params":{"width":120,"height":25}}]}]}]}`)...)
+	if _, err := ParseMasterScript(bomMasterJSON); err != nil {
+		t.Fatalf("expected UTF-8 BOM JSON master script to parse cleanly (WIN-01), got: %v", err)
+	}
+	bomChildJSON := append([]byte("\xef\xbb\xbf"), []byte(`{"schemaVersion":"1.0.0","id":"child-1","name":"Child 1","version":"1.0.0","tasks":[{"id":"t","skill":"canvas.configure","params":{"width":120,"height":25}}]}`)...)
+	if _, err := ParseChildScript(bomChildJSON); err != nil {
+		t.Fatalf("expected UTF-8 BOM JSON child script to parse cleanly (WIN-01), got: %v", err)
+	}
 }

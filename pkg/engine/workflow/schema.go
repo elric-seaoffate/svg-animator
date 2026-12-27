@@ -184,7 +184,7 @@ func ParseMasterScript(raw []byte) (*MasterScript, error) {
 	if len(raw) > MaxScriptBytes {
 		return nil, fmt.Errorf("master script exceeds maximum size of %d bytes", MaxScriptBytes)
 	}
-	trimmed := bytes.TrimSpace(raw)
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))
 	var ms MasterScript
 	if len(trimmed) > 0 && trimmed[0] == '{' {
 		dec := json.NewDecoder(bytes.NewReader(trimmed))
@@ -210,7 +210,7 @@ func ParseChildScript(raw []byte) (*ChildScript, error) {
 	if len(raw) > MaxScriptBytes {
 		return nil, fmt.Errorf("child script exceeds maximum size of %d bytes", MaxScriptBytes)
 	}
-	trimmed := bytes.TrimSpace(raw)
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))
 	var cs ChildScript
 	if len(trimmed) > 0 && trimmed[0] == '{' {
 		dec := json.NewDecoder(bytes.NewReader(trimmed))

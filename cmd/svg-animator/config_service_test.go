@@ -171,4 +171,15 @@ func TestStage305_TokenStoreEnvAndSpacedPathsAndRedaction(t *testing.T) {
 	if !strings.Contains(rawStr, "studio_library.db") || !strings.Contains(rawStr, "workflow_tokens.json") {
 		t.Fatalf("print-config summary missing resolved DB/token paths: %s", rawStr)
 	}
+
+	// 11. WIN-01: Windows PowerShell 5.1 / Notepad UTF-8 BOM (0xEF 0xBB 0xBF) in config.json must parse cleanly
+	bomCfgPath := filepath.Join(t.TempDir(), "bom_config.json")
+	bomJSON := append([]byte("\xef\xbb\xbf"), []byte(`{"host":"127.0.0.1","port":18095,"data_dir":"./data"}`)...)
+	if err := os.WriteFile(bomCfgPath, bomJSON, 0o600); err != nil {
+		t.Fatalf("write bom_config.json: %v", err)
+	}
+	bomCfg, err := loadOrCreateConfig(bomCfgPath, t.TempDir(), true)
+	if err != nil || bomCfg.Port != 18095 {
+		t.Fatalf("expected UTF-8 BOM config.json to parse cleanly (WIN-01), got port=%d err=%v", bomCfg.Port, err)
+	}
 }
