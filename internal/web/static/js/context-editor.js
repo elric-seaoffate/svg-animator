@@ -272,20 +272,30 @@ window.FloatingPropertiesEditor = {
       editor.style.top = '';
       editor.style.right = '';
       editor.style.bottom = '';
+      editor.style.maxHeight = '';
       return;
     }
+
+    editor.style.maxHeight = '';
 
     const stageMain = document.getElementById('stageMain') || (document.querySelector ? document.querySelector('.stage') : null);
     const stageRect = (stageMain && typeof stageMain.getBoundingClientRect === 'function')
       ? stageMain.getBoundingClientRect()
       : { left: 0, top: 0, right: winW, bottom: winH, width: winW, height: winH };
 
-    const editorW = editor.offsetWidth || 380;
+    const editorW = editor.offsetWidth || 336;
     const editorH = editor.offsetHeight || 360;
 
+    // Safe desktop viewport bounds keep both 48px vertical icon rails and the 64px top header clear,
+    // while allowing the floating inspector to dock cleanly over side drawers when #svgContainer fills #stageMain.
+    const safeMinX = Math.min(52, Math.max(8, stageRect.left));
+    const safeMaxX = Math.max(safeMinX + editorW, Math.max(winW - 52, stageRect.right - 8));
+    const safeMinY = Math.max(68, stageRect.top + 8);
+    const safeMaxY = Math.max(safeMinY + 200, winH - 12);
+
     if (this._customPos && !forceReset) {
-      let left = Math.max(stageRect.left + 8, Math.min(stageRect.right - editorW - 8, this._customPos.left));
-      let top = Math.max(stageRect.top + 8, Math.min(stageRect.bottom - editorH - 8, this._customPos.top));
+      let left = Math.max(safeMinX, Math.min(safeMaxX - editorW, this._customPos.left));
+      let top = Math.max(safeMinY, Math.min(safeMaxY - Math.min(editorH, safeMaxY - safeMinY), this._customPos.top));
       editor.style.left = `${Math.round(left)}px`;
       editor.style.top = `${Math.round(top)}px`;
       editor.style.right = 'auto';
@@ -294,34 +304,47 @@ window.FloatingPropertiesEditor = {
     }
 
     let left, top;
+    let customMaxH = 0;
 
     const svgContainer = document.getElementById('svgContainer');
     const canvasRect = (svgContainer && typeof svgContainer.getBoundingClientRect === 'function')
       ? svgContainer.getBoundingClientRect()
       : null;
-    const hasCompactCanvasMargin = !!(
-      canvasRect &&
-      canvasRect.width > 0 &&
-      canvasRect.height > 0 &&
-      (canvasRect.width < stageRect.width - editorW - 36 || canvasRect.height < stageRect.height - editorH - 36)
-    );
 
-    if (hasCompactCanvasMargin) {
-      const clampY = (prefY) => Math.max(stageRect.top + 10, Math.min(stageRect.bottom - editorH - 10, prefY));
-      const clampX = (prefX) => Math.max(stageRect.left + 10, Math.min(stageRect.right - editorW - 10, prefX));
-      const prefTop = clampY(canvasRect.top);
-      if (canvasRect.right + 16 + editorW <= stageRect.right - 8) {
-        left = canvasRect.right + 16;
+    if (canvasRect && canvasRect.width > 0 && canvasRect.height > 0 && !(this._clickCoords && typeof this._clickCoords.clientX === 'number')) {
+      const clampY = (prefY, h) => Math.max(safeMinY, Math.min(safeMaxY - h, prefY));
+      const clampX = (prefX) => Math.max(safeMinX, Math.min(safeMaxX - editorW, prefX));
+      const prefTop = clampY(canvasRect.top, Math.min(editorH, safeMaxY - safeMinY));
+
+      if (canvasRect.right + 14 + editorW <= stageRect.right - 8) {
+        // 1. Dock to right of canvas inside stage
+        left = canvasRect.right + 14;
         top = prefTop;
-      } else if (canvasRect.left - 16 - editorW >= stageRect.left + 8) {
-        left = canvasRect.left - 16 - editorW;
+      } else if (canvasRect.left - 14 - editorW >= stageRect.left + 8) {
+        // 2. Dock to left of canvas inside stage
+        left = canvasRect.left - 14 - editorW;
         top = prefTop;
-      } else if (canvasRect.bottom + 16 + editorH <= stageRect.bottom - 8) {
+      } else if (canvasRect.right + 10 + editorW <= safeMaxX) {
+        // 3. Dock to right of canvas over right drawer area (keeping right icon rail uncovered)
+        left = canvasRect.right + 10;
+        top = prefTop;
+      } else if (canvasRect.left - 10 - editorW >= safeMinX) {
+        // 4. Dock to left of canvas over left drawer area (keeping left icon rail uncovered)
+        left = canvasRect.left - 10 - editorW;
+        top = prefTop;
+      } else if (safeMaxY - (canvasRect.bottom + 10) >= 200) {
+        // 5. Dock below canvas (capping maxHeight so body scrolls without overlapping canvas)
+        top = canvasRect.bottom + 10;
         left = clampX(canvasRect.left);
-        top = canvasRect.bottom + 16;
-      } else if (canvasRect.top - 16 - editorH >= stageRect.top + 8) {
+        const availH = safeMaxY - top;
+        if (editorH > availH) customMaxH = availH;
+      } else if ((canvasRect.top - 10) - safeMinY >= 200) {
+        // 6. Dock above canvas
+        const availH = (canvasRect.top - 10) - safeMinY;
+        const effH = Math.min(editorH, availH);
+        if (editorH > availH) customMaxH = availH;
+        top = canvasRect.top - 10 - effH;
         left = clampX(canvasRect.left);
-        top = canvasRect.top - 16 - editorH;
       }
     }
 
@@ -330,20 +353,13 @@ window.FloatingPropertiesEditor = {
         left = this._clickCoords.clientX + 14;
         top = this._clickCoords.clientY + 10;
 
-        if (left + editorW > stageRect.right - 10) {
+        if (left + editorW > safeMaxX) {
           const leftCandidate = this._clickCoords.clientX - editorW - 14;
-          if (leftCandidate >= stageRect.left + 10) {
+          if (leftCandidate >= safeMinX) {
             left = leftCandidate;
           } else {
-            left = stageRect.right - editorW - 16;
+            left = safeMaxX - editorW;
           }
-        }
-
-        if (top + editorH > stageRect.bottom - 10) {
-          top = Math.max(stageRect.top + 10, stageRect.bottom - editorH - 10);
-        }
-        if (top < stageRect.top + 10) {
-          top = stageRect.top + 10;
         }
       } else {
         const targetRect = this.getTargetScreenRect(this.activeType, this.activeId);
@@ -351,30 +367,27 @@ window.FloatingPropertiesEditor = {
           left = targetRect.right + 14;
           top = targetRect.top;
 
-          if (left + editorW > stageRect.right - 10) {
+          if (left + editorW > safeMaxX) {
             const leftCandidate = targetRect.left - editorW - 14;
-            if (leftCandidate >= stageRect.left + 10) {
+            if (leftCandidate >= safeMinX) {
               left = leftCandidate;
             } else {
-              left = stageRect.right - editorW - 16;
+              left = safeMaxX - editorW;
             }
           }
-
-          if (top + editorH > stageRect.bottom - 10) {
-            top = Math.max(stageRect.top + 10, stageRect.bottom - editorH - 10);
-          }
-          if (top < stageRect.top + 10) {
-            top = stageRect.top + 10;
-          }
         } else {
-          left = Math.max(stageRect.left + 16, stageRect.right - editorW - 24);
-          top = stageRect.top + 24;
+          left = Math.max(safeMinX, safeMaxX - editorW - 12);
+          top = safeMinY + 16;
         }
       }
     }
 
-    left = Math.max(stageRect.left + 8, Math.min(stageRect.right - editorW - 8, left));
-    top = Math.max(stageRect.top + 8, Math.min(stageRect.bottom - editorH - 8, top));
+    if (customMaxH > 0) {
+      editor.style.maxHeight = `${Math.round(customMaxH)}px`;
+    }
+    const effH = customMaxH > 0 ? Math.min(editorH, customMaxH) : Math.min(editorH, safeMaxY - safeMinY);
+    left = Math.max(safeMinX, Math.min(safeMaxX - editorW, left));
+    top = Math.max(safeMinY, Math.min(safeMaxY - effH, top));
 
     editor.style.left = `${Math.round(left)}px`;
     editor.style.top = `${Math.round(top)}px`;

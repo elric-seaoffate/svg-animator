@@ -1958,7 +1958,7 @@ body.editing-flow #flightLine {
 .floating-context-editor {
   position: fixed;
   z-index: 1050;
-  width: 380px;
+  width: 336px;
   max-width: calc(100vw - 32px);
   max-height: min(70vh, 650px);
   background: rgba(22, 27, 34, 0.96);
