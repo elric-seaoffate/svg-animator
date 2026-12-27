@@ -497,11 +497,20 @@ window.LiteEffects = {
     }
     this.list = this.list.filter((l) => String(l.id) !== sid);
     if (String(this.activeId) === sid) this.activeId = null;
+    if (window.ObjectGroups && typeof window.ObjectGroups.syncFromEngine === 'function' && window.EngineBridge && window.EngineBridge.isReady()) {
+      window.ObjectGroups.syncFromEngine();
+    }
     if (window.LayerManager && typeof window.LayerManager.removeEntry === 'function') {
       window.LayerManager.removeEntry('lite', sid);
     }
-    if (window.AppCoordinator && typeof window.AppCoordinator.emit === 'function') {
-      window.AppCoordinator.emit('layers:changed');
+    if (window.AppCoordinator) {
+      const sel = typeof window.AppCoordinator.getActiveSelection === 'function' ? window.AppCoordinator.getActiveSelection() : null;
+      if (sel && sel.type === 'lite' && String(sel.id) === sid && typeof window.AppCoordinator.clearSelection === 'function') {
+        window.AppCoordinator.clearSelection({ reason: 'lite_deleted' });
+      }
+      if (typeof window.AppCoordinator.emit === 'function') {
+        window.AppCoordinator.emit('layers:changed');
+      }
     }
     return true;
   },

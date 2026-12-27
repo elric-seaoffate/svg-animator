@@ -14,6 +14,66 @@
 (function() {
   'use strict';
 
+  const BLOCKING_MODAL_IDS = [
+    'studioAuthModal',
+    'groupMappingModal',
+    'componentBuilderModal',
+    'appletStudioModal',
+    'aiAssistantModal',
+    'exportModal',
+    'stillExportModal',
+    'projectsModal'
+  ];
+
+  window.isBlockingModalOpen = function() {
+    if (typeof document === 'undefined') return false;
+    return BLOCKING_MODAL_IDS.some((id) => {
+      const el = document.getElementById(id);
+      return !!(el && el.style && (el.style.display === 'flex' || el.style.display === 'block'));
+    });
+  };
+
+  window.closeTopmostBlockingModal = function() {
+    if (typeof document === 'undefined') return false;
+    for (let i = 0; i < BLOCKING_MODAL_IDS.length; i++) {
+      const id = BLOCKING_MODAL_IDS[i];
+      const el = document.getElementById(id);
+      if (!el || !el.style || (el.style.display !== 'flex' && el.style.display !== 'block')) continue;
+      if (id === 'studioAuthModal') return true; // Keep required login dialog open
+      if (id === 'groupMappingModal' && window.GroupMappingDialog && typeof window.GroupMappingDialog.close === 'function') {
+        window.GroupMappingDialog.close();
+        return true;
+      }
+      if (id === 'componentBuilderModal' && window.ComponentBuilder && typeof window.ComponentBuilder.close === 'function') {
+        window.ComponentBuilder.close();
+        return true;
+      }
+      if (id === 'appletStudioModal' && window.AppletStudio && typeof window.AppletStudio.close === 'function') {
+        window.AppletStudio.close();
+        return true;
+      }
+      if (id === 'aiAssistantModal' && window.AIAssistant && typeof window.AIAssistant.close === 'function') {
+        window.AIAssistant.close();
+        return true;
+      }
+      if (id === 'exportModal' && typeof window.closeExportModal === 'function') {
+        window.closeExportModal();
+        return true;
+      }
+      if (id === 'stillExportModal' && window.StillExportModal && typeof window.StillExportModal.close === 'function') {
+        window.StillExportModal.close();
+        return true;
+      }
+      if (id === 'projectsModal' && window.ProjectManager && typeof window.ProjectManager.closeModal === 'function') {
+        window.ProjectManager.closeModal();
+        return true;
+      }
+      el.style.display = 'none';
+      return true;
+    }
+    return false;
+  };
+
   window.WorkspaceController = {
     leftDrawerOpen: true,
     rightDrawerOpen: true,
@@ -436,12 +496,8 @@
       const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (activeEl && activeEl.isContentEditable);
       if (isInput) return false;
 
-      if (typeof document !== 'undefined') {
-        const modalOpen = ['projectsModal', 'stillExportModal', 'exportModal', 'groupMappingModal'].some((id) => {
-          const el = document.getElementById(id);
-          return el && el.style && (el.style.display === 'flex' || el.style.display === 'block');
-        });
-        if (modalOpen) return false;
+      if (typeof window !== 'undefined' && typeof window.isBlockingModalOpen === 'function' && window.isBlockingModalOpen()) {
+        return false;
       }
 
       if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {

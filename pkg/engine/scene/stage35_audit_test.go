@@ -197,10 +197,10 @@ func TestStage35_CompileSVG_GaugeLiteParityAndSortedThresholds(t *testing.T) {
 		`height="44"`,
 		`fill="#f59e0b"`, // 82 >= 75 (amber), < 90 (red) after ascending threshold sort
 		`>TRAFFIC: 82%</text>`,
-		`class="lite-gauge-vbar"`,
-		`class="lite-gauge-cell"`,
+		`class="lite-payload lite-gauge-vbar"`,
+		`class="lite-payload lite-gauge-cell"`,
 		`class="lite-gauge-vessel"`,
-		`class="lite-gauge-level"`,
+		`class="lite-payload lite-gauge-level"`,
 		`text-anchor="start"`,
 	} {
 		if !strings.Contains(svgStr, want) {

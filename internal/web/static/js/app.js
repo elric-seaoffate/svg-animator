@@ -3060,7 +3060,8 @@ window.renderWidgetPropertyCards = function(containerEl, sel, statusMsgEl) {
 
     const defSpan = document.createElement('span');
     const formattedDef = typeof displayDef === 'object' ? JSON.stringify(displayDef) : String(displayDef);
-    defSpan.innerHTML = `<span style="color:#8b949e;">Default:</span> <strong style="color:#e6edf3;">${formattedDef}</strong>`;
+    const safeDef = String(formattedDef).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    defSpan.innerHTML = `<span style="color:#8b949e;">Default:</span> <strong style="color:#e6edf3;">${safeDef}</strong>`;
 
     meta.appendChild(descSpan);
     meta.appendChild(defSpan);
@@ -4263,17 +4264,23 @@ window.GroupMappingDialog = {
         .map((t) => `${t.target}.${t.property}`)
         .join(', ');
 
+      const escHtml = (v) => String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
       const infoWrap = document.createElement('div');
       infoWrap.style.cssText = 'display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;';
       infoWrap.innerHTML = `
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-          <code style="color: #7ee787; background: rgba(63,185,80,0.12); padding: 1px 5px; border-radius: 3px; font-weight: 600;">${m.alias}</code>
-          <strong style="color: #e6edf3;">${m.label || m.alias}</strong>
-          <span style="color: #8b949e; font-size: 0.68rem;">(${m.type})</span>
-          <code style="color: #58a6ff; font-size: 0.68rem;">${paramName}</code>
+          <code style="color: #7ee787; background: rgba(63,185,80,0.12); padding: 1px 5px; border-radius: 3px; font-weight: 600;">${escHtml(m.alias)}</code>
+          <strong style="color: #e6edf3;">${escHtml(m.label || m.alias)}</strong>
+          <span style="color: #8b949e; font-size: 0.68rem;">(${escHtml(m.type)})</span>
+          <code style="color: #58a6ff; font-size: 0.68rem;">${escHtml(paramName)}</code>
         </div>
         <div style="color: #8b949e; font-size: 0.69rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-          🎯 Bound (${(m.targets || []).length}): <code style="color: #79c0ff;">${targetsText}</code> • Default: <strong style="color: #c9d1d9;">${m.default}</strong>
+          🎯 Bound (${(m.targets || []).length}): <code style="color: #79c0ff;">${escHtml(targetsText)}</code> • Default: <strong style="color: #c9d1d9;">${escHtml(m.default)}</strong>
         </div>
       `;
 
@@ -4595,13 +4602,17 @@ window.GroupMappingDialog = {
         valBox.style.borderColor = 'rgba(63, 185, 80, 0.45)';
         valBox.style.background = 'rgba(35, 134, 54, 0.12)';
         valBox.style.color = '#7ee787';
+        const escHtml = (v) => String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const targetList = payload.targets.map((t) => `${t.target}.${t.property}`).join(', ');
-        valBox.innerHTML = `<span>✓ <strong>Valid Mapping:</strong> <code>${payload.alias}</code> (${payload.type}) → <code>[${targetList}]</code></span>`;
+        valBox.innerHTML = `<span>✓ <strong>Valid Mapping:</strong> <code>${escHtml(payload.alias)}</code> (${escHtml(payload.type)}) → <code>[${escHtml(targetList)}]</code></span>`;
       } else {
+        const escHtml = (v) => String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         valBox.style.borderColor = 'rgba(248, 81, 73, 0.55)';
         valBox.style.background = 'rgba(248, 81, 73, 0.10)';
         valBox.style.color = '#ffa198';
-        valBox.innerHTML = `<div><strong>⚠️ Resolve before saving:</strong><ul style="margin: 3px 0 0 16px; padding: 0;">${res.errors.map((e) => `<li>${e}</li>`).join('')}</ul></div>`;
+        valBox.innerHTML = `<div><strong>⚠️ Resolve before saving:</strong><ul style="margin: 3px 0 0 16px; padding: 0;">${res.errors.map((e) => `<li>${escHtml(e)}</li>`).join('')}</ul></div>`;
       }
     }
     if (saveBtn) {
@@ -4655,11 +4666,13 @@ window.GroupMappingDialog = {
 
       const valBox = document.getElementById('gmModalValidationBox');
       if (valBox) {
+        const escHtml = (v) => String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const targetList = payload.targets.map((t) => `${t.target}.${t.property}`).join(', ');
         valBox.style.borderColor = 'rgba(63, 185, 80, 0.65)';
         valBox.style.background = 'rgba(35, 134, 54, 0.18)';
         valBox.style.color = '#7ee787';
-        valBox.innerHTML = `<span>✓ <strong>Saved "${payload.alias}"</strong> (${payload.targets.length} binding(s): <code>[${targetList}]</code>). You can now click <strong>+ Add New Binding</strong> or close the dialog.</span>`;
+        valBox.innerHTML = `<span>✓ <strong>Saved "${escHtml(payload.alias)}"</strong> (${payload.targets.length} binding(s): <code>[${escHtml(targetList)}]</code>). You can now click <strong>+ Add New Binding</strong> or close the dialog.</span>`;
       }
 
       if (this.statusMsgEl) {
@@ -5136,8 +5149,10 @@ window.renderWidgetParametersOverview = function(selectionPayload) {
       conflicts.forEach(c => {
         const row = document.createElement('div');
         row.style.cssText = 'background: #21262d; border: 1px solid #f85149; border-radius: 4px; padding: 6px; font-size: 0.72rem; display: flex; flex-direction: column; gap: 4px;';
+        const escHtml = (v) => String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const title = document.createElement('div');
-        title.innerHTML = `<strong>${c.target}.${c.property}</strong>: Conflicting duplicates (${c.parameters.map(p => `<code>${p.name}</code>`).join(', ')})`;
+        title.innerHTML = `<strong>${escHtml(c.target)}.${escHtml(c.property)}</strong>: Conflicting duplicates (${c.parameters.map(p => `<code>${escHtml(p.name)}</code>`).join(', ')})`;
         row.appendChild(title);
         const btnWrap = document.createElement('div');
         btnWrap.style.cssText = 'display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px;';
@@ -5718,6 +5733,14 @@ document.addEventListener('DOMContentLoaded', () => {
         window.Stage.confirmBgExtractMode();
         return;
       }
+    }
+
+    if (typeof window.isBlockingModalOpen === 'function' && window.isBlockingModalOpen()) {
+      if (e.key === 'Escape' && typeof window.closeTopmostBlockingModal === 'function') {
+        e.preventDefault();
+        window.closeTopmostBlockingModal();
+      }
+      return;
     }
 
     if (window.WorkspaceController && typeof window.WorkspaceController.handleKeydown === 'function') {

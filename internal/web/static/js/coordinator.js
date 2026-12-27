@@ -200,6 +200,11 @@
           return;
         }
 
+        if (normalizedType === 'group' && normalizedId !== null && !options.toggle && !options.additive) {
+          this._isCoordinatingSelection = false;
+          return this.selectGroup(normalizedId, options);
+        }
+
         // Automatic group resolution: unless in group-edit mode or explicitly requested,
         // selecting a member of a group selects the parent group.
         if (normalizedType && normalizedId !== null && normalizedType !== 'camera' && !options.skipGroupResolve && !options.toggle && !options.additive) {
@@ -1386,6 +1391,9 @@
         } else if (rSel.type === 'lite' && window.LiteEffects && Array.isArray(window.LiteEffects.list) && window.LiteEffects.list.some((l) => String(l.id) === idStr)) {
           selectionRestored = true;
           this.selectObject('lite', rSel.id);
+        } else if (rSel.type === 'image' && window.ImageObjects && typeof window.ImageObjects.getImage === 'function' && window.ImageObjects.getImage(idStr)) {
+          selectionRestored = true;
+          this.selectObject('image', rSel.id);
         }
       }
 

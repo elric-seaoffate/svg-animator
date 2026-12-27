@@ -335,11 +335,18 @@
       const cbParams = this.getComponentBuilderParameters();
       if (badgeEl) badgeEl.textContent = String(cbParams.length);
 
+      const esc = (v) => String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
       if (warnEl) {
         const warns = this.computeAuthoringWarnings(cbParams);
         if (warns.length > 0) {
           warnEl.style.display = 'block';
-          warnEl.innerHTML = warns.map((w) => `<div>⚠️ ${w}</div>`).join('');
+          warnEl.innerHTML = warns.map((w) => `<div>⚠️ ${esc(w)}</div>`).join('');
         } else {
           warnEl.style.display = 'none';
           warnEl.innerHTML = '';
@@ -363,12 +370,12 @@
 
         const trigVal = (param.eventTrigger || '').trim();
         const hoverBadge = trigVal
-          ? `<span style="font-size:0.65rem; background:rgba(56,139,253,0.16); color:#79c0ff; padding:1px 4px; border-radius:3px;" title="Automatically triggers on browser event: ${trigVal}">🖱️ ${trigVal}</span>`
+          ? `<span style="font-size:0.65rem; background:rgba(56,139,253,0.16); color:#79c0ff; padding:1px 4px; border-radius:3px;" title="Automatically triggers on browser event: ${esc(trigVal)}">🖱️ ${esc(trigVal)}</span>`
           : '';
         hdr.innerHTML = `
           <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1; flex-wrap:wrap;">
-            <code style="color:#7ee787; background:rgba(63,185,80,0.14); padding:1px 5px; border-radius:3px; font-weight:600;">${param.name}</code>
-            <span style="color:#8b949e; font-size:0.68rem;">(${param.type})</span>
+            <code style="color:#7ee787; background:rgba(63,185,80,0.14); padding:1px 5px; border-radius:3px; font-weight:600;">${esc(param.name)}</code>
+            <span style="color:#8b949e; font-size:0.68rem;">(${esc(param.type)})</span>
             ${hoverBadge}
           </div>
         `;
@@ -412,7 +419,7 @@
         const targets = Array.isArray(param.targets) ? param.targets : [];
         const summaryRow = document.createElement('div');
         summaryRow.style.cssText = 'font-size:0.69rem; color:#8b949e; display:flex; justify-content:space-between; align-items:center; gap:6px;';
-        summaryRow.innerHTML = `<span>🎯 ${targets.length} action(s) across canvas objects</span><span>Default: <strong style="color:#c9d1d9;">${String(param.default)}</strong></span>`;
+        summaryRow.innerHTML = `<span>🎯 ${targets.length} action(s) across canvas objects</span><span>Default: <strong style="color:#c9d1d9;">${esc(param.default)}</strong></span>`;
         card.appendChild(summaryRow);
 
         // Quick live preview control inside Component Builder card
@@ -1346,13 +1353,19 @@
 
       const valBox = document.getElementById('cbModalValidationBox');
       const saveBtn = document.getElementById('btnCbModalSave');
+      const esc = (v) => String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
       if (valBox) {
         if (res.valid) {
           valBox.style.color = '#7ee787';
-          valBox.innerHTML = `✓ <strong>Ready:</strong> <code>${payload.name}</code> (${payload.type}) drives <strong>${payload.targets.length}</strong> action(s) across canvas objects without grouping.`;
+          valBox.innerHTML = `✓ <strong>Ready:</strong> <code>${esc(payload.name)}</code> (${esc(payload.type)}) drives <strong>${payload.targets.length}</strong> action(s) across canvas objects without grouping.`;
         } else {
           valBox.style.color = '#ffa198';
-          valBox.innerHTML = `⚠️ ${res.errors.join(' • ')}`;
+          valBox.innerHTML = `⚠️ ${res.errors.map(esc).join(' • ')}`;
         }
       }
       if (saveBtn) {

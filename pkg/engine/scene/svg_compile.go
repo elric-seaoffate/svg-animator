@@ -1125,7 +1125,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			rxFill := math.Min(cr, fillW/2)
 			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-track" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="#334155" stroke-width="1.5"%s/>`,
 				allocID(semName+"-track"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(cr), html.EscapeString(trackBg), trackVisAttr))
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-hbar" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>`,
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-hbar" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>`,
 				allocID(semName+"-bar"), fmtSVGNum(fillX), fmtSVGNum(y0), fmtSVGNum(fillW), fmtSVGNum(h), fmtSVGNum(rxFill), html.EscapeString(activeColor)))
 			disp := valText
 			if cleanLabel != "" {
@@ -1151,7 +1151,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			rxFill := math.Min(cr, fillH/2)
 			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-track" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="#334155" stroke-width="1.5"%s/>`,
 				allocID(semName+"-track"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(cr), html.EscapeString(trackBg), trackVisAttr))
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-vbar" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>`,
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-vbar" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>`,
 				allocID(semName+"-vbar"), fmtSVGNum(x0), fmtSVGNum(fillY), fmtSVGNum(w), fmtSVGNum(fillH), fmtSVGNum(rxFill), html.EscapeString(activeColor)))
 			fs := math.Max(10, math.Min(16, math.Round(w*0.28)))
 			valY := cy
@@ -1197,7 +1197,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 					cOp = "0"
 				}
 				cellX := x0 + float64(i)*(cellW+gap)
-				inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-cell" data-cell-index="%d" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" opacity="%s"/>`,
+				inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-cell" data-cell-index="%d" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" opacity="%s"/>`,
 					allocID(fmt.Sprintf("%s-cell-%d", semName, i)), i, fmtSVGNum(cellX), fmtSVGNum(y0), fmtSVGNum(cellW), fmtSVGNum(cellH), fmtSVGNum(cellRx), html.EscapeString(cFill), cOp))
 			}
 			disp := valText
@@ -1232,7 +1232,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			innerRx := math.Max(0, math.Min(cr-pad*0.5, math.Min(innerW, math.Max(1, fillH))/2))
 			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-vessel" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" stroke-width="%s"%s/>`,
 				allocID(semName+"-vessel"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(cr), html.EscapeString(trackBg), html.EscapeString(activeColor), fmtSVGNum(sw), trackVisAttr))
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-gauge-level" data-inner-x="%s" data-inner-y="%s" data-inner-w="%s" data-inner-h="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" fill-opacity="0.82"/>`,
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-level" data-inner-x="%s" data-inner-y="%s" data-inner-w="%s" data-inner-h="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" fill-opacity="0.82"/>`,
 				allocID(semName+"-level"), fmtSVGNum(innerX), fmtSVGNum(innerY), fmtSVGNum(innerW), fmtSVGNum(innerH), fmtSVGNum(innerX), fmtSVGNum(fillY), fmtSVGNum(innerW), fmtSVGNum(fillH), fmtSVGNum(innerRx), html.EscapeString(activeColor)))
 			fs := math.Max(11, math.Min(20, math.Round(math.Min(w, h)*0.22)))
 			valY := cy
@@ -1268,7 +1268,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			}
 			inner.WriteString(fmt.Sprintf(`<circle id="%s" class="lite-gauge-track" cx="%s" cy="%s" r="%s" fill="none" stroke="%s" stroke-width="%s"%s/>`,
 				allocID(semName+"-track"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r), html.EscapeString(trackBg), fmtSVGNum(sw), trackVisAttr))
-			inner.WriteString(fmt.Sprintf(`<circle id="%s" class="lite-gauge-arc" cx="%s" cy="%s" r="%s" pathLength="100" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="%s" stroke-dasharray="%s" transform="%s"/>`,
+			inner.WriteString(fmt.Sprintf(`<circle id="%s" class="lite-payload lite-gauge-arc" cx="%s" cy="%s" r="%s" pathLength="100" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="%s" stroke-dasharray="%s" transform="%s"/>`,
 				allocID(semName+"-arc"), fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(r), html.EscapeString(activeColor), fmtSVGNum(sw), capAttr, dashAttr, tfAttr))
 			valFs := math.Max(12, math.Round(r*0.44))
 			valY := cy + valFs*0.32

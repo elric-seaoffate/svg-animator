@@ -52,11 +52,7 @@ window.FloatingPropertiesEditor = {
       this._customPos = null;
     }
 
-    if (options.clickCoords) {
-      this._clickCoords = options.clickCoords;
-    } else if (options.resetPosition) {
-      this._clickCoords = null;
-    }
+    this._clickCoords = options.clickCoords ? options.clickCoords : null;
 
     if (options.focusWidgetSection || options.autoExpose) {
       setTimeout(() => {
@@ -113,9 +109,13 @@ window.FloatingPropertiesEditor = {
       multiBar.style.display = 'flex';
       const textEl = document.getElementById('fctx-multiBarText');
       const countEl = document.getElementById('fctx-multiCount');
-      const grp = window.AppCoordinator.getGroup(window.AppCoordinator.activeSelection.id);
-      const name = (grp && grp.name) ? grp.name : window.AppCoordinator.activeSelection.id;
-      const label = `Group: ${name} (${items.length} members)`;
+      const grpId = window.AppCoordinator.activeSelection.id;
+      const grp = (window.AppCoordinator && typeof window.AppCoordinator.getGroup === 'function' && window.AppCoordinator.getGroup(grpId)) ||
+        (window.EngineBridge && typeof window.EngineBridge.getGroup === 'function' && window.EngineBridge.getGroup(grpId));
+      const name = (grp && grp.name) ? grp.name : grpId;
+      const memberCount = (grp && Array.isArray(grp.members)) ? grp.members.length : items.length;
+      const noun = memberCount === 1 ? 'member' : 'members';
+      const label = `Group: ${name} (${memberCount} ${noun})`;
       if (textEl) textEl.textContent = label;
       if (countEl) countEl.textContent = label;
       if (btnGroupMulti) {
@@ -228,7 +228,14 @@ window.FloatingPropertiesEditor = {
            (document.querySelector ? document.querySelector('#svgContainer [data-lite-id="' + id + '"]') : null);
     } else if (type === 'group') {
       const box = document.getElementById('groupSelectionBox');
-      if (box && box.style && box.style.display !== 'none') el = box;
+      const overlay = document.getElementById('groupSelectionOverlay');
+      if (box && box.style && box.style.display !== 'none') {
+        el = box;
+      } else if (overlay && overlay.style && overlay.style.display !== 'none') {
+        el = overlay;
+      } else if (document.querySelector) {
+        el = document.querySelector('#svgContainer [data-group-id="' + id + '"]');
+      }
     }
 
     if (el && typeof el.getBoundingClientRect === 'function') {
@@ -288,33 +295,43 @@ window.FloatingPropertiesEditor = {
 
     let left, top;
 
-    if (this._clickCoords && typeof this._clickCoords.clientX === 'number') {
-      left = this._clickCoords.clientX + 14;
-      top = this._clickCoords.clientY + 10;
+    const svgContainer = document.getElementById('svgContainer');
+    const canvasRect = (svgContainer && typeof svgContainer.getBoundingClientRect === 'function')
+      ? svgContainer.getBoundingClientRect()
+      : null;
+    const hasCompactCanvasMargin = !!(
+      canvasRect &&
+      canvasRect.width > 0 &&
+      canvasRect.height > 0 &&
+      (canvasRect.width < stageRect.width - editorW - 36 || canvasRect.height < stageRect.height - editorH - 36)
+    );
 
-      if (left + editorW > stageRect.right - 10) {
-        const leftCandidate = this._clickCoords.clientX - editorW - 14;
-        if (leftCandidate >= stageRect.left + 10) {
-          left = leftCandidate;
-        } else {
-          left = stageRect.right - editorW - 16;
-        }
+    if (hasCompactCanvasMargin) {
+      const clampY = (prefY) => Math.max(stageRect.top + 10, Math.min(stageRect.bottom - editorH - 10, prefY));
+      const clampX = (prefX) => Math.max(stageRect.left + 10, Math.min(stageRect.right - editorW - 10, prefX));
+      const prefTop = clampY(canvasRect.top);
+      if (canvasRect.right + 16 + editorW <= stageRect.right - 8) {
+        left = canvasRect.right + 16;
+        top = prefTop;
+      } else if (canvasRect.left - 16 - editorW >= stageRect.left + 8) {
+        left = canvasRect.left - 16 - editorW;
+        top = prefTop;
+      } else if (canvasRect.bottom + 16 + editorH <= stageRect.bottom - 8) {
+        left = clampX(canvasRect.left);
+        top = canvasRect.bottom + 16;
+      } else if (canvasRect.top - 16 - editorH >= stageRect.top + 8) {
+        left = clampX(canvasRect.left);
+        top = canvasRect.top - 16 - editorH;
       }
+    }
 
-      if (top + editorH > stageRect.bottom - 10) {
-        top = Math.max(stageRect.top + 10, stageRect.bottom - editorH - 10);
-      }
-      if (top < stageRect.top + 10) {
-        top = stageRect.top + 10;
-      }
-    } else {
-      const targetRect = this.getTargetScreenRect(this.activeType, this.activeId);
-      if (targetRect) {
-        left = targetRect.right + 14;
-        top = targetRect.top;
+    if (left === undefined || top === undefined) {
+      if (this._clickCoords && typeof this._clickCoords.clientX === 'number') {
+        left = this._clickCoords.clientX + 14;
+        top = this._clickCoords.clientY + 10;
 
         if (left + editorW > stageRect.right - 10) {
-          const leftCandidate = targetRect.left - editorW - 14;
+          const leftCandidate = this._clickCoords.clientX - editorW - 14;
           if (leftCandidate >= stageRect.left + 10) {
             left = leftCandidate;
           } else {
@@ -329,8 +346,30 @@ window.FloatingPropertiesEditor = {
           top = stageRect.top + 10;
         }
       } else {
-        left = Math.max(stageRect.left + 16, stageRect.right - editorW - 24);
-        top = stageRect.top + 24;
+        const targetRect = this.getTargetScreenRect(this.activeType, this.activeId);
+        if (targetRect) {
+          left = targetRect.right + 14;
+          top = targetRect.top;
+
+          if (left + editorW > stageRect.right - 10) {
+            const leftCandidate = targetRect.left - editorW - 14;
+            if (leftCandidate >= stageRect.left + 10) {
+              left = leftCandidate;
+            } else {
+              left = stageRect.right - editorW - 16;
+            }
+          }
+
+          if (top + editorH > stageRect.bottom - 10) {
+            top = Math.max(stageRect.top + 10, stageRect.bottom - editorH - 10);
+          }
+          if (top < stageRect.top + 10) {
+            top = stageRect.top + 10;
+          }
+        } else {
+          left = Math.max(stageRect.left + 16, stageRect.right - editorW - 24);
+          top = stageRect.top + 24;
+        }
       }
     }
 
@@ -2588,8 +2627,7 @@ window.FloatingPropertiesEditor = {
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && this.isOpen) {
-          const gmModal = typeof document !== 'undefined' ? document.getElementById('groupMappingModal') : null;
-          if (gmModal && gmModal.style && (gmModal.style.display === 'flex' || gmModal.style.display === 'block')) {
+          if (typeof window.isBlockingModalOpen === 'function' && window.isBlockingModalOpen()) {
             return;
           }
           this.close(true);
