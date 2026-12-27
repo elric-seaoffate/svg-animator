@@ -128,7 +128,7 @@ curl -s http://127.0.0.1:8088/api/system/diagnostics
 
 ## 6. Deployed Configuration & Security Features (`access_policy`, `output_storage`, `-print-config` & Remote AI)
 
-> **Availability:** Deployed on Kiwiberry (`v1.4.0-main`, Stage 33B) from merged `main`.
+> **Availability:** Deployed on Kiwiberry (`v1.4.0-main`, Stage 34A `6b59ef0`) from merged `main`. Stage 35 candidate branch (`stage35-comprehensive-platform-audit`, pending owner merge/deployment approval) additionally adds `-export-skill-bundle <path>`, Chrome 155 small-viewport multi-frame export fixes (`TODO-RAST-001`), and the in-app **Server Access Policy & Output Storage** summary card (`TODO-S27-005`).
 
 - **Inspect Effective Configuration Before Starting:**
   ```bash

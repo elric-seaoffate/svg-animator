@@ -15704,8 +15704,8 @@ async function runHarness() {
       }
     }
 
-    // F-C01: Verify renderGroupMappingsSection escapes crafted alias, label, type, target & default payloads
-    if (typeof window.renderGroupMappingsSection === 'function') {
+    // F-C01: Verify renderGroupSemanticMappingsSection escapes crafted alias, label, type, target & default payloads
+    if (typeof window.renderGroupSemanticMappingsSection === 'function') {
       const n2 = window.DiagramNodes.createNode({ shape: 'rounded', text: 'Peer', x: 60, y: 60 });
       const gCreated = window.EngineBridge.createGroup('xss-grp', [{ type: 'node', id: n.id }, { type: 'node', id: n2.id }]);
       const gidXss = gCreated && gCreated.group ? gCreated.group.id : (gCreated && gCreated.id);
@@ -15725,11 +15725,13 @@ async function runHarness() {
         });
         const mapBox = document.createElement('div');
         try {
-          window.renderGroupMappingsSection(mapBox, gidXss, null);
+          window.renderGroupSemanticMappingsSection(mapBox, { type: 'group', id: gidXss }, null);
         } finally {
           window.EngineBridge.getGroup = origGetGrp;
         }
-        assert.ok(!mapBox.innerHTML.includes('<img src=') && !mapBox.innerHTML.includes('<script>alert') && !mapBox.innerHTML.includes('<svg onload'), 'S35-132g: renderGroupMappingsSection escapes all dynamic fields against Stored/DOM XSS');
+        const collectHTML = (node) => (node && node.innerHTML ? String(node.innerHTML) : '') + ((node && Array.isArray(node.children)) ? node.children.map(collectHTML).join('') : '');
+        const renderedHTML = collectHTML(mapBox);
+        assert.ok(renderedHTML.includes('&lt;script&gt;alert(2)&lt;/script&gt;') && !renderedHTML.includes('<img src=') && !renderedHTML.includes('<script>alert') && !renderedHTML.includes('<svg onload'), 'S35-132g: renderGroupSemanticMappingsSection escapes all dynamic fields against Stored/DOM XSS');
       }
     }
 

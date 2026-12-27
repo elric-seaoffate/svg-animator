@@ -411,6 +411,10 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 			errMsg := err.Error()
 			if s.RedactHostPaths && strings.TrimSpace(s.WorkspaceRoot) != "" {
 				cleanRoot := filepath.Clean(s.WorkspaceRoot)
+				if symRoot, symErr := filepath.EvalSymlinks(cleanRoot); symErr == nil && symRoot != "" && symRoot != cleanRoot {
+					errMsg = strings.ReplaceAll(errMsg, symRoot+string(filepath.Separator), "workspace/")
+					errMsg = strings.ReplaceAll(errMsg, symRoot, "workspace")
+				}
 				errMsg = strings.ReplaceAll(errMsg, cleanRoot+string(filepath.Separator), "workspace/")
 				errMsg = strings.ReplaceAll(errMsg, cleanRoot, "workspace")
 			}

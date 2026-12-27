@@ -101,12 +101,16 @@
       window.WorkflowStudio.close();
       return true;
     }
-    if (id === 'widgetExportModal' && window.WidgetExportStudio && typeof window.WidgetExportStudio.close === 'function') {
-      window.WidgetExportStudio.close();
+    if (id === 'widgetExportModal' && window.WidgetExportDialog && typeof window.WidgetExportDialog.close === 'function') {
+      window.WidgetExportDialog.close();
       return true;
     }
-    if (id === 'draftPreviewExportModal' && window.AnimatedExportStudio && typeof window.AnimatedExportStudio.closeDraftModal === 'function') {
-      window.AnimatedExportStudio.closeDraftModal();
+    if (id === 'draftPreviewExportModal' && window.DraftPreviewExporter && typeof window.DraftPreviewExporter.close === 'function') {
+      window.DraftPreviewExporter.close();
+      return true;
+    }
+    if (id === 'bakeConfirmModal' && typeof window.closeBakeModal === 'function') {
+      window.closeBakeModal();
       return true;
     }
     if (id === 'exportModal' && typeof window.closeExportModal === 'function') {
