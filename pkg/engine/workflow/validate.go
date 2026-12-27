@@ -660,7 +660,17 @@ func checkParamConstraint(skillID string, ps ParameterSchema, val any, scriptPat
 			})
 			return
 		}
-		if len(ps.Enum) > 0 && !strings.Contains(s, "${") {
+		if strings.Contains(s, "${") {
+			*errs = append(*errs, ValidationError{
+				ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: skillID,
+				Field: field, Parameter: ps.Name, Category: "parameter", Code: "UNRESOLVED_THEME_TOKEN",
+				Message:    fmt.Sprintf("unresolved theme/asset token %q in string parameter %q", s, ps.Name),
+				Expected:   "defined ${theme.palette.<key>}, ${theme.backgrounds.<key>}, or ${asset.<id>} token",
+				Suggestion: "Define the referenced key under master script theme or assets.",
+			})
+			return
+		}
+		if len(ps.Enum) > 0 {
 			found := false
 			for _, e := range ps.Enum {
 				if s == e {
@@ -915,13 +925,37 @@ func ResolveTheme(global ThemeConfig, override *ThemeConfig) ThemeConfig {
 	return out
 }
 
+func deepMergeParamValue(dst, src any) any {
+	srcMap, srcOK := src.(map[string]any)
+	if !srcOK {
+		return src
+	}
+	dstMap, dstOK := dst.(map[string]any)
+	if !dstOK || dstMap == nil {
+		cp := make(map[string]any, len(srcMap))
+		for k, v := range srcMap {
+			cp[k] = deepMergeParamValue(nil, v)
+		}
+		return cp
+	}
+	out := make(map[string]any, len(dstMap)+len(srcMap))
+	for k, v := range dstMap {
+		out[k] = deepMergeParamValue(nil, v)
+	}
+	for k, v := range srcMap {
+		out[k] = deepMergeParamValue(out[k], v)
+	}
+	return out
+}
+
 // ResolveTaskParams merges masterDefaults -> childDefaults -> stageOverrides -> taskParams
-// and interpolates ${theme.palette.<key>}, ${theme.backgrounds.<key>}, and ${asset.<id>} tokens.
+// (deep-merging nested object maps such as applet.invoke params) and interpolates
+// ${theme.palette.<key>}, ${theme.backgrounds.<key>}, and ${asset.<id>} tokens.
 func ResolveTaskParams(masterDefaults, childDefaults, stageOverrides, taskParams map[string]any, theme ThemeConfig, assets map[string]AssetRef) map[string]any {
 	merged := make(map[string]any)
 	for _, layer := range []map[string]any{masterDefaults, childDefaults, stageOverrides, taskParams} {
 		for k, v := range layer {
-			merged[k] = v
+			merged[k] = deepMergeParamValue(merged[k], v)
 		}
 	}
 	for k, v := range merged {

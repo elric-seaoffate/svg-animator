@@ -88,9 +88,7 @@ func (s *Scene) CreateAssembly(name string, slots map[string]GroupMember, anchor
 	s.ensureLayersInitializedLocked()
 	s.coalesceGroupMembersInLayersLocked(grp)
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 	return DeepCopyGroup(grp), nil
 }
 

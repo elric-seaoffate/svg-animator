@@ -100,12 +100,13 @@ func (s *Scene) CreateGlow(initial Glow) Glow {
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionGlow, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionGlow, initial.Name, initial.ID)
 	}
-	s.glows[initial.ID] = initial
+	stored := DeepCopyGlow(initial)
+	s.glows[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyGlow(stored)
 }
 
 // GetGlow returns a pointer to a copy of the glow by ID, or nil if not found.
@@ -116,7 +117,7 @@ func (s *Scene) GetGlow(id StringID) *Glow {
 	if !exists {
 		return nil
 	}
-	res := g
+	res := DeepCopyGlow(g)
 	return &res
 }
 
@@ -126,7 +127,7 @@ func (s *Scene) GetAllGlows() []Glow {
 	defer s.mu.RUnlock()
 	res := make([]Glow, len(s.glowIDs))
 	for i, id := range s.glowIDs {
-		res[i] = s.glows[id]
+		res[i] = DeepCopyGlow(s.glows[id])
 	}
 	return res
 }
@@ -155,7 +156,7 @@ func (s *Scene) UpdateGlow(g Glow) {
 			s.glowsCounter = idNum
 		}
 	}
-	s.glows[g.ID] = g
+	s.glows[g.ID] = DeepCopyGlow(g)
 	s.revision++
 }
 

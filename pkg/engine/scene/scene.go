@@ -151,17 +151,41 @@ func (s *Scene) Canvas() CanvasConfig {
 	return s.canvas
 }
 
-// Camera returns the current camera configuration.
+// Camera returns a deep copy of the current camera configuration.
 func (s *Scene) Camera() CameraConfig {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.camera
+	return DeepCopyCamera(s.camera)
 }
 
-// SetCanvas updates canvas settings and bumps revision.
+// SetCanvas updates canvas settings (clamping non-finite/sub-minimum dimensions) and bumps revision.
 func (s *Scene) SetCanvas(cfg CanvasConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if math.IsNaN(cfg.Width) || math.IsInf(cfg.Width, 0) || cfg.Width < MinCanvasDimension {
+		if s.canvas.Width >= MinCanvasDimension && !math.IsNaN(s.canvas.Width) && !math.IsInf(s.canvas.Width, 0) {
+			cfg.Width = s.canvas.Width
+		} else {
+			cfg.Width = 1280
+		}
+	}
+	if math.IsNaN(cfg.Height) || math.IsInf(cfg.Height, 0) || cfg.Height < MinCanvasDimension {
+		if s.canvas.Height >= MinCanvasDimension && !math.IsNaN(s.canvas.Height) && !math.IsInf(s.canvas.Height, 0) {
+			cfg.Height = s.canvas.Height
+		} else {
+			cfg.Height = 720
+		}
+	}
+	if math.IsNaN(cfg.Duration) || math.IsInf(cfg.Duration, 0) || cfg.Duration <= 0 {
+		if s.canvas.Duration > 0 && !math.IsNaN(s.canvas.Duration) && !math.IsInf(s.canvas.Duration, 0) {
+			cfg.Duration = s.canvas.Duration
+		} else {
+			cfg.Duration = 6.0
+		}
+	}
+	if math.IsNaN(cfg.GridSize) || math.IsInf(cfg.GridSize, 0) || cfg.GridSize < 0 {
+		cfg.GridSize = 25
+	}
 	s.canvas = cfg
 	s.revision++
 }
@@ -170,8 +194,18 @@ func (s *Scene) SetCanvas(cfg CanvasConfig) {
 func (s *Scene) SetCamera(cfg CameraConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.camera = cfg
+	s.camera = DeepCopyCamera(cfg)
 	s.revision++
+}
+
+// HasAnyObjects reports whether the scene contains at least one object or group under RLock.
+func (s *Scene) HasAnyObjects() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.nodes) > 0 || len(s.flows) > 0 || len(s.glows) > 0 || len(s.ripples) > 0 || len(s.images) > 0 || len(s.liteEffects) > 0 || len(s.groups) > 0
 }
 
 // GetNodeEffectiveProps returns a copy of the node with defaults applied for missing properties.
@@ -405,12 +439,13 @@ func (s *Scene) CreateNode(initial Node, preset *PresetConfig, snapToGrid bool) 
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionNode, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionNode, initial.Name, initial.ID)
 	}
-	s.nodes[initial.ID] = initial
+	stored := DeepCopyNode(initial)
+	s.nodes[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyNode(stored)
 }
 
 // GetNode returns a pointer to a copy of the requested node, or nil if not found.
@@ -421,7 +456,7 @@ func (s *Scene) GetNode(id StringID) *Node {
 	if !exists {
 		return nil
 	}
-	res := n
+	res := DeepCopyNode(n)
 	return &res
 }
 
@@ -431,7 +466,7 @@ func (s *Scene) GetAllNodes() []Node {
 	defer s.mu.RUnlock()
 	res := make([]Node, len(s.nodeIDs))
 	for i, id := range s.nodeIDs {
-		res[i] = s.nodes[id]
+		res[i] = DeepCopyNode(s.nodes[id])
 	}
 	return res
 }
@@ -469,17 +504,26 @@ func (s *Scene) FindNodeAt(xPct, yPct, canvasW, canvasH float64) *Node {
 		hw := (eff.Width / 2.0) + 8.0
 		hh := (eff.Height / 2.0) + 8.0
 		if px >= cx-hw && px <= cx+hw && py >= cy-hh && py <= cy+hh {
-			res := n
+			res := DeepCopyNode(n)
 			return &res
 		}
 	}
 	return nil
 }
 
+func isFiniteFloat(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
 // ValidateNode checks that node configuration conforms to operational bounds.
 func ValidateNode(n *Node) error {
 	if n == nil {
 		return errors.New("nil node")
+	}
+	for _, v := range []float64{n.X, n.Y, n.Width, n.Height, n.Opacity, n.FillOpacity, n.StrokeWidth, n.Rotation, n.ScaleX, n.ScaleY, n.FontSize, n.AnimDur, n.AnimDelay} {
+		if !isFiniteFloat(v) {
+			return errors.New("node numeric properties must be finite numbers")
+		}
 	}
 	if n.Width < 0 || n.Height < 0 {
 		return errors.New("node dimensions cannot be negative")
@@ -525,7 +569,7 @@ func (s *Scene) UpdateNode(n Node) {
 	} else {
 		s.nodeIDs = append(s.nodeIDs, n.ID)
 	}
-	s.nodes[n.ID] = n
+	s.nodes[n.ID] = DeepCopyNode(n)
 	s.recalculateNodeConnectionsLocked(n.ID)
 	s.revision++
 }
@@ -689,7 +733,7 @@ func (s *Scene) RenameObject(selType SelectionType, id StringID, name string) (b
 	var oldName string
 	normalized := strings.TrimSpace(name)
 	if normalized != "" {
-		if err := s.ValidateObjectName(selType, normalized, id); err != nil {
+		if err := s.validateObjectNameLocked(selType, normalized, id); err != nil {
 			return false, err
 		}
 	}
@@ -801,10 +845,17 @@ func (s *Scene) History() *HistoryManager {
 	return s.history
 }
 
-// RecordHistory captures the current scene snapshot and active selection into history.
+// RecordHistory captures the current scene snapshot and active selection into history
+// unless atomic history suppression is currently active.
 func (s *Scene) RecordHistory() bool {
-	snap := s.GetSnapshot()
-	sel := s.GetSelection()
+	s.mu.RLock()
+	if s.history == nil || s.historySuppressed {
+		s.mu.RUnlock()
+		return false
+	}
+	snap := s.getSnapshotLocked()
+	sel := DeepCopySelection(s.selection)
+	s.mu.RUnlock()
 	return s.history.Record(snap, sel)
 }
 
@@ -815,7 +866,7 @@ func (s *Scene) recordHistoryIfEnabledLocked() {
 }
 
 // RunAtomic executes a multi-step scene mutation with intermediate history recording suppressed,
-// rolling back to the pre-execution snapshot and selection if fn returns an error or panics,
+// rolling back to the pre-execution snapshot, selection, and history stack if fn returns an error or panics,
 // and recording a single atomic undo/redo history entry on success.
 func (s *Scene) RunAtomic(fn func() error) error {
 	s.aiApplyMu.Lock()
@@ -824,6 +875,13 @@ func (s *Scene) RunAtomic(fn func() error) error {
 	s.RecordHistory()
 	beforeSnap := s.GetSnapshot()
 	beforeSel := s.GetSelection()
+	var beforeUndo, beforeRedo []HistoryEntry
+	if s.history != nil {
+		s.history.mu.RLock()
+		beforeUndo = append([]HistoryEntry(nil), s.history.undoStack...)
+		beforeRedo = append([]HistoryEntry(nil), s.history.redoStack...)
+		s.history.mu.RUnlock()
+	}
 
 	s.mu.Lock()
 	prevSuppressed := s.historySuppressed
@@ -831,22 +889,28 @@ func (s *Scene) RunAtomic(fn func() error) error {
 	s.mu.Unlock()
 
 	committed := false
+	restoreAll := func() {
+		s.SetFromSnapshot(beforeSnap)
+		s.mu.Lock()
+		s.restoreSelectionLocked(beforeSel)
+		s.mu.Unlock()
+		if s.history != nil {
+			s.history.mu.Lock()
+			s.history.undoStack = beforeUndo
+			s.history.redoStack = beforeRedo
+			s.history.mu.Unlock()
+		}
+	}
 	defer func() {
 		s.mu.Lock()
 		s.historySuppressed = prevSuppressed
 		s.mu.Unlock()
 		if r := recover(); r != nil {
-			s.SetFromSnapshot(beforeSnap)
-			s.mu.Lock()
-			s.restoreSelectionLocked(beforeSel)
-			s.mu.Unlock()
+			restoreAll()
 			panic(r)
 		}
 		if !committed {
-			s.SetFromSnapshot(beforeSnap)
-			s.mu.Lock()
-			s.restoreSelectionLocked(beforeSel)
-			s.mu.Unlock()
+			restoreAll()
 		}
 	}()
 
@@ -1198,9 +1262,7 @@ func (s *Scene) SetParameters(params []WidgetParameter) error {
 		s.parameters = DeepCopyWidgetParameters(params)
 	}
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 	return nil
 }
 
@@ -1210,6 +1272,7 @@ func (s *Scene) AddParameter(p WidgetParameter) error {
 	if err := ValidateWidgetParameter(p); err != nil {
 		return err
 	}
+	p = DeepCopyWidgetParameter(p)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1224,9 +1287,7 @@ func (s *Scene) AddParameter(p WidgetParameter) error {
 				// Update existing parameter in place
 				s.parameters[i] = p
 				s.revision++
-				if s.history != nil {
-					s.history.Record(s.getSnapshotLocked(), s.selection)
-				}
+				s.recordHistoryIfEnabledLocked()
 				return nil
 			}
 			// Collision: different name, but identical single target and property
@@ -1244,18 +1305,14 @@ func (s *Scene) AddParameter(p WidgetParameter) error {
 			}
 			s.parameters[i] = p
 			s.revision++
-			if s.history != nil {
-				s.history.Record(s.getSnapshotLocked(), s.selection)
-			}
+			s.recordHistoryIfEnabledLocked()
 			return nil
 		}
 	}
 
 	s.parameters = append(s.parameters, p)
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 	return nil
 }
 
@@ -1287,9 +1344,7 @@ func (s *Scene) RenameParameter(oldName, newName string) error {
 		if p.Name == oldName {
 			s.parameters[i].Name = newName
 			s.revision++
-			if s.history != nil {
-				s.history.Record(s.getSnapshotLocked(), s.selection)
-			}
+			s.recordHistoryIfEnabledLocked()
 			return nil
 		}
 	}
@@ -1367,9 +1422,7 @@ func (s *Scene) ResolveParameterConflict(target, property, keepName string) erro
 	}
 	s.parameters = updated
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 	return nil
 }
 
@@ -1381,9 +1434,7 @@ func (s *Scene) RemoveParameter(name string) bool {
 		if p.Name == name {
 			s.parameters = append(s.parameters[:i], s.parameters[i+1:]...)
 			s.revision++
-			if s.history != nil {
-				s.history.Record(s.getSnapshotLocked(), s.selection)
-			}
+			s.recordHistoryIfEnabledLocked()
 			return true
 		}
 	}

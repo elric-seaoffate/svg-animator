@@ -9,8 +9,23 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
+	"sync"
 )
+
+var (
+	appletParamValidatorMu sync.RWMutex
+	appletParamValidatorFn func(appletID string, params map[string]any) error
+)
+
+// RegisterAppletParamValidator registers an optional compiled applet validator hook
+// so AI proposals validate appletId existence and typed applet parameters before execution.
+func RegisterAppletParamValidator(fn func(appletID string, params map[string]any) error) {
+	appletParamValidatorMu.Lock()
+	defer appletParamValidatorMu.Unlock()
+	appletParamValidatorFn = fn
+}
 
 const (
 	// SchemaVersion is the current supported AI authoring plan contract version.
@@ -477,21 +492,32 @@ func validateAppletInvokeParams(path string, params map[string]any, addErr func(
 	aid, _ := params["appletId"].(string)
 	aid = strings.TrimSpace(aid)
 	if aid == "" {
+		if alt, ok := params["applet"].(string); ok {
+			aid = strings.TrimSpace(alt)
+		}
+	}
+	validSlug := false
+	if aid == "" {
 		addErr(path+".appletId", "applet.invoke requires non-empty string appletId")
 	} else {
+		validSlug = true
 		for _, r := range aid {
 			isAlphaNum := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-'
 			if !isAlphaNum {
 				addErr(path+".appletId", fmt.Sprintf("invalid appletId %q (expected lowercase slug)", aid))
+				validSlug = false
 				break
 			}
 		}
 	}
+	var modeStr string
 	if modeRaw, hasMode := params["mode"]; hasMode {
 		m, ok := modeRaw.(string)
 		m = strings.ToLower(strings.TrimSpace(m))
 		if !ok || (m != "" && m != "upsert" && m != "create" && m != "update") {
 			addErr(path+".mode", fmt.Sprintf("invalid applet.invoke mode %v (expected upsert, create, or update)", modeRaw))
+		} else {
+			modeStr = m
 		}
 	}
 	if instRaw, hasInst := params["instanceName"]; hasInst {
@@ -500,9 +526,30 @@ func validateAppletInvokeParams(path string, params map[string]any, addErr func(
 			addErr(path+".instanceName", "instanceName must be a safe identifier up to 64 characters")
 		}
 	}
+	var nestedParams map[string]any
+	hasNested := false
 	if apRaw, hasAP := params["params"]; hasAP && apRaw != nil {
-		if _, ok := apRaw.(map[string]any); !ok {
+		if mp, ok := apRaw.(map[string]any); !ok {
 			addErr(path+".params", "nested applet params must be a JSON object")
+		} else {
+			nestedParams = mp
+			hasNested = true
+		}
+	}
+	if validSlug {
+		appletParamValidatorMu.RLock()
+		vfn := appletParamValidatorFn
+		appletParamValidatorMu.RUnlock()
+		if vfn != nil {
+			// In update mode, partial params are allowed (merged against existing scene group at execution time);
+			// validate applet existence always, and validate concrete nested params when mode != "update".
+			var checkMap map[string]any
+			if modeStr != "update" && hasNested {
+				checkMap = nestedParams
+			}
+			if err := vfn(aid, checkMap); err != nil {
+				addErr(path+".params", err.Error())
+			}
 		}
 	}
 }
@@ -547,6 +594,15 @@ func validateValue(path string, v any, depth int, addErr func(string, string)) {
 		return
 	}
 	switch val := v.(type) {
+	case float64:
+		if math.IsNaN(val) || math.IsInf(val, 0) {
+			addErr(path, "numeric parameter must be a finite number")
+		}
+	case float32:
+		f := float64(val)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			addErr(path, "numeric parameter must be a finite number")
+		}
 	case string:
 		if len(val) > MaxStringParamLen {
 			addErr(path, fmt.Sprintf("string parameter exceeds maximum length of %d", MaxStringParamLen))
@@ -572,7 +628,7 @@ func validateCanvasBounds(path string, params map[string]any, addErr func(string
 	for _, dim := range []string{"width", "height"} {
 		if raw, ok := params[dim]; ok {
 			if num, ok := raw.(float64); ok {
-				if num < MinCanvasDimension || num > MaxCanvasDimension {
+				if math.IsNaN(num) || math.IsInf(num, 0) || num < MinCanvasDimension || num > MaxCanvasDimension {
 					addErr(path+"."+dim, fmt.Sprintf("canvas %s %.0f out of allowed range [%.0f..%.0f]", dim, num, MinCanvasDimension, MaxCanvasDimension))
 				}
 			}

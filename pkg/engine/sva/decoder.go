@@ -36,6 +36,7 @@ func Validate(data []byte) (*Manifest, error) {
 	}
 
 	var totalUncompressed int64
+	var totalCompressed int64
 	var manifestFile *zip.File
 
 	for _, f := range zr.File {
@@ -52,6 +53,7 @@ func Validate(data []byte) (*Manifest, error) {
 			return nil, ErrEntryTooLarge
 		}
 		totalUncompressed += uncompressed
+		totalCompressed += int64(f.CompressedSize64)
 		if totalUncompressed > MaxTotalUncompressedBytes {
 			return nil, ErrArchiveTooLarge
 		}
@@ -63,8 +65,45 @@ func Validate(data []byte) (*Manifest, error) {
 			}
 		}
 
+		// Stream-verify actual decompressed size against MaxSingleEntryBytes and aggregate budget
+		// so spoofed ZIP central-directory headers cannot bypass Validate().
+		rcEntry, openErr := f.Open()
+		if openErr != nil {
+			return nil, fmt.Errorf("%w: opening %s: %v", ErrInvalidZip, cleanName, openErr)
+		}
+		remBudget := MaxTotalUncompressedBytes - (totalUncompressed - uncompressed)
+		limit := MaxSingleEntryBytes + 1
+		if remBudget+1 < limit {
+			limit = remBudget + 1
+		}
+		actualBytes, copyErr := io.Copy(io.Discard, io.LimitReader(rcEntry, limit))
+		_ = rcEntry.Close()
+		if copyErr != nil {
+			return nil, fmt.Errorf("%w: reading %s: %v", ErrInvalidZip, cleanName, copyErr)
+		}
+		if actualBytes > MaxSingleEntryBytes {
+			return nil, ErrEntryTooLarge
+		}
+		if actualBytes > uncompressed {
+			totalUncompressed += (actualBytes - uncompressed)
+			uncompressed = actualBytes
+			if totalUncompressed > MaxTotalUncompressedBytes {
+				return nil, ErrArchiveTooLarge
+			}
+		}
+		if f.CompressedSize64 > 0 && actualBytes > 1024*1024 {
+			if float64(actualBytes)/float64(f.CompressedSize64) > MaxCompressionRatio {
+				return nil, ErrZipBombAttempt
+			}
+		}
+
 		if cleanName == ManifestFileName {
 			manifestFile = f
+		}
+	}
+	if totalCompressed > 0 && totalUncompressed > 1024*1024 {
+		if float64(totalUncompressed)/float64(totalCompressed) > MaxCompressionRatio {
+			return nil, ErrZipBombAttempt
 		}
 	}
 
@@ -477,6 +516,7 @@ func ExtractStudioState(proj *Project) ([]byte, error) {
 		"layers":             s.Layers,
 		"parameters":         s.Parameters,
 		"presentation":       s.Presentation,
+		"theme":              scene.DeepCopyTheme(s.Theme),
 		"metadata":           s.Metadata,
 	}
 

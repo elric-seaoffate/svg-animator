@@ -166,7 +166,7 @@ func (s *Scene) CreateImage(initial Image) (Image, error) {
 	}
 
 	if initial.Name != "" {
-		displayName = s.EnsureUniqueObjectName(SelectionImage, displayName, newID)
+		displayName = s.ensureUniqueObjectNameLocked(SelectionImage, displayName, newID)
 	}
 
 	img := Image{
@@ -191,9 +191,9 @@ func (s *Scene) CreateImage(initial Image) (Image, error) {
 		Clip:                clipPtr,
 		Opacity:             opacity,
 		PinToViewport:       initial.PinToViewport,
-		Visible:             initial.Visible,
+		Visible:             deepCopyBoolPtr(initial.Visible),
 		Locked:              initial.Locked,
-		Metadata:            initial.Metadata,
+		Metadata:            deepCopyMetadata(initial.Metadata),
 	}
 
 	if s.images == nil {
@@ -207,22 +207,30 @@ func (s *Scene) CreateImage(initial Image) (Image, error) {
 	s.layers = append(s.layers, LayerEntry{Type: SelectionImage, ID: newID})
 
 	s.revision++
-	return img, nil
+	return DeepCopyImage(img), nil
 }
 
-// GetImage retrieves an image by ID.
+// GetImage retrieves an isolated deep copy of an image by ID.
 func (s *Scene) GetImage(id StringID) (Image, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	img, exists := s.images[id]
-	return img, exists
+	if !exists {
+		return Image{}, false
+	}
+	return DeepCopyImage(img), true
 }
 
 // ValidateImage checks that image configuration conforms to operational bounds.
 func ValidateImage(img *Image) error {
 	if img == nil {
 		return errors.New("nil image")
+	}
+	for _, v := range []float64{img.X, img.Y, img.Width, img.Height, img.Rotation, img.Opacity} {
+		if !isFiniteFloat(v) {
+			return errors.New("image numeric properties must be finite numbers")
+		}
 	}
 	if img.Width < 0 || img.Height < 0 {
 		return errors.New("image dimensions cannot be negative")

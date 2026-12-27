@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"math"
+	"strings"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
@@ -146,8 +147,18 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 			speed = 2.0
 		}
 
-		prog, active := EvaluateCycle(timeSec, f.Delay, speed, f.EndDelay, "loop")
-		visible := (timeSec >= f.Delay)
+		flowMode := "loop"
+		if strings.EqualFold(f.PlaybackMode, "once") {
+			flowMode = "once"
+		} else if strings.EqualFold(f.PlaybackMode, "pingpong") {
+			flowMode = "pingpong"
+		}
+		evalTime := timeSec
+		if !f.IsPlaying() {
+			evalTime = 0
+		}
+		prog, active := EvaluateCycle(evalTime, f.Delay, speed, f.EndDelay, flowMode)
+		visible := (evalTime >= f.Delay) || !f.IsPlaying()
 
 		baseOp := f.Opacity
 		if baseOp <= 0 {
@@ -158,6 +169,9 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 		if !s.GetEffectiveVisibility(scene.SelectionFlow, f.ID) {
 			visible = false
 			op = 0
+		} else if !f.IsPlaying() {
+			op = baseOp
+			prog = 0
 		} else if !visible || (!active && f.HideOnDelay) {
 			op = 0
 		} else if !active {
@@ -176,8 +190,11 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 		// Calculate exact point and tangent rotation
 		pt, angle := geometry.SampleFlowPathAtProgress(f.Nodes, f.Curvature, width, height, f.RouteMode, prog)
 
-		// Marching dashoffset: moving forward along line
-		dashOffset := 32.0 - math.Mod(timeSec*32.0, 32.0)
+		// Marching dashoffset: moving forward along line (stationary at 32.0 when play=false)
+		dashOffset := 32.0
+		if f.IsPlaying() {
+			dashOffset = 32.0 - math.Mod(timeSec*32.0, 32.0)
+		}
 
 		res.Flows = append(res.Flows, FlowFrameUpdate{
 			ID:         string(f.ID),
@@ -206,10 +223,10 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 		var coreOp float64
 		if !s.GetEffectiveVisibility(scene.SelectionGlow, g.ID) {
 			coreOp = 0
+		} else if !g.IsPlaying() || g.Playback == "static" {
+			coreOp = baseOp
 		} else if timeSec < g.Delay {
 			coreOp = 0
-		} else if g.Playback == "static" {
-			coreOp = baseOp
 		} else if g.Playback == "pingpong" {
 			if active {
 				coreOp = baseOp * math.Sin(gProg*math.Pi)
@@ -244,6 +261,10 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 			}
 			rings = make([]RadarRingUpdate, 0, numRings)
 			for k := 0; k < numRings; k++ {
+				if !g.IsPlaying() {
+					rings = append(rings, RadarRingUpdate{Radius: 4.0, Opacity: 0.0})
+					continue
+				}
 				rProg, rActive := EvaluateCycle(timeSec, g.Delay+float64(k)*stagger, gDur, g.EndDelay, "loop")
 				if rActive {
 					r := 4.0 + (g.Size-4.0)*rProg
@@ -261,7 +282,7 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 			}
 		}
 
-		glowVis := (active || timeSec >= g.Delay) && s.GetEffectiveVisibility(scene.SelectionGlow, g.ID)
+		glowVis := (!g.IsPlaying() || active || timeSec >= g.Delay) && s.GetEffectiveVisibility(scene.SelectionGlow, g.ID)
 		res.Glows = append(res.Glows, GlowFrameUpdate{
 			ID:          string(g.ID),
 			Visible:     glowVis,
@@ -293,6 +314,18 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 		anyVisible := false
 
 		for k := 0; k < numRings; k++ {
+			if !r.IsPlaying() {
+				wu := RippleWaveUpdate{Radius: r.InnerR, Opacity: baseOp}
+				if k > 0 {
+					wu.Opacity = 0.0
+				} else {
+					anyVisible = true
+					firstRadius = r.InnerR
+					firstOpacity = baseOp
+				}
+				waves = append(waves, wu)
+				continue
+			}
 			stagger := (rDur / float64(numRings)) * float64(k)
 			rProg, active := EvaluateCycle(timeSec, r.Delay+stagger, rDur, r.EndDelay, "loop")
 			if active {
@@ -399,10 +432,11 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 
 	// 7. Evaluate Nodes
 	for _, n := range snap.Nodes {
-		op := n.Opacity
-		if op <= 0 {
-			op = 1.0
+		baseOp := n.Opacity
+		if baseOp <= 0 {
+			baseOp = 1.0
 		}
+		op := baseOp
 		var dy float64
 		anim := n.Animation
 		if anim == "" {
@@ -410,12 +444,67 @@ func EvaluateSceneAtTime(s *scene.Scene, timeSec float64) FrameResult {
 		}
 		if !s.GetEffectiveVisibility(scene.SelectionNode, n.ID) {
 			op = 0
-		} else if anim == "pulse" || anim == "pulse-border" {
-			op = 0.65 + 0.35*(math.Sin(timeSec*2.0*math.Pi/2.6)+1.0)/2.0
-		} else if anim == "float" {
-			dy = -6.0 * (math.Sin(timeSec*2.0*math.Pi/3.2) + 1.0) / 2.0
-		} else if anim == "fade" || anim == "fade-in" {
-			op = 0.3 + 0.7*(math.Sin(timeSec*2.0*math.Pi/3.0)+1.0)/2.0
+		} else if n.IsPlaying() && anim != "" && anim != "none" {
+			localT := timeSec - n.AnimDelay
+			switch anim {
+			case "pulse", "pulse-border":
+				period := n.AnimDur
+				if period <= 0 {
+					period = 2.6
+				}
+				if localT >= 0 {
+					op = baseOp * (0.65 + 0.35*(math.Sin(localT*2.0*math.Pi/period)+1.0)/2.0)
+				}
+			case "float":
+				period := n.AnimDur
+				if period <= 0 {
+					period = 3.2
+				}
+				if localT >= 0 {
+					dy = -6.0 * (math.Sin(localT*2.0*math.Pi/period) + 1.0) / 2.0
+				}
+			case "fade":
+				period := n.AnimDur
+				if period <= 0 {
+					period = 3.0
+				}
+				if localT >= 0 {
+					op = baseOp * (0.3 + 0.7*(math.Sin(localT*2.0*math.Pi/period)+1.0)/2.0)
+				}
+			case "fade-in":
+				if n.AnimDur > 0 {
+					if localT < 0 {
+						op = 0
+					} else if localT < n.AnimDur {
+						op = baseOp * (localT / n.AnimDur)
+					}
+				} else {
+					op = baseOp * (0.3 + 0.7*(math.Sin(timeSec*2.0*math.Pi/3.0)+1.0)/2.0)
+				}
+			case "slide-up":
+				durN := n.AnimDur
+				if durN <= 0 {
+					durN = 0.8
+				}
+				if localT < 0 {
+					op = 0
+					dy = 16.0
+				} else if localT < durN {
+					p := localT / durN
+					op = baseOp * p
+					dy = 16.0 * (1.0 - p)
+				}
+			case "scale-in":
+				durN := n.AnimDur
+				if durN <= 0 {
+					durN = 0.8
+				}
+				if localT < 0 {
+					op = 0
+				} else if localT < durN {
+					op = baseOp * (localT / durN)
+				}
+			}
 		}
 		res.Nodes = append(res.Nodes, NodeFrameUpdate{
 			ID:         string(n.ID),

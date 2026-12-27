@@ -274,9 +274,7 @@ func (s *Scene) CreateCompositeFromGroup(groupID StringID, name, description str
 	s.groups[groupID] = grp
 
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 
 	return DeepCopyCompositeDef(comp), nil
 }
@@ -340,9 +338,7 @@ func (s *Scene) InstantiateComposite(compID StringID, instanceName string, offse
 		}
 	}
 
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 
 	return DeepCopyGroup(grp), newItems, nil
 }
@@ -366,8 +362,6 @@ func (s *Scene) DeleteComposite(compID StringID) error {
 	}
 	s.compositeIDs = newIDs
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 	return nil
 }

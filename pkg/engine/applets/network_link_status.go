@@ -379,6 +379,7 @@ func (a *NetworkLinkStatusApplet) PrepareParamsForScene(sc *scene.Scene, req Inv
 	for k, v := range req.Params {
 		merged[k] = v
 	}
+	syncLiveAppletPosition(sc, existingGrp, "card", req.Params, merged)
 	return merged
 }
 
@@ -547,10 +548,11 @@ func (a *NetworkLinkStatusApplet) Apply(sc *scene.Scene, req InvokeRequest) (*In
 		gaugeID = existingGrp.Slots["gauge"].ID
 		flowID = existingGrp.Slots["activity"].ID
 
-		if existingGrp.IsLocked() {
-			return nil, &AppletError{Code: ErrCodeConstraint, Field: "instanceName", Message: fmt.Sprintf("target group %q (%s) is locked", existingGrp.Name, existingGrp.ID)}
+		if lockErr := checkAppletGroupUnlocked(sc, existingGrp); lockErr != nil {
+			return nil, lockErr
 		}
 
+		var recreated []scene.GroupMember
 		if n := sc.GetNode(cardID); n != nil {
 			u := *n
 			u.Shape = "rounded"
@@ -566,88 +568,234 @@ func (a *NetworkLinkStatusApplet) Apply(sc *scene.Scene, req InvokeRequest) (*In
 			u.Opacity = 1.0
 			sc.UpdateNode(u)
 		} else {
-			warnings = append(warnings, fmt.Sprintf("card node %q missing in scene; skipped card update", cardID))
+			card := sc.CreateNode(scene.Node{
+				Name:        instanceName + "-card",
+				Shape:       "rounded",
+				Label:       " ",
+				Text:        " ",
+				X:           xPct,
+				Y:           yPct,
+				Width:       w,
+				Height:      h,
+				Fill:        pal.Bg,
+				FillColor:   pal.Bg,
+				Stroke:      cardStroke,
+				StrokeColor: cardStroke,
+				StrokeWidth: 2,
+				Opacity:     1.0,
+			}, nil, false)
+			cardID = card.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionNode, ID: cardID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing card node as %q", cardID))
 		}
 
-		if _, err := sc.UpdateLiteEffect(titleID, map[string]any{
-			"x":         titleX,
-			"y":         headerY - h*0.04,
-			"width":     math.Round(w * 0.56),
-			"height":    math.Round(titleFontSize * 1.45),
-			"color":     pal.Text,
-			"fontSize":  titleFontSize,
-			"labelText": linkName,
-			"textAlign": "left",
-		}); err != nil {
-			return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating link title %s: %v", titleID, err)}
+		if _, ok := sc.GetLiteEffect(titleID); ok {
+			if _, err := sc.UpdateLiteEffect(titleID, map[string]any{
+				"x":         titleX,
+				"y":         headerY - h*0.04,
+				"width":     math.Round(w * 0.56),
+				"height":    math.Round(titleFontSize * 1.45),
+				"color":     pal.Text,
+				"fontSize":  titleFontSize,
+				"labelText": linkName,
+				"textAlign": "left",
+			}); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating link title %s: %v", titleID, err)}
+			}
+		} else {
+			zeroOp := 0.0
+			title := sc.CreateLiteEffect(scene.LiteEffect{
+				Name:       instanceName + "-title",
+				Kind:       "text-lite",
+				Variant:    "none",
+				X:          titleX,
+				Y:          headerY - h*0.04,
+				Width:      math.Round(w * 0.56),
+				Height:     math.Round(titleFontSize * 1.45),
+				Color:      pal.Text,
+				BgOpacity:  &zeroOp,
+				Opacity:    1.0,
+				FontSize:   titleFontSize,
+				FontWeight: "700",
+				TextAlign:  "left",
+				LabelText:  linkName,
+			})
+			titleID = title.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionLite, ID: titleID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing title slot as %q", titleID))
 		}
 
-		if _, err := sc.UpdateLiteEffect(subID, map[string]any{
-			"x":         titleX,
-			"y":         headerY + h*0.10,
-			"width":     math.Round(w * 0.56),
-			"height":    math.Round(subFontSize * 1.45),
-			"color":     pal.Accent,
-			"fontSize":  subFontSize,
-			"labelText": subtitleText,
-			"textAlign": "left",
-		}); err != nil {
-			return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating link subtitle %s: %v", subID, err)}
+		if _, ok := sc.GetLiteEffect(subID); ok {
+			if _, err := sc.UpdateLiteEffect(subID, map[string]any{
+				"x":         titleX,
+				"y":         headerY + h*0.10,
+				"width":     math.Round(w * 0.56),
+				"height":    math.Round(subFontSize * 1.45),
+				"color":     pal.Accent,
+				"fontSize":  subFontSize,
+				"labelText": subtitleText,
+				"textAlign": "left",
+			}); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating link subtitle %s: %v", subID, err)}
+			}
+		} else {
+			zeroOp := 0.0
+			sub := sc.CreateLiteEffect(scene.LiteEffect{
+				Name:       instanceName + "-subtitle",
+				Kind:       "text-lite",
+				Variant:    "none",
+				X:          titleX,
+				Y:          headerY + h*0.10,
+				Width:      math.Round(w * 0.56),
+				Height:     math.Round(subFontSize * 1.45),
+				Color:      pal.Accent,
+				BgOpacity:  &zeroOp,
+				Opacity:    1.0,
+				FontSize:   subFontSize,
+				FontWeight: "600",
+				TextAlign:  "left",
+				LabelText:  subtitleText,
+			})
+			subID = sub.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionLite, ID: subID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing subtitle slot as %q", subID))
 		}
 
-		if _, err := sc.UpdateLiteEffect(badgeID, map[string]any{
-			"x":           badgeX,
-			"y":           headerY,
-			"width":       badgeW,
-			"height":      badgeH,
-			"color":       activeColor,
-			"bgColor":     activeColor,
-			"bgOpacity":   0.20,
-			"borderColor": activeColor,
-			"strokeWidth": 1.5,
-			"fontSize":    badgeFontSize,
-			"labelText":   statusLabel,
-		}); err != nil {
-			return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating status badge %s: %v", badgeID, err)}
+		if _, ok := sc.GetLiteEffect(badgeID); ok {
+			if _, err := sc.UpdateLiteEffect(badgeID, map[string]any{
+				"x":           badgeX,
+				"y":           headerY,
+				"width":       badgeW,
+				"height":      badgeH,
+				"color":       activeColor,
+				"bgColor":     activeColor,
+				"bgOpacity":   0.20,
+				"borderColor": activeColor,
+				"strokeWidth": 1.5,
+				"fontSize":    badgeFontSize,
+				"labelText":   statusLabel,
+			}); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating status badge %s: %v", badgeID, err)}
+			}
+		} else {
+			badgeBgOp := 0.20
+			badge := sc.CreateLiteEffect(scene.LiteEffect{
+				Name:        instanceName + "-badge",
+				Kind:        "text-lite",
+				Variant:     "pill",
+				X:           badgeX,
+				Y:           headerY,
+				Width:       badgeW,
+				Height:      badgeH,
+				Color:       activeColor,
+				BgColor:     activeColor,
+				BgOpacity:   &badgeBgOp,
+				BorderColor: activeColor,
+				StrokeWidth: 1.5,
+				Opacity:     1.0,
+				FontSize:    badgeFontSize,
+				FontWeight:  "700",
+				LabelText:   statusLabel,
+			})
+			badgeID = badge.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionLite, ID: badgeID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing statusBadge slot as %q", badgeID))
 		}
 
-		if _, err := sc.UpdateLiteEffect(gaugeID, map[string]any{
-			"variant":       "hbar",
-			"x":             cx,
-			"y":             gaugeY,
-			"width":         gaugeW,
-			"height":        gaugeH,
-			"value":         util,
-			"minValue":      0.0,
-			"maxValue":      100.0,
-			"color":         gaugeColor,
-			"bgColor":       pal.Bg,
-			"useThresholds": true,
-			"warnThreshold": warn,
-			"warnColor":     pal.Warn,
-			"critThreshold": crit,
-			"critColor":     pal.Crit,
-			"thresholds":    thresholds,
-			"unit":          "%",
-			"labelText":     "TRAFFIC",
-		}); err != nil {
-			return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating gauge %s: %v", gaugeID, err)}
+		if _, ok := sc.GetLiteEffect(gaugeID); ok {
+			if _, err := sc.UpdateLiteEffect(gaugeID, map[string]any{
+				"variant":       "hbar",
+				"x":             cx,
+				"y":             gaugeY,
+				"width":         gaugeW,
+				"height":        gaugeH,
+				"value":         util,
+				"minValue":      0.0,
+				"maxValue":      100.0,
+				"color":         gaugeColor,
+				"bgColor":       pal.Bg,
+				"useThresholds": true,
+				"warnThreshold": warn,
+				"warnColor":     pal.Warn,
+				"critThreshold": crit,
+				"critColor":     pal.Crit,
+				"thresholds":    thresholds,
+				"unit":          "%",
+				"labelText":     "TRAFFIC",
+			}); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating gauge %s: %v", gaugeID, err)}
+			}
+		} else {
+			utilCopy, minV, maxV, warnCopy, critCopy := util, 0.0, 100.0, warn, crit
+			gauge := sc.CreateLiteEffect(scene.LiteEffect{
+				Name:          instanceName + "-gauge",
+				Kind:          "gauge-lite",
+				Variant:       "hbar",
+				X:             cx,
+				Y:             gaugeY,
+				Width:         gaugeW,
+				Height:        gaugeH,
+				Color:         gaugeColor,
+				BgColor:       pal.Bg,
+				Opacity:       1.0,
+				Value:         &utilCopy,
+				MinValue:      &minV,
+				MaxValue:      &maxV,
+				UseThresholds: true,
+				WarnThreshold: &warnCopy,
+				WarnColor:     pal.Warn,
+				CritThreshold: &critCopy,
+				CritColor:     pal.Crit,
+				Thresholds:    thresholds,
+				Unit:          "%",
+				LabelText:     "TRAFFIC",
+			})
+			gaugeID = gauge.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionLite, ID: gaugeID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing gauge slot as %q", gaugeID))
 		}
 
 		flowOp := 0.92
 		if !flowPlaying {
 			flowOp = 0.35
 		}
-		if _, err := sc.UpdateLiteEffect(flowID, map[string]any{
-			"points":      flowPts,
-			"color":       activeColor,
-			"opacity":     flowOp,
-			"speed":       flowSpeed,
-			"play":        flowPlaying,
-			"visible":     true,
-			"strokeWidth": 3.0,
-		}); err != nil {
-			return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating activity flow %s: %v", flowID, err)}
+		if _, ok := sc.GetLiteEffect(flowID); ok {
+			if _, err := sc.UpdateLiteEffect(flowID, map[string]any{
+				"points":      flowPts,
+				"color":       activeColor,
+				"opacity":     flowOp,
+				"speed":       flowSpeed,
+				"play":        flowPlaying,
+				"visible":     true,
+				"strokeWidth": 3.0,
+			}); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("updating activity flow %s: %v", flowID, err)}
+			}
+		} else {
+			showGuide, animPlay, animVis := true, flowPlaying, true
+			flow := sc.CreateLiteEffect(scene.LiteEffect{
+				Name:        instanceName + "-activity",
+				Kind:        "flow-lite",
+				Variant:     "dashed",
+				Points:      flowPts,
+				Color:       activeColor,
+				StrokeWidth: 3.0,
+				DashLength:  14,
+				GapLength:   10,
+				Opacity:     flowOp,
+				Speed:       flowSpeed,
+				ShowGuide:   &showGuide,
+				Play:        &animPlay,
+				Visible:     &animVis,
+			})
+			flowID = flow.ID
+			recreated = append(recreated, scene.GroupMember{Type: scene.SelectionLite, ID: flowID})
+			warnings = append(warnings, fmt.Sprintf("recreated missing activity slot as %q", flowID))
+		}
+		if len(recreated) > 0 {
+			if _, err := sc.AddGroupMembers(grpID, recreated); err != nil {
+				return nil, &AppletError{Code: ErrCodeExecutionFailed, Message: fmt.Sprintf("reattaching recreated network applet slots: %v", err)}
+			}
 		}
 	} else {
 		card := sc.CreateNode(scene.Node{

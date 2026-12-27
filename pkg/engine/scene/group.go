@@ -129,7 +129,7 @@ func (s *Scene) FindGroupByMember(selType SelectionType, id StringID) (Group, bo
 		for _, m := range g.Members {
 			if m.Type == selType && m.ID == id {
 				if !parentIDs[g.ID] {
-					return g, true
+					return DeepCopyGroup(g), true
 				}
 				if !hasFallback {
 					fallback = g
@@ -139,7 +139,7 @@ func (s *Scene) FindGroupByMember(selType SelectionType, id StringID) (Group, bo
 		}
 	}
 	if hasFallback {
-		return fallback, true
+		return DeepCopyGroup(fallback), true
 	}
 	return Group{}, false
 }
@@ -156,16 +156,19 @@ func (s *Scene) findGroupByMemberLocked(selType SelectionType, id StringID) (Gro
 	return Group{}, false
 }
 
-// GetGroup retrieves a group by ID.
+// GetGroup retrieves an isolated deep copy of a group by ID.
 func (s *Scene) GetGroup(groupID StringID) (Group, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	g, exists := s.groups[groupID]
-	return g, exists
+	if !exists {
+		return Group{}, false
+	}
+	return DeepCopyGroup(g), true
 }
 
-// GetAllGroups returns all groups in deterministic order.
+// GetAllGroups returns isolated deep copies of all groups in deterministic order.
 func (s *Scene) GetAllGroups() []Group {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -173,7 +176,7 @@ func (s *Scene) GetAllGroups() []Group {
 	out := make([]Group, 0, len(s.groupIDs))
 	for _, id := range s.groupIDs {
 		if g, exists := s.groups[id]; exists {
-			out = append(out, g)
+			out = append(out, DeepCopyGroup(g))
 		}
 	}
 	return out
@@ -463,12 +466,14 @@ func (s *Scene) SetGroupExtensionMetadata(groupID StringID, slots map[string]Gro
 		grp.Slots = cpSlots
 	}
 	if metadata != nil {
-		if grp.Metadata == nil {
-			grp.Metadata = make(map[string]any, len(metadata))
+		clonedMeta := deepCopyMetadata(grp.Metadata)
+		if clonedMeta == nil {
+			clonedMeta = make(map[string]any, len(metadata))
 		}
 		for k, v := range metadata {
-			grp.Metadata[k] = v
+			clonedMeta[k] = deepCopyAny(v)
 		}
+		grp.Metadata = clonedMeta
 	}
 	if activeAnimState != nil {
 		grp.ActiveAnimationState = strings.TrimSpace(*activeAnimState)

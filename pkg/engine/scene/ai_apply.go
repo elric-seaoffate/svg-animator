@@ -543,14 +543,14 @@ func (s *Scene) executeAIAction(idx int, act engineai.Action, createdIDs map[str
 	case engineai.ActionCanvasUpdate:
 		cv := s.Canvas()
 		if v, ok := p["width"].(float64); ok {
-			if v < MinCanvasDimension || v > 12000 {
-				return fmt.Errorf("invalid canvas width %.1f (must be between %.0f and 12000)", v, MinCanvasDimension)
+			if !isFiniteFloat(v) || v < MinCanvasDimension || v > engineai.MaxCanvasDimension {
+				return fmt.Errorf("invalid canvas width %.1f (must be between %.0f and %.0f)", v, MinCanvasDimension, engineai.MaxCanvasDimension)
 			}
 			cv.Width = v
 		}
 		if v, ok := p["height"].(float64); ok {
-			if v < MinCanvasDimension || v > 12000 {
-				return fmt.Errorf("invalid canvas height %.1f (must be between %.0f and 12000)", v, MinCanvasDimension)
+			if !isFiniteFloat(v) || v < MinCanvasDimension || v > engineai.MaxCanvasDimension {
+				return fmt.Errorf("invalid canvas height %.1f (must be between %.0f and %.0f)", v, MinCanvasDimension, engineai.MaxCanvasDimension)
 			}
 			cv.Height = v
 		}

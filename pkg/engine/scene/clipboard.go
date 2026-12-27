@@ -86,7 +86,18 @@ func (s *Scene) CopySelection(items []SelectionItem, groupID StringID) (Clipboar
 			}
 			for _, p := range s.parameters {
 				if copiedTargets[p.Target] {
-					payload.Parameters = append(payload.Parameters, p)
+					payload.Parameters = append(payload.Parameters, DeepCopyWidgetParameter(p))
+				} else if p.Target == "root" && len(p.Targets) > 0 {
+					allCopied := true
+					for _, tb := range p.Targets {
+						if !copiedTargets[tb.Target] {
+							allCopied = false
+							break
+						}
+					}
+					if allCopied {
+						payload.Parameters = append(payload.Parameters, DeepCopyWidgetParameter(p))
+					}
 				}
 			}
 			return payload, nil
@@ -217,7 +228,18 @@ func (s *Scene) CopySelection(items []SelectionItem, groupID StringID) (Clipboar
 
 	for _, p := range s.parameters {
 		if copiedTargets[p.Target] {
-			payload.Parameters = append(payload.Parameters, p)
+			payload.Parameters = append(payload.Parameters, DeepCopyWidgetParameter(p))
+		} else if p.Target == "root" && len(p.Targets) > 0 {
+			allCopied := true
+			for _, tb := range p.Targets {
+				if !copiedTargets[tb.Target] {
+					allCopied = false
+					break
+				}
+			}
+			if allCopied {
+				payload.Parameters = append(payload.Parameters, DeepCopyWidgetParameter(p))
+			}
 		}
 	}
 
@@ -509,7 +531,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 			cloned.Y = math.Round((cloned.Y+offsetYPx)*100.0) / 100.0
 		}
 		if cloned.Name != "" {
-			cloned.Name = s.EnsureUniqueObjectName(SelectionLite, cloned.Name+" Copy", newID)
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionLite, cloned.Name+" Copy", newID)
 		}
 
 		s.liteEffects[newID] = cloned
@@ -604,13 +626,96 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 			} else {
 				newGroupName = g.Name + " Copy"
 			}
+			var remappedSlots map[string]GroupMember
+			if len(g.Slots) > 0 {
+				remappedSlots = make(map[string]GroupMember, len(g.Slots))
+				for slotKey, sm := range g.Slots {
+					var newSID StringID
+					var ok bool
+					switch sm.Type {
+					case SelectionNode:
+						newSID, ok = nodeIDMap[sm.ID]
+					case SelectionFlow:
+						newSID, ok = flowIDMap[sm.ID]
+					case SelectionGlow:
+						newSID, ok = glowIDMap[sm.ID]
+					case SelectionRipple:
+						newSID, ok = rippleIDMap[sm.ID]
+					case SelectionImage:
+						newSID, ok = imageIDMap[sm.ID]
+					case SelectionLite:
+						newSID, ok = liteIDMap[sm.ID]
+					}
+					if ok && newSID != "" {
+						remappedSlots[slotKey] = GroupMember{Type: sm.Type, ID: newSID}
+					}
+				}
+			}
+			var remappedAnchors map[string]AssemblyAnchor
+			if len(g.LayoutAnchors) > 0 {
+				remappedAnchors = make(map[string]AssemblyAnchor, len(g.LayoutAnchors))
+				for ak, av := range g.LayoutAnchors {
+					remappedAnchors[ak] = av
+				}
+			}
+			clonedMeta := deepCopyMetadata(g.Metadata)
+			if clonedMeta != nil {
+				if aid, _ := clonedMeta["appletId"].(string); strings.TrimSpace(aid) != "" {
+					baseInst := strings.ToLower(strings.TrimSpace(newGroupName))
+					var slugBuf strings.Builder
+					for _, r := range baseInst {
+						if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+							slugBuf.WriteRune(r)
+						} else if slugBuf.Len() > 0 {
+							slugBuf.WriteByte('-')
+						}
+					}
+					candSlug := strings.Trim(slugBuf.String(), "-.")
+					if candSlug == "" {
+						candSlug = string(newGID)
+					}
+					uniqueSlug := candSlug
+					for idx := 2; ; idx++ {
+						conflict := false
+						for _, eg := range s.groups {
+							if eg.Metadata != nil {
+								if ea, _ := eg.Metadata["appletId"].(string); ea == aid {
+									if ei, _ := eg.Metadata["appletInstance"].(string); ei == uniqueSlug {
+										conflict = true
+										break
+									}
+								}
+							}
+						}
+						if !conflict {
+							break
+						}
+						uniqueSlug = fmt.Sprintf("%s-%d", candSlug, idx)
+					}
+					clonedMeta["appletInstance"] = uniqueSlug
+				}
+			}
+			var newInstID string
+			if g.ComponentID != "" {
+				newInstID = NextComponentInstanceID(g.ComponentID)
+			}
 			clonedGroup := Group{
-				ID:          newGID,
-				Name:        newGroupName,
-				CompositeID: g.CompositeID,
-				Members:     remappedMembers,
-				Mappings:    remappedMappings,
-				Metadata:    deepCopyMetadata(g.Metadata),
+				ID:                   newGID,
+				Name:                 newGroupName,
+				CompositeID:          g.CompositeID,
+				ComponentID:          g.ComponentID,
+				ComponentVersion:     g.ComponentVersion,
+				InstanceID:           newInstID,
+				ActiveAnimationState: g.ActiveAnimationState,
+				Members:              remappedMembers,
+				Slots:                remappedSlots,
+				LayoutAnchors:        remappedAnchors,
+				InstanceOverrides:    deepCopyMetadata(g.InstanceOverrides),
+				VersionPolicy:        g.VersionPolicy,
+				Mappings:             remappedMappings,
+				PinToViewport:        g.PinToViewport,
+				Visible:              deepCopyBoolPtr(g.Visible),
+				Metadata:             clonedMeta,
 			}
 			s.groups[newGID] = clonedGroup
 			s.groupIDs = append(s.groupIDs, newGID)
@@ -690,8 +795,39 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 			// Group semantic parameters are already synchronized via syncGroupMappingsToWidgetParamsLocked
 			continue
 		}
+		if p.Target == "root" && len(p.Targets) > 0 {
+			clonedParam := DeepCopyWidgetParameter(p)
+			var remappedBindings []WidgetTargetBinding
+			for _, tb := range clonedParam.Targets {
+				if nt, ok := remapTargetID(tb.Target); ok {
+					tb.Target = nt
+					remappedBindings = append(remappedBindings, tb)
+				}
+			}
+			if len(remappedBindings) > 0 {
+				clonedParam.Targets = remappedBindings
+				baseParamName := clonedParam.Name
+				paramName := baseParamName
+				for suffix := 2; ; suffix++ {
+					collision := false
+					for _, ep := range s.parameters {
+						if ep.Name == paramName {
+							collision = true
+							break
+						}
+					}
+					if !collision {
+						break
+					}
+					paramName = fmt.Sprintf("%s-%d", baseParamName, suffix)
+				}
+				clonedParam.Name = paramName
+				s.parameters = append(s.parameters, clonedParam)
+			}
+			continue
+		}
 		if newTarget, ok := remapTargetID(p.Target); ok {
-			clonedParam := p
+			clonedParam := DeepCopyWidgetParameter(p)
 			clonedParam.Target = newTarget
 			objName, tType := s.getObjectNameForTargetLocked(newTarget)
 			baseParamName := GenerateParameterName(objName, clonedParam.Property, tType)

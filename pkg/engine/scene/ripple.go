@@ -88,12 +88,13 @@ func (s *Scene) CreateRipple(initial Ripple) Ripple {
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionRipple, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionRipple, initial.Name, initial.ID)
 	}
-	s.ripples[initial.ID] = initial
+	stored := DeepCopyRipple(initial)
+	s.ripples[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyRipple(stored)
 }
 
 // GetRipple returns a pointer to a copy of the ripple by ID, or nil if not found.
@@ -104,7 +105,7 @@ func (s *Scene) GetRipple(id StringID) *Ripple {
 	if !exists {
 		return nil
 	}
-	res := r
+	res := DeepCopyRipple(r)
 	return &res
 }
 
@@ -114,7 +115,7 @@ func (s *Scene) GetAllRipples() []Ripple {
 	defer s.mu.RUnlock()
 	res := make([]Ripple, len(s.rippleIDs))
 	for i, id := range s.rippleIDs {
-		res[i] = s.ripples[id]
+		res[i] = DeepCopyRipple(s.ripples[id])
 	}
 	return res
 }
@@ -140,7 +141,7 @@ func (s *Scene) UpdateRipple(r Ripple) {
 			s.ripplesCounter = idNum
 		}
 	}
-	s.ripples[r.ID] = r
+	s.ripples[r.ID] = DeepCopyRipple(r)
 	s.revision++
 }
 

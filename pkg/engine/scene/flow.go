@@ -109,12 +109,13 @@ func (s *Scene) CreateFlow(initial Flow) Flow {
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionFlow, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionFlow, initial.Name, initial.ID)
 	}
-	s.flows[initial.ID] = initial
+	stored := DeepCopyFlow(initial)
+	s.flows[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyFlow(stored)
 }
 
 // GetFlow returns a pointer to a copy of the flow by ID, or nil if not found.
@@ -125,7 +126,7 @@ func (s *Scene) GetFlow(id StringID) *Flow {
 	if !exists {
 		return nil
 	}
-	res := f
+	res := DeepCopyFlow(f)
 	return &res
 }
 
@@ -135,7 +136,7 @@ func (s *Scene) GetAllFlows() []Flow {
 	defer s.mu.RUnlock()
 	res := make([]Flow, len(s.flowIDs))
 	for i, id := range s.flowIDs {
-		res[i] = s.flows[id]
+		res[i] = DeepCopyFlow(s.flows[id])
 	}
 	return res
 }
@@ -180,7 +181,7 @@ func (s *Scene) FindFlowAt(xPct, yPct, canvasW, canvasH float64) *Flow {
 		tolerance := math.Max(12.0, (f.LineWidth/2.0)+8.0)
 
 		if dist <= tolerance {
-			res := f
+			res := DeepCopyFlow(f)
 			return &res
 		}
 	}
