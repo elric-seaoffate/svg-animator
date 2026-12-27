@@ -546,7 +546,7 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 		mcpSrv := &appwf.MCPServer{
 			WorkspaceRoot:   wfState.workspaceRoot,
 			EngineVersion:   cfg.Version,
-			RedactHostPaths: !isDirectLoopbackRequest(r),
+			RedactHostPaths: true,
 		}
 		respBytes, _, err := mcpSrv.HandleJSONRPCBytes(r.Context(), rawBody)
 		if err != nil {
