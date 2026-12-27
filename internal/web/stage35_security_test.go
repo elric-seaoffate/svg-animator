@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"encoding/xml"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -38,12 +40,12 @@ func TestStage35_SEC01_SVGSanitizerHardening(t *testing.T) {
 		{
 			name:      "css_backslash_hex_escape_import",
 			input:     `<svg xmlns="http://www.w3.org/2000/svg"><style>@\69mport url("https://evil.example/x.css"); rect { fill: #22d3ee; }</style><rect width="10" height="10"/></svg>`,
-			forbidden: []string{"@import", `@\69mport`},
+			forbidden: []string{"@import", `@\69mport`, "evil.example"},
 		},
 		{
 			name:      "css_comment_split_import_and_javascript",
 			input:     `<svg xmlns="http://www.w3.org/2000/svg"><style>@/**/import "https://evil.example/a.css"; .a { background: url(java/**/script:alert(1)); }</style></svg>`,
-			forbidden: []string{"@import", "@/**/import", "javascript:"},
+			forbidden: []string{"@import", "@/**/import", "javascript:", "evil.example"},
 		},
 		{
 			name:      "inline_style_comment_split_javascript",
@@ -54,6 +56,32 @@ func TestStage35_SEC01_SVGSanitizerHardening(t *testing.T) {
 			name:      "cdata_mixed_case_style_breakout",
 			input:     `<svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[ rect { fill: red; } </StYlE><script>alert(1)</script> ]]></style></svg>`,
 			forbidden: []string{"<script>", "</script>"},
+		},
+		{
+			name:      "revb01_pi_bogus_comment_desync_and_xslt",
+			input:     `<?xml-stylesheet type="text/xsl" href="https://evil.example/x.xsl"?><?x><img src=x onerror=alert(1)><svg xmlns="http://www.w3.org/2000/svg"><?x><script>alert(2)</script><?y?><rect width="10" height="10"/></svg><?y?>`,
+			forbidden: []string{"xml-stylesheet", "<img", "onerror", "<script", "alert(", "<?x", "<?y"},
+		},
+		{
+			name:      "revb01_html5_abrupt_and_bang_closed_comments",
+			input:     `<!--><img src=x onerror=alert(1)>--><!---><script>alert(2)</script>--><svg xmlns="http://www.w3.org/2000/svg"><!--a--!><img src=x onerror=alert(3)>--><rect width="10" height="10"/></svg>`,
+			forbidden: []string{"<img", "onerror", "<script", "alert(", "<!-->", "<!--->", "--!>"},
+		},
+		{
+			name:      "revb01_unquoted_attribute_quote_state_desync",
+			input:     `<svg xmlns="http://www.w3.org/2000/svg"><rect x=1" ><img src=x onerror=alert(1)><rect y="2 width="10" height="10"/></svg>`,
+			forbidden: []string{"<img", "onerror", "alert("},
+		},
+		{
+			name:      "revb01_self_closing_style_rawtext_and_outer_cdata",
+			input:     `<style/><!--</style><img src=x onerror=alert(1)>--><![CDATA[><img src=x onerror=alert(2)>]]><svg xmlns="http://www.w3.org/2000/svg"><style/><rect width="10" height="10"/></svg>`,
+			forbidden: []string{"<style/>", "<style />", "<img", "onerror", "alert(", "<![cdata["},
+		},
+		{
+			name:      "revb01_inline_style_html_entity_and_hex_comment_merge_and_external_href",
+			input:     `<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" style="background:url(&#x6a;avascript:alert(1))"/><circle r="5" style="width:&#x65;xpression(alert(2))"/><style>.x { background: url(java\73/**/cript:alert(3)); background-image: url("jav\
+ascript:alert(4)"); }</style><image href="https://evil.example/beacon.png" width="10" height="10"/></svg>`,
+			forbidden: []string{"&#x6a;avascript", "&#x65;xpression", `java\73`, "javascript:", "expression(", "evil.example"},
 		},
 	}
 
@@ -70,6 +98,29 @@ func TestStage35_SEC01_SVGSanitizerHardening(t *testing.T) {
 			for _, bad := range tc.forbidden {
 				if strings.Contains(lower, strings.ToLower(bad)) {
 					t.Fatalf("expected sanitized SVG not to contain %q, got:\n%s", bad, out)
+				}
+			}
+			// Verify sanitized output parses cleanly through Go's strict XML decoder with zero disallowed tags/attributes.
+			dec := xml.NewDecoder(strings.NewReader(out))
+			for {
+				tok, err := dec.Token()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatalf("sanitized SVG failed strict XML parsing (%v):\n%s", err, out)
+				}
+				if se, ok := tok.(xml.StartElement); ok {
+					local := strings.ToLower(se.Name.Local)
+					if disallowedSVGLocalTags[local] {
+						t.Fatalf("disallowed element <%s> survived in XML AST:\n%s", local, out)
+					}
+					for _, attr := range se.Attr {
+						al := strings.ToLower(attr.Name.Local)
+						if strings.HasPrefix(al, "on") {
+							t.Fatalf("event handler attribute %s survived in XML AST:\n%s", attr.Name.Local, out)
+						}
+					}
 				}
 			}
 		})
@@ -456,6 +507,138 @@ func TestStage35_WF03_WF04_DB02_MCPAndMigrations(t *testing.T) {
 	}
 	if strings.Contains(outBuf.String(), tmpDir) || strings.Contains(outBuf.String(), `"error"`) {
 		t.Fatalf("expected RedactHostPaths MCP output to succeed without leaking host tmpDir %q, got: %s", tmpDir, outBuf.String())
+	}
+
+	// REV-B-05: Error path on workflow_validate_project without master.yaml must also redact host paths
+	var errOutBuf bytes.Buffer
+	emptyInit := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"workflow_init_project","arguments":{"projectId":"empty-proj"}}}` + "\n" +
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"workflow_validate_project","arguments":{"projectId":"empty-proj"}}}` + "\n"
+	if err := mcpSrv.ServeStdio(context.Background(), strings.NewReader(emptyInit), &errOutBuf); err != nil {
+		t.Fatalf("MCPServer.ServeStdio error-path: %v", err)
+	}
+	if strings.Contains(errOutBuf.String(), tmpDir) {
+		t.Fatalf("expected RedactHostPaths MCP error output not to leak host tmpDir %q, got: %s", tmpDir, errOutBuf.String())
+	}
+}
+
+func TestStage35_REVB02_REVB03_REVB04_REVB05_AuthAndStorageEdgeCases(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := ServerConfig{
+		Mode:       "server",
+		DataDir:    tmpDir,
+		ConfigPath: filepath.Join(tmpDir, "config.json"),
+	}
+	policy, err := ValidateAccessPolicy(AccessPolicyConfig{
+		Mode:            "authenticated",
+		TrustedProxies:  []string{"192.168.100.9/32"},
+		ExternalOrigins: []string{"https://echo4svg.seaoffate.net"},
+		TrustedProxyAuth: TrustedProxyAuthConfig{
+			Enabled:    true,
+			UserHeader: "Remote-User",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ValidateAccessPolicy: %v", err)
+	}
+	trust, err := compileProxyTrust(policy)
+	if err != nil {
+		t.Fatalf("compileProxyTrust: %v", err)
+	}
+	mgr := newStudioSessionManager(cfg, policy, trust)
+	if _, err := mgr.users.CreateUser("alice", "CorrectHorseBatteryStaple123!", "admin"); err != nil {
+		t.Fatalf("CreateUser alice: %v", err)
+	}
+	mux := http.NewServeMux()
+	registerStudioAuthRoutes(mux, mgr, policy, nil)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, withProxyContext(r, buildProxyContext(r, trust)))
+	})
+
+	// REV-B-02: Attempt #11 must return HTTP 429 identically for BOTH existing ("alice") and non-existent ("ghost") users
+	for _, uname := range []string{"alice", "ghost"} {
+		for attempt := 1; attempt <= 11; attempt++ {
+			body := `{"username":"` + uname + `","password":"WrongPassword123!"}`
+			req := httptest.NewRequest(http.MethodPost, "http://192.168.100.40:8088/api/auth/login", strings.NewReader(body))
+			req.RemoteAddr = "192.168.100.9:51000"
+			if uname == "ghost" {
+				req.Header.Set("X-Forwarded-For", "198.51.100.21")
+			} else {
+				req.Header.Set("X-Forwarded-For", "198.51.100.20")
+			}
+			req.Header.Set("X-Forwarded-Proto", "https")
+			req.Header.Set("X-Forwarded-Host", "echo4svg.seaoffate.net")
+			req.Header.Set("Origin", "https://echo4svg.seaoffate.net")
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, req)
+			if attempt <= 10 && rr.Code != http.StatusUnauthorized {
+				t.Fatalf("user %q attempt %d: expected 401, got %d (%s)", uname, attempt, rr.Code, rr.Body.String())
+			}
+			if attempt == 11 && rr.Code != http.StatusTooManyRequests {
+				t.Fatalf("REV-B-02 enumeration oracle: user %q attempt 11 expected 429, got %d (%s)", uname, rr.Code, rr.Body.String())
+			}
+		}
+	}
+
+	// REV-B-03 (Part 1): proxy_auth with empty AllowedUsers must reject unprovisioned user when studio_users.json is populated
+	unprovReq := httptest.NewRequest(http.MethodGet, "http://192.168.100.40:8088/api/projects", nil)
+	unprovReq.RemoteAddr = "192.168.100.9:51001"
+	unprovReq.Header.Set("X-Forwarded-For", "198.51.100.30")
+	unprovReq.Header.Set("Remote-User", "intruder")
+	unprovReq = withProxyContext(unprovReq, buildProxyContext(unprovReq, trust))
+	if _, ok := mgr.authenticateRequest(unprovReq); ok {
+		t.Fatalf("REV-B-03: expected unprovisioned proxy_auth user 'intruder' to be rejected when studio_users.json is populated")
+	}
+
+	provReq := httptest.NewRequest(http.MethodGet, "http://192.168.100.40:8088/api/projects", nil)
+	provReq.RemoteAddr = "192.168.100.9:51002"
+	provReq.Header.Set("X-Forwarded-For", "198.51.100.30")
+	provReq.Header.Set("Remote-User", "alice")
+	provReq = withProxyContext(provReq, buildProxyContext(provReq, trust))
+	ident, ok := mgr.authenticateRequest(provReq)
+	if !ok || ident.Role != "admin" {
+		t.Fatalf("expected provisioned proxy_auth user 'alice' to authenticate as admin, got ok=%v ident=%+v", ok, ident)
+	}
+
+	// REV-B-04: Headerless proxy_auth mutation (empty Origin + Referer + Sec-Fetch-Site) must be blocked
+	mutReq := httptest.NewRequest(http.MethodPost, "http://192.168.100.40:8088/api/projects/delete?id=1", nil)
+	mutReq.RemoteAddr = "192.168.100.9:51003"
+	mutReq.Header.Set("X-Forwarded-For", "198.51.100.30")
+	mutReq.Header.Set("X-Forwarded-Proto", "https")
+	mutReq.Header.Set("X-Forwarded-Host", "echo4svg.seaoffate.net")
+	mutReq = withProxyContext(mutReq, buildProxyContext(mutReq, trust))
+	if allowed, status, _, _ := mgr.verifyBrowserMutation(mutReq, ident); allowed || status != http.StatusForbidden {
+		t.Fatalf("REV-B-04: expected headerless proxy_auth mutation to be blocked with 403, got allowed=%v status=%d", allowed, status)
+	}
+
+	// REV-B-03 (Part 2): Deleting a user from StudioUserStore immediately revokes their active browser session
+	sess, err := mgr.createSession("alice", "admin")
+	if err != nil {
+		t.Fatalf("createSession: %v", err)
+	}
+	sessReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8088/api/projects", nil)
+	sessReq.AddCookie(&http.Cookie{Name: studioSessionCookieName, Value: sess.ID})
+	if _, ok := mgr.lookupSession(sessReq); !ok {
+		t.Fatalf("expected active session for alice before deletion")
+	}
+	if err := mgr.users.DeleteUser("alice"); err != nil {
+		t.Fatalf("DeleteUser alice: %v", err)
+	}
+	if _, ok := mgr.lookupSession(sessReq); ok {
+		t.Fatalf("REV-B-03: expected deleted user's browser session to be revoked immediately")
+	}
+
+	// REV-B-05: RestrictProtectedDirectories must block filesystem root "/" as an ancestor of DataDir
+	rootOutMgr := NewOutputStorageManager(OutputStorageConfig{
+		TempDir:           filepath.Join(tmpDir, "temp"),
+		NamedDestinations: map[string]string{"root_escape": string(filepath.Separator), "safe_sub": filepath.Join(tmpDir, "exports")},
+	}, filepath.Join(tmpDir, "cache"))
+	rootOutMgr.RestrictProtectedDirectories(tmpDir)
+	rootSt := rootOutMgr.Status()
+	rootDests, _ := rootSt["namedDestinations"].([]string)
+	for _, k := range rootDests {
+		if k == "root_escape" {
+			t.Fatalf("REV-B-05: RestrictProtectedDirectories failed to prune filesystem root ancestor destination: %v", rootDests)
+		}
 	}
 }
 

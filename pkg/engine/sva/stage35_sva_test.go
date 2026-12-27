@@ -23,7 +23,7 @@ func TestStage35_SVAPreservesThemeTokensAndDedupesBgCollision(t *testing.T) {
 			"naturalHeight": 1,
 		},
 		"images": []map[string]any{
-			{"id": "image-1", "name": "icon", "src": tinyPNG, "mime": "image/png", "x": 50, "y": 50, "width": 32, "height": 32, "opacity": 1},
+			{"id": "1", "name": "icon", "src": tinyPNG, "mime": "image/png", "x": 50, "y": 50, "width": 32, "height": 32, "opacity": 1},
 		},
 		"theme": map[string]any{
 			"name":    "Obsidian Ops",

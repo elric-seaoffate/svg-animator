@@ -416,6 +416,11 @@ func (d DependencyDiagnostics) CanExport(format string) (bool, string) {
 		return d.Capabilities.MP4.Available, d.Capabilities.MP4.Reason
 	case "webp":
 		return d.Capabilities.AnimatedWebP.Available, d.Capabilities.AnimatedWebP.Reason
+	case "png":
+		if d.Browser.Found {
+			return true, ""
+		}
+		return false, "Single-frame PNG rasterization requires a compatible headless Chromium/Chrome/Edge browser."
 	case "apng":
 		return d.Capabilities.APNG.Available, d.Capabilities.APNG.Reason
 	case "both":

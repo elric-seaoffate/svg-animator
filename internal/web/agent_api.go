@@ -977,11 +977,7 @@ func executeAgentExport(
 			return nil, "", "", http.StatusBadRequest, "SVG_COMPILE_FAILED", err.Error()
 		}
 		diag := appruntime.DiscoverDependencies(ctx)
-		checkFmt := format
-		if checkFmt == "png" {
-			checkFmt = "apng"
-		}
-		if ok, reason := diag.CanExport(checkFmt); !ok {
+		if ok, reason := diag.CanExport(format); !ok {
 			return nil, "", "", http.StatusUnprocessableEntity, "MISSING_DEPENDENCY", reason
 		}
 		if width < 16 || width > 4096 || height < 16 || height > 4096 {

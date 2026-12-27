@@ -102,6 +102,32 @@ func ValidateLiteEffect(l *LiteEffect) error {
 	default:
 		return fmt.Errorf("unsupported lite effect kind %q", l.Kind)
 	}
+	for _, fv := range []float64{
+		l.X, l.Y, l.Width, l.Height, l.Radius, l.Opacity, l.Rotation, l.Delay, l.EndDelay,
+		l.Speed, l.Period, l.Duration, l.RepeatInterval, l.PauseSeconds, l.Intensity,
+		l.MinScale, l.MaxScale, l.StrokeWidth, l.DashLength, l.GapLength, l.DotSize,
+		l.Curvature, l.CornerRadius, l.StartOffset, l.FontSize, l.LetterSpacing, l.Padding,
+		l.ScrollSpeed, l.LinesPerSec, l.LineSpacing, l.TypeSpeed, l.HoldDelay, l.ClearDuration,
+	} {
+		if !isFiniteFloat(fv) {
+			return errors.New("lite effect numeric parameters must be finite")
+		}
+	}
+	for _, pt := range l.Points {
+		if !isFiniteFloat(pt.X) || !isFiniteFloat(pt.Y) {
+			return errors.New("lite effect waypoints must have finite coordinates")
+		}
+	}
+	for _, b := range l.Bends {
+		if !isFiniteFloat(b) {
+			return errors.New("lite effect bends must be finite")
+		}
+	}
+	for _, pf := range []*float64{l.MinValue, l.MaxValue, l.Value, l.WarnThreshold, l.CritThreshold, l.BgOpacity} {
+		if pf != nil && !isFiniteFloat(*pf) {
+			return errors.New("lite effect optional numeric parameters must be finite")
+		}
+	}
 	if l.Opacity < 0 || l.Opacity > 1.0 {
 		return errors.New("opacity must be between 0.0 and 1.0")
 	}

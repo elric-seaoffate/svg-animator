@@ -68,6 +68,7 @@ Name: "{app}\bin"
 [Files]
 Source: "{#SourceDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\{#AppConsoleExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\bin\sva-remote.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "svg-animator.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README-FFMPEG.txt"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion

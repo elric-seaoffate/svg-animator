@@ -14,6 +14,7 @@ on:
       - "cmd/**"
       - "internal/**"
       - "pkg/**"
+      - "skills/**"
       - "packaging/windows/**"
       - "scripts/build-windows-installer.ps1"
       - "scripts/verify-windows-m2.ps1"
@@ -68,7 +69,7 @@ jobs:
         shell: pwsh
         run: |
           go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
-          go test -v ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./cmd/sva-remote/... ./skills/...
+          go test -v ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
 
       - name: Build Windows portable ZIP and Inno Setup installer
         shell: pwsh

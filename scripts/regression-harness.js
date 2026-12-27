@@ -15543,6 +15543,31 @@ async function runHarness() {
       mounted.setParameter('ringg-lite-labelText', 'CORE');
       const dynLbl = wrap.querySelector('.lite-gauge-label-text');
       assert.ok(dynLbl && dynLbl.textContent === 'CORE', 'S35-129l: SVGWidget dynamically creates .lite-gauge-label-text when initially empty');
+
+      // F-C03 / RA-03: Verify Go-compiled reversed (direction="reverse") hbar & segmented gauges preserve reverse direction on SVGWidget updates
+      window.ProjectManager.resetToNewProject();
+      window.LiteEffects.createLiteEffect({
+        kind: 'gauge-lite', name: 'revhbar', variant: 'hbar', direction: 'reverse',
+        x: 100, y: 40, width: 120, height: 24, value: 25, minValue: 0, maxValue: 100, unit: '%'
+      });
+      window.LiteEffects.createLiteEffect({
+        kind: 'gauge-lite', name: 'revseg', variant: 'segmented', direction: 'reverse',
+        x: 100, y: 100, width: 120, height: 40, segments: 4, value: 25, minValue: 0, maxValue: 100, unit: '%'
+      });
+      const revComp = window.EngineBridge.dispatch('Scene.CompileSVG', {});
+      const revWrap = document.createElement('div');
+      document.body.appendChild(revWrap);
+      const revMounted = window.SVGWidget.mount(revWrap, revComp.svg, { instanceId: 's35rev', scopeCss: false });
+      revMounted.setParameter('revhbar-lite-value', 50);
+      const revBarRect = revWrap.querySelector('.lite-gauge-hbar');
+      assert.ok(revBarRect && Math.abs(parseFloat(revBarRect.getAttribute('x')) - 100) < 1, `S35-129m: Reversed Go-compiled hbar anchors from right edge (x=100 for 50% of [40..160], got ${revBarRect && revBarRect.getAttribute('x')})`);
+      revMounted.setParameter('revseg-lite-segments', 8);
+      revMounted.setParameter('revseg-lite-value', 25); // 2 of 8 rightmost cells lit
+      const revCells = Array.from(revWrap.querySelectorAll('.lite-gauge-cell'));
+      assert.strictEqual(revCells.length, 8, 'S35-129n: Reversed Go-compiled segmented gauge rebuilt 8 cells');
+      assert.strictEqual(revCells[7].getAttribute('data-cell-lit'), 'true', 'S35-129o: Rightmost cell is lit on reversed segmented gauge');
+      assert.strictEqual(revCells[0].getAttribute('data-cell-lit'), 'false', 'S35-129p: Leftmost cell is unlit on reversed segmented gauge');
+      assert.ok(parseFloat(revCells[0].getAttribute('height')) < 38, `S35-129q: Rebuilt segmented cells preserve bottom readout clearance height (${revCells[0].getAttribute('height')} < 40)`);
     }
   }
   console.log('[HARNESS] Scenario 129 PASS.');
@@ -15676,6 +15701,64 @@ async function runHarness() {
       const cbList = document.getElementById('componentBuilderParamsList');
       if (cbList) {
         assert.ok(!cbList.innerHTML.includes('<img src=x') && !cbList.innerHTML.includes('<script>alert(1)'), 'S35-132f: ComponentBuilder escapes HTML tags in name, eventTrigger & default value');
+      }
+    }
+
+    // F-C01: Verify renderGroupMappingsSection escapes crafted alias, label, type, target & default payloads
+    if (typeof window.renderGroupMappingsSection === 'function') {
+      const n2 = window.DiagramNodes.createNode({ shape: 'rounded', text: 'Peer', x: 60, y: 60 });
+      const gCreated = window.EngineBridge.createGroup('xss-grp', [{ type: 'node', id: n.id }, { type: 'node', id: n2.id }]);
+      const gidXss = gCreated && gCreated.group ? gCreated.group.id : (gCreated && gCreated.id);
+      if (gidXss) {
+        const origGetGrp = window.EngineBridge.getGroup;
+        window.EngineBridge.getGroup = (id) => ({
+          id,
+          name: 'xss-grp',
+          members: [{ type: 'node', id: n.id }, { type: 'node', id: n2.id }],
+          mappings: [{
+            alias: 'al"><img src=x onerror=alert(1)>',
+            label: '<script>alert(2)</script>',
+            type: 'string"><svg onload=alert(3)>',
+            default: '<img src=y onerror=alert(4)>',
+            targets: [{ target: 'node-<img src=z onerror=alert(5)>', property: 'text' }]
+          }]
+        });
+        const mapBox = document.createElement('div');
+        try {
+          window.renderGroupMappingsSection(mapBox, gidXss, null);
+        } finally {
+          window.EngineBridge.getGroup = origGetGrp;
+        }
+        assert.ok(!mapBox.innerHTML.includes('<img src=') && !mapBox.innerHTML.includes('<script>alert') && !mapBox.innerHTML.includes('<svg onload'), 'S35-132g: renderGroupMappingsSection escapes all dynamic fields against Stored/DOM XSS');
+      }
+    }
+
+    // F-C02: Verify closeTopmostBlockingModal closes stacked #thirdPartyLicencesModal above #exportModal first, and calls StillExportStudio.close()
+    const expModal = document.getElementById('exportModal');
+    const licModal = document.getElementById('thirdPartyLicencesModal');
+    const stillModal = document.getElementById('stillExportModal');
+    if (expModal && licModal) {
+      expModal.style.display = 'flex';
+      licModal.style.display = 'flex';
+      window.closeTopmostBlockingModal();
+      assert.strictEqual(licModal.style.display, 'none', 'S35-132h: Topmost #thirdPartyLicencesModal (z=2700) closes first on Escape');
+      assert.strictEqual(expModal.style.display, 'flex', 'S35-132i: Underlying #exportModal remains open when child licences modal closes');
+      expModal.style.display = 'none';
+    }
+    if (stillModal && window.StillExportStudio) {
+      let stillCloseCalled = false;
+      const origStillClose = window.StillExportStudio.close;
+      window.StillExportStudio.close = function() {
+        stillCloseCalled = true;
+        stillModal.style.display = 'none';
+      };
+      try {
+        stillModal.style.display = 'flex';
+        window.closeTopmostBlockingModal();
+        assert.strictEqual(stillCloseCalled, true, 'S35-132j: closeTopmostBlockingModal invokes window.StillExportStudio.close()');
+      } finally {
+        window.StillExportStudio.close = origStillClose;
+        stillModal.style.display = 'none';
       }
     }
   }

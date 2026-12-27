@@ -210,6 +210,15 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		for _, legacyMaster := range []string{"master.yml", "master.json"} {
 			p := filepath.Join(ws.RootDir, legacyMaster)
 			if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
+				prev, rerr := os.ReadFile(p)
+				if rerr == nil {
+					backups = append(backups, rollbackEntry{
+						dst:     p,
+						existed: true,
+						prev:    prev,
+						perm:    info.Mode().Perm(),
+					})
+				}
 				_ = os.Remove(p)
 			}
 		}

@@ -170,7 +170,7 @@ func TestCPUServerStatusLifecycleEditSaveAndDTCompatibility(t *testing.T) {
 	if !strings.Contains(updRes.SVG, "WARNING") || !strings.Contains(updRes.SVG, "78%") || !strings.Contains(updRes.SVG, "KIWI-CORE") {
 		t.Fatalf("updated SVG missing warning state or preserved serverName:\n%s", updRes.SVG)
 	}
-	for _, needle := range []string{`class="lite-gauge-track"`, `class="lite-gauge-arc"`, `pathLength="100"`, `class="lite-gauge-value-text"`, `data-gauge-value="78"`, `lite-payload`, `data-lite-play="false"`} {
+	for _, needle := range []string{`class="lite-gauge-track"`, `class="lite-payload lite-gauge-arc"`, `pathLength="100"`, `class="lite-gauge-value-text"`, `data-gauge-value="78"`, `lite-payload`, `data-lite-play="false"`} {
 		if !strings.Contains(updRes.SVG, needle) {
 			t.Fatalf("compiled SVG missing svg-widget runtime hook %s:\n%s", needle, updRes.SVG)
 		}

@@ -53,4 +53,26 @@ func TestStage35_ResolveTaskParamsDeepMergesNestedMapsAndFlagsUnresolvedStringTo
 	if _, err := ParseChildScript(bomChildJSON); err != nil {
 		t.Fatalf("expected UTF-8 BOM JSON child script to parse cleanly (WIN-01), got: %v", err)
 	}
+	bomMasterYAML := append([]byte("\xef\xbb\xbf"), []byte("schemaVersion: \"1.0.0\"\nproject:\n  id: \"p-yaml\"\n  name: \"PYAML\"\n  version: \"1.0.0\"\nsubprojects:\n  - id: \"s\"\n    name: \"S\"\n    stages:\n      - id: \"st\"\n        name: \"St\"\n        tasks:\n          - id: \"t\"\n            skill: \"canvas.configure\"\n            params:\n              width: 120\n              height: 25\n")...)
+	if _, err := ParseMasterScript(bomMasterYAML); err != nil {
+		t.Fatalf("expected UTF-8 BOM YAML master script to parse cleanly (WIN-01), got: %v", err)
+	}
+
+	// RA-08: Unresolved ${theme.palette.missing} nested inside a ParamObject (e.g. applet.invoke params) must produce UNRESOLVED_THEME_TOKEN
+	nestedObjErrs := ValidateSkillParams("applet.invoke", map[string]any{
+		"appletId": "cpu-server-status",
+		"params": map[string]any{
+			"serverName": "${theme.palette.missing}",
+			"cpuPercent": 50.0,
+		},
+	}, nil, nil)
+	foundNestedTok := false
+	for _, e := range nestedObjErrs {
+		if e.Code == "UNRESOLVED_THEME_TOKEN" && e.Parameter == "params" {
+			foundNestedTok = true
+		}
+	}
+	if !foundNestedTok {
+		t.Fatalf("RA-08: expected UNRESOLVED_THEME_TOKEN on nested ParamObject applet.invoke params, got %+v", nestedObjErrs)
+	}
 }

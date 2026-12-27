@@ -247,7 +247,7 @@ func (s *Scene) CreateGroup(name string, members []GroupMember) (Group, error) {
 	s.coalesceGroupMembersInLayersLocked(grp)
 	s.revision++
 
-	return grp, nil
+	return DeepCopyGroup(grp), nil
 }
 
 // AddGroupMembers appends validated ungrouped scene objects to an existing persistent group.
@@ -345,7 +345,7 @@ func (s *Scene) RemoveGroupMembers(groupID StringID, membersToRemove []GroupMemb
 	}
 
 	if len(membersToRemove) == 0 {
-		return grp, false, errors.New("no members specified to remove")
+		return DeepCopyGroup(grp), false, errors.New("no members specified to remove")
 	}
 
 	// 1. Validation pass: verify all requested members belong to this group
@@ -394,14 +394,21 @@ func (s *Scene) RemoveGroupMembers(groupID StringID, membersToRemove []GroupMemb
 		return Group{}, true, nil
 	}
 
-	// 4. Update group with remaining members and prune any mappings bound to removed members
+	// 4. Update group with remaining members and prune any mappings/slots bound to removed members
 	grp.Members = filtered
 	grp.Mappings = pruneGroupMappingsForMembers(grp.Mappings, toRemoveMap)
+	if len(grp.Slots) > 0 {
+		for sk, sm := range grp.Slots {
+			if toRemoveMap[string(sm.Type)+":"+string(sm.ID)] {
+				delete(grp.Slots, sk)
+			}
+		}
+	}
 	s.groups[groupID] = grp
 	s.syncGroupMappingsToWidgetParamsLocked(groupID)
 	s.revision++
 
-	return grp, false, nil
+	return DeepCopyGroup(grp), false, nil
 }
 
 // SetGroupPinToViewport sets or clears PinToViewport on a group and synchronizes its members
@@ -520,7 +527,7 @@ func (s *Scene) RenameGroup(groupID StringID, newName string) (Group, error) {
 
 	s.revision++
 
-	return grp, nil
+	return DeepCopyGroup(grp), nil
 }
 
 // DeleteGroup removes a group, optionally deleting all its member objects from the scene.
@@ -598,6 +605,13 @@ func (s *Scene) pruneGroupMembersLocked(deletedType SelectionType, deletedID Str
 			g.Mappings = pruneGroupMappingsForMembers(g.Mappings, map[string]bool{
 				string(deletedType) + ":" + string(deletedID): true,
 			})
+			if len(g.Slots) > 0 {
+				for sk, sm := range g.Slots {
+					if sm.Type == deletedType && sm.ID == deletedID {
+						delete(g.Slots, sk)
+					}
+				}
+			}
 			s.groups[gID] = g
 			if len(filtered) < 2 {
 				emptyOrSingle = append(emptyOrSingle, gID)

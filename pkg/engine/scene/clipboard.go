@@ -281,7 +281,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		}
 		nodeIDMap[n.ID] = newID
 
-		cloned := n
+		cloned := DeepCopyNode(n)
 		cloned.ID = newID
 		cloned.X += offsetX
 		cloned.Y += offsetY
@@ -290,7 +290,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		cloned.X = math.Round(cloned.X*1000.0) / 1000.0
 		cloned.Y = math.Round(cloned.Y*1000.0) / 1000.0
 		if cloned.Name != "" {
-			cloned.Name = cloned.Name + " Copy"
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionNode, cloned.Name+" Copy", newID)
 		}
 
 		s.nodes[newID] = cloned
@@ -310,7 +310,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		}
 		glowIDMap[g.ID] = newID
 
-		cloned := g
+		cloned := DeepCopyGlow(g)
 		cloned.ID = newID
 		cloned.X += offsetX
 		cloned.Y += offsetY
@@ -319,7 +319,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		cloned.X = math.Round(cloned.X*1000.0) / 1000.0
 		cloned.Y = math.Round(cloned.Y*1000.0) / 1000.0
 		if cloned.Name != "" {
-			cloned.Name = cloned.Name + " Copy"
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionGlow, cloned.Name+" Copy", newID)
 		}
 
 		s.glows[newID] = cloned
@@ -339,7 +339,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		}
 		rippleIDMap[r.ID] = newID
 
-		cloned := r
+		cloned := DeepCopyRipple(r)
 		cloned.ID = newID
 		cloned.X += offsetX
 		cloned.Y += offsetY
@@ -348,7 +348,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		cloned.X = math.Round(cloned.X*1000.0) / 1000.0
 		cloned.Y = math.Round(cloned.Y*1000.0) / 1000.0
 		if cloned.Name != "" {
-			cloned.Name = cloned.Name + " Copy"
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionRipple, cloned.Name+" Copy", newID)
 		}
 
 		s.ripples[newID] = cloned
@@ -368,7 +368,7 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		}
 		imageIDMap[img.ID] = newID
 
-		cloned := img
+		cloned := DeepCopyImage(img)
 		cloned.ID = newID
 		cloned.X += offsetX
 		cloned.Y += offsetY
@@ -377,35 +377,17 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		cloned.X = math.Round(cloned.X*1000.0) / 1000.0
 		cloned.Y = math.Round(cloned.Y*1000.0) / 1000.0
 		if cloned.Name != "" {
-			cloned.Name = cloned.Name + " Copy"
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionImage, cloned.Name+" Copy", newID)
 		}
-		if img.Crop != nil {
-			c := *img.Crop
-			c.OrigX += offsetX
-			c.OrigY += offsetY
-			cloned.Crop = &c
+		if cloned.Crop != nil {
+			cloned.Crop.OrigX += offsetX
+			cloned.Crop.OrigY += offsetY
 		}
-		if img.Clip != nil {
-			cl := *img.Clip
-			cloned.Clip = &cl
-		}
-		if len(img.CropVersions) > 0 {
-			cloned.CropVersions = make([]CropVersion, len(img.CropVersions))
-			for i, cv := range img.CropVersions {
-				cvCopy := cv
-				cvCopy.X += offsetX
-				cvCopy.Y += offsetY
-				cvCopy.OrigX += offsetX
-				cvCopy.OrigY += offsetY
-				cloned.CropVersions[i] = cvCopy
-			}
-		}
-		if img.Metadata != nil {
-			mCopy := make(map[string]any, len(img.Metadata))
-			for k, v := range img.Metadata {
-				mCopy[k] = v
-			}
-			cloned.Metadata = mCopy
+		for i := range cloned.CropVersions {
+			cloned.CropVersions[i].X += offsetX
+			cloned.CropVersions[i].Y += offsetY
+			cloned.CropVersions[i].OrigX += offsetX
+			cloned.CropVersions[i].OrigY += offsetY
 		}
 
 		if s.images == nil {
@@ -428,10 +410,10 @@ func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY 
 		}
 		flowIDMap[f.ID] = newID
 
-		cloned := f
+		cloned := DeepCopyFlow(f)
 		cloned.ID = newID
 		if cloned.Name != "" {
-			cloned.Name = cloned.Name + " Copy"
+			cloned.Name = s.ensureUniqueObjectNameLocked(SelectionFlow, cloned.Name+" Copy", newID)
 		}
 
 		// Remap FromNodeID:

@@ -427,12 +427,21 @@ func newStudioSessionManager(cfg ServerConfig, policy AccessPolicyConfig, trust 
 			idle = time.Duration(trust.sessionIdleMins) * time.Minute
 		}
 	}
+	loginLim := NewAPIRateLimiter(10, 5*time.Minute)
+	if userStore != nil {
+		loginLim.isPinKey = func(k string) bool {
+			if idx := strings.Index(k, "|user:"); idx >= 0 {
+				return userStore.HasUser(k[idx+len("|user:"):])
+			}
+			return false
+		}
+	}
 	return &studioSessionManager{
 		users:          userStore,
 		trust:          trust,
 		policy:         policy,
 		sessions:       make(map[string]*studioSession),
-		loginLimiter:   NewAPIRateLimiter(10, 5*time.Minute),
+		loginLimiter:   loginLim,
 		ipLoginLimiter: NewAPIRateLimiter(30, 5*time.Minute),
 		ttl:            ttl,
 		idleTimeout:    idle,
@@ -532,6 +541,14 @@ func (m *studioSessionManager) lookupSession(r *http.Request) (*studioSession, b
 		delete(m.sessions, cookie.Value)
 		return nil, false
 	}
+	if m.users != nil {
+		liveRole, exists := m.users.RoleForUser(sess.Username)
+		if !exists {
+			delete(m.sessions, cookie.Value)
+			return nil, false
+		}
+		sess.Role = liveRole
+	}
 	sess.LastSeen = now
 	copySess := *sess
 	return &copySess, true
@@ -560,9 +577,14 @@ func (m *studioSessionManager) authenticateRequest(r *http.Request) (studioAuthI
 		}, true
 	}
 	if proxyUser, ok := verifyTrustedProxyAuth(r, m.trust); ok {
+		if m.trust != nil && len(m.trust.proxyAuth.AllowedUsers) == 0 && m.users != nil && m.users.HasUsers() && !m.users.HasUser(proxyUser) {
+			return studioAuthIdentity{}, false
+		}
 		role := "editor"
-		if provisionedRole, exists := m.users.RoleForUser(proxyUser); exists {
-			role = provisionedRole
+		if m.users != nil {
+			if provisionedRole, exists := m.users.RoleForUser(proxyUser); exists {
+				role = provisionedRole
+			}
 		}
 		return studioAuthIdentity{
 			Authenticated: true,
@@ -597,6 +619,13 @@ func (m *studioSessionManager) verifyBrowserMutation(r *http.Request, ident stud
 	}
 	if !checkSameOrigin(r) {
 		return false, http.StatusForbidden, "CROSS_ORIGIN_BLOCKED", "Cross-origin browser request blocked"
+	}
+	if ident.AuthMethod == "proxy_auth" && !strings.HasPrefix(r.URL.Path, "/api/agent/v1/") {
+		hasOrigin := strings.TrimSpace(r.Header.Get("Origin")) != "" || strings.TrimSpace(r.Header.Get("Referer")) != ""
+		sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+		if !hasOrigin && sfs != "same-origin" {
+			return false, http.StatusForbidden, "CROSS_ORIGIN_BLOCKED", "Origin, Referer, or Sec-Fetch-Site: same-origin header required for proxy-authenticated Studio mutations"
+		}
 	}
 	if ident.AuthMethod == "session" {
 		gotCSRF := strings.TrimSpace(r.Header.Get(studioCSRFHeaderName))
@@ -805,11 +834,9 @@ func registerStudioAuthRoutes(mux *http.ServeMux, mgr *studioSessionManager, pol
 			writeWFError(w, http.StatusServiceUnavailable, "BROWSER_AUTH_NOT_CONFIGURED", "No Studio browser users are provisioned; administrator must run -studio-user-create")
 			return
 		}
-		if mgr.users.HasUser(req.Username) {
-			clientKey := effectiveClientIPForRateLimit(r) + "|user:" + strings.ToLower(strings.TrimSpace(req.Username))
-			if mgr.loginLimiter != nil && !mgr.loginLimiter.enforceKey(w, clientKey) {
-				return
-			}
+		clientKey := effectiveClientIPForRateLimit(r) + "|user:" + strings.ToLower(strings.TrimSpace(req.Username))
+		if mgr.loginLimiter != nil && !mgr.loginLimiter.enforceKey(w, clientKey) {
+			return
 		}
 
 		rec, ok := mgr.users.VerifyCredentials(req.Username, req.Password)

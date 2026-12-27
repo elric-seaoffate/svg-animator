@@ -23,6 +23,10 @@ func ValidateRipple(r *Ripple) error {
 	if r == nil {
 		return errors.New("nil ripple")
 	}
+	if !isFiniteFloat(r.X) || !isFiniteFloat(r.Y) || !isFiniteFloat(r.InnerR) || !isFiniteFloat(r.OuterR) ||
+		!isFiniteFloat(r.Duration) || !isFiniteFloat(r.Opacity) || !isFiniteFloat(r.Delay) {
+		return errors.New("ripple numeric parameters must be finite")
+	}
 	if r.OuterR < r.InnerR {
 		return errors.New("outer radius cannot be smaller than inner radius")
 	}
@@ -193,7 +197,7 @@ func (s *Scene) FindRippleAt(xPct, yPct, canvasW, canvasH float64) *Ripple {
 		dx := testPx - rx
 		dy := testPy - ry
 		if dx*dx+dy*dy <= hitR*hitR {
-			res := r
+			res := DeepCopyRipple(r)
 			return &res
 		}
 	}

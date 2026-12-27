@@ -278,7 +278,7 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 		return Image{}, fmt.Errorf("image not found: %s", id)
 	}
 
-	candidate := img
+	candidate := DeepCopyImage(img)
 
 	if patch.Name != nil {
 		candidate.Name = *patch.Name
@@ -334,7 +334,9 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 		candidate.Crop = &c
 	}
 	if patch.CropVersions != nil {
-		candidate.CropVersions = *patch.CropVersions
+		cvs := make([]CropVersion, len(*patch.CropVersions))
+		copy(cvs, *patch.CropVersions)
+		candidate.CropVersions = cvs
 	}
 	if patch.ActiveCropVersionID != nil {
 		candidate.ActiveCropVersionID = *patch.ActiveCropVersionID
@@ -350,13 +352,14 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 		candidate.PinToViewport = *patch.PinToViewport
 	}
 	if patch.Visible != nil {
-		candidate.Visible = patch.Visible
+		v := *patch.Visible
+		candidate.Visible = &v
 	}
 	if patch.Locked != nil {
 		candidate.Locked = *patch.Locked
 	}
 	if patch.Metadata != nil {
-		candidate.Metadata = patch.Metadata
+		candidate.Metadata = deepCopyMetadata(patch.Metadata)
 	}
 
 	if candidate.Crop == nil || !candidate.Crop.Enabled {
@@ -382,9 +385,9 @@ func (s *Scene) UpdateImagePatch(id StringID, patch ImagePatch) (Image, error) {
 		return Image{}, fmt.Errorf("validating image: %w", err)
 	}
 
-	s.images[id] = candidate
+	s.images[id] = DeepCopyImage(candidate)
 	s.revision++
-	return candidate, nil
+	return DeepCopyImage(candidate), nil
 }
 
 // UpdateImage updates fields of an existing image (compatibility wrapper around UpdateImagePatch).

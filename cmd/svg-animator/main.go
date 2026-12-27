@@ -344,6 +344,9 @@ func main() {
 
 	flag.Parse()
 
+	// Initialize OS process cleanup protections early for all CLI/Desktop/Server modes (Windows Job Object KILL_ON_JOB_CLOSE)
+	_ = appruntime.InitProcessJobObject()
+
 	if *versionFlag {
 		fmt.Printf("SVG Animator Studio v%s (commit: %s, built: %s, go: %s)\n", Version, GitCommit, BuildDate, GoVersion)
 		fmt.Printf("  Protocol Version:   %s\n", protocol.ProtocolVersion)
@@ -441,9 +444,6 @@ func main() {
 	})
 
 	if *input == "" {
-		// Initialize OS process cleanup protections (Windows Job Object KILL_ON_JOB_CLOSE)
-		_ = appruntime.InitProcessJobObject()
-
 		// Determine effective mode: desktop vs server
 		mode := strings.ToLower(strings.TrimSpace(*modeFlag))
 		if mode == "" || mode == "auto" {

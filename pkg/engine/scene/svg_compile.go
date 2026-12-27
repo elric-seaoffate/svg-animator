@@ -1073,9 +1073,9 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 		valText := fmt.Sprintf("%s%s", fmtSVGNum(val), unit)
 		cleanLabel := strings.TrimSpace(le.LabelText)
 		isRev := strings.EqualFold(le.Direction, "ccw") || strings.EqualFold(le.Direction, "reverse")
-		dirAttr := "cw"
+		dirAttr := "forward"
 		if isRev {
-			dirAttr = "ccw"
+			dirAttr = "reverse"
 		}
 		segCount := le.Segments
 		if segCount < 2 {
@@ -1189,16 +1189,15 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 				}
 				isActive := cellIdx < activeCells
 				cFill := trackBg
-				cOp := "0.38"
+				cOp := "1"
 				if isActive {
 					cFill = activeColor
-					cOp = "1"
 				} else if le.ShowGuide != nil && !*le.ShowGuide {
 					cOp = "0"
 				}
 				cellX := x0 + float64(i)*(cellW+gap)
-				inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-cell" data-cell-index="%d" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" opacity="%s"/>`,
-					allocID(fmt.Sprintf("%s-cell-%d", semName, i)), i, fmtSVGNum(cellX), fmtSVGNum(y0), fmtSVGNum(cellW), fmtSVGNum(cellH), fmtSVGNum(cellRx), html.EscapeString(cFill), cOp))
+				inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-payload lite-gauge-cell" data-cell-index="%d" data-cell-lit="%t" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" opacity="%s"/>`,
+					allocID(fmt.Sprintf("%s-cell-%d", semName, i)), cellIdx, isActive, fmtSVGNum(cellX), fmtSVGNum(y0), fmtSVGNum(cellW), fmtSVGNum(cellH), fmtSVGNum(cellRx), html.EscapeString(cFill), cOp))
 			}
 			disp := valText
 			if cleanLabel != "" {
@@ -1310,10 +1309,11 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			if hasBorder {
 				strokeAttr = fmt.Sprintf(` stroke="%s" stroke-width="%s"`, html.EscapeString(strings.TrimSpace(le.BorderColor)), fmtSVGNum(le.StrokeWidth))
 			}
-			inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"%s%s/>`,
+			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-text-box" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"%s%s/>`,
 				allocID(semName+"-bg"), fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(rx), fillVal, fillOpAttr, strokeAttr))
 		}
 		fw := defaultNonEmpty(le.FontWeight, "700")
+		fontStack := resolveTextLiteFontStack(le.FontFamily)
 		pad := math.Max(0, le.Padding)
 		anchor := "middle"
 		tx := cx
@@ -1336,12 +1336,12 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 		if le.LetterSpacing != 0 {
 			lsAttr = fmt.Sprintf(` letter-spacing="%s"`, fmtSVGNum(le.LetterSpacing))
 		}
-		inner.WriteString(fmt.Sprintf(`<text id="%s" x="%s" y="%s" text-anchor="%s" fill="%s" font-family="Segoe UI, Inter, sans-serif" font-size="%s" font-weight="%s"%s>%s</text>`,
-			allocID(semName+"-text"), fmtSVGNum(tx), fmtSVGNum(ty), anchor, html.EscapeString(color), fmtSVGNum(fs), html.EscapeString(fw), lsAttr, html.EscapeString(txt)))
+		inner.WriteString(fmt.Sprintf(`<text id="%s" class="lite-text-element" x="%s" y="%s" text-anchor="%s" fill="%s" font-family="%s" font-size="%s" font-weight="%s"%s>%s</text>`,
+			allocID(semName+"-text"), fmtSVGNum(tx), fmtSVGNum(ty), anchor, html.EscapeString(color), html.EscapeString(fontStack), fmtSVGNum(fs), html.EscapeString(fw), lsAttr, html.EscapeString(txt)))
 
 	case "pulse", "flash", "radar-lite":
 		r := defaultPos(le.Radius, math.Min(w, h)*0.32)
-		clsAttr := ""
+		clsAttr := ` class="lite-payload"`
 		if le.IsPlaying() {
 			cls := "sva-le-" + sanitizeDOMID(string(le.ID), "1")
 			kf := "sva-breathe"
@@ -1359,7 +1359,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 				kf = "sva-radar-ping"
 			}
 			styleBuf.WriteString(fmt.Sprintf(".%s { transform-box: fill-box; transform-origin: center; animation: %s %ss ease-in-out %s; }\n", cls, kf, fmtSVGNum(dur), iter))
-			clsAttr = fmt.Sprintf(` class="%s"`, cls)
+			clsAttr = fmt.Sprintf(` class="lite-payload %s"`, cls)
 		}
 		fillAttr := color
 		strokeAttr := ""
@@ -1372,22 +1372,32 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 
 	case "oscilloscope-lite":
 		x0, y0 := cx-w/2, cy-h/2
-		inner.WriteString(fmt.Sprintf(`<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="6" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>`,
-			allocID(semName+"-bg"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h)))
+		oscBg := defaultNonEmpty(le.BgColor, "#0b1220")
+		oscSw := defaultPos(le.StrokeWidth, 2.2)
+		inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-osc-screen" x="%s" y="%s" width="%s" height="%s" rx="6" fill="%s" stroke="#334155" stroke-width="1.5"/>`,
+			allocID(semName+"-bg"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h), html.EscapeString(oscBg)))
 		var wave strings.Builder
 		steps := 24
+		amp := defaultPos(le.Intensity, 0.64) * 0.5
+		if amp > 0.45 {
+			amp = 0.45
+		}
+		cycles := float64(le.Segments)
+		if cycles < 1 {
+			cycles = 2
+		}
 		for i := 0; i <= steps; i++ {
 			t := float64(i) / float64(steps)
 			px := x0 + 6 + t*(w-12)
-			py := cy + math.Sin(t*4*math.Pi)*(h*0.32)
+			py := cy + math.Sin(t*cycles*2*math.Pi)*(h*amp)
 			if i == 0 {
 				wave.WriteString(fmt.Sprintf("M %s %s", fmtSVGNum(px), fmtSVGNum(py)))
 			} else {
 				wave.WriteString(fmt.Sprintf(" L %s %s", fmtSVGNum(px), fmtSVGNum(py)))
 			}
 		}
-		inner.WriteString(fmt.Sprintf(`<path id="%s" d="%s" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round"/>`,
-			allocID(semName+"-wave"), wave.String(), html.EscapeString(color)))
+		inner.WriteString(fmt.Sprintf(`<path id="%s" class="lite-payload lite-osc-wave" d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round"/>`,
+			allocID(semName+"-wave"), wave.String(), html.EscapeString(color), fmtSVGNum(oscSw)))
 
 	case "flow-lite":
 		pts := le.Points
@@ -1454,4 +1464,29 @@ func defaultPos(val, fallback float64) float64 {
 		return val
 	}
 	return fallback
+}
+
+func resolveTextLiteFontStack(family string) string {
+	switch strings.ToLower(strings.TrimSpace(family)) {
+	case "humanist-sans":
+		return "'Trebuchet MS', 'Gill Sans', 'Lucida Sans', sans-serif"
+	case "geometric-sans":
+		return "'Century Gothic', Futura, 'Avant Garde', system-ui, sans-serif"
+	case "formal-serif":
+		return "Georgia, 'Times New Roman', Cambria, serif"
+	case "traditional-serif":
+		return "'Palatino Linotype', Palatino, 'Book Antiqua', Garamond, serif"
+	case "tech-mono":
+		return "'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace"
+	case "condensed-display":
+		return "'Arial Narrow', Impact, 'Haettenschweiler', sans-serif-condensed, sans-serif"
+	case "casual-lettering":
+		return "'Comic Sans MS', 'Marker Felt', 'Chalkboard SE', cursive, sans-serif"
+	case "informal-hand":
+		return "'Bradley Hand', 'Segoe Print', 'Lucida Handwriting', cursive"
+	case "classic-script":
+		return "'Brush Script MT', 'Snell Roundhand', 'Edwardian Script ITC', cursive"
+	default:
+		return "Segoe UI, Inter, system-ui, -apple-system, sans-serif"
+	}
 }

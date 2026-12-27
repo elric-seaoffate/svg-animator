@@ -661,6 +661,7 @@
     modal.style.display = 'flex';
     updateSelectionSummaryBar();
     loadConfig();
+    loadServerPolicyAndStorageSummary();
   }
 
   function closeModal() {

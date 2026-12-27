@@ -62,7 +62,7 @@ go build -trimpath -ldflags="$BaseLdflags" -o (Join-Path $StageDir "svg-animator
 Write-Host ">> Building sva-remote.exe (Remote AI & MCP Client)..."
 $SvaRemoteStage = Join-Path $StageDir "bin\sva-remote.exe"
 $SvaRemoteOut = Join-Path $OutDir "sva-remote.exe"
-go build -trimpath -ldflags="-s -w" -o $SvaRemoteStage .\cmd\sva-remote
+go build -trimpath -ldflags="$BaseLdflags" -o $SvaRemoteStage .\cmd\sva-remote
 Copy-Item $SvaRemoteStage $SvaRemoteOut -Force
 
 Write-Host ">> Exporting matching portable Agent Skill bundle..."

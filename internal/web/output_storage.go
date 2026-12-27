@@ -216,13 +216,19 @@ func (m *OutputStorageManager) RestrictProtectedDirectories(protectedDirs ...str
 			prot = append(prot, c)
 		}
 	}
+	isSameOrAncestor := func(ancestor, target string) bool {
+		rel, err := filepath.Rel(ancestor, target)
+		if err != nil {
+			return false
+		}
+		return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	}
 	for key, dest := range m.namedDest {
 		cDest := canonical(dest)
 		for _, pDir := range prot {
-			// Disallow named destination equal to DataDir/ConfigDir or targeting workflows/database internals.
-			if cDest == pDir || strings.HasPrefix(pDir, cDest+string(filepath.Separator)) ||
-				strings.HasPrefix(cDest, filepath.Join(pDir, "workflows")+string(filepath.Separator)) ||
-				cDest == filepath.Join(pDir, "workflows") {
+			wfDir := filepath.Join(pDir, "workflows")
+			// Disallow named destination equal to or ancestor of DataDir/ConfigDir, or inside workflows/database internals.
+			if isSameOrAncestor(cDest, pDir) || isSameOrAncestor(wfDir, cDest) {
 				delete(m.namedDest, key)
 				break
 			}

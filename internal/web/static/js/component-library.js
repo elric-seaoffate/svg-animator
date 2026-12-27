@@ -167,14 +167,32 @@ window.ComponentLibrary = {
 
       const thumb = document.createElement('div');
       thumb.style.cssText = 'width:40px;height:40px;flex-shrink:0;background:#161b22;border:1px solid #21262d;border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center;';
-      if (comp.thumbnailSvg && comp.thumbnailSvg.includes('<svg')) {
-        thumb.innerHTML = comp.thumbnailSvg;
-        const svgNode = thumb.querySelector('svg');
-        if (svgNode) {
-          svgNode.style.width = '100%';
-          svgNode.style.height = '100%';
+      let mountedSafeThumb = false;
+      if (comp.thumbnailSvg && comp.thumbnailSvg.includes('<svg') && typeof DOMParser !== 'undefined') {
+        try {
+          const parsed = new DOMParser().parseFromString(comp.thumbnailSvg, 'image/svg+xml');
+          const root = parsed && parsed.documentElement;
+          if (root && String(root.localName || root.tagName || '').toLowerCase() === 'svg' && !parsed.querySelector('parsererror, script, foreignObject, iframe, object, embed')) {
+            parsed.querySelectorAll('*').forEach((node) => {
+              Array.from(node.attributes || []).forEach((attr) => {
+                const an = String(attr.name || '').toLowerCase();
+                const av = String(attr.value || '').trim().toLowerCase();
+                if (an.startsWith('on') || av.startsWith('javascript:') || av.startsWith('vbscript:') || av.startsWith('data:text/')) {
+                  node.removeAttribute(attr.name);
+                }
+              });
+            });
+            const svgNode = document.importNode(root, true);
+            svgNode.style.width = '100%';
+            svgNode.style.height = '100%';
+            thumb.replaceChildren(svgNode);
+            mountedSafeThumb = true;
+          }
+        } catch (_e) {
+          mountedSafeThumb = false;
         }
-      } else {
+      }
+      if (!mountedSafeThumb) {
         thumb.innerHTML = '<span style="font-size:1.1rem;">🧩</span>';
       }
 

@@ -1,6 +1,6 @@
 # Stage 35 — Consolidated Findings Register (Initial Discovery Baseline)
 
-Every finding below was verified directly against source code on `stage35-comprehensive-platform-audit` (starting from `main` `513fb7fe03dbf6a406fc901584d9b12aabde13a6`). Statuses are updated in `03-DEFECT-CORRECTIONS-AND-VERIFICATION.md` as each fix and regression test lands.
+Every finding below was verified directly against source code on `stage35-comprehensive-platform-audit` (starting from `main` `513fb7fe03dbf6a406fc901584d9b12aabde13a6`). Statuses are updated in `05-DEFECT-CORRECTIONS-AND-REGRESSIONS.md` and `07-INDEPENDENT-REVIEW-VERDICTS.md` as each fix and regression test lands.
 
 ## Summary by Severity
 

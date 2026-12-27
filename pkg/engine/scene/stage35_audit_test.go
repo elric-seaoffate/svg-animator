@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/geometry"
 )
 
 func TestStage35_DeepCopyNestedMetadataAndConcurrentExtensionMetadata(t *testing.T) {
@@ -227,5 +229,104 @@ func TestStage35_NonFiniteFloatRejectionAndSetCanvasClamp(t *testing.T) {
 		Name: "badMin", Type: "number", Target: "node-1", Property: "opacity", Min: &inf,
 	}); err == nil {
 		t.Fatalf("expected ValidateWidgetParameter to reject +Inf min")
+	}
+
+	// RA-05: ValidateFlow, ValidateGlow, ValidateRipple, ValidateLiteEffect reject NaN/Inf
+	if err := ValidateFlow(&Flow{Nodes: []geometry.Point{{X: 0, Y: 0}, {X: math.NaN(), Y: 10}}, Speed: 1, Opacity: 1}); err == nil {
+		t.Fatalf("expected ValidateFlow to reject NaN waypoint")
+	}
+	if err := ValidateFlow(&Flow{Nodes: []geometry.Point{{X: 0, Y: 0}, {X: 10, Y: 10}}, Speed: math.Inf(1), Opacity: 1}); err == nil {
+		t.Fatalf("expected ValidateFlow to reject +Inf speed")
+	}
+	if err := ValidateGlow(&Glow{Size: 20, Duration: 1, Opacity: math.NaN()}); err == nil {
+		t.Fatalf("expected ValidateGlow to reject NaN opacity")
+	}
+	if err := ValidateRipple(&Ripple{InnerR: 5, OuterR: 20, Duration: 1, Opacity: 0.5, Delay: math.NaN()}); err == nil {
+		t.Fatalf("expected ValidateRipple to reject NaN delay")
+	}
+	zero := 0.0
+	posInf := math.Inf(1)
+	val50 := 50.0
+	if err := ValidateLiteEffect(&LiteEffect{Kind: "gauge-lite", Opacity: 1, StrokeWidth: 4, MinValue: &zero, MaxValue: &posInf, Value: &val50}); err == nil {
+		t.Fatalf("expected ValidateLiteEffect to reject +Inf MaxValue")
+	}
+
+	// RA-03: CompileSVG runtime hooks across reverse segmented gauge-lite, pulse, text-lite fontStack, oscilloscope-lite
+	sc2 := NewScene()
+	sc2.CreateLiteEffect(LiteEffect{
+		Kind: "gauge-lite", Name: "revseg", Variant: "segmented", Direction: "reverse",
+		X: 100, Y: 50, Width: 120, Height: 40, Segments: 4, MinValue: &zero, MaxValue: &val50, Value: &val50,
+	})
+	bgOp := 0.8
+	sc2.CreateLiteEffect(LiteEffect{
+		Kind: "text-lite", Name: "monoTxt", Variant: "rounded", FontFamily: "tech-mono", FontSize: 16,
+		LabelText: "MONO", BgColor: "#0f172a", BgOpacity: &bgOp, X: 100, Y: 120, Width: 120, Height: 36,
+	})
+	sc2.CreateLiteEffect(LiteEffect{Kind: "pulse", Name: "pls", X: 200, Y: 120, Width: 40, Height: 40})
+	sc2.CreateLiteEffect(LiteEffect{Kind: "oscilloscope-lite", Name: "osc", X: 300, Y: 120, Width: 100, Height: 50})
+	svg2, err := sc2.CompileSVG(SVGCompileOptions{})
+	if err != nil {
+		t.Fatalf("CompileSVG sc2: %v", err)
+	}
+	for _, needle := range []string{
+		`data-gauge-direction="reverse"`,
+		`data-cell-index="3"`,
+		`class="lite-text-box"`,
+		`class="lite-text-element"`,
+		`JetBrains Mono`,
+		`class="lite-osc-screen"`,
+		`class="lite-payload lite-osc-wave"`,
+	} {
+		if !strings.Contains(svg2, needle) {
+			t.Fatalf("CompileSVG missing RA-03 runtime hook %s:\n%s", needle, svg2)
+		}
+	}
+
+	// RA-04 & RA-06: Repeated PastePayload deep-copies metadata & deduplicates names; UpdateImagePatch preserves CropVersions on invalid patch; Slot pruning
+	nOrig := sc2.CreateNode(Node{Shape: "rounded", Name: "router", X: 20, Y: 20, Width: 80, Height: 40, Metadata: map[string]any{"nested": map[string]any{"k": "orig"}}}, nil, false)
+	nPeer := sc2.CreateNode(Node{Shape: "rounded", Name: "peer", X: 60, Y: 20, Width: 80, Height: 40}, nil, false)
+	nThird := sc2.CreateNode(Node{Shape: "rounded", Name: "third", X: 60, Y: 60, Width: 80, Height: 40}, nil, false)
+	grp, err := sc2.CreateGroup("rackgrp", []GroupMember{{Type: SelectionNode, ID: nOrig.ID}, {Type: SelectionNode, ID: nPeer.ID}, {Type: SelectionNode, ID: nThird.ID}})
+	if err != nil {
+		t.Fatalf("CreateGroup: %v", err)
+	}
+	_, _ = sc2.SetGroupExtensionMetadata(grp.ID, map[string]GroupMember{"primary": {Type: SelectionNode, ID: nOrig.ID}, "peer": {Type: SelectionNode, ID: nPeer.ID}}, nil, nil)
+	sc2.RemoveNode(nPeer.ID)
+	grpAfterDel, ok := sc2.GetGroup(grp.ID)
+	if !ok {
+		t.Fatalf("expected 2-member group to remain intact")
+	}
+	if _, dangling := grpAfterDel.Slots["peer"]; dangling {
+		t.Fatalf("RA-06: expected deleted member slot 'peer' to be pruned from Group.Slots, got %+v", grpAfterDel.Slots)
+	}
+
+	clip, err := sc2.CopySelection([]SelectionItem{{Type: SelectionNode, ID: nOrig.ID}}, "")
+	if err != nil {
+		t.Fatalf("CopySelection: %v", err)
+	}
+	p1, _, _ := sc2.PastePayload(clip, 5, 5)
+	p2, _, _ := sc2.PastePayload(clip, 10, 10)
+	node1 := sc2.GetNode(p1[0].ID)
+	node2 := sc2.GetNode(p2[0].ID)
+	if node1 == nil || node2 == nil || node1.Name == node2.Name {
+		t.Fatalf("RA-04: repeated PastePayload produced duplicate or nil object names (%v, %v)", node1, node2)
+	}
+	node1.Metadata["nested"].(map[string]any)["k"] = "mutated"
+	node2Fresh := sc2.GetNode(p2[0].ID)
+	if node2Fresh.Metadata["nested"].(map[string]any)["k"] != "orig" {
+		t.Fatalf("RA-04: repeated PastePayload aliased nested Node.Metadata maps")
+	}
+
+	img, err := sc2.CreateImage(Image{Name: "pic", Src: "data:image/png;base64,iVBORw0KGgo=", X: 50, Y: 50, Width: 100, Height: 80, Opacity: 1})
+	if err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+	badW := -50.0
+	if _, err := sc2.UpdateImagePatch(img.ID, ImagePatch{Width: &badW}); err == nil {
+		t.Fatalf("expected negative image width patch to fail")
+	}
+	imgAfterFail, _ := sc2.GetImage(img.ID)
+	if len(imgAfterFail.CropVersions) > 0 && imgAfterFail.CropVersions[0].Width != 100 {
+		t.Fatalf("RA-04: failed UpdateImagePatch corrupted live CropVersions[0].Width to %v", imgAfterFail.CropVersions[0].Width)
 	}
 }

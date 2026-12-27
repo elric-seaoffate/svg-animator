@@ -704,7 +704,7 @@ func (s *Scene) UpdateFlow(f Flow) {
 			s.flowsCounter = idNum
 		}
 	}
-	s.flows[f.ID] = f
+	s.flows[f.ID] = DeepCopyFlow(f)
 	s.revision++
 }
 

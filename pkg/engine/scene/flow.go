@@ -16,6 +16,15 @@ func ValidateFlow(f *Flow) error {
 	if len(f.Nodes) < 2 {
 		return errors.New("flow must contain at least 2 waypoints")
 	}
+	for _, pt := range f.Nodes {
+		if !isFiniteFloat(pt.X) || !isFiniteFloat(pt.Y) {
+			return errors.New("flow waypoints must have finite coordinates")
+		}
+	}
+	if !isFiniteFloat(f.Speed) || !isFiniteFloat(f.Opacity) || !isFiniteFloat(f.LineWidth) || !isFiniteFloat(f.Delay) ||
+		!isFiniteFloat(f.EndDelay) || !isFiniteFloat(f.Curvature) || !isFiniteFloat(f.Scale) || !isFiniteFloat(f.Glow) {
+		return errors.New("flow numeric parameters must be finite")
+	}
 	if f.Speed <= 0 {
 		return errors.New("speed must be greater than 0")
 	}
@@ -233,11 +242,12 @@ func (s *Scene) AddWaypoint(flowID StringID, x, y *float64) (Flow, int, bool) {
 		}
 	}
 
+	f = DeepCopyFlow(f)
 	f.Nodes = append(f.Nodes, nextPt)
 	s.flows[flowID] = f
 	s.revision++
 
-	return f, len(f.Nodes) - 1, true
+	return DeepCopyFlow(f), len(f.Nodes) - 1, true
 }
 
 // RemoveWaypoint deletes a waypoint from the flow, ensuring at least 2 waypoints remain.
@@ -258,6 +268,7 @@ func (s *Scene) RemoveWaypoint(flowID StringID, waypointIdx int) (Flow, int, boo
 		idx = len(f.Nodes) - 1
 	}
 
+	f = DeepCopyFlow(f)
 	f.Nodes = append(f.Nodes[:idx], f.Nodes[idx+1:]...)
 	s.flows[flowID] = f
 	s.revision++
@@ -267,7 +278,7 @@ func (s *Scene) RemoveWaypoint(flowID StringID, waypointIdx int) (Flow, int, boo
 		newActive = 0
 	}
 
-	return f, newActive, true
+	return DeepCopyFlow(f), newActive, true
 }
 
 // UpdateWaypoint modifies coordinates of a specific waypoint within a flow.
@@ -280,12 +291,13 @@ func (s *Scene) UpdateWaypoint(flowID StringID, waypointIdx int, x, y float64) (
 		return Flow{}, false
 	}
 
+	f = DeepCopyFlow(f)
 	f.Nodes[waypointIdx].X = x
 	f.Nodes[waypointIdx].Y = y
 	s.flows[flowID] = f
 	s.revision++
 
-	return f, true
+	return DeepCopyFlow(f), true
 }
 
 // AttachFlowToNode connects a flow endpoint (start or end) to a diagram node.

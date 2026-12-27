@@ -77,9 +77,9 @@ Parameter conventions:
   - For oscilloscope-lite: variant (ecg|sine|square|triangle|sawtooth|polyline|bezier), playbackMode (static|animated|sampled), color, speed.
   - For perimeter-tracer / pulse / flash: color, speed (seconds), play (true).
 - applet.invoke: invoke a compiled Go engineering applet (cpu-server-status|network-link-status|server-rack-status) with params: {"appletId": "...", "mode": "upsert|create|update", "instanceName": "optional-id", "resizeCanvas": false, "params": {...}}.
-  - For cpu-server-status inner params: cpuPercent (0..100), serverName (string), warnThreshold, critThreshold, gaugeStyle ("ring"|"hbar"|"vbar"|"segmented"|"level"), x (0..100), y (0..100), width, height, theme ("dark-ops"|"light-clean"|"amber-industrial"), animated (bool).
-  - For network-link-status inner params: linkName (string), linkState ("online"|"degraded"|"offline"), utilizationPercent (0..100), bandwidthLabel (string), warnThreshold, critThreshold, x (0..100), y (0..100), width, height, theme, animated (bool).
-  - For server-rack-status inner params: rackId (string), slotCount (2..8), slotStates (comma-separated "ok,warn,crit,off"), overallLoadPercent (0..100), x (0..100), y (0..100), width, height, theme, animated (bool).
+  - For cpu-server-status inner params: cpuPercent (0..100), serverName (string), warnThreshold, critThreshold, gaugeStyle ("ring"|"hbar"), x (0..100), y (0..100), width, height, theme ("dark-blue-gold"|"slate-cyan"|"emerald-ops"|"crimson-alert"|"custom"), animated (bool).
+  - For network-link-status inner params: linkName (string), linkState ("online"|"degraded"|"offline"), utilizationPercent (0..100), bandwidthLabel (string), warnThreshold, critThreshold, x (0..100), y (0..100), width, height, theme ("slate-cyan"|"dark-blue-gold"|"emerald-ops"|"crimson-alert"|"custom"), animated (bool).
+  - For server-rack-status inner params: rackId (string), slotCount (2..8), slotStates (comma-separated "ok,warn,crit,offline"), overallLoadPercent (0..100), x (0..100), y (0..100), width, height, theme ("dark-blue-gold"|"slate-cyan"|"emerald-ops"|"crimson-alert"|"custom"), animated (bool).
 Use $ref:<actionIndex> to reference an object created by an earlier action in the same plan. Never include scripts, HTML, event handlers, or shell commands.`
 
 // ProposePlan queries the configured OpenAI-compatible provider, extracts JSON,
@@ -105,7 +105,7 @@ func (p *OpenAICompatibleProvider) ProposePlan(ctx context.Context, req Proposal
 		if isRemote && (!p.Config.RemoteConsentGranted || !req.ExplicitRemoteConsent) {
 			return ProposalResponse{}, ErrRemoteConsentRequired
 		}
-		if strings.TrimSpace(req.SceneContextSummary) != "" {
+		if req.IncludeSceneContext && strings.TrimSpace(req.SceneContextSummary) != "" {
 			ctxStr := strings.TrimSpace(req.SceneContextSummary)
 			if len(ctxStr) > MaxContextSummaryLen {
 				ctxStr = ctxStr[:MaxContextSummaryLen]

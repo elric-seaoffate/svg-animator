@@ -3034,8 +3034,10 @@ window.renderWidgetPropertyCards = function(containerEl, sel, statusMsgEl) {
     chk.checked = !!bound;
     chk.style.cssText = 'accent-color: #388bfd; width: 14px; height: 14px; cursor: pointer;';
 
+    const escHtmlProp = (v) => String(v === undefined || v === null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const titleSpan = document.createElement('span');
-    titleSpan.innerHTML = `<strong>${p.label}</strong> <span style="font-size:0.68rem; color:#8b949e; font-weight:normal;">(${p.type})</span>`;
+    titleSpan.innerHTML = `<strong>${escHtmlProp(p.label)}</strong> <span style="font-size:0.68rem; color:#8b949e; font-weight:normal;">(${escHtmlProp(p.type)})</span>`;
 
     labelWrap.appendChild(chk);
     labelWrap.appendChild(titleSpan);
@@ -4738,9 +4740,11 @@ window.renderGroupSemanticMappingsSection = function(containerEl, sel, statusMsg
         ? window.EngineBridge.generateParameterName(grpName, m.alias, 'group')
         : `${grpName}-group-${m.alias}`;
 
+      const escMapHtml = (v) => String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       const hdr = document.createElement('div');
       hdr.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 6px;';
-      hdr.innerHTML = `<span style="font-size: 0.74rem; color: #e6edf3;"><code style="color:#7ee787; background:rgba(63,185,80,0.12); padding:1px 4px; border-radius:3px; margin-right:4px;">${m.alias}</code><strong>${m.label || m.alias}</strong> <span style="color:#8b949e; font-size:0.68rem;">(${m.type})</span></span>`;
+      hdr.innerHTML = `<span style="font-size: 0.74rem; color: #e6edf3;"><code style="color:#7ee787; background:rgba(63,185,80,0.12); padding:1px 4px; border-radius:3px; margin-right:4px;">${escMapHtml(m.alias)}</code><strong>${escMapHtml(m.label || m.alias)}</strong> <span style="color:#8b949e; font-size:0.68rem;">(${escMapHtml(m.type)})</span></span>`;
 
       const rightHdr = document.createElement('div');
       rightHdr.style.cssText = 'display: flex; align-items: center; gap: 4px;';
@@ -4791,9 +4795,10 @@ window.renderGroupSemanticMappingsSection = function(containerEl, sel, statusMsg
       const rangeInfo = (m.type === 'number' || m.type === 'speed') && (m.min !== undefined || m.max !== undefined)
         ? ` [${m.min ?? '−∞'}..${m.max ?? '+∞'}]`
         : '';
+      const formattedDefVal = typeof m.default === 'object' && m.default !== null ? JSON.stringify(m.default) : String(m.default ?? '');
       const meta = document.createElement('div');
       meta.style.cssText = 'font-size: 0.69rem; color: #8b949e; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap;';
-      meta.innerHTML = `<span>🎯 Fan-out (${(m.targets || []).length}): <code style="color:#79c0ff;">${targetsDesc}</code></span><span>Default: <strong style="color:#e6edf3;">${m.default}</strong>${rangeInfo}</span>`;
+      meta.innerHTML = `<span>🎯 Fan-out (${(m.targets || []).length}): <code style="color:#79c0ff;">${escMapHtml(targetsDesc)}</code></span><span>Default: <strong style="color:#e6edf3;">${escMapHtml(formattedDefVal)}</strong>${escMapHtml(rangeInfo)}</span>`;
       mCard.appendChild(meta);
 
       listWrap.appendChild(mCard);

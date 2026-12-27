@@ -2102,7 +2102,7 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 		DeviceScaleFactor: 1.0,
 		Mobile:            false,
 	}); err != nil {
-		fmt.Printf(">> Notice: failed to set device metrics override (%dx%d): %v\n", width, height, err)
+		return fmt.Errorf("failed to set device metrics override (%dx%d): %w", width, height, err)
 	}
 
 	if isTransparent {

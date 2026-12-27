@@ -408,9 +408,15 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 		}
 		resultObj, err := s.dispatchTool(ctx, call.Name, call.Arguments)
 		if err != nil {
+			errMsg := err.Error()
+			if s.RedactHostPaths && strings.TrimSpace(s.WorkspaceRoot) != "" {
+				cleanRoot := filepath.Clean(s.WorkspaceRoot)
+				errMsg = strings.ReplaceAll(errMsg, cleanRoot+string(filepath.Separator), "workspace/")
+				errMsg = strings.ReplaceAll(errMsg, cleanRoot, "workspace")
+			}
 			resp.Result = map[string]any{
 				"isError": true,
-				"content": []map[string]any{{"type": "text", "text": err.Error()}},
+				"content": []map[string]any{{"type": "text", "text": errMsg}},
 			}
 			return resp
 		}

@@ -765,23 +765,67 @@ func checkParamConstraint(skillID string, ps ParameterSchema, val any, scriptPat
 		}
 
 	case ParamArray:
-		if _, ok := val.([]any); !ok {
+		arr, ok := val.([]any)
+		if !ok {
 			*errs = append(*errs, ValidationError{
 				ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: skillID,
 				Field: field, Parameter: ps.Name, Category: "parameter", Code: "INVALID_TYPE",
 				Message: fmt.Sprintf("parameter %q must be an array", ps.Name), Expected: "array",
 			})
+			return
+		}
+		if tok, found := findUnresolvedTokenInValue(arr); found {
+			*errs = append(*errs, ValidationError{
+				ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: skillID,
+				Field: field, Parameter: ps.Name, Category: "parameter", Code: "UNRESOLVED_THEME_TOKEN",
+				Message:    fmt.Sprintf("unresolved theme/asset token %q inside array parameter %q", tok, ps.Name),
+				Expected:   "defined ${theme.palette.<key>}, ${theme.backgrounds.<key>}, or ${asset.<id>} token",
+				Suggestion: "Define the referenced key under master script theme or assets.",
+			})
 		}
 
 	case ParamObject:
-		if _, ok := val.(map[string]any); !ok {
+		obj, ok := val.(map[string]any)
+		if !ok {
 			*errs = append(*errs, ValidationError{
 				ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: skillID,
 				Field: field, Parameter: ps.Name, Category: "parameter", Code: "INVALID_TYPE",
 				Message: fmt.Sprintf("parameter %q must be an object", ps.Name), Expected: "object",
 			})
+			return
+		}
+		if tok, found := findUnresolvedTokenInValue(obj); found {
+			*errs = append(*errs, ValidationError{
+				ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: skillID,
+				Field: field, Parameter: ps.Name, Category: "parameter", Code: "UNRESOLVED_THEME_TOKEN",
+				Message:    fmt.Sprintf("unresolved theme/asset token %q inside object parameter %q", tok, ps.Name),
+				Expected:   "defined ${theme.palette.<key>}, ${theme.backgrounds.<key>}, or ${asset.<id>} token",
+				Suggestion: "Define the referenced key under master script theme or assets.",
+			})
 		}
 	}
+}
+
+func findUnresolvedTokenInValue(v any) (string, bool) {
+	switch tv := v.(type) {
+	case string:
+		if strings.Contains(tv, "${") {
+			return tv, true
+		}
+	case []any:
+		for _, elem := range tv {
+			if tok, ok := findUnresolvedTokenInValue(elem); ok {
+				return tok, true
+			}
+		}
+	case map[string]any:
+		for _, elem := range tv {
+			if tok, ok := findUnresolvedTokenInValue(elem); ok {
+				return tok, true
+			}
+		}
+	}
+	return "", false
 }
 
 func describeExpectedParam(ps ParameterSchema) string {

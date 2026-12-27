@@ -199,4 +199,40 @@ func TestStage35_AppletPositionSyncPreviewLockingClipboardAndSlotRecovery(t *tes
 	if vr := engineai.ValidatePlan(badPlan); vr.Valid {
 		t.Fatalf("expected out-of-range cpuPercent=999 in AI plan to be rejected at validation time")
 	}
+
+	// RA-02: Sample AI plans constructed from documented proposalSystemPrompt enum values for all 3 built-in applets must pass ValidatePlan
+	promptContractPlan := &engineai.Plan{
+		SchemaVersion: engineai.SchemaVersion,
+		Mode:          engineai.ModeProposal,
+		Summary:       "Invoke all 3 applets with documented prompt enums",
+		Actions: []engineai.Action{
+			{
+				Type: engineai.ActionAppletInvoke,
+				Params: map[string]any{
+					"appletId": "cpu-server-status",
+					"mode":     "upsert",
+					"params":   map[string]any{"cpuPercent": 72.0, "serverName": "SRV-01", "gaugeStyle": "hbar", "theme": "dark-blue-gold", "animated": true},
+				},
+			},
+			{
+				Type: engineai.ActionAppletInvoke,
+				Params: map[string]any{
+					"appletId": "network-link-status",
+					"mode":     "create",
+					"params":   map[string]any{"linkName": "WAN-01", "linkState": "degraded", "utilizationPercent": 64.0, "bandwidthLabel": "10 Gbps", "theme": "slate-cyan", "animated": true},
+				},
+			},
+			{
+				Type: engineai.ActionAppletInvoke,
+				Params: map[string]any{
+					"appletId": "server-rack-status",
+					"mode":     "create",
+					"params":   map[string]any{"rackId": "RACK-01", "slotCount": 4, "slotStates": "ok,warn,crit,offline", "overallLoadPercent": 58.0, "theme": "emerald-ops", "animated": true},
+				},
+			},
+		},
+	}
+	if vr := engineai.ValidatePlan(promptContractPlan); !vr.Valid {
+		t.Fatalf("RA-02: documented AI applet enum plan failed ValidatePlan: %+v", vr.Errors)
+	}
 }

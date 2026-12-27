@@ -135,7 +135,7 @@ func TestSmallViewportMultiFrameExport_LiveChrome(t *testing.T) {
 				t.Fatalf("APNG dimension mismatch: got %dx%d, want exact %dx%d", cfg.Width, cfg.Height, tc.w, tc.h)
 			}
 
-			// Verify WebP VP8X/VP8L canvas dimensions if ffprobe is alongside ffmpeg.
+			// Verify WebP VP8X/VP8L & MP4 canvas dimensions if ffprobe is alongside ffmpeg.
 			ffprobeBin := strings.TrimSuffix(fPath, filepath.Ext(fPath))
 			if strings.HasSuffix(strings.ToLower(ffprobeBin), "ffmpeg") {
 				ffprobeBin = ffprobeBin[:len(ffprobeBin)-len("ffmpeg")] + "ffprobe" + filepath.Ext(fPath)
@@ -151,6 +151,29 @@ func TestSmallViewportMultiFrameExport_LiveChrome(t *testing.T) {
 						t.Fatalf("MP4 yuv420p dimensions mismatch: got %q, want %q", got, want)
 					}
 				}
+				wOut, wErr := exec.Command(ffprobeBin, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", webpOut).CombinedOutput()
+				if wErr == nil && strings.TrimSpace(string(wOut)) != "" {
+					gotW := strings.TrimSpace(string(wOut))
+					wantW := fmt.Sprintf("%d,%d", tc.w, tc.h)
+					if gotW != wantW {
+						t.Fatalf("WebP dimensions mismatch: got %q, want %q", gotW, wantW)
+					}
+				}
+			}
+
+			// Also verify single-frame PNG export preserves exact odd/even dimensions.
+			singlePNG := filepath.Join(tmpDir, fmt.Sprintf("still_%dx%d.png", tc.w, tc.h))
+			if err := ExportContext(ctx, htmlPath, singlePNG, "png", 0, 1, "loop", "", "loop", nil, tc.w, tc.h); err != nil {
+				t.Fatalf("single-frame PNG ExportContext(%dx%d) failed: %v", tc.w, tc.h, err)
+			}
+			sf, err := os.Open(singlePNG)
+			if err != nil {
+				t.Fatalf("open single png: %v", err)
+			}
+			scfg, err := png.DecodeConfig(sf)
+			_ = sf.Close()
+			if err != nil || scfg.Width != tc.w || scfg.Height != tc.h {
+				t.Fatalf("single-frame PNG dimension mismatch: got %dx%d err=%v, want %dx%d", scfg.Width, scfg.Height, err, tc.w, tc.h)
 			}
 		})
 	}
