@@ -217,12 +217,17 @@ func main() {
 func run(args []string) int {
 	// Parse global flags before the subcommand
 	global := flag.NewFlagSet("sva-remote", flag.ContinueOnError)
-	baseURL := global.String("url", os.Getenv("SVA_REMOTE_URL"), "Remote SVG Animator Studio base URL (e.g. http://kiwiberry:8088)")
+	baseURL := global.String("url", os.Getenv("SVA_REMOTE_URL"), "Remote SVG Animator Studio base URL (e.g. https://svg-animator.example.com)")
 	tokenFile := global.String("token-file", os.Getenv("SVA_REMOTE_TOKEN_FILE"), "Path to file containing Bearer token (never logged)")
 	timeoutSec := global.Int("timeout", 120, "HTTP request timeout in seconds")
+	versionFlag := global.Bool("version", false, "Print client version and exit")
 
 	if err := global.Parse(args); err != nil {
 		return 2
+	}
+	if *versionFlag {
+		fmt.Printf("sva-remote %s (commit: %s, os/arch: %s/%s, agent-api: 1.0.0)\n", ClientVersion, GitCommit, goruntime.GOOS, goruntime.GOARCH)
+		return 0
 	}
 	rest := global.Args()
 	if len(rest) == 0 {
@@ -284,7 +289,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, `sva-remote — Standalone Cross-Platform SVG Animator Studio Remote Client
 
 Usage:
-  sva-remote [--url http://kiwiberry:8088] [--token-file path] [--timeout 120] <command> [args]
+  sva-remote [--url https://svg-animator.example.com] [--token-file path] [--timeout 120] <command> [args]
 
 Commands:
   discover       Discover live server version, capabilities, skill URL/SHA-256, and storage limits

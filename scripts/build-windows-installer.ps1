@@ -136,7 +136,8 @@ $Meta = [ordered]@{
   artifacts                 = $Artifacts
 }
 $MetaPath = Join-Path $OutDir "BUILD-METADATA.json"
-$Meta | ConvertTo-Json -Depth 6 | Set-Content -Path $MetaPath -Encoding UTF8
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($MetaPath, (($Meta | ConvertTo-Json -Depth 6) + "`n"), $Utf8NoBom)
 
 # 6. Update SHA256SUMS.txt
 $SumFile = Join-Path $OutDir "SHA256SUMS.txt"
