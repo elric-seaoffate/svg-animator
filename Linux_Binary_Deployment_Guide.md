@@ -51,7 +51,7 @@ What this installs by default:
 - **Configuration:** `/etc/svg-animator/config.json` (generated automatically via `-init-config` with conservative `"host": "127.0.0.1"`, `"port": 8088`, `"access_policy": {"mode": "localhost_only"}`)
 - **Persistent Data:** `/var/lib/svg-animator/studio_library.db` and workflow workspaces
 - **Cache & Render Workspace:** `/var/cache/svg-animator` (automatically honored via `CACHE_DIRECTORY`)
-- **Hardened Unit:** `/etc/systemd/system/svg-animator.service` (`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `CapabilityBoundingSet=`, `KillSignal=SIGTERM`)
+- **Hardened Unit:** `/etc/systemd/system/svg-animator.service` (`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `CapabilityBoundingSet=`, `KillSignal=SIGTERM`). When installing inside an unprivileged LXC container (detected automatically via `systemd-detect-virt --container`), `install-linux-server.sh` automatically switches to container-compatible hardening so `systemd` starts cleanly without `226/NAMESPACE` errors while keeping dedicated-user execution, `NoNewPrivileges=true`, empty capabilities, and `UMask=0027`.
 
 ### 2.2 Alternative: Debian / Ubuntu `.deb` Package
 

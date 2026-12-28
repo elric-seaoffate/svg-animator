@@ -25,6 +25,7 @@ SERVICE_GROUP=""
 SERVICE_NAME="svg-animator"
 UNIT_DIR="/etc/systemd/system"
 USE_SYSTEMD=1
+CONTAINER_COMPAT="auto"
 ENABLE_SERVICE=0
 START_SERVICE=0
 RESTART_SYSTEMD=""
@@ -54,6 +55,8 @@ Options:
   --service-name <name>     systemd unit name without .service suffix (default: svg-animator)
   --unit-dir <dir>          systemd unit directory (default: /etc/systemd/system)
   --no-systemd              Skip systemd unit installation and systemctl operations
+  --container-compat        Force container-safe systemd unit (omits mount-namespace directives that fail with 226/NAMESPACE in unprivileged LXC)
+  --full-sandboxing         Force full bare-metal/VM systemd mount-namespace sandboxing
   --enable                  Run systemctl enable on the installed unit
   --start                   Start (on --install) or restart (on --upgrade) the systemd unit
   --restart-systemd <unit>  Legacy compatibility: restart named systemd unit after install
@@ -104,6 +107,8 @@ while [ $# -gt 0 ]; do
     --service-name) SERVICE_NAME="${2:-}"; shift 2 ;;
     --unit-dir) UNIT_DIR="${2:-}"; shift 2 ;;
     --no-systemd) USE_SYSTEMD=0; shift ;;
+    --container-compat) CONTAINER_COMPAT="yes"; shift ;;
+    --full-sandboxing) CONTAINER_COMPAT="no"; shift ;;
     --enable) ENABLE_SERVICE=1; shift ;;
     --start) START_SERVICE=1; shift ;;
     --restart-systemd) RESTART_SYSTEMD="${2:-}"; shift 2 ;;
@@ -304,6 +309,39 @@ fi
 # Install or refresh hardened systemd unit
 if [ "${USE_SYSTEMD}" -eq 1 ]; then
   run_cmd mkdir -p "${UNIT_DIR}"
+  USE_MOUNT_SANDBOX=1
+  if [ "${CONTAINER_COMPAT}" = "yes" ]; then
+    USE_MOUNT_SANDBOX=0
+  elif [ "${CONTAINER_COMPAT}" = "auto" ]; then
+    if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --container --quiet 2>/dev/null; then
+      USE_MOUNT_SANDBOX=0
+      log "Detected container environment ($(systemd-detect-virt --container 2>/dev/null || echo container)); using container-safe systemd hardening (avoids 226/NAMESPACE in unprivileged LXC)."
+    fi
+  fi
+
+  MOUNT_SANDBOX_BLOCK=""
+  if [ "${USE_MOUNT_SANDBOX}" -eq 1 ]; then
+    MOUNT_SANDBOX_BLOCK="$(cat <<EOF
+# Writable state, cache, and configuration paths
+ReadWritePaths=${DATA_DIR} ${CACHE_DIR} ${CONFIG_DIR}
+
+# Filesystem & kernel mount-namespace hardening (bare-metal / VM hosts)
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+EOF
+)"
+  else
+    MOUNT_SANDBOX_BLOCK="# Container-compatible mode: mount-namespace directives omitted to avoid 226/NAMESPACE in unprivileged LXC containers."
+  fi
+
   UNIT_CONTENT="$(cat <<EOF
 [Unit]
 Description=SVG Animator Studio Web Server (${SERVICE_NAME})
@@ -327,21 +365,10 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=${SERVICE_NAME}
 
-# Writable state, cache, and configuration paths
-ReadWritePaths=${DATA_DIR} ${CACHE_DIR} ${CONFIG_DIR}
+${MOUNT_SANDBOX_BLOCK}
 
-# Process and filesystem hardening (compatible with optional headless Chrome/FFmpeg)
+# Process hardening (works on bare-metal, VM, and unprivileged containers)
 NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-PrivateDevices=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectKernelLogs=true
-ProtectControlGroups=true
-ProtectClock=true
-ProtectHostname=true
 RestrictRealtime=true
 RestrictSUIDSGID=true
 LockPersonality=true

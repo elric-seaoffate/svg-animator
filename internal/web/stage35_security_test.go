@@ -627,10 +627,11 @@ func TestStage35_REVB02_REVB03_REVB04_REVB05_AuthAndStorageEdgeCases(t *testing.
 		t.Fatalf("REV-B-03: expected deleted user's browser session to be revoked immediately")
 	}
 
-	// REV-B-05: RestrictProtectedDirectories must block filesystem root "/" as an ancestor of DataDir
+	// REV-B-05: RestrictProtectedDirectories must block filesystem root ("/" on Unix, "<vol>:\" on Windows) as an ancestor of DataDir
+	fsRoot := filepath.VolumeName(tmpDir) + string(filepath.Separator)
 	rootOutMgr := NewOutputStorageManager(OutputStorageConfig{
 		TempDir:           filepath.Join(tmpDir, "temp"),
-		NamedDestinations: map[string]string{"root_escape": string(filepath.Separator), "safe_sub": filepath.Join(tmpDir, "exports")},
+		NamedDestinations: map[string]string{"root_escape": fsRoot, "safe_sub": filepath.Join(tmpDir, "exports")},
 	}, filepath.Join(tmpDir, "cache"))
 	rootOutMgr.RestrictProtectedDirectories(tmpDir)
 	rootSt := rootOutMgr.Status()

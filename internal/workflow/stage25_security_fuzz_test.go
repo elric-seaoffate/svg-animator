@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -62,9 +63,11 @@ func TestStage25TokenExpiryRotationAndRevocation(t *testing.T) {
 	if strings.Contains(string(rawDisk), origPlain) || strings.Contains(string(rawDisk), newPlain) || strings.Contains(string(rawDisk), shortPlain) {
 		t.Fatalf("SECURITY FAILURE: plaintext bearer token leaked into token store file!")
 	}
-	if fi, err := os.Stat(storePath); err == nil {
-		if fi.Mode().Perm()&0o077 != 0 {
-			t.Fatalf("SECURITY FAILURE: token store permissions too wide: %o", fi.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(storePath); err == nil {
+			if fi.Mode().Perm()&0o077 != 0 {
+				t.Fatalf("SECURITY FAILURE: token store permissions too wide: %o", fi.Mode().Perm())
+			}
 		}
 	}
 }
