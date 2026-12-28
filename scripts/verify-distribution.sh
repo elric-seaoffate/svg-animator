@@ -141,14 +141,18 @@ import os, sys, zipfile
 zp, lf, outd = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(outd, exist_ok=True)
 with zipfile.ZipFile(zp, 'r') as z:
-    names = z.namelist()
+    raw_names = z.namelist()
+    norm_names = [n.replace('\\', '/') for n in raw_names]
     with open(lf, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(names) + '\n')
-    for n in names:
-        if n.endswith('/'):
+        f.write('\n'.join(norm_names) + '\n')
+    for orig_n, norm_n in zip(raw_names, norm_names):
+        if norm_n.endswith('/'):
             continue
-        if any(n.lower().endswith(e) for e in ('.md', '.txt', '.json', '.yaml', '.yml', '.sh', '.ps1')) or os.path.basename(n) == 'LICENSE':
-            z.extract(n, outd)
+        if any(norm_n.lower().endswith(e) for e in ('.md', '.txt', '.json', '.yaml', '.yml', '.sh', '.ps1')) or os.path.basename(norm_n) == 'LICENSE':
+            dest = os.path.join(outd, *norm_n.split('/'))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, 'wb') as outf:
+                outf.write(z.read(orig_n))
 PY
   check_file_list "${base}" "${list_f}"
   if [[ "${base}" != svg-animator-skill-* ]]; then
