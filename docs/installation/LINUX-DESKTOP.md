@@ -42,7 +42,7 @@ cd svg-animator-desktop-<version>-linux-amd64
 |---|---|
 | `~/.local/bin/svg-animator` | Main Studio application binary |
 | `~/.local/bin/sva-remote` | Optional remote client binary |
-| `~/.local/share/applications/svg-animator.desktop` | Application menu launcher (`Exec="~/.local/bin/svg-animator" --mode desktop %f`) |
+| `~/.local/share/applications/svg-animator.desktop` | Application menu launcher (`Exec="/home/<user>/.local/bin/svg-animator" --mode desktop %f`) |
 | `~/.local/share/icons/hicolor/scalable/apps/svg-animator.svg` | Scalable application icon |
 | `~/.local/share/mime/packages/svg-animator.xml` | `.sva` project file association (`application/x-svg-animator-sva`) |
 | `~/.local/share/svg-animator-docs/` | Local copy of `LICENSE`, `THIRD_PARTY_NOTICES.md`, and guides |

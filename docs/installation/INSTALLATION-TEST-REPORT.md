@@ -66,3 +66,9 @@ All checks run automatically in Go tests and CI:
 
 1. **Windows backslash ZIP paths in `scripts/verify-distribution.sh`:** PowerShell `Compress-Archive` encodes subdirectory paths inside `svg-animator_<version>_windows_amd64.zip` with `\` (`docs\installation\README.md`). Updated `scripts/verify-distribution.sh` to normalize `\` to `/` when validating and extracting ZIP entries, then re-verified `0 failures` on the downloaded Windows CI artifact.
 2. **Linux server reboot testing limitation:** Full host OS reboot testing was not executed inside the shared development container; boot-enablement was verified using ephemeral `systemctl enable --runtime` (`systemctl is-enabled` = `enabled-runtime`) plus `systemctl restart` persistence verification.
+
+---
+
+## 5. Independent Review Summary
+
+An independent read-only reviewer audited all 10 Stage 35C review areas (manual completeness, command examples, package manifest accuracy, Linux `systemd`, Windows installer & portable instructions, desktop launcher behaviour, upgrade/uninstall data preservation, security defaults, public documentation hygiene, and CI/automated checks) and issued **`APPROVED WITH OBSERVATIONS`** (`0 CRITICAL`, `0 HIGH`). All follow-up polish items (`WINDOWS-PORTABLE.md` Desktop `cache/`/`CACHE_DIRECTORY` clarification, expanded path in `LINUX-DESKTOP.md` `.desktop` example, `UNINSTALL.md` extracted-archive reminder, multi-line CLI continuation checking in `installation_docs_test.go`, `RELEASE_NOTES.md` inclusion in Linux CI artifact upload, and `docs/ai-recovery/` provenance alignment) were applied and re-verified before final remote synchronisation.

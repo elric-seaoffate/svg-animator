@@ -70,13 +70,15 @@ func TestStage35C_InstallationDocsCLIFlagsMatchMainGo(t *testing.T) {
 		t.Fatalf("expected >= 20 declared CLI flags in cmd/svg-animator/main.go, found %d", len(knownFlags))
 	}
 
+	reLineCont := regexp.MustCompile(`(?m)[\\` + "`" + `]\r?\n\s*`)
 	installDir := filepath.Join(root, "docs", "installation")
 	for _, name := range expectedInstallDocs {
 		raw, err := os.ReadFile(filepath.Join(installDir, name))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		for _, cmdLine := range reDocCLIFlag.FindAllString(string(raw), -1) {
+		joined := reLineCont.ReplaceAllString(string(raw), " ")
+		for _, cmdLine := range reDocCLIFlag.FindAllString(joined, -1) {
 			// Stop scanning a line if it pipes/chains into another command or prose parenthesis
 			if idx := strings.IndexAny(cmdLine, "|;)"); idx != -1 {
 				cmdLine = cmdLine[:idx]

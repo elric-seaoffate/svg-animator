@@ -10,6 +10,8 @@ Independently installed third-party tools (FFmpeg, Google Chrome, Chromium, or M
 
 ### Standard Uninstall (Preserves Projects & Configuration)
 
+Run from inside the extracted `svg-animator-<version>-linux-amd64/` release archive directory:
+
 ```bash
 sudo ./install-linux-server.sh --uninstall
 ```
@@ -57,7 +59,7 @@ Your project data in `/var/lib/svg-animator`, `/etc/svg-animator`, and `~/.local
 
 ## 3. Linux Desktop (Non-Root User Install)
 
-Quit Studio cleanly first, then run:
+Quit Studio cleanly first, then run from inside the extracted `svg-animator-desktop-<version>-linux-amd64/` release archive directory:
 
 ```bash
 ./uninstall-linux-desktop.sh

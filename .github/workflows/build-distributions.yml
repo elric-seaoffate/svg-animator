@@ -86,6 +86,7 @@ jobs:
             release/v${{ env.RELEASE_VERSION }}-linux/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
             release/v${{ env.RELEASE_VERSION }}-linux/BUILD-METADATA.json
             release/v${{ env.RELEASE_VERSION }}-linux/BUILD_MANIFEST.txt
+            release/v${{ env.RELEASE_VERSION }}-linux/RELEASE_NOTES.md
             release/v${{ env.RELEASE_VERSION }}-linux/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

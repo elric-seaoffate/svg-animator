@@ -83,7 +83,7 @@ By default, running `svg-animator.exe` in Desktop Mode uses your **standard Wind
 
 ### Keeping Data Self-Contained Beside the Portable Folder (Optional)
 
-If you explicitly want a fully self-contained folder (for example on a secondary drive or dedicated project folder), pass `-config` and `-datadir` explicitly:
+If you explicitly want configuration and saved project data stored beside the extracted executables (for example on a secondary drive or dedicated project folder), pass `-config` and `-datadir` explicitly (note: in Desktop Mode, temporary render cache and `instance.lock` remain in `%LOCALAPPDATA%\SVG Animator Studio\cache\` unless you also set the `CACHE_DIRECTORY` environment variable; `-print-config` displays every exact resolved path):
 
 ```powershell
 # 1. Create a conservative localhost-only config.json inside the portable folder
