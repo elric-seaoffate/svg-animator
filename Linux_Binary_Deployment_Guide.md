@@ -1,182 +1,227 @@
-# Deployment & Installation Guide: SVG Animator Studio (Linux)
+# Self-Hosted Installation & Deployment Guide: SVG Animator Studio (Linux)
 
-SVG Animator Studio runs on Linux as a single self-contained native binary (`amd64` or `arm64`) with all web assets and the Go/WASM engine embedded and pure-Go SQLite persistence (`modernc.org/sqlite`).
+SVG Animator Studio runs on Linux as a self-contained native Go binary (`amd64` or `arm64`) with all web assets, the authoritative Go/WASM scene engine, and pure-Go SQLite persistence (`modernc.org/sqlite`) compiled into one executable. No Go toolchain, Node.js, Python, or external database server is required.
 
-It supports two operating modes from the same executable:
+The same executable supports two operating modes:
 
-- **Desktop Mode (`--mode desktop`, default on desktop launch):** Binds strictly to localhost (`127.0.0.1:0`), opens your system browser (or Chromium `--app=` window if configured), enforces single-instance reuse, stores user data in XDG directories (`~/.config/svg-animator`, `~/.local/share/svg-animator`, `~/.cache/svg-animator`), and provides a **Quit** button in the Studio header for clean shutdown.
-- **Server Mode (`--mode server`, automatic when `-serve`, `-host`, or `-port` is passed):** Headless server operation for Kiwiberry, home labs, or `systemd` services.
-
----
-
-## 1. Optional Media Export Dependencies (Chromium & FFmpeg)
-
-Ordinary SVG authoring, Low-Load animations, Still Canvas exports, Standalone HTML, Interactive Presentation HTML, `.sva` projects, and Live Presenter Mode work **without** Chromium or FFmpeg.
-
-For rasterized video and animation exports (**MP4**, **Animated WebP**, **APNG**, **Draft Preview**, and audio inspection), install **FFmpeg** and **Google Chrome** (or native non-Snap **Chromium**):
-
-```bash
-sudo apt update
-sudo apt install -y ffmpeg wget gnupg ca-certificates
-
-wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
-sudo apt update
-sudo apt install -y google-chrome-stable
-```
-
-Avoid Snap-confined Chromium (`/snap/bin/chromium`) where possible, as Snap sandboxing restricts access to temporary render directories. Studio detects Snap Chromium and displays a notice in the Export modal.
-
-You can also place an `ffmpeg` binary side-by-side in `<binary-dir>/bin/ffmpeg`, or configure explicit paths via `config.json` (`browser_path`, `ffmpeg_path`), environment variables (`SVG_ANIMATOR_BROWSER`, `SVG_ANIMATOR_FFMPEG`), or CLI flags (`-browser`, `-ffmpeg`).
+1. **Linux Server Mode (`--mode server`):** A long-running background `systemd` service bound safely to `127.0.0.1:8088` by default, with optional authenticated LAN or TLS reverse-proxy access.
+2. **Linux Desktop Mode (`--mode desktop`):** A non-root local desktop application launched from your application menu or terminal that binds strictly to an ephemeral loopback port (`127.0.0.1:0`), opens Studio in your browser, enforces single-instance reuse, and stores user data in standard XDG directories.
 
 ---
 
-## 2. Option A: Debian / Ubuntu Package (`.deb`) — Recommended for Desktop
+## 1. Download & Verify Integrity
 
-### Install
+Download the archive for your architecture (`amd64` or `arm64`) along with `SHA256SUMS.txt`, and verify checksums before installing:
 
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
-sudo apt install ./svg-animator_1.3.0_amd64.deb
 ```
 
-Launch **SVG Animator Studio** from your desktop application menu, or run:
+Available Linux distribution packages:
 
-```bash
-svg-animator
-```
-
-### Upgrade
-
-Install the newer `.deb` package over the existing installation:
-
-```bash
-sudo apt install ./svg-animator_<new-version>_amd64.deb
-```
-
-Your SQLite project library (`~/.local/share/svg-animator/studio_library.db`), configuration (`~/.config/svg-animator/config.json`), and recovery drafts are preserved untouched.
-
-### Uninstall
-
-```bash
-sudo apt remove svg-animator
-```
-
-Uninstalling removes only program files and desktop shortcuts — **your projects and user data are never deleted automatically**. To remove user data manually afterwards (optional):
-
-```bash
-rm -rf ~/.local/share/svg-animator ~/.config/svg-animator ~/.cache/svg-animator ~/.local/state/svg-animator
-```
+| Package | Intended Use |
+|---|---|
+| `svg-animator_<version>_linux_amd64.tar.gz` | Linux Server Mode & portable install (`svg-animator`, `bin/sva-remote`, `install-linux-server.sh`, hardened `systemd` units, example configs, Agent Skill ZIP) |
+| `svg-animator_<version>_linux_desktop_amd64.tar.gz` | Non-root Linux Desktop Mode launcher (`install-linux-desktop.sh`, `.desktop` file, icon, `.sva` MIME type) |
+| `svg-animator_<version>_amd64.deb` | Debian / Ubuntu system package (Desktop menu integration + hardened `systemd` unit, disabled by default) |
 
 ---
 
-## 3. Option B: Portable Linux Archive (`.tar.gz`)
+## 2. Linux Server Mode (Administrator `systemd` Installation)
+
+### 2.1 Fresh Installation from `.tar.gz`
+
+Extract the archive and run the included administrator installation helper:
 
 ```bash
-tar -xzf svg-animator_1.3.0_linux_amd64.tar.gz
-cd svg-animator-1.3.0-linux-amd64
-./svg-animator
+tar -xzf svg-animator_<version>_linux_amd64.tar.gz
+cd svg-animator-<version>-linux-amd64
+
+# Preview planned changes without modifying the host
+sudo ./install-linux-server.sh --install --dry-run
+
+# Install binaries, dedicated unprivileged svg-animator user, first-run localhost_only config, and hardened systemd unit
+sudo ./install-linux-server.sh --install --enable --start
 ```
 
-To run in headless Server Mode on port `8088`:
+What this installs by default:
+
+- **Binaries:** `/usr/local/bin/svg-animator` and `/usr/local/bin/sva-remote`
+- **Service Account:** Dedicated unprivileged system user `svg-animator` (`HOME=/nonexistent`, nologin shell)
+- **Configuration:** `/etc/svg-animator/config.json` (generated automatically via `-init-config` with conservative `"host": "127.0.0.1"`, `"port": 8088`, `"access_policy": {"mode": "localhost_only"}`)
+- **Persistent Data:** `/var/lib/svg-animator/studio_library.db` and workflow workspaces
+- **Cache & Render Workspace:** `/var/cache/svg-animator` (automatically honored via `CACHE_DIRECTORY`)
+- **Hardened Unit:** `/etc/systemd/system/svg-animator.service` (`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `CapabilityBoundingSet=`, `KillSignal=SIGTERM`)
+
+### 2.2 Alternative: Debian / Ubuntu `.deb` Package
 
 ```bash
-./svg-animator -serve :8088
+sudo apt install ./svg-animator_<version>_amd64.deb
 ```
 
----
-
-## 4. Option C: Linux Server & Kiwiberry Upgrade
-
-Existing working-directory server deployments (such as `/home/nigel/svg-animator -serve :8088`) are preserved automatically: when `-serve` is used and `studio_library.db` or `config.json` exists in the working directory, SVG Animator Studio continues using that directory without migrating or modifying user data.
-
-Use the non-destructive upgrade script included in the portable archive:
+The `.deb` package installs `/usr/bin/svg-animator`, `/usr/bin/sva-remote`, desktop shortcuts, and `/lib/systemd/system/svg-animator.service` (disabled by default). To enable the background server:
 
 ```bash
-./install-linux-server.sh --binary ./svg-animator --target /home/nigel/svg-animator
+sudo systemctl enable --now svg-animator.service
 ```
 
-### Optional `systemd` Service
-
-The `.deb` package installs `/lib/systemd/system/svg-animator.service` and `/lib/systemd/system/svg-animator@.service` (disabled by default):
+### 2.3 Verify Service Health & Logs
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now svg-animator@8088
-sudo systemctl status svg-animator@8088
-sudo journalctl -u svg-animator@8088 -f
-```
-
----
-
-## 5. Verification & Diagnostics
-
-Check version and embedded build metadata:
-
-```bash
-svg-animator -version
-```
-
-Inspect runtime health and detected Chromium/FFmpeg dependencies while running:
-
-```bash
+sudo systemctl status svg-animator.service
+sudo journalctl -u svg-animator.service -n 50 --no-pager
 curl -s http://127.0.0.1:8088/api/system/health
 curl -s http://127.0.0.1:8088/api/system/diagnostics
 ```
 
----
+You can also run the built-in zero-dependency functional self-test before exposing the service:
 
-## 6. Deployed Configuration & Security Features (`access_policy`, `output_storage`, `-print-config` & Remote AI)
+```bash
+svg-animator -smoke-test
+```
 
-> **Availability:** Deployed on Kiwiberry (`v1.4.0-main`, Stage 34A `6b59ef0`) from merged `main`. Stage 35 candidate branch (`stage35-comprehensive-platform-audit`, pending owner merge/deployment approval) additionally adds `-export-skill-bundle <path>`, Chrome 155 small-viewport multi-frame export fixes (`TODO-RAST-001`), and the in-app **Server Access Policy & Output Storage** summary card (`TODO-S27-005`).
+### 2.4 Accessing Studio Safely Over a LAN or Behind a Reverse Proxy
 
-- **Inspect Effective Configuration Before Starting:**
-  ```bash
-  ./svg-animator -mode server -config /path/to/config.json -print-config
-  ```
-  Prints non-secret resolved paths (`config.file`, `sqliteDb`, `workflowsRoot`, `tokenStoreFile`, `aiConfigFile`), validates `access_policy`, and exits `0` (or `1` on invalid config/CIDR).
-- **Trusted-LAN `access_policy`:** Non-loopback requests default to `"authenticated"` when `access_policy.mode` is unset. For trusted LAN Studio browsers, explicitly configure `"mode": "cidr_allowlist"` with `"allowed_cidrs": ["192.168.100.0/24"]` and `"allow_lan_ai_config": false`. Proxied requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` never inherit unauthenticated CIDR trust.
-- **Scoped Bearer Tokens (Hot-Reloading):**
-  ```bash
-  ./svg-animator -config /path/to/config.json -workflow-token-create "remote-agent" \
-    -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
-  ```
-  `TokenManager` automatically reloads `workflow_tokens.json` on disk change with zero restart required.
-- **WAL-Safe SQLite Backups (No `sqlite3` CLI Required):** Use `python3` `sqlite3.Connection.backup()` before upgrading. See [docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md](docs/stage30-consolidation/KIWIBERRY-ROLLOUT-PACKAGE.md) for the complete preflight, backup, upgrade, and rollback runbook.
+By default, Server Mode listens only on `127.0.0.1:8088` (`localhost_only`) with AI disabled and no preconfigured accounts or tokens.
 
----
+#### Option A: Behind an HTTPS Reverse Proxy (Recommended for Remote/Team Access)
 
-## 7. Reverse-Proxy Support, Browser Studio Auth & Visual Applet Studio (Stages 32–34A)
-
-> **Availability:** Merged into `main` (`6b59ef0`) and deployed on Kiwiberry (`192.168.100.40:8088`, fronted by Raisin `192.168.100.9` at canonical `https://echo4svg.seaoffate.net`).
-
-When placing SVG Animator behind an Nginx, Apache, Caddy, or Cloudflare TLS reverse proxy:
-
-1. **Configure Explicit Proxy Trust (`access_policy.trusted_proxies`):**
-   - Never rely on forwarding headers from arbitrary peers. List only the exact proxy IP(s)/CIDR(s) connecting to SVG Animator (e.g., `"trusted_proxies": ["192.168.100.9/32"]`) and list allowed public origin(s) in `"external_origins": ["https://svg.example.net"]`.
-   - Under `cidr_allowlist`, requests arriving from `trusted_proxies` (or carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded`) **never** inherit unauthenticated LAN or loopback privileges (`403` on `/api/projects*` until signed in or authenticated with Bearer), while public discovery (`/api/agent/v1/discovery`, `/openapi.json`, `/skill/*`, `/api/system/health`) and static Studio assets load cleanly (`200 OK`).
-   - Conflicting or malformed `X-Forwarded-For`, `X-Real-IP`, `Forwarded`, `X-Forwarded-Proto`, or `X-Forwarded-Host` headers from a trusted proxy fail closed (`400 INVALID_PROXY_HEADERS`).
-
-2. **Provision Browser Studio Users (Human UI):**
+1. Provision at least one Studio administrator account (password is read via stdin, never passed on the command line):
    ```bash
-   # Pass password via stdin or env var (never as a CLI argument):
-   svg-animator -config /path/to/config.json -studio-user-create "alice" -studio-user-role "editor" -studio-password-stdin
-   svg-animator -config /path/to/config.json -studio-user-list
+   sudo -u svg-animator svg-animator -config /etc/svg-animator/config.json \
+     -studio-user-create "admin" -studio-user-role "admin" -studio-password-stdin
    ```
-   - Human users sign in through `/api/auth/login` using PBKDF2-SHA256 (`600,000` iterations), receiving an `HttpOnly`, `SameSite=Lax` session cookie (with `Secure` automatically enabled when `X-Forwarded-Proto: https` arrives from `trusted_proxies`) and an in-memory per-session `X-CSRF-Token`.
-   - Only `role: "admin"` Studio sessions can modify `POST /api/ai/config`, while `/api/workflow/v1/*`, `/api/agent/v1/mcp`, and `/api/workflow/v1/tokens*` remain strictly blocked for browser cookies (Bearer/loopback only).
-   - Optional upstream proxy identity (`trusted_proxy_auth`) can validate `Remote-User` + `shared_secret_header`/`shared_secret_env` ONLY from `trusted_proxies`.
+2. Update `/etc/svg-animator/config.json` using `/usr/local/share/svg-animator/config.lan-example.json` (or `/usr/share/svg-animator/config.lan-example.json` for `.deb`) as a template:
+   - Set `"access_policy.mode": "authenticated"`.
+   - Set `"access_policy.trusted_proxies"` to the exact IP/CIDR of your reverse proxy (for example `["127.0.0.1/32"]` or `["10.0.0.10/32"]`).
+   - Set `"access_policy.external_origins"` to your public HTTPS URL (for example `["https://svg-animator.example.com"]`).
+3. Validate the configuration before restarting:
+   ```bash
+   sudo -u svg-animator svg-animator --mode server -config /etc/svg-animator/config.json -print-config
+   sudo systemctl restart svg-animator.service
+   ```
+4. In Nginx, disable response buffering for streaming exports and forward standard headers:
+   ```nginx
+   proxy_buffering off;
+   proxy_request_buffering off;
+   proxy_read_timeout 300s;
+   client_max_body_size 50M;
+   proxy_set_header Host $host;
+   proxy_set_header X-Real-IP $remote_addr;
+   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   proxy_set_header X-Forwarded-Proto $scheme;
+   proxy_set_header X-Forwarded-Host $host;
+   ```
 
-3. **Nginx Reverse-Proxy Recommendations:**
-   - Set `proxy_buffering off;`, `proxy_request_buffering off;`, `proxy_read_timeout 300s;`, `client_max_body_size 50M;`, and pass `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`. See [docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md](docs/stage32-reverse-proxy/KIWIBERRY-STAGE32-ROLLOUT.md) for full configuration and rollback instructions.
+#### Option B: Trusted Private LAN (`cidr_allowlist`)
 
-4. **Visual Applet Studio & Compiled Go Applets (Stages 33–34A):**
-   - Click **`🧩 Applets`** in the Studio header (or **`🧩 Edit Applet Parameters...`** on a selected applet group) to browse `cpu-server-status`, `network-link-status`, and `server-rack-status`, preview non-mutating Go SVG renders (`Applet.Preview`), create/update instances in place with single-step Undo/Redo, and export DT-safe SVG/Widget/`.sva` packages.
-   - List installed applets or invoke them directly from the Linux CLI:
-     ```bash
-     /home/nigel/svg-animator -applet-list
-     /home/nigel/svg-animator -applet-invoke cpu-server-status -applet-instance srv-01 \
-       -applet-params '{"cpuPercent":78,"serverName":"KIWIBERRY-01"}' \
-       -applet-out srv.svg -applet-sva srv.sva -applet-dt-safe
-     ```
-   - Over HTTP/HTTPS, `GET /api/agent/v1/applets` and `GET /api/agent/v1/applets/{id}` are public read-only discovery endpoints, while `POST .../validate` & `POST .../preview` (`workflow:validate`), `POST .../invoke` (`workflow:execute`), MCP tools (`applet_list`, `applet_get`, `applet_invoke`), and native workflow / AI skill `applet.invoke` obey trailing-slash-normalized `access_policy` and Studio CSRF protections.
+For a closed home or lab subnet without browser login, set `"host": "0.0.0.0"`, `"access_policy.mode": "cidr_allowlist"`, `"allowed_cidrs": ["192.168.1.0/24"]`, and `"allow_lan_ai_config": false`. Proxied requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` never inherit unauthenticated CIDR trust.
+
+#### Optional Remote AI / MCP Scoped Bearer Tokens
+
+External AI agents and `sva-remote` authenticate with least-privilege scoped Bearer tokens (`workflow_tokens.json` hot-reloads automatically):
+
+```bash
+sudo -u svg-animator svg-animator -config /etc/svg-animator/config.json \
+  -workflow-token-create "ci-agent" \
+  -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
+```
+
+### 2.5 Backup, Non-Destructive Upgrade & Uninstall
+
+#### WAL-Safe SQLite Backup (No `sqlite3` CLI Required)
+
+```bash
+sudo python3 -c "
+import sqlite3
+src = sqlite3.connect('/var/lib/svg-animator/studio_library.db')
+dst = sqlite3.connect('/tmp/studio_library_backup.db')
+src.backup(dst)
+dst.close(); src.close()
+"
+```
+
+#### Upgrade (Preserves Database, Config & Tokens)
+
+```bash
+tar -xzf svg-animator_<new-version>_linux_amd64.tar.gz
+cd svg-animator-<new-version>-linux-amd64
+sudo ./install-linux-server.sh --upgrade --start
+```
+
+The helper replaces binaries atomically, validates your existing `/etc/svg-animator/config.json` with `-print-config`, restarts the service, and never overwrites `studio_library.db`, `config.json`, `studio_users.json`, or `workflow_tokens.json`.
+
+#### Uninstall (Data-Preserving by Default)
+
+```bash
+sudo ./install-linux-server.sh --uninstall
+```
+
+This stops/disables the service and removes installed binaries and the unit file while keeping `/var/lib/svg-animator` and `/etc/svg-animator` intact. Pass `--purge-data` only if you intentionally want to erase all saved projects and configuration.
+
+---
+
+## 3. Linux Desktop Mode (Non-Root User Installation)
+
+Linux Desktop Mode requires **no root privileges** and **no Electron runtime**.
+
+### 3.1 Install
+
+```bash
+tar -xzf svg-animator_<version>_linux_desktop_amd64.tar.gz
+cd svg-animator-desktop-<version>-linux-amd64
+./install-linux-desktop.sh
+```
+
+This installs:
+
+- `~/.local/bin/svg-animator` and `~/.local/bin/sva-remote`
+- `~/.local/share/applications/svg-animator.desktop` (application menu entry)
+- `~/.local/share/icons/hicolor/scalable/apps/svg-animator.svg`
+- `~/.local/share/mime/packages/svg-animator.xml` (`.sva` project file association)
+
+Launch **SVG Animator Studio** from your desktop application menu, or run:
+
+```bash
+~/.local/bin/svg-animator --mode desktop
+```
+
+- Binds strictly to `127.0.0.1` on an available local port (falls back automatically if a pinned port is busy).
+- Repeated launches reuse the running Studio instance via `instance.lock` instead of spawning duplicates.
+- Click **Quit** in the Studio header (or press `Ctrl+C` in terminal) to shut down cleanly.
+- Stores projects in `~/.local/share/svg-animator/studio_library.db`, settings in `~/.config/svg-animator/config.json`, and temporary render files in `~/.cache/svg-animator/`.
+
+### 3.2 Upgrade & Uninstall (Desktop Mode)
+
+- **Upgrade:** Extract the newer desktop archive and re-run `./install-linux-desktop.sh`. Your XDG project database and settings are preserved untouched.
+- **Uninstall:** Run `./uninstall-linux-desktop.sh`. Binaries and launcher files are removed while `~/.local/share/svg-animator` and `~/.config/svg-animator` are kept intact (pass `--purge-data` only to erase user data).
+
+---
+
+## 4. Optional Third-Party Dependencies (Browser & FFmpeg)
+
+SVG authoring, Low-Load animations, compiled Go Applets, `.sva` projects, Standalone HTML, Interactive Presentations, Widget packages, native YAML/JSON workflows, and MCP work **without** Chrome/Chromium or FFmpeg.
+
+For rasterized media exports (**MP4**, **Animated WebP**, **APNG**, **PNG/JPEG/WebP**, **Draft Preview**, and audio tracks), install **FFmpeg** and **Google Chrome** (or native non-Snap **Chromium**) independently from your OS repositories:
+
+```bash
+sudo apt update
+sudo apt install -y ffmpeg chromium
+```
+
+Avoid Snap-confined Chromium (`/snap/bin/chromium`) where possible, as Snap confinement restricts access to temporary render workspaces. You can configure explicit paths via `config.json` (`browser_path`, `ffmpeg_path`), environment variables (`SVG_ANIMATOR_BROWSER`, `SVG_ANIMATOR_FFMPEG`), or CLI flags (`-browser`, `-ffmpeg`).
+
+Neither FFmpeg nor any browser binary is bundled with SVG Animator Studio. See `LICENSE` and `THIRD_PARTY_NOTICES.md` for full licensing details.
+
+---
+
+## 5. Built-In Visual Applet Studio & AI Assistant Notes
+
+- **Visual Applet Studio:** Click **Applets** in the Studio header to browse, preview, place, and edit compiled Go applets (`cpu-server-status`, `network-link-status`, `server-rack-status`), or run them from the CLI:
+  ```bash
+  svg-animator -applet-list
+  svg-animator -applet-invoke cpu-server-status -applet-instance srv-01 \
+    -applet-params '{"cpuPercent":74,"serverName":"APP-01"}' \
+    -applet-out srv-01.svg -applet-sva srv-01.sva
+  ```
+- **Optional AI Assistant:** Disabled and completely offline by default. You may optionally connect a local OpenAI-compatible/Ollama provider or a remote API in **AI Settings**; no cloud account or telemetry is ever required.

@@ -1,0 +1,202 @@
+name: Build Self-Hosted Distributions (Linux & Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Distribution version (e.g. 1.4.0-rc3)"
+        required: true
+        default: "1.4.0-rc3"
+  push:
+    branches:
+      - main
+      - "stage35b-*"
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "pkg/**"
+      - "skills/**"
+      - "packaging/**"
+      - "scripts/build-release.sh"
+      - "scripts/build-windows-installer.ps1"
+      - "scripts/install-linux-server.sh"
+      - "scripts/install-linux-desktop.sh"
+      - "scripts/uninstall-linux-desktop.sh"
+      - "scripts/verify-distribution.sh"
+      - "scripts/verify-windows-m2.ps1"
+      - "Linux_Binary_Deployment_Guide.md"
+      - "Windows_Binary_Deployment_Guide.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/build-distributions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '1.4.0-rc3' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run Go vet and distribution/runtime tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./cmd/svg-animator/... ./internal/runtime/... ./internal/web/... ./internal/recoverycheck/... ./skills/...
+
+      - name: Build Linux server, desktop, Debian & portable distributions
+        run: |
+          ARCHS="amd64" BUILD_WINDOWS="0" OUT_DIR="release/v${RELEASE_VERSION}-linux" ./scripts/build-release.sh "${RELEASE_VERSION}"
+          ./scripts/verify-distribution.sh "release/v${RELEASE_VERSION}-linux"
+
+      - name: Verify systemd unit syntax and clean non-root Linux desktop install + smoke test
+        run: |
+          if command -v systemd-analyze >/dev/null 2>&1; then
+            systemd-analyze verify packaging/linux/svg-animator.service || true
+          fi
+          TMP_DESK="$(mktemp -d)"
+          tar -xzf "release/v${RELEASE_VERSION}-linux/svg-animator_${RELEASE_VERSION}_linux_desktop_amd64.tar.gz" -C "${TMP_DESK}"
+          EXT_DIR="$(find "${TMP_DESK}" -maxdepth 1 -mindepth 1 -type d | head -n 1)"
+          HOME="${TMP_DESK}/home" XDG_DATA_HOME="${TMP_DESK}/home/.local/share" XDG_CONFIG_HOME="${TMP_DESK}/home/.config" XDG_CACHE_HOME="${TMP_DESK}/home/.cache" \
+            "${EXT_DIR}/install-linux-desktop.sh"
+          "${TMP_DESK}/home/.local/bin/svg-animator" -smoke-test
+          HOME="${TMP_DESK}/home" XDG_DATA_HOME="${TMP_DESK}/home/.local/share" XDG_CONFIG_HOME="${TMP_DESK}/home/.config" XDG_CACHE_HOME="${TMP_DESK}/home/.cache" \
+            "${EXT_DIR}/uninstall-linux-desktop.sh"
+          rm -rf "${TMP_DESK}"
+
+      - name: Upload Linux distribution CI artefacts (non-release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: svg-animator-v${{ env.RELEASE_VERSION }}-linux-amd64
+          path: |
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_amd64.tar.gz
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_desktop_amd64.tar.gz
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_amd64.deb
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
+            release/v${{ env.RELEASE_VERSION }}-linux/BUILD-METADATA.json
+            release/v${{ env.RELEASE_VERSION }}-linux/BUILD_MANIFEST.txt
+            release/v${{ env.RELEASE_VERSION }}-linux/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-amd64:
+    runs-on: windows-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '1.4.0-rc3' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Verify or install Inno Setup 6 (ISCC.exe)
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            foreach ($c in $candidates) {
+              if (Test-Path $c) { $iscc = $c; break }
+            }
+          }
+          if (-not $iscc) {
+            Write-Host "Inno Setup 6 not pre-installed; installing via Chocolatey..."
+            choco install innosetup -y --no-progress
+            foreach ($c in $candidates) {
+              if (Test-Path $c) { $iscc = $c; break }
+            }
+          }
+          if (-not $iscc) {
+            throw "Failed to locate ISCC.exe after installation."
+          }
+          Write-Host "Verified Inno Setup compiler: $iscc"
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
+
+      - name: Run Windows Go vet and unit tests
+        shell: pwsh
+        run: |
+          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          go test ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+
+      - name: Build Windows portable ZIP and Inno Setup 6 installer
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version $env:RELEASE_VERSION
+          $outDir = "release\v$($env:RELEASE_VERSION)"
+          $required = @(
+            "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe",
+            "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip",
+            "sva-remote.exe",
+            "svg-animator-skill-$($env:RELEASE_VERSION).zip",
+            "BUILD-METADATA.json",
+            "SHA256SUMS.txt"
+          )
+          foreach ($f in $required) {
+            $p = Join-Path $outDir $f
+            if (-not (Test-Path $p)) { throw "Expected artifact missing: $p" }
+          }
+          Get-ChildItem $outDir | Format-Table Name, Length, LastWriteTime
+
+      - name: Run clean Windows portable smoke test, silent Inno Setup install/uninstall & hygiene check
+        shell: pwsh
+        run: |
+          $outDir = "release\v$($env:RELEASE_VERSION)"
+          $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
+          $setupExe = Join-Path $outDir "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe"
+          $testDir = Join-Path $env:RUNNER_TEMP "sva-win-smoke"
+          Expand-Archive -Path $zipFile -DestinationPath $testDir -Force
+
+          # Archive hygiene check: zero .db/.env/config.json/secrets
+          $forbidden = Get-ChildItem -Path $testDir -Recurse -File | Where-Object {
+            $_.Name -match '\.(db|db-wal|db-shm|env|key|pem)$' -or $_.Name -in @('config.json','workflow_tokens.json','studio_users.json','ai_config.json','instance.lock')
+          }
+          if ($forbidden) { throw "Forbidden runtime/secret file found in Windows ZIP: $($forbidden.FullName -join ', ')" }
+
+          $consoleExe = Get-ChildItem -Path $testDir -Recurse -Filter "svg-animator-console.exe" | Select-Object -First 1 -ExpandProperty FullName
+          $guiExe = Get-ChildItem -Path $testDir -Recurse -Filter "svg-animator.exe" | Select-Object -First 1 -ExpandProperty FullName
+          & $consoleExe -smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "svg-animator-console.exe -smoke-test failed ($LASTEXITCODE)" }
+          powershell -ExecutionPolicy Bypass -File scripts\verify-windows-m2.ps1 -ExePath $guiExe
+
+          # Silent per-user Inno Setup install & uninstall verification (no third-party downloads)
+          $installDir = Join-Path $env:RUNNER_TEMP "sva-inno-clean"
+          $proc = Start-Process -FilePath $setupExe -ArgumentList "/VERYSILENT /CURRENTUSER /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installDir`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Inno Setup silent install failed ($($proc.ExitCode))" }
+          if (-not (Test-Path (Join-Path $installDir "svg-animator.exe"))) { throw "Installed svg-animator.exe missing" }
+          if (-not (Test-Path (Join-Path $installDir "bin\sva-remote.exe"))) { throw "Installed bin\sva-remote.exe missing" }
+          & (Join-Path $installDir "svg-animator-console.exe") -version
+          if ($LASTEXITCODE -ne 0) { throw "Installed binary -version failed" }
+          $unins = Join-Path $installDir "unins000.exe"
+          $uproc = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($uproc.ExitCode -ne 0) { throw "Inno Setup silent uninstall failed ($($uproc.ExitCode))" }
+          if (Test-Path (Join-Path $installDir "svg-animator.exe")) { throw "svg-animator.exe remained after uninstall" }
+
+      - name: Upload Windows distribution CI artefacts (non-release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: svg-animator-v${{ env.RELEASE_VERSION }}-windows-amd64
+          path: |
+            release/v${{ env.RELEASE_VERSION }}/SVG-Animator-Studio-${{ env.RELEASE_VERSION }}-setup-x64.exe
+            release/v${{ env.RELEASE_VERSION }}/svg-animator_${{ env.RELEASE_VERSION }}_windows_amd64.zip
+            release/v${{ env.RELEASE_VERSION }}/sva-remote.exe
+            release/v${{ env.RELEASE_VERSION }}/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
+            release/v${{ env.RELEASE_VERSION }}/BUILD-METADATA.json
+            release/v${{ env.RELEASE_VERSION }}/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
