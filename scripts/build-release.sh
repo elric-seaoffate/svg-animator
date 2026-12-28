@@ -180,6 +180,7 @@ if [ "$1" = "configure" ]; then
       mkdir -p "/etc/systemd/system/${unit}.d"
       cat > "/etc/systemd/system/${unit}.d/container-compat.conf" <<'DROPIN'
 [Service]
+ReadWritePaths=
 ProtectSystem=no
 ProtectHome=no
 PrivateTmp=no
