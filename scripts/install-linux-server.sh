@@ -266,6 +266,13 @@ for doc in LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md; do
     run_cmd install -m 0644 "${SCRIPT_DIR}/${doc}" "${SHARE_DIR}/${doc}"
   fi
 done
+if [ -d "${SCRIPT_DIR}/docs/installation" ]; then
+  run_cmd mkdir -p "${SHARE_DIR}/docs/installation"
+  for md in "${SCRIPT_DIR}"/docs/installation/*.md; do
+    [ -f "${md}" ] || continue
+    run_cmd install -m 0644 "${md}" "${SHARE_DIR}/docs/installation/$(basename "${md}")"
+  done
+fi
 for ex in config.server.example.json config.lan-example.json; do
   if [ -f "${SCRIPT_DIR}/packaging/linux/${ex}" ]; then
     run_cmd install -m 0644 "${SCRIPT_DIR}/packaging/linux/${ex}" "${SHARE_DIR}/${ex}"

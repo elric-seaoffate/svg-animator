@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -160,5 +161,29 @@ func TestStage35B_QueuePendingOpenAcceptsFileURIAndLocalPath(t *testing.T) {
 	got, err := appruntime.ConsumePendingOpen(cacheDir)
 	if err != nil || got != svaFile {
 		t.Fatalf("ConsumePendingOpen got (%q, %v), want (%q, nil)", got, err, svaFile)
+	}
+}
+
+func TestStage35C_InstallationManualJSONExamplesParseStrictly(t *testing.T) {
+	reJSONBlock := regexp.MustCompile("(?s)```json\\r?\\n(.*?)\\r?\\n```")
+	cfgDoc := filepath.Join("..", "..", "docs", "installation", "CONFIGURATION-AND-SECURITY.md")
+	raw, err := os.ReadFile(cfgDoc)
+	if err != nil {
+		t.Fatalf("read %s: %v", cfgDoc, err)
+	}
+	matches := reJSONBlock.FindAllStringSubmatch(string(raw), -1)
+	if len(matches) < 3 {
+		t.Fatalf("expected >= 3 JSON configuration examples in %s, found %d", cfgDoc, len(matches))
+	}
+	for i, m := range matches {
+		var parsed AppConfig
+		dec := json.NewDecoder(strings.NewReader(m[1]))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&parsed); err != nil {
+			t.Fatalf("JSON example #%d in %s failed strict AppConfig decode: %v", i+1, cfgDoc, err)
+		}
+		if _, err := web.ValidateAccessPolicy(parsed.AccessPolicy); err != nil {
+			t.Fatalf("JSON example #%d in %s failed ValidateAccessPolicy: %v", i+1, cfgDoc, err)
+		}
 	}
 }

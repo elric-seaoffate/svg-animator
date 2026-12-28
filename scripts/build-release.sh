@@ -67,11 +67,12 @@ build_arch() {
 
   # A. Linux Server & Portable tar.gz archive (explicit allowlist — zero runtime state/secrets)
   local srv_root="${STAGE_TMP}/tar-srv-${goarch}/svg-animator-${VERSION}-linux-${goarch}"
-  mkdir -p "${srv_root}/bin" "${srv_root}/packaging/linux"
+  mkdir -p "${srv_root}/bin" "${srv_root}/packaging/linux" "${srv_root}/docs/installation"
   cp "${bin_path}" "${srv_root}/svg-animator"
   cp "${remote_path}" "${srv_root}/bin/sva-remote"
   cp "${SKILL_ZIP}" "${srv_root}/"
   cp LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md "${srv_root}/"
+  cp docs/installation/*.md "${srv_root}/docs/installation/"
   cp packaging/linux/svg-animator.service \
      packaging/linux/svg-animator@.service \
      packaging/linux/config.server.example.json \
@@ -91,10 +92,11 @@ build_arch() {
 
   # B. Linux Desktop Launcher tar.gz archive (non-root XDG user install)
   local desk_root="${STAGE_TMP}/tar-desk-${goarch}/svg-animator-desktop-${VERSION}-linux-${goarch}"
-  mkdir -p "${desk_root}/bin" "${desk_root}/packaging/linux"
+  mkdir -p "${desk_root}/bin" "${desk_root}/packaging/linux" "${desk_root}/docs/installation"
   cp "${bin_path}" "${desk_root}/svg-animator"
   cp "${remote_path}" "${desk_root}/bin/sva-remote"
   cp LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md "${desk_root}/"
+  cp docs/installation/*.md "${desk_root}/docs/installation/"
   cp packaging/linux/svg-animator-desktop.desktop \
      packaging/linux/svg-animator.svg \
      packaging/linux/svg-animator.xml \
@@ -117,7 +119,7 @@ build_arch() {
       "${deb_root}/usr/share/applications" \
       "${deb_root}/usr/share/icons/hicolor/scalable/apps" \
       "${deb_root}/usr/share/mime/packages" \
-      "${deb_root}/usr/share/doc/svg-animator" \
+      "${deb_root}/usr/share/doc/svg-animator/installation" \
       "${deb_root}/lib/systemd/system"
 
     cp "${bin_path}" "${deb_root}/usr/bin/svg-animator"
@@ -130,6 +132,7 @@ build_arch() {
     cp packaging/linux/svg-animator.xml "${deb_root}/usr/share/mime/packages/"
     cp packaging/linux/svg-animator.service packaging/linux/svg-animator@.service "${deb_root}/lib/systemd/system/"
     cp LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md "${deb_root}/usr/share/doc/svg-animator/"
+    cp docs/installation/*.md "${deb_root}/usr/share/doc/svg-animator/installation/"
 
     local installed_kb
     installed_kb="$(du -sk "${deb_root}" | awk '{print $1}')"
@@ -242,7 +245,7 @@ done
 
 build_windows_amd64() {
   local win_stage="${STAGE_TMP}/win-amd64/svg-animator-${VERSION}-windows-amd64"
-  mkdir -p "${win_stage}/bin"
+  mkdir -p "${win_stage}/bin" "${win_stage}/docs/installation"
 
   echo ">> Cross-compiling windows/amd64 GUI binary (svg-animator.exe)..."
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
@@ -260,6 +263,7 @@ build_windows_amd64() {
   cp packaging/windows/README-FFMPEG.txt "${win_stage}/bin/"
   cp "${SKILL_ZIP}" "${win_stage}/"
   cp LICENSE THIRD_PARTY_NOTICES.md Windows_Binary_Deployment_Guide.md "${win_stage}/"
+  cp docs/installation/*.md "${win_stage}/docs/installation/"
 
   local zip_out="${OUT_DIR}/svg-animator_${VERSION}_windows_amd64.zip"
   python3 - "${STAGE_TMP}/win-amd64" "${zip_out}" <<'PYEOF'

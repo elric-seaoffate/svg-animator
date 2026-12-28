@@ -64,6 +64,7 @@ Name: "associate_sva"; Description: "Associate .sva project files with {#AppName
 
 [Dirs]
 Name: "{app}\bin"
+Name: "{app}\docs\installation"
 
 [Files]
 Source: "{#SourceDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -74,6 +75,7 @@ Source: "README-FFMPEG.txt"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\Windows_Binary_Deployment_Guide.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\docs\installation\*.md"; DestDir: "{app}\docs\installation"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Parameters: "--mode desktop"; IconFilename: "{app}\svg-animator.ico"; Comment: "Launch SVG Animator Studio"

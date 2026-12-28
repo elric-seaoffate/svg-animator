@@ -120,6 +120,11 @@ for arc in "${DIST_DIR}"/*.tar.gz; do
   else
     pass "${base} includes LICENSE and THIRD_PARTY_NOTICES.md"
   fi
+  if ! grep -q '/docs/installation/README.md$' "${list_f}"; then
+    fail "${base} missing bundled docs/installation/README.md"
+  else
+    pass "${base} includes bundled installation manual (docs/installation/)"
+  fi
   ext_dir="${TMP_DIR}/ext-${base}"
   mkdir -p "${ext_dir}"
   tar -xzf "${arc}" -C "${ext_dir}"
@@ -152,6 +157,11 @@ PY
     else
       pass "${base} includes LICENSE and THIRD_PARTY_NOTICES.md"
     fi
+    if ! grep -Eq '(^|/)docs/installation/README\.md$' "${list_f}"; then
+      fail "${base} missing bundled docs/installation/README.md"
+    else
+      pass "${base} includes bundled installation manual (docs/installation/)"
+    fi
     scan_public_text "${base}" "${TMP_DIR}/ext-${base}"
   else
     if ! grep -q 'SKILL.md' "${list_f}" || ! grep -q 'manifest.json' "${list_f}"; then
@@ -172,10 +182,10 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     dpkg-deb -I "${deb}" >/dev/null || fail "${base} dpkg-deb -I failed"
     dpkg-deb -c "${deb}" | awk '{print $6}' > "${list_f}"
     check_file_list "${base}" "${list_f}"
-    if ! grep -q './usr/bin/svg-animator$' "${list_f}" || ! grep -q './lib/systemd/system/svg-animator.service$' "${list_f}"; then
-      fail "${base} missing /usr/bin/svg-animator or /lib/systemd/system/svg-animator.service"
+    if ! grep -q './usr/bin/svg-animator$' "${list_f}" || ! grep -q './lib/systemd/system/svg-animator.service$' "${list_f}" || ! grep -q './usr/share/doc/svg-animator/installation/README.md$' "${list_f}"; then
+      fail "${base} missing /usr/bin/svg-animator, systemd service, or bundled installation manual"
     else
-      pass "${base} Debian package layout verified"
+      pass "${base} Debian package layout and bundled installation manual verified"
     fi
     ext_dir="${TMP_DIR}/ext-${base}"
     mkdir -p "${ext_dir}"

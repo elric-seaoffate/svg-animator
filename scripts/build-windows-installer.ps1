@@ -51,6 +51,7 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $StageDir = Join-Path $OutDir "win-stage"
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path (Join-Path $StageDir "bin") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $StageDir "docs\installation") | Out-Null
 
 $BaseLdflags = "-s -w -X main.Version=$Version -X main.GitCommit=$GitCommit -X main.BuildDate=$BuildDate -X main.GoVersion=$GoVer"
 
@@ -78,6 +79,7 @@ $SkillHash = (Get-FileHash -Algorithm SHA256 $SkillZipOut).Hash.ToLowerInvariant
 Copy-Item "packaging\windows\svg-animator.ico" $StageDir
 Copy-Item "packaging\windows\README-FFMPEG.txt" (Join-Path $StageDir "bin")
 Copy-Item "LICENSE", "THIRD_PARTY_NOTICES.md", "Windows_Binary_Deployment_Guide.md" $StageDir
+Copy-Item "docs\installation\*.md" (Join-Path $StageDir "docs\installation")
 
 # 3. Create Portable ZIP (explicit allowlist -- zero .db, config.json, .env, or render_workspace)
 $ZipPath = Join-Path $OutDir "svg-animator_${Version}_windows_amd64.zip"

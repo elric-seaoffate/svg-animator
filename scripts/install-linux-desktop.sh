@@ -108,6 +108,13 @@ for doc in LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md; do
     run_cmd install -m 0644 "${SCRIPT_DIR}/${doc}" "${DOC_DIR}/${doc}"
   fi
 done
+if [ -d "${SCRIPT_DIR}/docs/installation" ]; then
+  run_cmd mkdir -p "${DOC_DIR}/installation"
+  for md in "${SCRIPT_DIR}"/docs/installation/*.md; do
+    [ -f "${md}" ] || continue
+    run_cmd install -m 0644 "${md}" "${DOC_DIR}/installation/$(basename "${md}")"
+  done
+fi
 
 DESKTOP_DEST="${APP_DIR}/svg-animator.desktop"
 DESKTOP_CONTENT="$(cat <<EOF

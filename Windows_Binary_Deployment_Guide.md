@@ -1,5 +1,7 @@
 # Self-Hosted Installation & Deployment Guide: SVG Animator Studio (Windows 10/11 x64)
 
+> **Complete Installation Manual:** For dedicated step-by-step guides covering the Windows Installer, Windows Portable ZIP, First-Run Verification, Configuration & Security, Upgrades, Backups, Uninstallation, Troubleshooting, and the full Package Manifest, see [`docs/installation/README.md`](docs/installation/README.md).
+
 SVG Animator Studio runs on 64-bit Windows 10 and Windows 11 as a native desktop application compiled into a single pure-Go executable with embedded Studio web assets, the authoritative Go/WASM scene engine, and pure-Go SQLite storage.
 
 **No Go compiler, Node.js, Python, Bash, Git Bash, MSYS2, WSL, or permanent Windows service is required.**

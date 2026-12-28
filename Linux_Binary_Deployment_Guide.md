@@ -1,5 +1,7 @@
 # Self-Hosted Installation & Deployment Guide: SVG Animator Studio (Linux)
 
+> **Complete Installation Manual:** For step-by-step guides covering Linux Server, Linux Desktop, First-Run Verification, Configuration & Security, Upgrades, Backups, Uninstallation, Troubleshooting, and the full Package Manifest, see [`docs/installation/README.md`](docs/installation/README.md).
+
 SVG Animator Studio runs on Linux as a self-contained native Go binary (`amd64` or `arm64`) with all web assets, the authoritative Go/WASM scene engine, and pure-Go SQLite persistence (`modernc.org/sqlite`) compiled into one executable. No Go toolchain, Node.js, Python, or external database server is required.
 
 The same executable supports two operating modes:

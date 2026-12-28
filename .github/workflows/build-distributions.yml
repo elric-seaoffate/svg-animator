@@ -11,12 +11,14 @@ on:
     branches:
       - main
       - "stage35b-*"
+      - "stage35c-*"
     paths:
       - "cmd/**"
       - "internal/**"
       - "pkg/**"
       - "skills/**"
       - "packaging/**"
+      - "docs/installation/**"
       - "scripts/build-release.sh"
       - "scripts/build-windows-installer.ps1"
       - "scripts/install-linux-server.sh"
@@ -60,8 +62,9 @@ jobs:
       - name: Verify systemd unit syntax and clean non-root Linux desktop install + smoke test
         run: |
           if command -v systemd-analyze >/dev/null 2>&1; then
-            systemd-analyze verify packaging/linux/svg-animator.service || true
+            systemd-analyze verify packaging/linux/svg-animator.service packaging/linux/svg-animator@.service || true
           fi
+          bash -n scripts/build-release.sh scripts/install-linux-server.sh scripts/install-linux-desktop.sh scripts/uninstall-linux-desktop.sh scripts/verify-distribution.sh
           TMP_DESK="$(mktemp -d)"
           tar -xzf "release/v${RELEASE_VERSION}-linux/svg-animator_${RELEASE_VERSION}_linux_desktop_amd64.tar.gz" -C "${TMP_DESK}"
           EXT_DIR="$(find "${TMP_DESK}" -maxdepth 1 -mindepth 1 -type d | head -n 1)"
@@ -196,6 +199,7 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "Inno Setup silent install failed ($($proc.ExitCode))" }
           if (-not (Test-Path (Join-Path $installDir "svg-animator.exe"))) { throw "Installed svg-animator.exe missing" }
           if (-not (Test-Path (Join-Path $installDir "bin\sva-remote.exe"))) { throw "Installed bin\sva-remote.exe missing" }
+          if (-not (Test-Path (Join-Path $installDir "docs\installation\README.md"))) { throw "Installed docs\installation\README.md missing" }
           & (Join-Path $installDir "svg-animator-console.exe") -version
           if ($LASTEXITCODE -ne 0) { throw "Installed binary -version failed" }
           $unins = Join-Path $installDir "unins000.exe"
