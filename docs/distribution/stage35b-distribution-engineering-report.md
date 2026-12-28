@@ -17,10 +17,10 @@
 | Linux Desktop Launcher Archive (`svg-animator_1.4.0-rc3_linux_desktop_amd64.tar.gz`) | Linux `amd64` | Yes | **Yes** — non-root XDG (`www-data`, stripped `PATH=/usr/bin:/bin`) + isolated Chrome 155 host | **PASS** | `install-linux-desktop.sh`, `-smoke-test` (10/10 incl. `120×25` PNG on Chrome 155), single-instance reuse, upgrade persistence, data-preserving uninstall |
 | Debian/Ubuntu Package (`svg-animator_1.4.0-rc3_amd64.deb`) | Debian/Ubuntu `amd64` | Yes | Structural + hygiene + control/maintainer scripts verified (`dpkg-deb -I`/`-c`/`-R`); live `dpkg -i` not run on host to avoid mutating system `/usr/bin` | **PASS (Package Verified; Host `dpkg -i` Not Mutated)** | `verify-distribution.sh` PASS; includes `/usr/bin/svg-animator`, `/usr/bin/sva-remote`, hardened `/lib/systemd/system/svg-animator.service`, `postinst`/`postrm` |
 | Linux `arm64` Archives & `.deb` (`svg-animator_1.4.0-rc3_{linux,linux_desktop}_arm64.tar.gz`, `_arm64.deb`) | Linux `arm64` | Yes | Cross-compiled & hygiene-verified (`verify-distribution.sh`); no native ARM64 Linux host | **NOT TESTED (Runtime); PASS (Cross-Build & Hygiene)** | Built cleanly via `CGO_ENABLED=0 GOARCH=arm64` & passed `verify-distribution.sh` |
-| Windows Per-User Inno Setup 6 Installer (`SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe`) | Windows 10/11 `x64` | Yes (GH Actions `windows-latest` Run `52331312393`) | **Yes** — clean isolated install on physical Windows 11 Pro (`Hazelnut`, stripped `PATH`, isolated `LOCALAPPDATA`/`APPDATA`, zero third-party downloads) + GH runner silent install/uninstall | **PASS** | `5/5` SHA-256 OK, 10/10 `-smoke-test` (`1358ms`, `120×25` PNG), Desktop launch, single-instance reuse, SQLite persistence across upgrade/restart, data-preserving uninstall (`studio_library.db` `53,248` B preserved), `newChrome=0 newFFmpeg=0`, live `C:\SVGAnimator\` `PID 1420` untouched |
+| Windows Per-User Inno Setup 6 Installer (`SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe`) | Windows 10/11 `x64` | Yes (GH Actions `windows-latest` Runs `52331312393` & `52334412316`) | **Yes** — clean isolated install on physical Windows 11 Pro (`Hazelnut`, stripped `PATH`, isolated `LOCALAPPDATA`/`APPDATA`, zero third-party downloads) + GH runner silent install/uninstall | **PASS** | `5/5` SHA-256 OK (`verify-distribution.sh` 0 failures on Run `52334412316`), 10/10 `-smoke-test` (`1358ms`, `120×25` PNG), Desktop launch, single-instance reuse, SQLite persistence across upgrade/restart, data-preserving uninstall (`studio_library.db` `53,248` B preserved), `newChrome=0 newFFmpeg=0`, live `C:\SVGAnimator\` `PID 1420` untouched |
 | Windows Portable ZIP (`svg-animator_1.4.0-rc3_windows_amd64.zip`) | Windows 10/11 `x64` | Yes (GH Actions + cross-build) | **Yes** — extracted & verified on physical Windows 11 Pro & GH `windows-latest` (`-smoke-test`, `verify-windows-m2.ps1`) | **PASS** | Includes `svg-animator.exe`, `svg-animator-console.exe`, `bin/sva-remote.exe`, `svg-animator-skill-1.4.0-rc3.zip`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Windows_Binary_Deployment_Guide.md` |
-| Standalone Agent Skill Bundle (`svg-animator-skill-1.4.0-rc3.zip`) | Cross-platform | Yes | **Yes** — exported via `-export-skill-bundle`, verified by `verify-distribution.sh` & `-smoke-test` | **PASS** | Deterministic ZIP containing `SKILL.md` + `manifest.json` |
-| Multi-OS Distribution CI (`.github/workflows/build-distributions.yml`) | `ubuntu-latest` + `windows-latest` | Yes | **Yes** — Run `52331312393` (`1f21f80`) both jobs `success` (CI artifacts only; zero public release/tag) | **PASS** | Artifacts `18063154510` (Linux) & `18063848791` (Windows) |
+| Standalone Agent Skill Bundle (`svg-animator-skill-1.4.0-rc3.zip`) | Cross-platform | Yes | **Yes** — exported via `-export-skill-bundle`, verified by `verify-distribution.sh` (incl. leak scan) & `-smoke-test` | **PASS** | Deterministic ZIP containing `SKILL.md` + `manifest.json`; zero internal lab hostnames |
+| Multi-OS Distribution CI (`.github/workflows/build-distributions.yml`) | `ubuntu-latest` + `windows-latest` | Yes | **Yes** — Runs `52331312393` (`1f21f80`) & `52334412316` (`41e362c`) both jobs `success` (CI artifacts only; zero public release/tag) | **PASS** | Run `52334412316` artifacts `18066961143` (Linux) & `18067156565` (Windows) |
 | macOS Native Desktop / Server Runtime | macOS | No | No macOS test host available | **NOT TESTED** | `GOOS=darwin go vet` checked; native macOS runtime explicitly not claimed |
 
 ---
@@ -53,23 +53,38 @@
 
 ## 3. Verified Artifact Checksums (Candidate Build `1.4.0-rc3`)
 
-### Linux Local Build (`scripts/build-release.sh`, Verified by `verify-distribution.sh` — 0 Failures)
+### Linux Local Clean Build (`scripts/build-release.sh`, Commit `f82d826`, Verified by `verify-distribution.sh` — 0 Failures)
 
 | File | SHA-256 |
 |---|---|
-| `svg-animator_1.4.0-rc3_linux_amd64.tar.gz` | `975dbf51d411a21ff47f87d509ccf35812e78a69d848fff4b08763347db12a00` |
-| `svg-animator_1.4.0-rc3_linux_desktop_amd64.tar.gz` | `5a936c1fa86e4a2d73d7ffa852d2e48d6ba340c2719f30cc1d86385d742153da` |
-| `svg-animator_1.4.0-rc3_amd64.deb` | `a93084047862234a5429836ec0ca149c1db83e126711a8b6c5af8c095542500a` |
-| `svg-animator-skill-1.4.0-rc3.zip` | `6723d0e706214da8eda9aab0fe18f87ceca6f965198cad53f975ed094fca51b5` |
+| `svg-animator_1.4.0-rc3_linux_amd64.tar.gz` | `24b0d6793ece43285c133ebc48f9d16e407fa578a1385b44d6c5b4116044daa0` |
+| `svg-animator_1.4.0-rc3_linux_desktop_amd64.tar.gz` | `7103dafed8917d8cbaa1215cbdca8a93e242ee11c11aafcb3a044389e59daa25` |
+| `svg-animator_1.4.0-rc3_amd64.deb` | `04894932d2e94f6620af096ce0fca1536872cc241f9b58356490cc05395a93c0` |
+| `svg-animator-skill-1.4.0-rc3.zip` | `7d6628acc01347a29fc823e9e1f63658a7221ff7d33c348da9a60b50f5b7b4f0` |
+| `BUILD-METADATA.json` | `a4a4dae057690cf48dc897336f21ae7ae134cea0e8a7d3e6ded6b99935c02a8a` |
 
-### Windows CI Build (GitHub Actions Run `52331312393`, Commit `1f21f80`, Artifact `18063848791`)
+### Windows CI Build (GitHub Actions Run `52334412316`, Commit `41e362c`, Artifact `18067156565`, Verified by `verify-distribution.sh` — 0 Failures)
 
-| File | Size | SHA-256 |
-|---|---|---|
-| `SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe` | `10,210,047` B | `380f3a5f3db10afe4083d9b1ca9365206d34066287b7918e470ff6080d550b54` |
-| `svg-animator_1.4.0-rc3_windows_amd64.zip` | `24,108,434` B | `b27d6de4febec3673bc92ec51974acafd87fdeb9a230aa9cc67704442b1401bf` |
-| `sva-remote.exe` | `6,589,440` B | `5f7183a2265c3c28d684de4a0f5d4f102f525f76cbb179fbf96d60884cb4fdb9` |
-| `svg-animator-skill-1.4.0-rc3.zip` | `25,877` B | `94738676d1eadedc9f3c2efdb4d04ade0554244f02a542f8fdfc97271f046ceb` |
+| File | SHA-256 |
+|---|---|
+| `SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe` | `3ef16d114dc6e4354ec62b4d88c0b9aaaf0a3d222f91bc9c27fab3bb96e64751` |
+| `svg-animator_1.4.0-rc3_windows_amd64.zip` | `e58a86179fdaf2e5464855cb4d3cff37129ec479f4ed417a00a2a7fbdd1892f1` |
+| `sva-remote.exe` | `97f141bf07ac89b8c29f182e21bdbed8e6bc6d344904cd1fc3fa677dd574a1f4` |
+| `svg-animator-skill-1.4.0-rc3.zip` | `f009a3d1ab15f74c6010a490a037dbea313e681db26b3333bd8d66d8d138367d` |
+| `BUILD-METADATA.json` | `58cbf3ec4c42e72378de35ce2bf929d3a2460bf59ea1e31e6791d84847c813bc` |
+
+*(Note: Physical Windows 11 Pro clean install/upgrade/uninstall testing on Hazelnut was executed against GitHub Actions Run `52331312393` [`1f21f80`, `SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe` SHA-256 `380f3a5f3db10afe4083d9b1ca9365206d34066287b7918e470ff6080d550b54`], and the remediated Run `52334412316` [`41e362c`] additionally passed full Windows `go test`, portable `-smoke-test`, `verify-windows-m2.ps1`, silent Inno Setup install/uninstall, BOM-free `BUILD-METADATA.json`, LF `SHA256SUMS.txt`, and `verify-distribution.sh` 0 failures.)*
+
+---
+
+## 3B. Independent Review Verdicts (§13)
+
+Two fresh read-only independent reviewers audited all seven Stage 35B §13 domains, uncovered genuine defects in Round 1 (`svg-animator@.service` shell expansion syntax, private lab hostnames inside `skills/svg-animator/`, 7 unknown JSON keys in `config.{server,lan-example}.json`, `.deb` LXC `container-compat.conf` & `ReadWritePaths=` reset, `.desktop` `%f` + `file://` URI decoding, `sva-remote` `ClientVersion` ldflag, `-print-config` `renderWorkspace`/`lockFile`, `0640` config perms, LF BOM-free Windows `SHA256SUMS.txt`), and re-verified all remediations cleanly:
+
+| Reviewer | Conversation ID | Domains | Round 1 | Final Verdict | Open Findings |
+|---|---|---|---|---|---|
+| Packaging, Service & Licensing Reviewer | `38975463` | Linux service safety & lifecycle, Windows/Linux desktop install, supply-chain packaging, licensing/dependencies | `CHANGES REQUIRED` (`2 HIGH`, `4 MED`, `3 LOW`) | **`APPROVED`** (at `f82d826`) | `0 CRIT`, `0 HIGH`, `0 MED`, `0 LOW` |
+| Security, Upgrade & Documentation Reviewer | `ee67cb4d` | Config & first-run security, upgrade & data preservation, documentation & operational accuracy | `CHANGES REQUIRED` (`3 MED`, `4 LOW`) | **`APPROVED`** (at `41e362c` + closing doc-sync) | `0 CRIT`, `0 HIGH`, `0 MED`, `0 LOW` |
 
 ---
 
