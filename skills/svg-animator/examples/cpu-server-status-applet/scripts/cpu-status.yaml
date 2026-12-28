@@ -15,21 +15,21 @@ tasks:
     name: "Invoke cpu-server-status compiled Go applet"
     skill: "applet.invoke"
     dependsOn: ["setup-canvas"]
-    outputPath: "kiwiberry-cpu-status.svg"
+    outputPath: "app-srv-01-cpu-status.svg"
     validations:
       - type: "dt_safe_svg"
       - type: "sha256_recorded"
     params:
       applet: "cpu-server-status"
-      instance: "kiwiberry-core"
+      instance: "app-srv-01"
       mode: "upsert"
       resizeCanvas: true
       dtSafe: true
-      metricTopic: "dt/kiwiberry/cpu/utilization"
+      metricTopic: "dt/app-srv-01/cpu/utilization"
       metricSource: "digital-twin-metric"
       params:
         cpuPercent: 74
-        serverName: "KIWIBERRY"
+        serverName: "APP-SRV-01"
         warnThreshold: 70
         critThreshold: 90
         width: 260

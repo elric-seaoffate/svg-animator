@@ -39,6 +39,7 @@ STAGE_TMP="$(mktemp -d)"
 trap 'rm -rf "${STAGE_TMP}"' EXIT
 
 LDFLAGS="-s -w -X main.Version=${VERSION} -X main.GitCommit=${GIT_COMMIT} -X main.BuildDate=${BUILD_DATE} -X main.GoVersion=${GO_VER}"
+REMOTE_LDFLAGS="${LDFLAGS} -X main.ClientVersion=${VERSION}"
 
 # 2. Build a host binary first (or reuse amd64) to export the exact matching Agent Skill ZIP
 HOST_BIN="${STAGE_TMP}/svg-animator-host"
@@ -61,7 +62,7 @@ build_arch() {
   CGO_ENABLED=0 GOOS=linux GOARCH="${goarch}" \
     go build -trimpath -ldflags="${LDFLAGS}" -o "${bin_path}" ./cmd/svg-animator
   CGO_ENABLED=0 GOOS=linux GOARCH="${goarch}" \
-    go build -trimpath -ldflags="${LDFLAGS}" -o "${remote_path}" ./cmd/sva-remote
+    go build -trimpath -ldflags="${REMOTE_LDFLAGS}" -o "${remote_path}" ./cmd/sva-remote
   chmod 0755 "${bin_path}" "${remote_path}"
 
   # A. Linux Server & Portable tar.gz archive (explicit allowlist — zero runtime state/secrets)
@@ -174,6 +175,24 @@ if [ "$1" = "configure" ]; then
     chown -R svg-animator:svg-animator /etc/svg-animator /var/lib/svg-animator /var/cache/svg-animator || true
     chmod 0750 /etc/svg-animator /var/lib/svg-animator /var/cache/svg-animator || true
   fi
+  if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --container --quiet 2>/dev/null; then
+    for unit in svg-animator.service svg-animator@.service; do
+      mkdir -p "/etc/systemd/system/${unit}.d"
+      cat > "/etc/systemd/system/${unit}.d/container-compat.conf" <<'DROPIN'
+[Service]
+ProtectSystem=no
+ProtectHome=no
+PrivateTmp=no
+PrivateDevices=no
+ProtectKernelTunables=no
+ProtectKernelModules=no
+ProtectKernelLogs=no
+ProtectControlGroups=no
+ProtectClock=no
+ProtectHostname=no
+DROPIN
+    done
+  fi
   if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
@@ -234,7 +253,7 @@ build_windows_amd64() {
 
   echo ">> Cross-compiling windows/amd64 remote client (bin/sva-remote.exe)..."
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
-    go build -trimpath -ldflags="${LDFLAGS}" -o "${win_stage}/bin/sva-remote.exe" ./cmd/sva-remote
+    go build -trimpath -ldflags="${REMOTE_LDFLAGS}" -o "${win_stage}/bin/sva-remote.exe" ./cmd/sva-remote
 
   cp packaging/windows/svg-animator.ico "${win_stage}/"
   cp packaging/windows/README-FFMPEG.txt "${win_stage}/bin/"

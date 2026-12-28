@@ -106,6 +106,7 @@ jobs:
             release/v${{ env.RELEASE_VERSION }}/svg-animator_${{ env.RELEASE_VERSION }}_windows_amd64.zip
             release/v${{ env.RELEASE_VERSION }}/sva-remote.exe
             release/v${{ env.RELEASE_VERSION }}/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
+            release/v${{ env.RELEASE_VERSION }}/BUILD-METADATA.json
             release/v${{ env.RELEASE_VERSION }}/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

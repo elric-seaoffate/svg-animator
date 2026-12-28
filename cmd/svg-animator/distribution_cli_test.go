@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net"
 	"os"
@@ -116,5 +117,48 @@ func TestStage35B_BuiltInFunctionalSmokeTest(t *testing.T) {
 	}
 	if len(rep.Checks) < 9 {
 		t.Fatalf("expected >= 9 smoke checks, got %d: %+v", len(rep.Checks), rep.Checks)
+	}
+}
+
+func TestStage35B_ExampleConfigsDecodeStrictlyWithZeroUnknownFields(t *testing.T) {
+	examples := []string{
+		filepath.Join("..", "..", "packaging", "linux", "config.server.example.json"),
+		filepath.Join("..", "..", "packaging", "linux", "config.lan-example.json"),
+	}
+	for _, ex := range examples {
+		raw, err := os.ReadFile(ex)
+		if err != nil {
+			t.Fatalf("read %s: %v", ex, err)
+		}
+		var parsed AppConfig
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&parsed); err != nil {
+			t.Fatalf("example config %s has unknown or invalid JSON field: %v", ex, err)
+		}
+		if _, err := web.ValidateAccessPolicy(parsed.AccessPolicy); err != nil {
+			t.Fatalf("example config %s failed ValidateAccessPolicy: %v", ex, err)
+		}
+	}
+}
+
+func TestStage35B_QueuePendingOpenAcceptsFileURIAndLocalPath(t *testing.T) {
+	tmp := t.TempDir()
+	svaFile := filepath.Join(tmp, "sample project.sva")
+	if err := os.WriteFile(svaFile, []byte("PK"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := filepath.Join(tmp, "cache")
+	uri := "file://" + filepath.ToSlash(svaFile)
+	if !strings.HasPrefix(uri, "file:///") {
+		uri = "file:///" + strings.TrimPrefix(filepath.ToSlash(svaFile), "/")
+	}
+	uri = strings.ReplaceAll(uri, " ", "%20")
+	if err := appruntime.QueuePendingOpen(cacheDir, uri); err != nil {
+		t.Fatalf("QueuePendingOpen(file:// URI) failed: %v", err)
+	}
+	got, err := appruntime.ConsumePendingOpen(cacheDir)
+	if err != nil || got != svaFile {
+		t.Fatalf("ConsumePendingOpen got (%q, %v), want (%q, nil)", got, err, svaFile)
 	}
 }

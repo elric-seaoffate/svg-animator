@@ -65,7 +65,7 @@ go build -trimpath -ldflags="$BaseLdflags" -o (Join-Path $StageDir "svg-animator
 Write-Host ">> Building sva-remote.exe (Remote AI & MCP Client)..."
 $SvaRemoteStage = Join-Path $StageDir "bin\sva-remote.exe"
 $SvaRemoteOut = Join-Path $OutDir "sva-remote.exe"
-go build -trimpath -ldflags="$BaseLdflags" -o $SvaRemoteStage .\cmd\sva-remote
+go build -trimpath -ldflags="$BaseLdflags -X main.ClientVersion=$Version" -o $SvaRemoteStage .\cmd\sva-remote
 Copy-Item $SvaRemoteStage $SvaRemoteOut -Force
 
 Write-Host ">> Exporting matching portable Agent Skill bundle..."
@@ -139,13 +139,13 @@ $MetaPath = Join-Path $OutDir "BUILD-METADATA.json"
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($MetaPath, (($Meta | ConvertTo-Json -Depth 6) + "`n"), $Utf8NoBom)
 
-# 6. Update SHA256SUMS.txt
+# 6. Update SHA256SUMS.txt (LF UTF-8 without BOM for cross-platform sha256sum -c compatibility)
 $SumFile = Join-Path $OutDir "SHA256SUMS.txt"
 $Files = Get-ChildItem -Path $OutDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name
 $Lines = foreach ($f in $Files) {
   $h = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLowerInvariant()
   "$h  $($f.Name)"
 }
-Set-Content -Path $SumFile -Value $Lines -Encoding ASCII
+[System.IO.File]::WriteAllText($SumFile, (($Lines -join "`n") + "`n"), $Utf8NoBom)
 Write-Host ">> Updated checksums: $SumFile"
 Get-Content $SumFile

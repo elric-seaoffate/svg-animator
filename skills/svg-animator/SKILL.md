@@ -13,7 +13,7 @@ description: >-
 Use this skill whenever you need to create, inspect, revise, animate, or export
 vector graphics, interactive widgets, network diagrams, slideshows, or Digital
 Twin scenes using an **SVG Animator Studio** server (for example
-`http://kiwiberry:8088` or a local Studio instance) **without** inspecting
+`https://svg-animator.example.com` or a local Studio instance) **without** inspecting
 frontend JavaScript or maintaining a local source checkout.
 
 ## Core Operating Principle

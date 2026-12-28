@@ -58,7 +58,7 @@
 
 ## 4. Known Defects & Security Advisories
 
-- **Merged into `main` & deployed to Kiwiberry (now running Stage 33B `97a3dce`, PID `2033437`):**
+- **Merged into `main` & deployed to Kiwiberry (now running Stage 34A `6b59ef0`, PID `2117217`):**
   1. Stage 27 SVG fidelity fixes (`GET /api/export/widget-package?id=N` 0-byte SVG, Project 36 `overlays[]`, `text-lite` border/rounded tracer, animated node CSS `transform` nesting).
   2. Stage 29 security & trust-boundary hardening (`SEC-001`..`SEC-016`, `ARCH-001`/`003`/`008`, `DBWF-007`/`013`/`017`): `wrapAccessPolicy` middleware (`authenticated` default, `localhost_only`, `cidr_allowlist`, `public_unauthenticated`), anti-proxy `isDirectLoopbackRequest`, AI config key-clear on endpoint change + SSRF/redirect blocking, FFmpeg `bgColor` validation + `-protocol_whitelist file`, XML-token SVG/HTML sanitizer, workflow protected-path blocking (`workflow.db*`, `outputs/`, `history/`, `checkpoints/`, `components/`), Bearer `workflow:artifacts:read` on `delivery: "destination"` + extension matching, MCP `resources/read` `ScopeArtifact` + `workflow_restore_version` `ScopeRestore`, IP-first rate limiting, and `sva-remote` same-origin & ZIP-bomb hardening.
   3. Stage 29 DB integrity & workflow/slideshow reliability (`DBWF-001`..`022`, `ARCH-013`), architecture/`CompileSVG`/Go↔WASM sync parity (`ARCH-002`, `004`..`017`), Stage 33A Studio render-sync Undo deduplication (`history.go`, `app.js`, `coordinator.js`, `history.js`), and workflow `applet.invoke` `RunAtomic` rollback (`executor.go`).

@@ -59,7 +59,7 @@ What this installs by default:
 sudo apt install ./svg-animator_<version>_amd64.deb
 ```
 
-The `.deb` package installs `/usr/bin/svg-animator`, `/usr/bin/sva-remote`, desktop shortcuts, and `/lib/systemd/system/svg-animator.service` (disabled by default). To enable the background server:
+The `.deb` package installs `/usr/bin/svg-animator`, `/usr/bin/sva-remote`, desktop shortcuts, and `/lib/systemd/system/svg-animator.service` (disabled by default). When installed inside an unprivileged container (such as LXC), the package's `postinst` script automatically adds `/etc/systemd/system/svg-animator.service.d/container-compat.conf` to avoid `226/NAMESPACE` errors. To enable the background server:
 
 ```bash
 sudo systemctl enable --now svg-animator.service

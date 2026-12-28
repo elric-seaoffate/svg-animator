@@ -60,7 +60,7 @@ check_file_list() {
   local label="$1"
   local list_file="$2"
   local bad
-  bad="$(grep -Ei '(^|/)(\.env|studio_library\.db|.*\.db-wal|.*\.db-shm|config\.json|workflow_tokens\.json|studio_users\.json|ai_config\.json|instance\.lock|.*\.key|.*\.pem|render_workspace/)' "${list_file}" || true)"
+  bad="$(grep -Ei '(^|/)(\.env|.*\.db|.*\.db-wal|.*\.db-shm|config\.json|workflow_tokens\.json|studio_users\.json|ai_config\.json|instance\.lock|.*\.key|.*\.pem|render_workspace/)' "${list_file}" || true)"
   if [ -n "${bad}" ]; then
     fail "${label} contains forbidden runtime/secret file(s): ${bad}"
   else
@@ -77,7 +77,7 @@ scan_public_text() {
 import os, re, sys
 root = sys.argv[1]
 pattern = re.compile(
-    r'(blackgrape|kiwiberry|hazelnut|raisin|quince|echo4svg\.seaoffate\.net|e3animator\.seaoffate\.net|/home/nigel|192\.168\.100\.40|192\.168\.111\.20|192\.168\.100\.9|192\.168\.100\.47)',
+    r'(blackgrape|kiwiberry|hazelnut|raisin|quince|elderberry|echo4svg\.seaoffate\.net|e3animator\.seaoffate\.net|/home/nigel|192\.168\.100\.40|192\.168\.111\.20|192\.168\.100\.9|192\.168\.100\.47)',
     re.IGNORECASE,
 )
 exts = {'.md', '.txt', '.json', '.service', '.desktop', '.xml', '.sh', '.ps1', '.yaml', '.yml', '.iss'}
@@ -159,6 +159,7 @@ PY
     else
       pass "${base} contains SKILL.md and manifest.json"
     fi
+    scan_public_text "${base}" "${TMP_DIR}/ext-${base}"
   fi
 done
 

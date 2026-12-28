@@ -157,6 +157,22 @@ jobs:
         shell: pwsh
         run: |
           $outDir = "release\v$($env:RELEASE_VERSION)"
+          # Verify BOM-free BUILD-METADATA.json and SHA256SUMS.txt hashes
+          $metaBytes = [System.IO.File]::ReadAllBytes((Join-Path $outDir "BUILD-METADATA.json"))
+          if ($metaBytes.Length -ge 3 -and $metaBytes[0] -eq 0xEF -and $metaBytes[1] -eq 0xBB -and $metaBytes[2] -eq 0xBF) {
+            throw "BUILD-METADATA.json must not contain a UTF-8 BOM"
+          }
+          $metaObj = Get-Content (Join-Path $outDir "BUILD-METADATA.json") -Raw | ConvertFrom-Json
+          if (-not $metaObj.version -or -not $metaObj.wasmSha256) { throw "BUILD-METADATA.json missing required fields" }
+          foreach ($line in (Get-Content (Join-Path $outDir "SHA256SUMS.txt"))) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $parts = $line -split "  ", 2
+            $expectedHash = $parts[0].Trim().ToLowerInvariant()
+            $targetPath = Join-Path $outDir $parts[1].Trim()
+            $actualHash = (Get-FileHash -Algorithm SHA256 $targetPath).Hash.ToLowerInvariant()
+            if ($actualHash -ne $expectedHash) { throw "SHA-256 mismatch for $($parts[1]): expected $expectedHash got $actualHash" }
+          }
+
           $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
           $setupExe = Join-Path $outDir "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe"
           $testDir = Join-Path $env:RUNNER_TEMP "sva-win-smoke"

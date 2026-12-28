@@ -5,15 +5,12 @@
   "app_window": false,
   "access_policy": {
     "mode": "localhost_only",
-    "remote_agent_enabled": true,
-    "allow_insecure_http_mcp": false,
     "allow_lan_ai_config": false
   },
   "output_storage": {
-    "enabled": true,
-    "max_total_mb": 256,
-    "max_artifact_mb": 50,
-    "default_ttl_minutes": 60,
-    "max_ttl_minutes": 1440
+    "temp_dir": "/var/cache/svg-animator/temp_exports",
+    "temp_max_bytes": 67108864,
+    "temp_ttl_seconds": 600,
+    "max_concurrent_exports": 2
   }
 }

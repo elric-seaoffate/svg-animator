@@ -71,7 +71,7 @@ func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfig
 			freshCfg.AccessPolicy = web.AccessPolicyConfig{Mode: "localhost_only"}
 			if err := os.MkdirAll(filepath.Dir(configPath), 0755); err == nil {
 				if outBytes, mErr := json.MarshalIndent(freshCfg, "", "  "); mErr == nil {
-					_ = os.WriteFile(configPath, append(outBytes, '\n'), 0644)
+					_ = os.WriteFile(configPath, append(outBytes, '\n'), 0o640)
 				}
 			}
 			return freshCfg, nil
@@ -184,6 +184,10 @@ func buildEffectiveConfigSummary(mode string, paths appruntime.AppPaths, cfg App
 	for k := range cfg.OutputStorage.NamedDestinations {
 		destNames = append(destNames, k)
 	}
+	renderWorkspace := filepath.Join(dataDir, "render_workspace")
+	if strings.TrimSpace(paths.CacheDir) != "" {
+		renderWorkspace = filepath.Join(paths.CacheDir, "render_workspace")
+	}
 	return map[string]any{
 		"version":    Version,
 		"gitCommit":  GitCommit,
@@ -201,7 +205,7 @@ func buildEffectiveConfigSummary(mode string, paths appruntime.AppPaths, cfg App
 			"dataDir":         dataDir,
 			"sqliteDb":        filepath.Join(dataDir, "studio_library.db"),
 			"workflowsRoot":   filepath.Join(dataDir, "workflows"),
-			"renderWorkspace": filepath.Join(dataDir, "render_workspace"),
+			"renderWorkspace": renderWorkspace,
 			"cacheDir":        paths.CacheDir,
 			"aiConfigFile":    filepath.Join(cfgDir, "ai_config.json"),
 			"tokenStoreFile":  filepath.Join(cfgDir, "workflow_tokens.json"),
@@ -580,6 +584,9 @@ func main() {
 		dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
 		effectiveCacheDir := resolveEffectiveCacheDir(mode, dataDir, paths)
 		paths.CacheDir = effectiveCacheDir
+		if strings.TrimSpace(effectiveCacheDir) != "" {
+			paths.LockFile = filepath.Join(effectiveCacheDir, "instance.lock")
+		}
 
 		if *printConfigFlag {
 			bindAddr := "127.0.0.1:0"
