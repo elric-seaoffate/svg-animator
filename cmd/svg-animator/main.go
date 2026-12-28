@@ -66,13 +66,15 @@ func loadOrCreateConfig(configPath string, defaultDataDir string, explicitConfig
 			if explicitConfig {
 				return cfg, fmt.Errorf("specified config file not found at %s", configPath)
 			}
-			// Auto-create default config.json in writable config directory if possible
+			// Auto-create conservative localhost-only first-run config.json in writable config directory if possible.
+			freshCfg := cfg
+			freshCfg.AccessPolicy = web.AccessPolicyConfig{Mode: "localhost_only"}
 			if err := os.MkdirAll(filepath.Dir(configPath), 0755); err == nil {
-				if outBytes, mErr := json.MarshalIndent(cfg, "", "  "); mErr == nil {
+				if outBytes, mErr := json.MarshalIndent(freshCfg, "", "  "); mErr == nil {
 					_ = os.WriteFile(configPath, append(outBytes, '\n'), 0644)
 				}
 			}
-			return cfg, nil
+			return freshCfg, nil
 		}
 		return cfg, fmt.Errorf("reading config file %s: %w", configPath, err)
 	}
@@ -118,6 +120,57 @@ func resolveEffectiveDataDir(cfgDataDir, explicitDataDir string, paths appruntim
 		dataDir = absDir
 	}
 	return dataDir
+}
+
+// resolveEffectiveCacheDir returns a guaranteed writable cache directory.
+// Under systemd (CacheDirectory=svg-animator), CACHE_DIRECTORY is honored first.
+// In server mode with a dedicated data_dir (e.g. /var/lib/svg-animator under a system user
+// with HOME=/nonexistent), cache anchors inside dataDir/cache rather than an unwritable $HOME.
+func resolveEffectiveCacheDir(mode, dataDir string, paths appruntime.AppPaths) string {
+	if envCache := strings.TrimSpace(os.Getenv("CACHE_DIRECTORY")); envCache != "" {
+		if abs, err := filepath.Abs(envCache); err == nil {
+			return abs
+		}
+		return envCache
+	}
+	if mode == "server" && !paths.LegacyCWD && strings.TrimSpace(dataDir) != "" {
+		return filepath.Join(dataDir, "cache")
+	}
+	return paths.CacheDir
+}
+
+// writeFirstRunConfig creates a clean, conservative localhost-only config.json if it does not yet exist.
+func writeFirstRunConfig(configPath, dataDir string) (created bool, err error) {
+	if _, statErr := os.Stat(configPath); statErr == nil {
+		return false, nil
+	} else if !os.IsNotExist(statErr) {
+		return false, fmt.Errorf("checking config file %s: %w", configPath, statErr)
+	}
+	cfg := AppConfig{
+		Host:    "127.0.0.1",
+		Port:    8088,
+		DataDir: dataDir,
+		AccessPolicy: web.AccessPolicyConfig{
+			Mode:             "localhost_only",
+			AllowLanAIConfig: false,
+		},
+		OutputStorage: web.OutputStorageConfig{
+			TempMaxBytes:         64 * 1024 * 1024,
+			TempTTLSeconds:       600,
+			MaxConcurrentExports: 2,
+		},
+	}
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		return false, fmt.Errorf("creating config directory for %s: %w", configPath, err)
+	}
+	outBytes, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(configPath, append(outBytes, '\n'), 0o640); err != nil {
+		return false, fmt.Errorf("writing config file %s: %w", configPath, err)
+	}
+	return true, nil
 }
 
 // buildEffectiveConfigSummary returns a non-secret JSON-serializable summary of
@@ -341,6 +394,9 @@ func main() {
 	appletSVAOutFlag := flag.String("applet-sva", "", "Output .sva project package path for -applet-invoke (optional)")
 	appletDTSafeFlag := flag.Bool("applet-dt-safe", false, "Validate compiled SVG against Digital Twin 0.5.0-rc1 rules in -applet-invoke")
 	exportSkillBundleFlag := flag.String("export-skill-bundle", "", "Write the embedded portable Agent Skill ZIP bundle to the given file path and exit")
+	initConfigFlag := flag.Bool("init-config", false, "Generate a conservative localhost-only first-run config.json if absent, print setup guidance, and exit")
+	smokeTestFlag := flag.Bool("smoke-test", false, "Run the built-in self-contained end-to-end functional smoke test against an ephemeral local instance and exit")
+	smokeTestJSONFlag := flag.Bool("smoke-test-json", false, "Output -smoke-test results as JSON")
 
 	flag.Parse()
 
@@ -353,6 +409,9 @@ func main() {
 		fmt.Printf("  SVA Format Version: %s\n", sva.CurrentFormatVersion)
 		fmt.Printf("  Project Schema:     1.2.0\n")
 		os.Exit(0)
+	}
+	if *smokeTestFlag {
+		os.Exit(runSmokeTestCLI(*smokeTestJSONFlag))
 	}
 	if strings.TrimSpace(*exportSkillBundleFlag) != "" {
 		outPath := strings.TrimSpace(*exportSkillBundleFlag)
@@ -479,6 +538,33 @@ func main() {
 
 		paths := appruntime.ResolvePaths(mode, explicitDataDir, effectiveConfigPath)
 
+		if *initConfigFlag {
+			targetDataDir := paths.DataDir
+			if explicitDataDir != "" {
+				if abs, aErr := filepath.Abs(explicitDataDir); aErr == nil {
+					targetDataDir = abs
+				} else {
+					targetDataDir = explicitDataDir
+				}
+			}
+			created, initErr := writeFirstRunConfig(paths.ConfigFile, targetDataDir)
+			if initErr != nil {
+				fmt.Fprintf(os.Stderr, "Error initializing configuration: %v\n", initErr)
+				os.Exit(1)
+			}
+			if created {
+				fmt.Printf("Created conservative first-run configuration: %s\n", paths.ConfigFile)
+			} else {
+				fmt.Printf("Configuration file already exists (left untouched): %s\n", paths.ConfigFile)
+			}
+			fmt.Printf("  Persistent Data Dir : %s\n", targetDataDir)
+			fmt.Printf("  Default Studio URL  : http://127.0.0.1:8088/\n")
+			fmt.Printf("  Access Policy       : localhost_only (conservative default; zero preconfigured credentials)\n")
+			fmt.Printf("  Optional AI         : Disabled by default; configure inside Studio only if desired.\n")
+			fmt.Printf("  Enable Remote Auth  : svg-animator -config %q -studio-user-create admin -studio-user-role admin -studio-password-stdin\n", paths.ConfigFile)
+			return
+		}
+
 		cfg, err := loadOrCreateConfig(paths.ConfigFile, paths.DataDir, explicitConfig)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
@@ -491,12 +577,17 @@ func main() {
 			os.Exit(1)
 		}
 
+		dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
+		effectiveCacheDir := resolveEffectiveCacheDir(mode, dataDir, paths)
+		paths.CacheDir = effectiveCacheDir
+
 		if *printConfigFlag {
 			bindAddr := "127.0.0.1:0"
 			if mode == "server" {
 				bindAddr = resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
+			} else if explicitFlags["port"] && *portFlag > 0 && *portFlag <= 65535 {
+				bindAddr = fmt.Sprintf("127.0.0.1:%d", *portFlag)
 			}
-			dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
 			summary := buildEffectiveConfigSummary(mode, paths, cfg, effPolicy, bindAddr, dataDir, explicitConfig)
 			enc := json.NewEncoder(os.Stdout)
 			enc.SetIndent("", "  ")
@@ -546,14 +637,14 @@ func main() {
 		bindAddr := "127.0.0.1:0"
 		if mode == "server" {
 			bindAddr = resolveListenAddr(cfg, explicitFlags, *hostFlag, *portFlag, *serveAddr)
+		} else if explicitFlags["port"] && *portFlag > 0 && *portFlag <= 65535 {
+			bindAddr = fmt.Sprintf("127.0.0.1:%d", *portFlag)
 		}
-
-		dataDir := resolveEffectiveDataDir(cfg.DataDir, explicitDataDir, paths)
 
 		srvCfg := web.ServerConfig{
 			BindAddr:      bindAddr,
 			DataDir:       dataDir,
-			CacheDir:      paths.CacheDir,
+			CacheDir:      effectiveCacheDir,
 			ConfigPath:    paths.ConfigFile,
 			Mode:          mode,
 			Version:       Version,

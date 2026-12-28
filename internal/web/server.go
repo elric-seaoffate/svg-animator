@@ -350,8 +350,53 @@ func isLoopbackBindAddr(bindAddr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+func isAddrInUseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "address already in use") ||
+		strings.Contains(msg, "only one usage of each socket address")
+}
+
+// ListenWithBusyPortHandling binds cfg.BindAddr cleanly.
+// In desktop mode, if a pinned local port is already used by another process, it falls back
+// gracefully to an available ephemeral loopback port (127.0.0.1:0) without terminating unrelated processes.
+// In server mode, it returns a clear, actionable error instructing how to resolve the port conflict.
+func ListenWithBusyPortHandling(mode, bindAddr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", bindAddr)
+	if err == nil {
+		return ln, nil
+	}
+	if isAddrInUseError(err) {
+		if mode == "desktop" && bindAddr != "127.0.0.1:0" {
+			fmt.Fprintf(os.Stderr, ">> Notice: local address %s is already in use by another process; selecting an available loopback port instead.\n", bindAddr)
+			fallbackLn, fbErr := net.Listen("tcp", "127.0.0.1:0")
+			if fbErr == nil {
+				return fallbackLn, nil
+			}
+			return nil, fmt.Errorf("listening on fallback loopback port after %s was busy: %w", bindAddr, fbErr)
+		}
+		return nil, fmt.Errorf("cannot listen on %s: port is already in use by another process — stop the conflicting service or choose a different port in config.json (\"port\") or with -port <number>: %w", bindAddr, err)
+	}
+	return nil, fmt.Errorf("listening on %s: %w", bindAddr, err)
+}
+
 // StartServerWithConfig initializes SQLite, cleans stale workspaces, and runs the HTTP server with graceful shutdown.
 func StartServerWithConfig(cfg ServerConfig) error {
+	return StartServerWithContext(context.Background(), cfg, nil)
+}
+
+// StartServerWithContext runs the HTTP studio server until parentCtx is canceled or a termination
+// signal (SIGINT/SIGTERM) arrives. If readyCh is non-nil, it receives the bound base URL (e.g. "http://127.0.0.1:12345")
+// once the listener is accepting connections.
+func StartServerWithContext(parentCtx context.Context, cfg ServerConfig, readyCh chan<- string) error {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if mode != "desktop" {
 		mode = "server"
@@ -404,7 +449,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		desktopToken = hex.EncodeToString(tokBytes)
 	}
 
-	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stopSignals := signal.NotifyContext(parentCtx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	runCtx, requestShutdown := context.WithCancel(sigCtx)
 	defer requestShutdown()
@@ -636,10 +681,10 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		}
 	}()
 
-	ln, err := net.Listen("tcp", cfg.BindAddr)
+	ln, err := ListenWithBusyPortHandling(mode, cfg.BindAddr)
 	if err != nil {
 		_ = db.CloseDB()
-		return fmt.Errorf("listening on %s: %w", cfg.BindAddr, err)
+		return err
 	}
 
 	actualPort := 0
@@ -660,19 +705,28 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		displayAddr = fmt.Sprintf("0.0.0.0:%d", actualPort)
 	}
 
-	fmt.Println("========================================================")
-	fmt.Printf(" SVG Animator Web Studio (%s mode) listening on http://%s\n", mode, displayAddr)
-	if cfg.ConfigPath != "" {
-		fmt.Printf(" Config File : %s\n", cfg.ConfigPath)
+	if readyCh == nil {
+		fmt.Println("========================================================")
+		fmt.Printf(" SVG Animator Studio v%s (%s mode)\n", cfg.Version, mode)
+		fmt.Printf(" Studio URL  : http://%s/\n", displayAddr)
+		if cfg.ConfigPath != "" {
+			fmt.Printf(" Config File : %s\n", cfg.ConfigPath)
+		}
+		fmt.Printf(" Data Dir    : %s\n", cfg.DataDir)
+		fmt.Printf(" SQLite DB   : %s\n", dbPath)
+		fmt.Printf(" Workspace   : %s\n", renderWorkspace)
+		fmt.Printf(" Access      : %s (AI assistant is optional and offline by default)\n", effectivePolicy.Mode)
+		if mode == "server" && effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) && !studioAuth.users.HasUsers() {
+			fmt.Println(" FIRST-RUN   : Browser sign-in is enabled for remote access, but no Studio user is provisioned yet.")
+			fmt.Printf("               Create an admin user with: svg-animator -config %q -studio-user-create admin -studio-user-role admin -studio-password-stdin\n", cfg.ConfigPath)
+		}
+		if mode == "desktop" {
+			fmt.Println(" Shutdown    : Click Quit in the Studio header or press Ctrl+C.")
+		} else {
+			fmt.Println(" Shutdown    : Send SIGTERM (systemctl stop svg-animator) or press Ctrl+C.")
+		}
+		fmt.Println("========================================================")
 	}
-	fmt.Printf(" SQLite DB   : %s\n", dbPath)
-	fmt.Printf(" Workspace   : %s\n", renderWorkspace)
-	fmt.Printf(" Access      : %s\n", effectivePolicy.Mode)
-	if effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) {
-		fmt.Println(" NOTE        : Non-loopback Studio API calls require Bearer tokens in 'authenticated' mode.")
-		fmt.Println("               For trusted LAN browser editing, configure access_policy.mode=\"cidr_allowlist\" with explicit allowed_cidrs.")
-	}
-	fmt.Println("========================================================")
 
 	srv := &http.Server{
 		Handler:           rootHandler,
@@ -687,6 +741,13 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		}
 		close(errCh)
 	}()
+
+	if readyCh != nil && actualPort > 0 {
+		select {
+		case readyCh <- fmt.Sprintf("http://127.0.0.1:%d", actualPort):
+		default:
+		}
+	}
 
 	if mode == "desktop" && cfg.OpenBrowser && actualPort > 0 {
 		launchURL := fmt.Sprintf("http://127.0.0.1:%d/", actualPort)
