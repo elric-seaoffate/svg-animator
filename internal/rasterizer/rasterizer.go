@@ -18,6 +18,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
@@ -264,9 +265,22 @@ func Export(htmlPath, outPath, format string, durationSecs float64, fps int, loo
 	return ExportContext(context.Background(), htmlPath, outPath, format, durationSecs, fps, loopMode, "", "loop", nil, dims...)
 }
 
-// ExportContext streams frames directly from Headless Chrome into FFmpeg via RAM pipe (0 MB disk usage for frames).
+// ExportContext streams frames directly from Headless Chrome into FFmpeg via RAM pipe (0 MB disk usage for frames),
+// or writes a single-frame PNG directly from Headless Chrome when format == "png".
 func ExportContext(ctx context.Context, htmlPath, outPath, format string, durationSecs float64, fps int, loopMode, audioPath, audioFit string, onProgress ProgressFunc, dims ...int) error {
 	switch format {
+	case "png":
+		width, height, _, _, _ := normalizeParams(1.0, 1, "once", dims...)
+		f, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			return fmt.Errorf("creating png output: %w", err)
+		}
+		if err := streamFramesToWriter(ctx, htmlPath, f, 1.0, 1, width, height, onProgress); err != nil {
+			_ = f.Close()
+			_ = os.Remove(outPath)
+			return fmt.Errorf("png frame capture failed: %w", err)
+		}
+		return f.Close()
 	case "webp":
 		return ExportBundleContext(ctx, htmlPath, outPath, "", "", "", audioFit, durationSecs, fps, loopMode, onProgress, dims...)
 	case "mp4":
@@ -458,12 +472,9 @@ func normalizeParams(durationSecs float64, fps int, loopMode string, dims ...int
 		width = dims[0]
 		height = dims[1]
 	}
-	if width%2 != 0 {
-		width++
-	}
-	if height%2 != 0 {
-		height++
-	}
+	// Exact user-requested pixel dimensions (including odd widths/heights such as 120x25)
+	// are preserved for PNG, APNG, and Animated WebP. H.264 yuv420p MP4 macroblock alignment
+	// is handled strictly inside buildMP4PipeArgs via -vf pad=ceil(iw/2)*2:ceil(ih/2)*2.
 	if fps <= 0 {
 		fps = 24
 	}
@@ -1957,11 +1968,24 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 		}
 	}
 
+	// TODO-RAST-001 fix: Chrome 155+ new headless Aura/Ozone window manager clamps or occludes
+	// top-level browser windows below ~500x200 px, starving compositor BeginFrame scheduling after
+	// frames 4-5 when --window-size=W,H is set directly to a compact viewport (e.g. 120x25, 240x64).
+	// Allocate an unthrottled >=800x600 host window while sizing the actual layout viewport via
+	// Emulation.setDeviceMetricsOverride(width, height, 1.0) and capturing an exact (0, 0, width, height)
+	// Page.captureScreenshot clip so every output frame preserves exact user-requested pixel dimensions.
+	winW := max(width+160, 800)
+	winH := max(height+200, 600)
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", true),
 		chromedp.Flag("disable-gpu", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
-		chromedp.Flag("window-size", fmt.Sprintf("%d,%d", width, height)),
+		chromedp.Flag("disable-background-timer-throttling", true),
+		chromedp.Flag("disable-backgrounding-occluded-windows", true),
+		chromedp.Flag("disable-renderer-backgrounding", true),
+		chromedp.Flag("disable-ipc-flooding-protection", true),
+		chromedp.Flag("run-all-compositor-stages-before-draw", true),
+		chromedp.Flag("window-size", fmt.Sprintf("%d,%d", winW, winH)),
 	)
 	if strings.TrimSpace(os.Getenv("SVG_ANIMATOR_SANDBOX")) != "1" {
 		opts = append(opts, chromedp.Flag("no-sandbox", true))
@@ -2078,7 +2102,7 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 		DeviceScaleFactor: 1.0,
 		Mobile:            false,
 	}); err != nil {
-		fmt.Printf(">> Notice: failed to set device metrics override (%dx%d): %v\n", width, height, err)
+		return fmt.Errorf("failed to set device metrics override (%dx%d): %w", width, height, err)
 	}
 
 	if isTransparent {
@@ -2134,10 +2158,24 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 			return fmt.Errorf("render canceled: %w", err)
 		}
 
-		buf, err := chromedp.Run(ctx, chromedp.CaptureScreenshot())
+		fromSurface := true
+		beyondViewport := false
+		shotRes, err := chromedp.Call(ctx, page.CaptureScreenshot, page.CaptureScreenshotParams{
+			Format:                page.CaptureScreenshotFormatPng,
+			FromSurface:           &fromSurface,
+			CaptureBeyondViewport: &beyondViewport,
+			Clip: &page.Viewport{
+				X:      0,
+				Y:      0,
+				Width:  float64(width),
+				Height: float64(height),
+				Scale:  1.0,
+			},
+		})
 		if err != nil {
 			return fmt.Errorf("failed capturing frame %d: %w", i, err)
 		}
+		buf := shotRes.Data
 
 		if _, err := frameWriter.Write(buf); err != nil {
 			return fmt.Errorf("failed piping frame %d to ffmpeg: %w", i, err)

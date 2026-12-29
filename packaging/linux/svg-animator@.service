@@ -1,15 +1,53 @@
 [Unit]
 Description=SVG Animator Studio Web Server (Port %i)
-After=network.target
+Documentation=https://github.com/elric-seaoffate/svg-animator
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
+User=svg-animator
+Group=svg-animator
 EnvironmentFile=-/etc/default/svg-animator
-ExecStart=/usr/bin/svg-animator --mode server -serve ${SVG_ANIMATOR_HOST:-0.0.0.0}:%i -datadir ${SVG_ANIMATOR_DATA_DIR:-/var/lib/svg-animator}
+WorkingDirectory=/var/lib/svg-animator
+ExecStart=/usr/bin/svg-animator --mode server -config /etc/svg-animator/config.json -port %i
 Restart=on-failure
 RestartSec=3
-TimeoutStopSec=15
+KillSignal=SIGTERM
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=svg-animator-%i
+
+# Dedicated writable state, cache, and configuration directories
 StateDirectory=svg-animator
+StateDirectoryMode=0750
+CacheDirectory=svg-animator
+CacheDirectoryMode=0750
+ConfigurationDirectory=svg-animator
+ConfigurationDirectoryMode=0750
+ReadWritePaths=/var/lib/svg-animator /var/cache/svg-animator /etc/svg-animator
+
+# Process and filesystem hardening (compatible with optional headless Chrome/FFmpeg)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

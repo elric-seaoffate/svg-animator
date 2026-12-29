@@ -1458,6 +1458,17 @@ func ValidateWidgetParameter(p WidgetParameter) error {
 		}
 	}
 
+	// Reject non-finite numeric bounds/steps
+	if p.Min != nil && !isFiniteFloat(*p.Min) {
+		return fmt.Errorf("parameter %q min must be a finite number", name)
+	}
+	if p.Max != nil && !isFiniteFloat(*p.Max) {
+		return fmt.Errorf("parameter %q max must be a finite number", name)
+	}
+	if p.Step != nil && (!isFiniteFloat(*p.Step) || *p.Step < 0) {
+		return fmt.Errorf("parameter %q step must be a non-negative finite number", name)
+	}
+
 	// Validate min/max ordering on numeric types
 	if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
 		return fmt.Errorf("parameter %q min (%v) cannot be greater than max (%v)", name, *p.Min, *p.Max)
@@ -1753,7 +1764,7 @@ func ValidateWidgetExport(manifest *WidgetManifest, isolatedSVG string, sc *Scen
 
 		// 3. Existence in Scene (if scene contains objects)
 		tType := InferTargetType(p.Target)
-		hasSceneObjects := sc != nil && (len(sc.nodes) > 0 || len(sc.flows) > 0 || len(sc.glows) > 0 || len(sc.ripples) > 0 || len(sc.images) > 0 || len(sc.liteEffects) > 0 || len(sc.groups) > 0)
+		hasSceneObjects := sc != nil && sc.HasAnyObjects()
 		if hasSceneObjects && tType != "" && tType != "root" {
 			cleanID := p.Target
 			for _, prefix := range []string{"node-", "flow-", "glow-", "ripple-", "image-", "lite-", "group-"} {

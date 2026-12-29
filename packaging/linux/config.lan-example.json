@@ -1,0 +1,24 @@
+{
+  "host": "0.0.0.0",
+  "port": 8088,
+  "data_dir": "/var/lib/svg-animator",
+  "app_window": false,
+  "access_policy": {
+    "mode": "authenticated",
+    "allowed_cidrs": [],
+    "allow_lan_ai_config": false,
+    "trusted_proxies": [
+      "127.0.0.1/32",
+      "10.0.0.10/32"
+    ],
+    "external_origins": [
+      "https://svg-animator.example.com"
+    ]
+  },
+  "output_storage": {
+    "temp_dir": "/var/cache/svg-animator/temp_exports",
+    "temp_max_bytes": 134217728,
+    "temp_ttl_seconds": 900,
+    "max_concurrent_exports": 2
+  }
+}

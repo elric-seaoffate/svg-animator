@@ -208,6 +208,7 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 		Layers             []scene.LayerEntry       `json:"layers"`
 		Parameters         []scene.WidgetParameter  `json:"parameters"`
 		Presentation       scene.PresentationConfig `json:"presentation"`
+		Theme              *scene.ThemeConfig       `json:"theme"`
 		Metadata           map[string]any           `json:"metadata"`
 	}
 
@@ -267,7 +268,11 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 			}
 
 			ext := extensionForMIME(cleanMime)
-			assetPath := AssetsDirPrefix + sanitizeFilename(filenameVal) + ext
+			cleanBase := sanitizeFilename(filenameVal)
+			if strings.HasPrefix(cleanBase, "image_") || strings.HasPrefix(cleanBase, "glow_") || strings.HasPrefix(cleanBase, "flow_") {
+				cleanBase = "bg_" + cleanBase
+			}
+			assetPath := AssetsDirPrefix + cleanBase + ext
 			assets[assetPath] = data
 
 			photoInfo = &PhotoAssetInfo{
@@ -471,6 +476,7 @@ func BuildProjectFromStudioState(projectName string, projectDesc string, schemaJ
 			Layers:             raw.Layers,
 			Parameters:         raw.Parameters,
 			Presentation:       scene.DeepCopyPresentation(raw.Presentation),
+			Theme:              scene.DeepCopyTheme(raw.Theme),
 			Metadata:           raw.Metadata,
 		},
 		Assets: assets,

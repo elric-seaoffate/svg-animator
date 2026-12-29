@@ -23,6 +23,10 @@ func ValidateRipple(r *Ripple) error {
 	if r == nil {
 		return errors.New("nil ripple")
 	}
+	if !isFiniteFloat(r.X) || !isFiniteFloat(r.Y) || !isFiniteFloat(r.InnerR) || !isFiniteFloat(r.OuterR) ||
+		!isFiniteFloat(r.Duration) || !isFiniteFloat(r.Opacity) || !isFiniteFloat(r.Delay) {
+		return errors.New("ripple numeric parameters must be finite")
+	}
 	if r.OuterR < r.InnerR {
 		return errors.New("outer radius cannot be smaller than inner radius")
 	}
@@ -88,12 +92,13 @@ func (s *Scene) CreateRipple(initial Ripple) Ripple {
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionRipple, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionRipple, initial.Name, initial.ID)
 	}
-	s.ripples[initial.ID] = initial
+	stored := DeepCopyRipple(initial)
+	s.ripples[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyRipple(stored)
 }
 
 // GetRipple returns a pointer to a copy of the ripple by ID, or nil if not found.
@@ -104,7 +109,7 @@ func (s *Scene) GetRipple(id StringID) *Ripple {
 	if !exists {
 		return nil
 	}
-	res := r
+	res := DeepCopyRipple(r)
 	return &res
 }
 
@@ -114,7 +119,7 @@ func (s *Scene) GetAllRipples() []Ripple {
 	defer s.mu.RUnlock()
 	res := make([]Ripple, len(s.rippleIDs))
 	for i, id := range s.rippleIDs {
-		res[i] = s.ripples[id]
+		res[i] = DeepCopyRipple(s.ripples[id])
 	}
 	return res
 }
@@ -140,7 +145,7 @@ func (s *Scene) UpdateRipple(r Ripple) {
 			s.ripplesCounter = idNum
 		}
 	}
-	s.ripples[r.ID] = r
+	s.ripples[r.ID] = DeepCopyRipple(r)
 	s.revision++
 }
 
@@ -192,7 +197,7 @@ func (s *Scene) FindRippleAt(xPct, yPct, canvasW, canvasH float64) *Ripple {
 		dx := testPx - rx
 		dy := testPy - ry
 		if dx*dx+dy*dy <= hitR*hitR {
-			res := r
+			res := DeepCopyRipple(r)
 			return &res
 		}
 	}

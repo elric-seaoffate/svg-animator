@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -15,9 +16,141 @@ var (
 		"foreignobject": true,
 		"handler":       true,
 		"listener":      true,
+		"meta":          true,
+		"base":          true,
+		"link":          true,
+		"form":          true,
+		"input":         true,
+		"button":        true,
+		"textarea":      true,
+		"select":        true,
+		"option":        true,
+		"details":       true,
+		"marquee":       true,
+		"audio":         true,
+		"video":         true,
+		"source":        true,
+		"applet":        true,
+		"frame":         true,
+		"frameset":      true,
+		"bgsound":       true,
+		"portal":        true,
+		"math":          true,
+		"img":           true,
+		"html":          true,
+		"head":          true,
+		"body":          true,
+		"xmp":           true,
+		"noscript":      true,
+		"noembed":       true,
+		"noframes":      true,
+		"template":      true,
 	}
-	reDangerousCSS = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b)`)
+	reLeadingXMLDecl  = regexp.MustCompile(`(?i)^\s*<\?xml(?:\s|\?>)`)
+	reValidXMLName    = regexp.MustCompile(`^[A-Za-z_:][A-Za-z0-9_.:-]*$`)
+	reDangerousAtImp  = regexp.MustCompile(`(?is)@import\s*(?:url\s*\([^)]*\)|"[^"]*"|'[^']*'|[^;{}]*);?`)
+	reDangerousCSS    = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b|-moz-binding\s*:|behavior\s*:)`)
+	reCSSComment      = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	reCSSLineCont     = regexp.MustCompile(`\\(?:\r\n|[\r\n\f])`)
+	reCSSHexEscape    = regexp.MustCompile(`\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?`)
+	reCSSURL          = regexp.MustCompile(`(?is)url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)`)
+	reStyleEndBreak   = regexp.MustCompile(`(?i)<\s*/?\s*(?:style|script)\b`)
+	textOnlySVGTags   = map[string]bool{
+		"desc":  true,
+		"title": true,
+	}
 )
+
+func decodeCSSBackslashEscapes(s string) string {
+	// Strip CSS string backslash-newline continuations first (e.g. "jav\<LF>ascript:")
+	s = reCSSLineCont.ReplaceAllString(s, "")
+	s = reCSSHexEscape.ReplaceAllStringFunc(s, func(m string) string {
+		hexStr := strings.TrimSpace(strings.TrimPrefix(m, `\`))
+		cp, err := strconv.ParseInt(hexStr, 16, 32)
+		if err != nil || cp <= 0 || cp > 0x10FFFF {
+			return ""
+		}
+		return string(rune(cp))
+	})
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			next := s[i+1]
+			if next != '\n' && next != '\r' && next != '\f' {
+				b.WriteByte(next)
+				i++
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func isDangerousCSSURLTarget(raw string) bool {
+	trimmed := strings.TrimSpace(unescapeHTMLTwice(raw))
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return false
+	}
+	return isDangerousExternalOrActiveURI(trimmed)
+}
+
+func hasDangerousCSS(raw string) bool {
+	// Decode HTML entities first (critical for inline style="...&#x6a;avascript:...")
+	decoded := unescapeHTMLTwice(raw)
+	// Decode CSS backslash escapes BEFORE stripping comments so `java\73/**/cript:`
+	// decodes `\73` -> `s` before `/**/` is removed (never merging `\73` + `c` -> `\73c`).
+	unEscBeforeComment := reCSSComment.ReplaceAllString(decodeCSSBackslashEscapes(decoded), "")
+	// Also check comment-stripped-to-space then escape-decoded in case comments split an escape prefix.
+	commentSpaced := decodeCSSBackslashEscapes(reCSSComment.ReplaceAllString(decoded, " "))
+
+	for _, candidate := range []string{unEscBeforeComment, commentSpaced} {
+		if reDangerousCSS.MatchString(candidate) || reStyleEndBreak.MatchString(candidate) {
+			return true
+		}
+		for _, m := range reCSSURL.FindAllStringSubmatch(candidate, -1) {
+			u := m[1]
+			if u == "" {
+				u = m[2]
+			}
+			if u == "" {
+				u = m[3]
+			}
+			if isDangerousCSSURLTarget(u) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sanitizeCSSChunk(chunk string) string {
+	if hasDangerousCSS(chunk) {
+		// Decode CSS escapes BEFORE removing comments so `@/**/import "..."` and `java\73/**/cript:` collapse cleanly.
+		cleaned := reCSSComment.ReplaceAllString(decodeCSSBackslashEscapes(unescapeHTMLTwice(chunk)), "")
+		cleaned = reDangerousAtImp.ReplaceAllString(cleaned, "/*sanitized*/")
+		cleaned = reDangerousCSS.ReplaceAllString(cleaned, "/*sanitized*/")
+		cleaned = reCSSURL.ReplaceAllStringFunc(cleaned, func(full string) string {
+			m := reCSSURL.FindStringSubmatch(full)
+			if len(m) >= 4 {
+				u := m[1]
+				if u == "" {
+					u = m[2]
+				}
+				if u == "" {
+					u = m[3]
+				}
+				if isDangerousCSSURLTarget(u) {
+					return "none"
+				}
+			}
+			return full
+		})
+		return reStyleEndBreak.ReplaceAllString(cleaned, "/*sanitized*/")
+	}
+	return reStyleEndBreak.ReplaceAllString(chunk, "/*sanitized*/")
+}
 
 func svgLocalName(name string) string {
 	if idx := strings.LastIndexByte(name, ':'); idx >= 0 {
@@ -28,7 +161,7 @@ func svgLocalName(name string) string {
 
 func unescapeHTMLTwice(raw string) string {
 	decoded := raw
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		next := html.UnescapeString(decoded)
 		if next == decoded {
 			break
@@ -38,10 +171,8 @@ func unescapeHTMLTwice(raw string) string {
 	return decoded
 }
 
-func isDangerousSVGURI(raw string) bool {
-	// Iteratively decode HTML entities to catch double-encoded schemes like &#x6a;avascript:
+func normalizeURIForSchemeCheck(raw string) string {
 	decoded := unescapeHTMLTwice(raw)
-	// Strip ASCII whitespace and control characters before checking scheme
 	var b strings.Builder
 	b.Grow(len(decoded))
 	for i := 0; i < len(decoded); i++ {
@@ -51,12 +182,17 @@ func isDangerousSVGURI(raw string) bool {
 		}
 		b.WriteByte(c)
 	}
-	norm := strings.ToLower(b.String())
-	if strings.HasPrefix(norm, "javascript:") || strings.HasPrefix(norm, "vbscript:") {
+	return strings.ToLower(b.String())
+}
+
+// isDangerousSVGURI checks general attribute values for active script/data schemes
+// (allowing http/https namespace URIs on xmlns attributes).
+func isDangerousSVGURI(raw string) bool {
+	norm := normalizeURIForSchemeCheck(raw)
+	if strings.HasPrefix(norm, "javascript:") || strings.HasPrefix(norm, "vbscript:") || strings.HasPrefix(norm, "file:") {
 		return true
 	}
 	if strings.HasPrefix(norm, "data:") {
-		// Permit safe raster data URIs used by Studio images; block active HTML/SVG/JS data URIs
 		if strings.HasPrefix(norm, "data:image/png") ||
 			strings.HasPrefix(norm, "data:image/jpeg") ||
 			strings.HasPrefix(norm, "data:image/jpg") ||
@@ -69,9 +205,23 @@ func isDangerousSVGURI(raw string) bool {
 	return false
 }
 
+// isDangerousExternalOrActiveURI restricts resource-loading attributes (href, xlink:href, src,
+// action, formaction, CSS url()) to local #fragment references, relative asset paths, or safe
+// raster data:image/* URIs — blocking javascript:, vbscript:, file:, http:, https:, and // beacons.
+func isDangerousExternalOrActiveURI(raw string) bool {
+	if isDangerousSVGURI(raw) {
+		return true
+	}
+	norm := normalizeURIForSchemeCheck(raw)
+	if strings.HasPrefix(norm, "http:") || strings.HasPrefix(norm, "https:") || strings.HasPrefix(norm, "//") {
+		return true
+	}
+	return false
+}
+
 func hasDangerousSMILValues(raw string) bool {
 	for _, part := range strings.Split(raw, ";") {
-		if isDangerousSVGURI(part) {
+		if isDangerousExternalOrActiveURI(part) {
 			return true
 		}
 	}
@@ -79,91 +229,129 @@ func hasDangerousSMILValues(raw string) bool {
 }
 
 type svgAttr struct {
-	name      string
-	val       string
-	quote     byte
-	hasValue  bool
+	name     string
+	val      string
+	hasValue bool
 }
 
-// parseSVGTagAttributes parses attributes inside an SVG start/self-closing tag body,
-// properly handling whitespace and slash separators (e.g. `<svg/onload=alert(1)>`).
-func parseSVGTagAttributes(body string) (tagName string, attrs []svgAttr, selfClosing bool) {
-	n := len(body)
-	i := 0
-	for i < n && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') {
+func isSVGWhitespace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f'
+}
+
+// scanAndParseSVGTag tokenizes a single `<...>` tag starting at `svg[start] == '<'`
+// using HTML5/XML-aligned quote rules: `"` and `'` ONLY open a quoted region when
+// appearing immediately after `=` (plus optional whitespace), preventing unquoted
+// attribute values like `x=1" >` from desynchronizing tag boundary detection.
+func scanAndParseSVGTag(svg string, start int) (nextIdx int, isClosing bool, tagName string, attrs []svgAttr, selfClosing bool, ok bool) {
+	n := len(svg)
+	i := start + 1
+	for i < n && isSVGWhitespace(svg[i]) {
 		i++
 	}
+	if i >= n {
+		return n, false, "", nil, false, false
+	}
+	if svg[i] == '/' {
+		isClosing = true
+		i++
+		for i < n && isSVGWhitespace(svg[i]) {
+			i++
+		}
+		nameStart := i
+		for i < n && !isSVGWhitespace(svg[i]) && svg[i] != '>' && svg[i] != '/' {
+			i++
+		}
+		tagName = svg[nameStart:i]
+		end := strings.IndexByte(svg[i:], '>')
+		if end < 0 {
+			return n, true, tagName, nil, false, false
+		}
+		return i + end + 1, true, tagName, nil, false, tagName != ""
+	}
+
 	nameStart := i
-	for i < n && body[i] != ' ' && body[i] != '\t' && body[i] != '\r' && body[i] != '\n' && body[i] != '/' && body[i] != '>' {
+	for i < n && !isSVGWhitespace(svg[i]) && svg[i] != '/' && svg[i] != '>' && svg[i] != '=' {
 		i++
 	}
-	tagName = body[nameStart:i]
+	tagName = svg[nameStart:i]
+	if tagName == "" {
+		end := strings.IndexByte(svg[i:], '>')
+		if end < 0 {
+			return n, false, "", nil, false, false
+		}
+		return i + end + 1, false, "", nil, false, false
+	}
 
 	for i < n {
-		for i < n && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n' || body[i] == '/') {
-			if body[i] == '/' && i+1 == n {
-				selfClosing = true
-			}
+		for i < n && isSVGWhitespace(svg[i]) {
 			i++
 		}
 		if i >= n {
-			break
+			return n, false, tagName, nil, false, false
 		}
-		aStart := i
-		for i < n && body[i] != '=' && body[i] != ' ' && body[i] != '\t' && body[i] != '\r' && body[i] != '\n' && body[i] != '/' {
-			i++
+		if svg[i] == '>' {
+			return i + 1, false, tagName, attrs, selfClosing, true
 		}
-		aName := body[aStart:i]
-		if aName == "" {
+		if svg[i] == '/' {
 			i++
-			continue
-		}
-		for i < n && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') {
-			i++
-		}
-		if i < n && body[i] == '=' {
-			i++
-			for i < n && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') {
+			for i < n && isSVGWhitespace(svg[i]) {
 				i++
 			}
-			if i < n && (body[i] == '"' || body[i] == '\'') {
-				q := body[i]
+			if i < n && svg[i] == '>' {
+				return i + 1, false, tagName, attrs, true, true
+			}
+			continue
+		}
+
+		aStart := i
+		for i < n && !isSVGWhitespace(svg[i]) && svg[i] != '=' && svg[i] != '/' && svg[i] != '>' {
+			i++
+		}
+		aName := svg[aStart:i]
+		for i < n && isSVGWhitespace(svg[i]) {
+			i++
+		}
+		if i < n && svg[i] == '=' {
+			i++
+			for i < n && isSVGWhitespace(svg[i]) {
+				i++
+			}
+			if i >= n {
+				return n, false, tagName, nil, false, false
+			}
+			if svg[i] == '"' || svg[i] == '\'' {
+				q := svg[i]
 				i++
 				vStart := i
-				for i < n && body[i] != q {
+				for i < n && svg[i] != q {
 					i++
 				}
-				val := body[vStart:i]
-				if i < n && body[i] == q {
-					i++
+				if i >= n {
+					return n, false, tagName, nil, false, false
 				}
-				attrs = append(attrs, svgAttr{name: aName, val: val, quote: q, hasValue: true})
+				val := svg[vStart:i]
+				i++ // consume closing quote
+				attrs = append(attrs, svgAttr{name: aName, val: val, hasValue: true})
 			} else {
+				// Unquoted value: per HTML5 §13.2.5.38, ends at whitespace or '>' (quotes do NOT open a quoted string!)
 				vStart := i
-				for i < n && body[i] != ' ' && body[i] != '\t' && body[i] != '\r' && body[i] != '\n' && body[i] != '>' {
-					if body[i] == '/' && i+1 == n {
+				for i < n && !isSVGWhitespace(svg[i]) && svg[i] != '>' {
+					if svg[i] == '/' && i+1 < n && svg[i+1] == '>' {
 						break
 					}
 					i++
 				}
-				attrs = append(attrs, svgAttr{name: aName, val: body[vStart:i], quote: '"', hasValue: true})
+				attrs = append(attrs, svgAttr{name: aName, val: svg[vStart:i], hasValue: true})
 			}
-		} else {
+		} else if aName != "" {
 			attrs = append(attrs, svgAttr{name: aName, hasValue: false})
 		}
 	}
-	if strings.HasSuffix(strings.TrimSpace(body), "/") {
-		selfClosing = true
-	}
-	return tagName, attrs, selfClosing
+	return n, false, tagName, nil, false, false
 }
 
-// sanitizeSVGMarkup strips active scripting vectors (<script>, namespace-prefixed
-// <s:script>, <foreignObject>, <iframe>, <object>, <embed>, <handler>, <listener>,
-// all on* event attributes regardless of whitespace/slash separator, entity-encoded
-// javascript:/vbscript:/data:text/html URIs, and SMIL animations targeting href/on*)
-// while preserving legitimate SVG, CSS <style>, SMIL animations, filters, masks,
-// clipPaths, textPaths, and raster data:image/* assets.
+// sanitizeSVGMarkup strips active scripting and parser-differential XSS vectors while
+// canonically re-serializing allowed SVG elements and double-quoted attributes.
 func sanitizeSVGMarkup(svg string) string {
 	if svg == "" {
 		return ""
@@ -171,18 +359,25 @@ func sanitizeSVGMarkup(svg string) string {
 	var out strings.Builder
 	out.Grow(len(svg))
 
+	if reLeadingXMLDecl.MatchString(svg) {
+		out.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	}
+
 	n := len(svg)
 	i := 0
+	svgDepth := 0
+	openTags := []string{}
 	skipStack := []string{}
 	inStyle := false
+	inTextOnlyDepth := 0
 
 	for i < n {
 		lt := strings.IndexByte(svg[i:], '<')
 		if lt < 0 {
 			chunk := svg[i:]
-			if len(skipStack) == 0 {
+			if svgDepth > 0 && len(skipStack) == 0 {
 				if inStyle {
-					chunk = reDangerousCSS.ReplaceAllString(chunk, "/*sanitized*/")
+					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
 			}
@@ -190,136 +385,164 @@ func sanitizeSVGMarkup(svg string) string {
 		}
 		if lt > 0 {
 			chunk := svg[i : i+lt]
-			if len(skipStack) == 0 {
+			if svgDepth > 0 && len(skipStack) == 0 {
 				if inStyle {
-					chunk = reDangerousCSS.ReplaceAllString(chunk, "/*sanitized*/")
+					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
 			}
 			i += lt
 		}
 
-		// Handle comments <!-- ... --> (never swallow </style> breakouts when inside <style>)
+		// 1. Comments: respect HTML5 abrupt/bang comment closers (<!-->, <!--->, -->, --!>).
+		// Outside <svg>, strip comments completely; inside <svg>, sanitize comment body characters
+		// ('<', '>', '-') so comments can never desync HTML5 vs XML parsers while preserving safe padding/notes.
 		if strings.HasPrefix(svg[i:], "<!--") {
 			if inStyle {
-				// Emit comment opener text safely and keep scanning so </style> cannot be hidden inside <!-- ... -->
-				if len(skipStack) == 0 {
+				if svgDepth > 0 && len(skipStack) == 0 {
 					out.WriteString("/*")
 				}
 				i += 4
 				continue
 			}
-			end := strings.Index(svg[i+4:], "-->")
-			if end < 0 {
+			if strings.HasPrefix(svg[i:], "<!-->") {
+				i += 5
+				continue
+			}
+			if strings.HasPrefix(svg[i:], "<!--->") {
+				i += 6
+				continue
+			}
+			rest := svg[i+4:]
+			endStd := strings.Index(rest, "-->")
+			endBang := strings.Index(rest, "--!>")
+			if endStd < 0 && endBang < 0 {
 				break
 			}
-			if len(skipStack) == 0 {
-				out.WriteString(svg[i : i+4+end+3])
+			var body string
+			if endBang >= 0 && (endStd < 0 || endBang < endStd) {
+				body = rest[:endBang]
+				i += 4 + endBang + 4
+			} else {
+				body = rest[:endStd]
+				i += 4 + endStd + 3
 			}
-			i += 4 + end + 3
+			if svgDepth > 0 && len(skipStack) == 0 {
+				safeBody := strings.Map(func(r rune) rune {
+					if r == '<' || r == '>' || r == '-' {
+						return ' '
+					}
+					return r
+				}, body)
+				out.WriteString("<!--")
+				out.WriteString(safeBody)
+				out.WriteString("-->")
+			}
 			continue
 		}
-		// Handle CDATA <![CDATA[ ... ]]>
+
+		// 2. CDATA: drop completely outside <svg>; inside <svg>, re-emit safely (or sanitize inside <style>)
 		if strings.HasPrefix(svg[i:], "<![CDATA[") {
 			end := strings.Index(svg[i+9:], "]]>")
 			if end < 0 {
 				break
 			}
-			if len(skipStack) == 0 {
+			if svgDepth > 0 && len(skipStack) == 0 {
 				inner := svg[i+9 : i+9+end]
 				if inStyle {
-					inner = reDangerousCSS.ReplaceAllString(inner, "/*sanitized*/")
-					inner = strings.ReplaceAll(strings.ReplaceAll(inner, "</style", "/*sanitized*/"), "</STYLE", "/*sanitized*/")
+					inner = sanitizeCSSChunk(inner)
+					out.WriteString(inner)
+				} else {
+					out.WriteString(html.EscapeString(inner))
 				}
-				out.WriteString("<![CDATA[")
-				out.WriteString(inner)
-				out.WriteString("]]>")
 			}
 			i += 9 + end + 3
 			continue
 		}
-		// Handle processing instructions <? ... ?> and DOCTYPE <! ... >
+
+		// 3. Processing instructions <? ... ?>: strip all raw PIs (blocking HTML5 <?...> bogus-comment desync & XSLT).
+		// Terminate at the VERY FIRST '>' so `<?x><script>alert(1)</script><?y?>` cannot hide `<script>` inside `<?...?>`!
 		if strings.HasPrefix(svg[i:], "<?") {
-			end := strings.Index(svg[i+2:], "?>")
-			if end < 0 {
+			endGt := strings.IndexByte(svg[i+2:], '>')
+			if endGt < 0 {
 				break
 			}
-			if len(skipStack) == 0 {
-				out.WriteString(svg[i : i+2+end+2])
-			}
-			i += 2 + end + 2
+			i += 2 + endGt + 1
 			continue
 		}
+
+		// 4. DOCTYPE / ENTITY / other <! ... > declarations: drop completely
 		if strings.HasPrefix(svg[i:], "<!") {
 			end := strings.IndexByte(svg[i+2:], '>')
 			if end < 0 {
 				break
 			}
-			// Drop DOCTYPE/ENTITY declarations to prevent entity expansion tricks
 			i += 2 + end + 1
 			continue
 		}
 
-		// Find matching '>' respecting quoted attribute values
-		j := i + 1
-		var quote byte
-		for j < n {
-			c := svg[j]
-			if quote != 0 {
-				if c == quote {
-					quote = 0
-				}
-			} else {
-				if c == '"' || c == '\'' {
-					quote = c
-				} else if c == '>' {
-					break
-				}
-			}
-			j++
-		}
-		if j >= n {
-			// Unterminated tag — drop to be safe
-			break
-		}
-		rawBody := svg[i+1 : j]
-		i = j + 1
-
-		trimmed := strings.TrimSpace(rawBody)
-		if trimmed == "" {
+		// 5. Element start / end / self-closing tag
+		nextIdx, isClosing, tagName, attrs, selfClosing, ok := scanAndParseSVGTag(svg, i)
+		i = nextIdx
+		if !ok || !reValidXMLName.MatchString(tagName) {
 			continue
 		}
+		local := svgLocalName(tagName)
 
-		// Closing tag </...>
-		if trimmed[0] == '/' {
-			closeName := strings.TrimSpace(trimmed[1:])
-			if sp := strings.IndexAny(closeName, " \t\r\n/"); sp >= 0 {
-				closeName = closeName[:sp]
-			}
-			local := svgLocalName(closeName)
+		if isClosing {
 			if len(skipStack) > 0 {
 				if skipStack[len(skipStack)-1] == local {
 					skipStack = skipStack[:len(skipStack)-1]
 				}
 				continue
 			}
-			if disallowedSVGLocalTags[local] {
+			if svgDepth == 0 || disallowedSVGLocalTags[local] {
 				continue
+			}
+			if inTextOnlyDepth > 0 && !textOnlySVGTags[local] {
+				continue
+			}
+			if textOnlySVGTags[local] && inTextOnlyDepth > 0 {
+				inTextOnlyDepth--
 			}
 			if local == "style" {
 				inStyle = false
 			}
-			out.WriteString("</")
-			out.WriteString(closeName)
-			out.WriteByte('>')
+			// Match against openTags stack to guarantee balanced XML output
+			matchIdx := -1
+			for k := len(openTags) - 1; k >= 0; k-- {
+				if svgLocalName(openTags[k]) == local {
+					matchIdx = k
+					break
+				}
+			}
+			if matchIdx < 0 {
+				continue
+			}
+			for k := len(openTags) - 1; k >= matchIdx; k-- {
+				closingTag := openTags[k]
+				out.WriteString("</")
+				out.WriteString(closingTag)
+				out.WriteByte('>')
+				if svgLocalName(closingTag) == "svg" && svgDepth > 0 {
+					svgDepth--
+				}
+			}
+			openTags = openTags[:matchIdx]
 			continue
 		}
 
-		tagName, attrs, selfClosing := parseSVGTagAttributes(rawBody)
-		local := svgLocalName(tagName)
-
+		// Start or self-closing tag
 		if len(skipStack) > 0 {
 			if !selfClosing && local == skipStack[len(skipStack)-1] {
+				skipStack = append(skipStack, local)
+			}
+			continue
+		}
+
+		// Drop any element appearing outside the root <svg>...</svg> envelope
+		if svgDepth == 0 && local != "svg" {
+			if !selfClosing {
 				skipStack = append(skipStack, local)
 			}
 			continue
@@ -332,7 +555,19 @@ func sanitizeSVGMarkup(svg string) string {
 			continue
 		}
 
-		// Block SMIL <set>/<animate> targeting href, xlink:href, or on* event attributes (entity-decoded)
+		if inTextOnlyDepth > 0 {
+			if !selfClosing {
+				skipStack = append(skipStack, local)
+			}
+			continue
+		}
+
+		// Never emit self-closing <style/> (prevents HTML5 RAWTEXT desync)
+		if local == "style" && selfClosing {
+			continue
+		}
+
+		// Block SMIL <set>/<animate> targeting href, xlink:href, src, or on* event attributes
 		if local == "set" || local == "animate" {
 			dangerousSMIL := false
 			for _, a := range attrs {
@@ -344,7 +579,7 @@ func sanitizeSVGMarkup(svg string) string {
 						break
 					}
 				}
-				if (al == "to" || al == "from") && isDangerousSVGURI(a.val) {
+				if (al == "to" || al == "from") && isDangerousExternalOrActiveURI(a.val) {
 					dangerousSMIL = true
 					break
 				}
@@ -361,49 +596,39 @@ func sanitizeSVGMarkup(svg string) string {
 			}
 		}
 
+		if local == "svg" && !selfClosing {
+			svgDepth++
+		}
+		if textOnlySVGTags[local] && !selfClosing {
+			inTextOnlyDepth++
+		}
 		if local == "style" && !selfClosing {
 			inStyle = true
 		}
 
-		// Fast path: if every attribute is safe, preserve exact original tag formatting
-		modified := false
-		for _, a := range attrs {
-			al := svgLocalName(a.name)
-			if strings.HasPrefix(al, "on") ||
-				((al == "src" || al == "action" || al == "formaction" || al == "href") && isDangerousSVGURI(a.val)) ||
-				(al == "style" && reDangerousCSS.MatchString(a.val)) ||
-				isDangerousSVGURI(a.val) {
-				modified = true
-				break
-			}
-		}
-		if !modified {
-			out.WriteByte('<')
-			out.WriteString(rawBody)
-			out.WriteByte('>')
-			continue
-		}
-
+		// Always serialize allowed tags canonically with validated attribute names and escaped double-quoted values
 		out.WriteByte('<')
 		out.WriteString(tagName)
 		for _, a := range attrs {
+			if !reValidXMLName.MatchString(a.name) {
+				continue
+			}
 			al := svgLocalName(a.name)
 			if strings.HasPrefix(al, "on") {
 				continue
 			}
 			if al == "src" || al == "action" || al == "formaction" {
-				if isDangerousSVGURI(a.val) {
+				if isDangerousExternalOrActiveURI(a.val) {
 					continue
 				}
 			}
-			if al == "href" && isDangerousSVGURI(a.val) {
+			if al == "href" && isDangerousExternalOrActiveURI(a.val) {
 				out.WriteByte(' ')
 				out.WriteString(a.name)
 				out.WriteString(`=""`)
 				continue
 			}
-			if al == "style" && reDangerousCSS.MatchString(a.val) {
-				// Drop the entire inline style attribute when it contains dangerous CSS expressions/schemes
+			if al == "style" && hasDangerousCSS(a.val) {
 				continue
 			}
 			if isDangerousSVGURI(a.val) {
@@ -412,21 +637,23 @@ func sanitizeSVGMarkup(svg string) string {
 			out.WriteByte(' ')
 			out.WriteString(a.name)
 			if a.hasValue {
-				out.WriteByte('=')
-				q := a.quote
-				if q == 0 {
-					q = '"'
-				}
-				out.WriteByte(q)
-				out.WriteString(a.val)
-				out.WriteByte(q)
+				out.WriteString(`="`)
+				out.WriteString(html.EscapeString(html.UnescapeString(a.val)))
+				out.WriteByte('"')
 			}
 		}
 		if selfClosing {
 			out.WriteString(" />")
 		} else {
+			openTags = append(openTags, tagName)
 			out.WriteByte('>')
 		}
+	}
+
+	for k := len(openTags) - 1; k >= 0; k-- {
+		out.WriteString("</")
+		out.WriteString(openTags[k])
+		out.WriteByte('>')
 	}
 
 	return out.String()

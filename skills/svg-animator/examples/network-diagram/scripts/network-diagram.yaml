@@ -50,7 +50,7 @@ tasks:
     params:
       name: "studio-server"
       shape: "rounded"
-      text: "Kiwiberry Studio"
+      text: "Studio Server"
       x: 82
       y: 50
       width: 185

@@ -110,7 +110,7 @@ func generateSecureID(prefix string) string {
 }
 
 func checkSameOrigin(r *http.Request) bool {
-	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs == "cross-site" {
+	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
 		return false
 	}
 
@@ -133,16 +133,13 @@ func checkSameOrigin(r *http.Request) bool {
 			if strings.EqualFold(pctx.EffectiveScheme, "https") && scheme != "https" {
 				return false
 			}
-			if len(pctx.AllowedExternalOrigins) > 0 {
-				if pctx.FromTrustedProxy {
+			if pctx.FromTrustedProxy {
+				if len(pctx.AllowedExternalOrigins) > 0 {
 					return pctx.AllowedExternalOrigins[scheme+"://"+host]
 				}
-				if pctx.AllowedExternalOrigins[scheme+"://"+host] {
-					return true
+				if pctx.EffectiveHost != "" {
+					return strings.EqualFold(host, pctx.EffectiveHost)
 				}
-			}
-			if pctx.FromTrustedProxy && pctx.EffectiveHost != "" && strings.EqualFold(host, pctx.EffectiveHost) {
-				return true
 			}
 		} else if r.TLS != nil && scheme != "https" {
 			return false
@@ -353,8 +350,53 @@ func isLoopbackBindAddr(bindAddr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+func isAddrInUseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "address already in use") ||
+		strings.Contains(msg, "only one usage of each socket address")
+}
+
+// ListenWithBusyPortHandling binds cfg.BindAddr cleanly.
+// In desktop mode, if a pinned local port is already used by another process, it falls back
+// gracefully to an available ephemeral loopback port (127.0.0.1:0) without terminating unrelated processes.
+// In server mode, it returns a clear, actionable error instructing how to resolve the port conflict.
+func ListenWithBusyPortHandling(mode, bindAddr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", bindAddr)
+	if err == nil {
+		return ln, nil
+	}
+	if isAddrInUseError(err) {
+		if mode == "desktop" && bindAddr != "127.0.0.1:0" {
+			fmt.Fprintf(os.Stderr, ">> Notice: local address %s is already in use by another process; selecting an available loopback port instead.\n", bindAddr)
+			fallbackLn, fbErr := net.Listen("tcp", "127.0.0.1:0")
+			if fbErr == nil {
+				return fallbackLn, nil
+			}
+			return nil, fmt.Errorf("listening on fallback loopback port after %s was busy: %w", bindAddr, fbErr)
+		}
+		return nil, fmt.Errorf("cannot listen on %s: port is already in use by another process — stop the conflicting service or choose a different port in config.json (\"port\") or with -port <number>: %w", bindAddr, err)
+	}
+	return nil, fmt.Errorf("listening on %s: %w", bindAddr, err)
+}
+
 // StartServerWithConfig initializes SQLite, cleans stale workspaces, and runs the HTTP server with graceful shutdown.
 func StartServerWithConfig(cfg ServerConfig) error {
+	return StartServerWithContext(context.Background(), cfg, nil)
+}
+
+// StartServerWithContext runs the HTTP studio server until parentCtx is canceled or a termination
+// signal (SIGINT/SIGTERM) arrives. If readyCh is non-nil, it receives the bound base URL (e.g. "http://127.0.0.1:12345")
+// once the listener is accepting connections.
+func StartServerWithContext(parentCtx context.Context, cfg ServerConfig, readyCh chan<- string) error {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if mode != "desktop" {
 		mode = "server"
@@ -407,7 +449,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		desktopToken = hex.EncodeToString(tokBytes)
 	}
 
-	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stopSignals := signal.NotifyContext(parentCtx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	runCtx, requestShutdown := context.WithCancel(sigCtx)
 	defer requestShutdown()
@@ -429,26 +471,33 @@ func StartServerWithConfig(cfg ServerConfig) error {
 
 	// System Health, Diagnostics & Desktop Lifecycle Endpoints
 	mux.HandleFunc("/api/system/health", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		resp := map[string]any{
 			"status":  "ok",
 			"app":     appruntime.AppSlug,
 			"mode":    mode,
 			"version": cfg.Version,
-			"pid":     os.Getpid(),
-		})
+		}
+		if isDirectLoopbackRequest(r) {
+			resp["pid"] = os.Getpid()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
 	})
 
 	mux.HandleFunc("/api/system/diagnostics", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		diag := appruntime.DiscoverDependencies(r.Context())
+		if !isDirectLoopbackRequest(r) {
+			diag.Browser.Path = ""
+			diag.FFmpeg.Path = ""
+		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"version":      cfg.Version,
@@ -590,6 +639,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 
 	// Stage 27: Remote AI Discovery, OpenAPI, Embedded Skill Bundle, Output Delivery & Authenticated HTTP MCP
 	outStorage := NewOutputStorageManager(cfg.OutputStorage, cfg.CacheDir)
+	outStorage.RestrictProtectedDirectories(cfg.DataDir, filepath.Dir(cfg.ConfigPath))
 	registerAgentRoutes(mux, cfg, wfState, outStorage)
 	effectivePolicy, policyErr := ValidateAccessPolicy(cfg.AccessPolicy)
 	if policyErr != nil {
@@ -631,10 +681,10 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		}
 	}()
 
-	ln, err := net.Listen("tcp", cfg.BindAddr)
+	ln, err := ListenWithBusyPortHandling(mode, cfg.BindAddr)
 	if err != nil {
 		_ = db.CloseDB()
-		return fmt.Errorf("listening on %s: %w", cfg.BindAddr, err)
+		return err
 	}
 
 	actualPort := 0
@@ -655,19 +705,28 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		displayAddr = fmt.Sprintf("0.0.0.0:%d", actualPort)
 	}
 
-	fmt.Println("========================================================")
-	fmt.Printf(" SVG Animator Web Studio (%s mode) listening on http://%s\n", mode, displayAddr)
-	if cfg.ConfigPath != "" {
-		fmt.Printf(" Config File : %s\n", cfg.ConfigPath)
+	if readyCh == nil {
+		fmt.Println("========================================================")
+		fmt.Printf(" SVG Animator Studio v%s (%s mode)\n", cfg.Version, mode)
+		fmt.Printf(" Studio URL  : http://%s/\n", displayAddr)
+		if cfg.ConfigPath != "" {
+			fmt.Printf(" Config File : %s\n", cfg.ConfigPath)
+		}
+		fmt.Printf(" Data Dir    : %s\n", cfg.DataDir)
+		fmt.Printf(" SQLite DB   : %s\n", dbPath)
+		fmt.Printf(" Workspace   : %s\n", renderWorkspace)
+		fmt.Printf(" Access      : %s (AI assistant is optional and offline by default)\n", effectivePolicy.Mode)
+		if mode == "server" && effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) && !studioAuth.users.HasUsers() {
+			fmt.Println(" FIRST-RUN   : Browser sign-in is enabled for remote access, but no Studio user is provisioned yet.")
+			fmt.Printf("               Create an admin user with: svg-animator -config %q -studio-user-create admin -studio-user-role admin -studio-password-stdin\n", cfg.ConfigPath)
+		}
+		if mode == "desktop" {
+			fmt.Println(" Shutdown    : Click Quit in the Studio header or press Ctrl+C.")
+		} else {
+			fmt.Println(" Shutdown    : Send SIGTERM (systemctl stop svg-animator) or press Ctrl+C.")
+		}
+		fmt.Println("========================================================")
 	}
-	fmt.Printf(" SQLite DB   : %s\n", dbPath)
-	fmt.Printf(" Workspace   : %s\n", renderWorkspace)
-	fmt.Printf(" Access      : %s\n", effectivePolicy.Mode)
-	if effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) {
-		fmt.Println(" NOTE        : Non-loopback Studio API calls require Bearer tokens in 'authenticated' mode.")
-		fmt.Println("               For trusted LAN browser editing, configure access_policy.mode=\"cidr_allowlist\" with explicit allowed_cidrs.")
-	}
-	fmt.Println("========================================================")
 
 	srv := &http.Server{
 		Handler:           rootHandler,
@@ -682,6 +741,13 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		}
 		close(errCh)
 	}()
+
+	if readyCh != nil && actualPort > 0 {
+		select {
+		case readyCh <- fmt.Sprintf("http://127.0.0.1:%d", actualPort):
+		default:
+		}
+	}
 
 	if mode == "desktop" && cfg.OpenBrowser && actualPort > 0 {
 		launchURL := fmt.Sprintf("http://127.0.0.1:%d/", actualPort)
@@ -703,6 +769,7 @@ func StartServerWithConfig(cfg ServerConfig) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
+		wfState.shutdownAsyncRuns(shutdownCtx)
 		_ = db.CloseDB()
 		cleanupStaleWorkspaces(renderWorkspace)
 		fmt.Println(">> Server stopped cleanly.")
@@ -747,13 +814,20 @@ func writeDecodeError(w http.ResponseWriter, err error) {
 }
 
 func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 100*1024*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, 40*1024*1024)
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if !checkSameOrigin(r) {
 		http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
+		return
+	}
+	select {
+	case renderSemaphore <- struct{}{}:
+		defer func() { <-renderSemaphore }()
+	default:
+		http.Error(w, "Server is currently at maximum media processing capacity. Please try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 
@@ -772,6 +846,10 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 	rawAudio, err := base64.StdEncoding.DecodeString(req.AudioB64)
 	if err != nil || len(rawAudio) == 0 {
 		http.Error(w, "Invalid audio data", http.StatusBadRequest)
+		return
+	}
+	if len(rawAudio) > 25*1024*1024 {
+		http.Error(w, "Audio file exceeds 25 MiB inspection limit", http.StatusRequestEntityTooLarge)
 		return
 	}
 
@@ -926,6 +1004,7 @@ func handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 			id = parsed
 		}
 	} else if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 		var req struct {
 			ID int64 `json:"id"`
 		}
@@ -1217,6 +1296,10 @@ func handleImportSVA(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleExportProgress(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	jobID := r.URL.Query().Get("jobId")
 	if jobID == "" {
 		http.Error(w, "Missing jobId", http.StatusBadRequest)
@@ -1265,6 +1348,7 @@ func handleExportCancel(w http.ResponseWriter, r *http.Request) {
 
 	jobID := r.URL.Query().Get("jobId")
 	if jobID == "" && r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 		var req struct {
 			JobID string `json:"jobId"`
 		}
@@ -1290,6 +1374,10 @@ func handleExportCancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleExportBundle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	bundleID := r.URL.Query().Get("bundleId")
 	format := r.URL.Query().Get("fmt")
 	if bundleID == "" || (format != "webp" && format != "apng" && format != "mp4") {

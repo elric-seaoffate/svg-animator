@@ -497,11 +497,20 @@ window.LiteEffects = {
     }
     this.list = this.list.filter((l) => String(l.id) !== sid);
     if (String(this.activeId) === sid) this.activeId = null;
+    if (window.ObjectGroups && typeof window.ObjectGroups.syncFromEngine === 'function' && window.EngineBridge && window.EngineBridge.isReady()) {
+      window.ObjectGroups.syncFromEngine();
+    }
     if (window.LayerManager && typeof window.LayerManager.removeEntry === 'function') {
       window.LayerManager.removeEntry('lite', sid);
     }
-    if (window.AppCoordinator && typeof window.AppCoordinator.emit === 'function') {
-      window.AppCoordinator.emit('layers:changed');
+    if (window.AppCoordinator) {
+      const sel = typeof window.AppCoordinator.getActiveSelection === 'function' ? window.AppCoordinator.getActiveSelection() : null;
+      if (sel && sel.type === 'lite' && String(sel.id) === sid && typeof window.AppCoordinator.clearSelection === 'function') {
+        window.AppCoordinator.clearSelection({ reason: 'lite_deleted' });
+      }
+      if (typeof window.AppCoordinator.emit === 'function') {
+        window.AppCoordinator.emit('layers:changed');
+      }
     }
     return true;
   },
@@ -1270,8 +1279,14 @@ window.LiteEffects = {
         gaugeBody = `<rect class="lite-guide-track lite-gauge-track" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${barR.toFixed(2)}" fill="${bgCol}" stroke="${bgCol}" stroke-width="1" shape-rendering="geometricPrecision" pointer-events="none" />` +
           `<rect class="lite-payload lite-gauge-fill lite-gauge-vbar" data-semantic-role="payload" x="${x.toFixed(2)}" y="${fillY.toFixed(2)}" width="${w.toFixed(2)}" height="${fillH.toFixed(2)}" rx="${fillR.toFixed(2)}" fill="${activeColor}" shape-rendering="geometricPrecision" pointer-events="none" />`;
         const fontSize = Math.max(9, Math.min(15, Math.round(w * 0.36)));
+        const valY = labelStr ? (cy - fontSize * 0.15) : (cy + fontSize * 0.35);
+        const lblSize = Math.max(8, Math.min(12, Math.round(fontSize * 0.78)));
+        const lblTag = labelStr
+          ? `<text class="lite-gauge-label-text" x="${cx.toFixed(2)}" y="${(cy + fontSize * 0.85).toFixed(2)}" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="${lblSize}" font-weight="600">${this.escapeXML(labelStr)}</text>`
+          : '';
         textMarkup = `<g class="lite-guide-track lite-gauge-readout" visibility="${readoutVis}" style="visibility:${readoutVis};" pointer-events="none">` +
-          `<text class="lite-gauge-value-text" x="${cx.toFixed(2)}" y="${(cy + fontSize * 0.35).toFixed(2)}" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700">${this.escapeXML(displayStr)}</text>` +
+          `<text class="lite-gauge-value-text" x="${cx.toFixed(2)}" y="${valY.toFixed(2)}" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700">${this.escapeXML(displayStr)}</text>` +
+          lblTag +
           `</g>`;
       } else if (variant === 'segmented') {
         const segCount = Math.max(2, Math.min(32, Math.round(Number(le.segments) || 10)));

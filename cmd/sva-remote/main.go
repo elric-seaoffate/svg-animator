@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	ClientVersion = "1.4.0-s27"
+	ClientVersion = "1.4.0-rc3-dev"
 	GitCommit     = "dev"
 )
 
@@ -127,9 +127,13 @@ func (c *remoteClient) doJSON(ctx context.Context, method, path string, payload 
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	raw, rerr := io.ReadAll(resp.Body)
+	const maxAPIJSONBytes = 64 * 1024 * 1024
+	raw, rerr := io.ReadAll(io.LimitReader(resp.Body, maxAPIJSONBytes+1))
 	if rerr != nil {
 		return resp.StatusCode, nil, resp.Header, rerr
+	}
+	if int64(len(raw)) > maxAPIJSONBytes {
+		return resp.StatusCode, nil, resp.Header, fmt.Errorf("API response exceeded %d MiB safety limit", maxAPIJSONBytes/(1024*1024))
 	}
 	return resp.StatusCode, raw, resp.Header, nil
 }
@@ -154,10 +158,14 @@ func downloadAtomic(resp *http.Response, outPath string) (written int64, shaHex 
 		}
 	}()
 
+	const maxDownloadBytes = 2 * 1024 * 1024 * 1024
 	h := sha256.New()
-	n, copyErr := io.Copy(io.MultiWriter(f, h), resp.Body)
+	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxDownloadBytes+1))
 	if copyErr != nil {
 		return 0, "", fmt.Errorf("streaming transfer interrupted: %w", copyErr)
+	}
+	if n > maxDownloadBytes {
+		return 0, "", fmt.Errorf("artifact download exceeded 2 GiB safety limit")
 	}
 	if syncErr := f.Sync(); syncErr != nil {
 		return 0, "", syncErr
@@ -209,12 +217,17 @@ func main() {
 func run(args []string) int {
 	// Parse global flags before the subcommand
 	global := flag.NewFlagSet("sva-remote", flag.ContinueOnError)
-	baseURL := global.String("url", os.Getenv("SVA_REMOTE_URL"), "Remote SVG Animator Studio base URL (e.g. http://kiwiberry:8088)")
+	baseURL := global.String("url", os.Getenv("SVA_REMOTE_URL"), "Remote SVG Animator Studio base URL (e.g. https://svg-animator.example.com)")
 	tokenFile := global.String("token-file", os.Getenv("SVA_REMOTE_TOKEN_FILE"), "Path to file containing Bearer token (never logged)")
 	timeoutSec := global.Int("timeout", 120, "HTTP request timeout in seconds")
+	versionFlag := global.Bool("version", false, "Print client version and exit")
 
 	if err := global.Parse(args); err != nil {
 		return 2
+	}
+	if *versionFlag {
+		fmt.Printf("sva-remote %s (commit: %s, os/arch: %s/%s, agent-api: 1.0.0)\n", ClientVersion, GitCommit, goruntime.GOOS, goruntime.GOARCH)
+		return 0
 	}
 	rest := global.Args()
 	if len(rest) == 0 {
@@ -276,7 +289,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, `sva-remote — Standalone Cross-Platform SVG Animator Studio Remote Client
 
 Usage:
-  sva-remote [--url http://kiwiberry:8088] [--token-file path] [--timeout 120] <command> [args]
+  sva-remote [--url https://svg-animator.example.com] [--token-file path] [--timeout 120] <command> [args]
 
 Commands:
   discover       Discover live server version, capabilities, skill URL/SHA-256, and storage limits

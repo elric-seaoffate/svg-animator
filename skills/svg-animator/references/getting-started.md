@@ -7,17 +7,17 @@ portable skill bundle matching its installed engine version:
 
 ```bash
 # Discover server capabilities and skill checksum
-curl -sS http://kiwiberry:8088/api/agent/v1/discovery
+curl -sS http://127.0.0.1:8088/api/agent/v1/discovery
 
 # Download the portable skill ZIP (pure data archive; never executes code)
-curl -fsSL http://kiwiberry:8088/api/agent/v1/skill/bundle.zip -o svg-animator-skill.zip
+curl -fsSL http://127.0.0.1:8088/api/agent/v1/skill/bundle.zip -o svg-animator-skill.zip
 ```
 
 Or using the optional standalone `sva-remote` client (no Go, Python, Bash, or WSL required):
 
 ```bash
-sva-remote --url http://kiwiberry:8088 discover
-sva-remote --url http://kiwiberry:8088 fetch-skill --dest ~/.gemini/config/skills/svg-animator
+sva-remote --url http://127.0.0.1:8088 discover
+sva-remote --url http://127.0.0.1:8088 fetch-skill --dest ~/.gemini/config/skills/svg-animator
 ```
 
 ## 2. Supported Agent Skill Installation Paths
@@ -38,14 +38,14 @@ Installing the skill extracts `SKILL.md`, `manifest.json`, `references/`, `examp
 On the server host, an administrator provisions a token once:
 
 ```bash
-svg-animator -workflow-token-create "elderberry-agent" \
+svg-animator -workflow-token-create "ci-agent" \
   -workflow-scopes "workflow:discover,workflow:validate,workflow:modify,workflow:execute,workflow:artifacts:read"
 ```
 
 On the client machine, supply the token securely via environment variable or a `0600` token file (never commit or paste tokens into project YAML/JSON):
 
 ```bash
-export SVA_REMOTE_URL="http://kiwiberry:8088"
+export SVA_REMOTE_URL="http://127.0.0.1:8088"
 export SVA_REMOTE_TOKEN="<paste-token-here>"
 # Or: sva-remote --token-file ~/.config/sva-remote/token ...
 ```

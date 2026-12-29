@@ -38,6 +38,12 @@ func NormalizeObjectName(selType SelectionType, input string, fallbackID StringI
 
 // ValidateObjectName verifies that an object name is unique within its object category in the scene.
 func (s *Scene) ValidateObjectName(selType SelectionType, name string, excludeID StringID) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.validateObjectNameLocked(selType, name, excludeID)
+}
+
+func (s *Scene) validateObjectNameLocked(selType SelectionType, name string, excludeID StringID) error {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return nil // Clearing name is permitted for backward compatibility
@@ -88,13 +94,19 @@ func (s *Scene) ValidateObjectName(selType SelectionType, name string, excludeID
 
 // EnsureUniqueObjectName returns name if unique for that type, or appends -2, -3...
 func (s *Scene) EnsureUniqueObjectName(selType SelectionType, desiredName string, id StringID) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.ensureUniqueObjectNameLocked(selType, desiredName, id)
+}
+
+func (s *Scene) ensureUniqueObjectNameLocked(selType SelectionType, desiredName string, id StringID) string {
 	trimmed := strings.TrimSpace(desiredName)
 	if trimmed == "" {
 		return ""
 	}
 	candidate := trimmed
 	counter := 2
-	for s.ValidateObjectName(selType, candidate, id) != nil {
+	for s.validateObjectNameLocked(selType, candidate, id) != nil {
 		candidate = fmt.Sprintf("%s-%d", trimmed, counter)
 		counter++
 	}

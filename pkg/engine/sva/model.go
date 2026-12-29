@@ -80,6 +80,7 @@ type SceneData struct {
 	Layers             []scene.LayerEntry       `json:"layers,omitempty"`
 	Parameters         []scene.WidgetParameter  `json:"parameters,omitempty"`
 	Presentation       scene.PresentationConfig `json:"presentation,omitempty"`
+	Theme              *scene.ThemeConfig       `json:"theme,omitempty"`
 	Metadata           map[string]any           `json:"metadata,omitempty"`
 }
 
@@ -127,6 +128,7 @@ func (s *SceneData) ToSnapshot() scene.Snapshot {
 		Layers:             s.Layers,
 		Parameters:         s.Parameters,
 		Presentation:       scene.DeepCopyPresentation(s.Presentation),
+		Theme:              scene.DeepCopyTheme(s.Theme),
 	}
 
 	if s.Background != nil {

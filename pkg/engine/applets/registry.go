@@ -10,10 +10,27 @@ import (
 	"strings"
 	"sync"
 
+	engineai "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/ai"
 	"gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/scene"
 )
 
 func init() {
+	engineai.RegisterAppletParamValidator(func(appletID string, params map[string]any) error {
+		a, ok := DefaultRegistry().Get(appletID)
+		if !ok {
+			return &AppletError{
+				Code:    ErrCodeNotFound,
+				Field:   "appletId",
+				Message: fmt.Sprintf("compiled applet %q is not registered", appletID),
+			}
+		}
+		if params != nil {
+			if _, err := a.ValidateParams(params); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	scene.RegisterAIAppletInvoker(func(s *scene.Scene, rawParams map[string]any) (string, error) {
 		rawBytes, err := json.Marshal(rawParams)
 		if err != nil {
@@ -22,6 +39,11 @@ func init() {
 		var req InvokeRequest
 		if err := json.Unmarshal(rawBytes, &req); err != nil {
 			return "", fmt.Errorf("decoding AI applet invocation: %w", err)
+		}
+		if strings.TrimSpace(req.AppletID) == "" && rawParams != nil {
+			if alt, ok := rawParams["applet"].(string); ok && strings.TrimSpace(alt) != "" {
+				req.AppletID = strings.TrimSpace(alt)
+			}
 		}
 		res, err := DefaultRegistry().Invoke(s, req)
 		if err != nil {
@@ -217,13 +239,31 @@ func (r *Registry) Invoke(sc *scene.Scene, req InvokeRequest) (res *InvokeResult
 	}
 	req.Params = validatedParams
 
+	beforeSnap := sc.GetSnapshot()
+	beforeSel := sc.GetSelection()
+	restoreScene := func() {
+		sc.SetFromSnapshot(beforeSnap)
+		switch {
+		case beforeSel.Type == scene.SelectionNone || beforeSel.Type == "":
+			sc.ClearSelection()
+		case beforeSel.Type == scene.SelectionGroup || len(beforeSel.Items) <= 1:
+			_, _ = sc.SetSelection(beforeSel.Type, beforeSel.ID)
+		default:
+			prim := scene.SelectionItem{Type: beforeSel.Type, ID: beforeSel.ID}
+			_, _ = sc.SetMultiSelection(beforeSel.Items, &prim)
+		}
+	}
+
 	defer func() {
 		if rec := recover(); rec != nil {
+			restoreScene()
 			res = nil
 			retErr = &AppletError{
 				Code:    ErrCodeExecutionFailed,
 				Message: fmt.Sprintf("panic recovered inside compiled applet %q: %v", appletID, rec),
 			}
+		} else if retErr != nil {
+			restoreScene()
 		}
 	}()
 
@@ -288,21 +328,23 @@ func (r *Registry) Preview(baseScene *scene.Scene, req InvokeRequest) (*PreviewR
 	if baseScene != nil {
 		tmp.SetCanvas(baseScene.Canvas())
 		cleanInst := strings.TrimSpace(req.InstanceName)
-		if cleanInst != "" && (req.Mode == ModeUpdate || req.Mode == ModeUpsert || req.Mode == "") {
+		if req.Mode == ModeUpdate || req.Mode == ModeUpsert || req.Mode == "" {
 			if prep, ok := a.(SceneParamPreparer); ok {
 				prepReq := req
 				prepReq.Mode = ModeUpdate
 				mergedParams = prep.PrepareParamsForScene(baseScene, prepReq)
-			} else if existingGrp, found := findAppletGroup(baseScene, appletID, cleanInst); found && existingGrp.Metadata != nil {
-				if storedRaw, ok := existingGrp.Metadata["appletParams"].(map[string]any); ok {
-					combined := make(map[string]any, len(storedRaw)+len(mergedParams))
-					for k, v := range storedRaw {
-						combined[k] = v
+			} else if cleanInst != "" {
+				if existingGrp, found := findAppletGroup(baseScene, appletID, cleanInst); found && existingGrp.Metadata != nil {
+					if storedRaw, ok := existingGrp.Metadata["appletParams"].(map[string]any); ok {
+						combined := make(map[string]any, len(storedRaw)+len(mergedParams))
+						for k, v := range storedRaw {
+							combined[k] = v
+						}
+						for k, v := range mergedParams {
+							combined[k] = v
+						}
+						mergedParams = combined
 					}
-					for k, v := range mergedParams {
-						combined[k] = v
-					}
-					mergedParams = combined
 				}
 			}
 		}

@@ -366,8 +366,12 @@
           <span class="applet-status-mini">${this._escapeHtml(registered ? statusLabel : 'STALE')}</span>
         `;
         row.addEventListener('click', () => {
-          if (global.AppCoordinator && typeof global.AppCoordinator.selectObject === 'function') {
-            global.AppCoordinator.selectObject('group', g.id);
+          if (global.AppCoordinator) {
+            if (typeof global.AppCoordinator.selectGroup === 'function') {
+              global.AppCoordinator.selectGroup(g.id);
+            } else if (typeof global.AppCoordinator.selectObject === 'function') {
+              global.AppCoordinator.selectObject('group', g.id);
+            }
           }
           this.selectInstance(g.id);
         });
@@ -954,11 +958,15 @@
       }
 
       const grpId = res.result.groupId;
-      if (grpId && global.AppCoordinator && typeof global.AppCoordinator.selectObject === 'function') {
-        global.AppCoordinator.selectObject('group', grpId);
+      if (grpId && global.AppCoordinator) {
+        if (typeof global.AppCoordinator.selectGroup === 'function') {
+          global.AppCoordinator.selectGroup(grpId);
+        } else if (typeof global.AppCoordinator.selectObject === 'function') {
+          global.AppCoordinator.selectObject('group', grpId);
+        }
       }
       if (grpId && global.FloatingContextEditor && typeof global.FloatingContextEditor.openFor === 'function') {
-        global.FloatingContextEditor.openFor('group', grpId);
+        global.FloatingContextEditor.openFor('group', grpId, { resetPosition: true });
       }
 
       const opWord = res.result.operation === 'updated' ? 'Updated' : 'Created';

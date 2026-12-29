@@ -14,7 +14,7 @@ DEST_FILE="${DEST_DIR}/engine.wasm"
 mkdir -p "$DEST_DIR"
 
 echo ">> Compiling Go WebAssembly engine (GOOS=js GOARCH=wasm cmd/wasm -> ${DEST_FILE})..."
-GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$DEST_FILE" ./cmd/wasm
+GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$DEST_FILE" ./cmd/wasm
 
 if [ -f "$DEST_FILE" ]; then
   FILE_SIZE=$(ls -lh "$DEST_FILE" | awk '{print $5}')

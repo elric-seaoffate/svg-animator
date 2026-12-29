@@ -14,6 +14,121 @@
 (function() {
   'use strict';
 
+  // Ordered highest-z-index-first so stacked dialogs (e.g. #thirdPartyLicencesModal
+  // over #exportModal) always dismiss the topmost dialog first on Escape.
+  const BLOCKING_MODAL_IDS = [
+    'studioAuthModal',
+    'thirdPartyLicencesModal',
+    'draftPreviewExportModal',
+    'widgetExportModal',
+    'exportModal',
+    'stillExportModal',
+    'workflowStudioModal',
+    'groupMappingModal',
+    'componentBuilderModal',
+    'saveComponentModal',
+    'appletStudioModal',
+    'aiAssistantModal',
+    'projectsModal',
+    'bakeConfirmModal',
+    'commitCropModal'
+  ];
+
+  function isModalElementOpen(el) {
+    return !!(el && el.style && (el.style.display === 'flex' || el.style.display === 'block'));
+  }
+
+  function resolveEffectiveZIndex(el, fallbackRank) {
+    if (el && el.style && el.style.zIndex) {
+      const z = parseInt(el.style.zIndex, 10);
+      if (Number.isFinite(z)) return z;
+    }
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      try {
+        const cs = window.getComputedStyle(el);
+        const z = cs ? parseInt(cs.zIndex, 10) : NaN;
+        if (Number.isFinite(z)) return z;
+      } catch (_e) { /* ignore in synthetic DOM */ }
+    }
+    return 2000 - fallbackRank;
+  }
+
+  window.isBlockingModalOpen = function() {
+    if (typeof document === 'undefined') return false;
+    return BLOCKING_MODAL_IDS.some((id) => isModalElementOpen(document.getElementById(id)));
+  };
+
+  window.closeTopmostBlockingModal = function() {
+    if (typeof document === 'undefined') return false;
+    let bestId = null;
+    let bestEl = null;
+    let bestZ = -Infinity;
+    for (let i = 0; i < BLOCKING_MODAL_IDS.length; i++) {
+      const id = BLOCKING_MODAL_IDS[i];
+      const el = document.getElementById(id);
+      if (!isModalElementOpen(el)) continue;
+      if (id === 'studioAuthModal') return true; // Keep required login dialog open
+      const z = resolveEffectiveZIndex(el, i);
+      if (bestEl === null || z > bestZ) {
+        bestId = id;
+        bestEl = el;
+        bestZ = z;
+      }
+    }
+    if (!bestEl) return false;
+    const id = bestId;
+    if (id === 'groupMappingModal' && window.GroupMappingDialog && typeof window.GroupMappingDialog.close === 'function') {
+      window.GroupMappingDialog.close();
+      return true;
+    }
+    if (id === 'componentBuilderModal' && window.ComponentBuilder && typeof window.ComponentBuilder.close === 'function') {
+      window.ComponentBuilder.close();
+      return true;
+    }
+    if (id === 'saveComponentModal' && window.ComponentLibrary && typeof window.ComponentLibrary.closeSaveModal === 'function') {
+      window.ComponentLibrary.closeSaveModal();
+      return true;
+    }
+    if (id === 'appletStudioModal' && window.AppletStudio && typeof window.AppletStudio.close === 'function') {
+      window.AppletStudio.close();
+      return true;
+    }
+    if (id === 'aiAssistantModal' && window.AIAssistant && typeof window.AIAssistant.close === 'function') {
+      window.AIAssistant.close();
+      return true;
+    }
+    if (id === 'workflowStudioModal' && window.WorkflowStudio && typeof window.WorkflowStudio.close === 'function') {
+      window.WorkflowStudio.close();
+      return true;
+    }
+    if (id === 'widgetExportModal' && window.WidgetExportDialog && typeof window.WidgetExportDialog.close === 'function') {
+      window.WidgetExportDialog.close();
+      return true;
+    }
+    if (id === 'draftPreviewExportModal' && window.DraftPreviewExporter && typeof window.DraftPreviewExporter.close === 'function') {
+      window.DraftPreviewExporter.close();
+      return true;
+    }
+    if (id === 'bakeConfirmModal' && typeof window.closeBakeModal === 'function') {
+      window.closeBakeModal();
+      return true;
+    }
+    if (id === 'exportModal' && typeof window.closeExportModal === 'function') {
+      window.closeExportModal();
+      return true;
+    }
+    if (id === 'stillExportModal' && window.StillExportStudio && typeof window.StillExportStudio.close === 'function') {
+      window.StillExportStudio.close();
+      return true;
+    }
+    if (id === 'projectsModal' && window.ProjectManager && typeof window.ProjectManager.closeModal === 'function') {
+      window.ProjectManager.closeModal();
+      return true;
+    }
+    bestEl.style.display = 'none';
+    return true;
+  };
+
   window.WorkspaceController = {
     leftDrawerOpen: true,
     rightDrawerOpen: true,
@@ -436,12 +551,8 @@
       const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (activeEl && activeEl.isContentEditable);
       if (isInput) return false;
 
-      if (typeof document !== 'undefined') {
-        const modalOpen = ['projectsModal', 'stillExportModal', 'exportModal', 'groupMappingModal'].some((id) => {
-          const el = document.getElementById(id);
-          return el && el.style && (el.style.display === 'flex' || el.style.display === 'block');
-        });
-        if (modalOpen) return false;
+      if (typeof window !== 'undefined' && typeof window.isBlockingModalOpen === 'function' && window.isBlockingModalOpen()) {
+        return false;
       }
 
       if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {

@@ -1,0 +1,164 @@
+{
+  "productName": "SVG Animator Studio",
+  "candidateVersion": "1.4.0-rc3",
+  "status": "RELEASE_CANDIDATE_READY_FOR_OWNER_APPROVAL",
+  "published": false,
+  "mergedToMain": false,
+  "branch": "stage35c-final-release-candidate",
+  "sourceCommit": "f67ba65098ea8702ab6a21fa49dd81e955b5eab4",
+  "sourceCommitShort": "f67ba65",
+  "untouchedMainCommit": "513fb7fe03dbf6a406fc901584d9b12aabde13a6",
+  "ancestry": {
+    "stage34aMain": "513fb7fe03dbf6a406fc901584d9b12aabde13a6",
+    "stage35Audit": "64fb976837c37c80113e0bfe0780f25d1394e765",
+    "stage35bDistribution": "df2f5a2760cdbd3e18532add2a017d572f48b849",
+    "stage35cPart1Manual": "66f522813581455ca7e301558bec3252294b20e5",
+    "stage35cPart2Build": "f67ba65098ea8702ab6a21fa49dd81e955b5eab4"
+  },
+  "goToolchain": "go1.26.0",
+  "wasmBuildIdentity": {
+    "path": "internal/web/static/wasm/engine.wasm",
+    "sha256": "1252093630ec526b084185b3a6dd4629d39dbd53d8cd4ef6656af3203b78bf39",
+    "bitForBitIdenticalAcrossAllBuilders": true
+  },
+  "agentSkillBundle": {
+    "filename": "svg-animator-skill-1.4.0-rc3.zip",
+    "sizeBytes": 25660,
+    "sha256": "7d6628acc01347a29fc823e9e1f63658a7221ff7d33c348da9a60b50f5b7b4f0",
+    "bitForBitIdenticalAcrossAllBuilders": true
+  },
+  "ciVerification": {
+    "workflow": ".github/workflows/build-distributions.yml",
+    "runId": 52454269802,
+    "conclusion": "success",
+    "linuxBuildDateUtc": "2026-12-29T05:11:28Z",
+    "windowsBuildDateUtc": "2026-12-29T05:12:16Z"
+  },
+  "supportedOperatingSystems": ["linux", "windows"],
+  "supportedArchitectures": {
+    "linux": ["amd64", "arm64 (cross-built; runtime not tested)"],
+    "windows": ["amd64"]
+  },
+  "license": "MIT",
+  "thirdPartyNoticesPath": "THIRD_PARTY_NOTICES.md",
+  "installationManualPath": "docs/installation/",
+  "thirdPartyBundledBinaries": false,
+  "windowsCodeSigning": {
+    "signed": false,
+    "authenticodeStatus": "NotSigned",
+    "smartScreenDocumented": true
+  },
+  "runtimePrerequisites": {
+    "developerToolchainRequired": false,
+    "optionalDependencies": [
+      "Chromium / Google Chrome / Microsoft Edge (optional raster & animated frame capture)",
+      "FFmpeg (optional MP4 / Animated WebP / APNG encoding; WinGet Gyan.FFmpeg GPL v3.0 opt-in unchecked by default)",
+      "Ollama or OpenAI-compatible AI endpoint (disabled and offline by default)"
+    ]
+  },
+  "packages": [
+    {
+      "filename": "svg-animator_1.4.0-rc3_linux_amd64.tar.gz",
+      "os": "linux",
+      "arch": "amd64",
+      "format": "tar.gz",
+      "sizeBytes": 13403869,
+      "sha256": "16cc696dfe4fca9410f1e5661af3cb6d267ba8eca6dd616e19ede80daf8a192f",
+      "status": "PASS"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_linux_desktop_amd64.tar.gz",
+      "os": "linux",
+      "arch": "amd64",
+      "format": "tar.gz",
+      "sizeBytes": 13373653,
+      "sha256": "6507ed67dd49d72667cafb0d4bbc6ff384b86c46df80c8b68f9ea0c94d8db4f1",
+      "status": "PASS"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_amd64.deb",
+      "os": "linux",
+      "arch": "amd64",
+      "format": "deb",
+      "sizeBytes": 10440378,
+      "sha256": "dc80c2dc5bb2c3f9f6e7d700fb5e19751b8863d09822beeeaef2388afbc3fa6c",
+      "status": "PASS"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_linux_arm64.tar.gz",
+      "os": "linux",
+      "arch": "arm64",
+      "format": "tar.gz",
+      "sizeBytes": 12498522,
+      "sha256": "7cb3fa261114c05692b773b1ba22d2cce6847edd0a62ba5dbfb06c1e65ba4bda",
+      "status": "CROSS_BUILT_RUNTIME_NOT_TESTED"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_linux_desktop_arm64.tar.gz",
+      "os": "linux",
+      "arch": "arm64",
+      "format": "tar.gz",
+      "sizeBytes": 12473935,
+      "sha256": "e46a73ecf80aed6ec5cefdb426bb481f174c6a86015d2e7aefddf79f553ea59a",
+      "status": "CROSS_BUILT_RUNTIME_NOT_TESTED"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_arm64.deb",
+      "os": "linux",
+      "arch": "arm64",
+      "format": "deb",
+      "sizeBytes": 9467572,
+      "sha256": "bfa18f3d8a5aa2f6ff5a9a57ed961e0d3914d6ddace320076a6487a7aa07d02d",
+      "status": "CROSS_BUILT_RUNTIME_NOT_TESTED"
+    },
+    {
+      "filename": "SVG-Animator-Studio-1.4.0-rc3-setup-x64.exe",
+      "os": "windows",
+      "arch": "amd64",
+      "format": "inno-setup-exe",
+      "sizeBytes": 10224625,
+      "sha256": "082ba513f0fe3da62744e77b9da11994ed17b04ec378af6aba670da3ba312ab3",
+      "status": "PASS"
+    },
+    {
+      "filename": "svg-animator_1.4.0-rc3_windows_amd64.zip",
+      "os": "windows",
+      "arch": "amd64",
+      "format": "zip",
+      "sizeBytes": 24132767,
+      "sha256": "b86f760504327496b75fe22363abde9d7df1f9450d0827cf241e074e495dabfa",
+      "status": "PASS"
+    },
+    {
+      "filename": "sva-remote.exe",
+      "os": "windows",
+      "arch": "amd64",
+      "format": "exe",
+      "sizeBytes": 6589952,
+      "sha256": "5a70dbf3ba7f92b386b62dd72264491c001b3d3625dd6eefa9073cde7c02a7f2",
+      "status": "PASS"
+    },
+    {
+      "filename": "svg-animator-skill-1.4.0-rc3.zip",
+      "os": "all",
+      "arch": "noarch",
+      "format": "zip",
+      "sizeBytes": 25660,
+      "sha256": "7d6628acc01347a29fc823e9e1f63658a7221ff7d33c348da9a60b50f5b7b4f0",
+      "status": "PASS"
+    }
+  ],
+  "knownLimitations": [
+    "Windows installers and executables are unsigned (Authenticode: NotSigned); SmartScreen prompts may appear on first launch.",
+    "Linux ARM64 packages are cross-built and hygiene-verified; native ARM64 runtime execution is NOT TESTED.",
+    "macOS native runtime execution is NOT TESTED.",
+    "Bare-metal Linux host reboot persistence was NOT TESTED (verified via systemd runtime enablement and systemctl restart inside a Linux container).",
+    "Debian dpkg sorts hyphenated 1.4.0-rc3 higher than 1.4.0; normalize pre-release DEBIAN/control Version to tilde notation (1.4.0~rc3) if distributing pre-release .deb packages before GA 1.4.0."
+  ],
+  "independentReviews": [
+    { "reviewer": "Reviewer A (9443f841)", "domain": "Release Integration", "verdict": "APPROVED WITH OBSERVATIONS", "critical": 0, "high": 0 },
+    { "reviewer": "Reviewer B (29dbac12)", "domain": "Linux Server & Desktop", "verdict": "APPROVED WITH OBSERVATIONS", "critical": 0, "high": 0 },
+    { "reviewer": "Reviewer C (b6beaa27)", "domain": "Windows Installer & Portable", "verdict": "APPROVED WITH OBSERVATIONS", "critical": 0, "high": 0 },
+    { "reviewer": "Reviewer D (13a14036)", "domain": "Security & Public Distribution", "verdict": "APPROVED WITH OBSERVATIONS", "critical": 0, "high": 0 }
+  ]
+}

@@ -45,11 +45,11 @@ func (s SelectionState) Equal(o SelectionState) bool {
 	return true
 }
 
-// GetSelection returns the canonical active selection.
+// GetSelection returns an isolated copy of the canonical active selection.
 func (s *Scene) GetSelection() SelectionState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.selection
+	return DeepCopySelection(s.selection)
 }
 
 // objectExistsLocked verifies whether an object of given type and ID exists in the scene.

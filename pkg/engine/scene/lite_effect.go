@@ -22,7 +22,7 @@ func toFloat(v any) (float64, bool) {
 	case int64:
 		return float64(val), true
 	case string:
-		if f, err := strconv.ParseFloat(strings.TrimSpace(val), 64); err == nil && !math.IsNaN(f) {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(val), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 			return f, true
 		}
 	}
@@ -42,7 +42,7 @@ func ParseLineGapRatio(ratio string) (float64, float64) {
 	}
 	l, err1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
 	g, err2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	if err1 != nil || err2 != nil || l <= 0 || g <= 0 || math.IsNaN(l) || math.IsNaN(g) {
+	if err1 != nil || err2 != nil || l <= 0 || g <= 0 || math.IsNaN(l) || math.IsNaN(g) || math.IsInf(l, 0) || math.IsInf(g, 0) {
 		return 1, 3
 	}
 	return l, g
@@ -101,6 +101,32 @@ func ValidateLiteEffect(l *LiteEffect) error {
 	case "perimeter-tracer", "pulse", "flash", "flow-lite", "radar-lite", "gauge-lite", "oscilloscope-lite", "text-lite":
 	default:
 		return fmt.Errorf("unsupported lite effect kind %q", l.Kind)
+	}
+	for _, fv := range []float64{
+		l.X, l.Y, l.Width, l.Height, l.Radius, l.Opacity, l.Rotation, l.Delay, l.EndDelay,
+		l.Speed, l.Period, l.Duration, l.RepeatInterval, l.PauseSeconds, l.Intensity,
+		l.MinScale, l.MaxScale, l.StrokeWidth, l.DashLength, l.GapLength, l.DotSize,
+		l.Curvature, l.CornerRadius, l.StartOffset, l.FontSize, l.LetterSpacing, l.Padding,
+		l.ScrollSpeed, l.LinesPerSec, l.LineSpacing, l.TypeSpeed, l.HoldDelay, l.ClearDuration,
+	} {
+		if !isFiniteFloat(fv) {
+			return errors.New("lite effect numeric parameters must be finite")
+		}
+	}
+	for _, pt := range l.Points {
+		if !isFiniteFloat(pt.X) || !isFiniteFloat(pt.Y) {
+			return errors.New("lite effect waypoints must have finite coordinates")
+		}
+	}
+	for _, b := range l.Bends {
+		if !isFiniteFloat(b) {
+			return errors.New("lite effect bends must be finite")
+		}
+	}
+	for _, pf := range []*float64{l.MinValue, l.MaxValue, l.Value, l.WarnThreshold, l.CritThreshold, l.BgOpacity} {
+		if pf != nil && !isFiniteFloat(*pf) {
+			return errors.New("lite effect optional numeric parameters must be finite")
+		}
 	}
 	if l.Opacity < 0 || l.Opacity > 1.0 {
 		return errors.New("opacity must be between 0.0 and 1.0")
@@ -1530,6 +1556,7 @@ func (s *Scene) UpdateLiteEffect(id StringID, patch map[string]any) (LiteEffect,
 		return LiteEffect{}, err
 	}
 
+	existing = DeepCopyLiteEffect(existing)
 	s.liteEffects[id] = existing
 	if nameChanged {
 		targetID := "lite-" + string(id)
@@ -1545,7 +1572,7 @@ func (s *Scene) UpdateLiteEffect(id StringID, patch map[string]any) (LiteEffect,
 		}
 	}
 	s.revision++
-	return existing, nil
+	return DeepCopyLiteEffect(existing), nil
 }
 
 func (s *Scene) removeLiteEffectLocked(id StringID) bool {
@@ -1579,22 +1606,25 @@ func (s *Scene) DeleteLiteEffect(id StringID) bool {
 	return true
 }
 
-// GetLiteEffect returns a single LiteEffect by ID.
+// GetLiteEffect returns an isolated deep copy of a single LiteEffect by ID.
 func (s *Scene) GetLiteEffect(id StringID) (LiteEffect, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	l, ok := s.liteEffects[id]
-	return l, ok
+	if !ok {
+		return LiteEffect{}, false
+	}
+	return DeepCopyLiteEffect(l), true
 }
 
-// GetLiteEffects returns all LiteEffects in creation/order sequence.
+// GetLiteEffects returns isolated deep copies of all LiteEffects in creation/order sequence.
 func (s *Scene) GetLiteEffects() []LiteEffect {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]LiteEffect, 0, len(s.liteEffectOrder))
 	for _, id := range s.liteEffectOrder {
 		if l, ok := s.liteEffects[id]; ok {
-			out = append(out, l)
+			out = append(out, DeepCopyLiteEffect(l))
 		}
 	}
 	return out

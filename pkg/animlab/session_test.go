@@ -33,6 +33,13 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 	if cnt, raw := countRemoteTestChrome(t, host); cnt != 0 {
 		t.Fatalf("expected 0 pre-existing /tmp/sva-headless-chrome-* processes on %s, got %d:\n%s", host, cnt, raw)
 	}
+	prePortsOut, _ := exec.Command("ssh", "-o", "BatchMode=yes", host, "ss -tln | grep -E ':8088|:8091|:8092|:8093' || true").Output()
+	var preListeningPorts []string
+	for _, p := range []string{":8088", ":8091", ":8092", ":8093"} {
+		if strings.Contains(string(prePortsOut), p) {
+			preListeningPorts = append(preListeningPorts, p)
+		}
+	}
 
 	// 1. Start a dummy "unrelated" process with chrome in its command line on Kiwiberry
 	// and verify our session lifecycle never touches it.
@@ -167,11 +174,11 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 	if strings.TrimSpace(aliveOut) != unrelPID {
 		t.Fatalf("Check 6 FAILED: unrelated process PID %s was unexpectedly terminated", unrelPID)
 	}
-	portsOut, _ := exec.Command("ssh", "-o", "BatchMode=yes", host, "ss -tln | grep -E ':8088|:8091|:8092|:8093'").Output()
+	portsOut, _ := exec.Command("ssh", "-o", "BatchMode=yes", host, "ss -tln | grep -E ':8088|:8091|:8092|:8093' || true").Output()
 	portsStr := string(portsOut)
-	for _, p := range []string{":8088", ":8091", ":8092", ":8093"} {
+	for _, p := range preListeningPorts {
 		if !strings.Contains(portsStr, p) {
-			t.Fatalf("Check 5 FAILED: intentional service on port %s is not listening:\n%s", p, portsStr)
+			t.Fatalf("Check 5 FAILED: pre-existing intentional service on port %s is no longer listening:\n%s", p, portsStr)
 		}
 	}
 }

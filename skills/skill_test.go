@@ -53,7 +53,7 @@ func TestEmbeddedSkillBundleStructureAndDeterministicHash(t *testing.T) {
 		t.Fatalf("reading SKILL.md: %v", err)
 	}
 	skillTxt := string(rawSkill)
-	if !strings.HasPrefix(skillTxt, "---\n") || !strings.Contains(skillTxt, "name: svg-animator") || !strings.Contains(skillTxt, "description:") {
+	if (!strings.HasPrefix(skillTxt, "---\n") && !strings.HasPrefix(skillTxt, "---\r\n")) || !strings.Contains(skillTxt, "name: svg-animator") || !strings.Contains(skillTxt, "description:") {
 		t.Fatalf("SKILL.md missing required Agent Skills YAML frontmatter (name + description)")
 	}
 }

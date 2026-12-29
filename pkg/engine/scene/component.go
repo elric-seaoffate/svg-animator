@@ -495,9 +495,7 @@ func (s *Scene) CreateComponentFromSelection(items []SelectionItem, groupID Stri
 	s.groups[targetGroupID] = grp
 
 	s.revision++
-	if s.history != nil {
-		s.history.Record(s.getSnapshotLocked(), s.selection)
-	}
+	s.recordHistoryIfEnabledLocked()
 
 	return DeepCopyCompositeDef(comp), nil
 }

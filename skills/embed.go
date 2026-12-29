@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -57,10 +58,30 @@ func LoadManifest() (SkillManifest, error) {
 	return m, nil
 }
 
+var (
+	skillBundleOnce   sync.Once
+	cachedSkillBundle SkillBundle
+	cachedSkillErr    error
+)
+
 // BuildSkillBundle packages the embedded svg-animator skill directory into a
 // deterministic ZIP archive (sorted paths, fixed UTC epoch timestamps) so its
 // SHA-256 checksum is reproducible across Windows and Linux builds.
+// The deterministic result is memoized in-process and returned as a defensive copy.
 func BuildSkillBundle() (SkillBundle, error) {
+	skillBundleOnce.Do(func() {
+		cachedSkillBundle, cachedSkillErr = buildSkillBundleUncached()
+	})
+	if cachedSkillErr != nil {
+		return SkillBundle{}, cachedSkillErr
+	}
+	cp := cachedSkillBundle
+	cp.ZipBytes = append([]byte(nil), cachedSkillBundle.ZipBytes...)
+	cp.Files = append([]string(nil), cachedSkillBundle.Files...)
+	return cp, nil
+}
+
+func buildSkillBundleUncached() (SkillBundle, error) {
 	var out SkillBundle
 	manifest, err := LoadManifest()
 	if err != nil {

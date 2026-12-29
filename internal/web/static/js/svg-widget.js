@@ -630,7 +630,8 @@
     const critCol = el.getAttribute('data-gauge-crit-color') || '#ef4444';
     const overrideColor = el.getAttribute('data-gauge-override-color') || '';
     const hasOverride = el.getAttribute('data-gauge-color-override') === 'true' && overrideColor !== '';
-    const dir = el.getAttribute('data-gauge-direction') === 'reverse' ? 'reverse' : 'forward';
+    const rawDir = (el.getAttribute('data-gauge-direction') || '').toLowerCase();
+    const dir = (rawDir === 'reverse' || rawDir === 'ccw') ? 'reverse' : 'forward';
 
     let activeColor = baseColor;
     if (hasOverride) {
@@ -715,8 +716,44 @@
         if (fillRect.style) fillRect.style.fill = activeColor;
       }
     } else if (variant === 'segmented') {
-      const cells = Array.from(el.querySelectorAll('.lite-gauge-cell'));
-      const segCount = cells.length || parseInt(el.getAttribute('data-gauge-segments') || '10', 10) || 10;
+      let cells = Array.from(el.querySelectorAll('.lite-gauge-cell'));
+      const desiredSegs = Math.max(2, Math.min(32, parseInt(el.getAttribute('data-gauge-segments') || String(cells.length || 10), 10) || 10));
+      if (cells.length !== desiredSegs && el.ownerDocument) {
+        const existingCellH = cells.length > 0 ? parseFloat(cells[0].getAttribute('height')) : NaN;
+        const textH = Math.min(18, Math.max(11, h * 0.32));
+        const valTextNode = el.querySelector('.lite-gauge-value-text');
+        const valTextY = valTextNode ? parseFloat(valTextNode.getAttribute('y')) : NaN;
+        const hasBottomReadout = h >= 32 && Number.isFinite(valTextY) && valTextY > (y + h * 0.55);
+        const cellH = Number.isFinite(existingCellH) && existingCellH > 0
+          ? existingCellH
+          : (hasBottomReadout ? Math.max(8, h - textH - 4) : h);
+        cells.forEach((c) => { if (c.parentNode) c.parentNode.removeChild(c); });
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const gap = Math.max(1.5, Math.min(4, w / (desiredSegs * 3.5)));
+        const cellW = Math.max(1, (w - gap * (desiredSegs - 1)) / desiredSegs);
+        const cellR = Math.min(cr, cellW / 2, cellH / 2);
+        const beforeNode = el.querySelector('.lite-gauge-value-text, .lite-gauge-label-text, .lite-hit-target');
+        cells = [];
+        for (let idx = 0; idx < desiredSegs; idx++) {
+          const cell = el.ownerDocument.createElementNS(svgNS, 'rect');
+          const cxPos = x + idx * (cellW + gap);
+          const logicalIdx = dir === 'reverse' ? (desiredSegs - 1 - idx) : idx;
+          cell.setAttribute('class', 'lite-payload lite-gauge-cell');
+          cell.setAttribute('data-cell-index', String(logicalIdx));
+          cell.setAttribute('x', cxPos.toFixed(2));
+          cell.setAttribute('y', y.toFixed(2));
+          cell.setAttribute('width', cellW.toFixed(2));
+          cell.setAttribute('height', cellH.toFixed(2));
+          cell.setAttribute('rx', cellR.toFixed(2));
+          if (beforeNode && beforeNode.parentNode === el) {
+            el.insertBefore(cell, beforeNode);
+          } else {
+            el.appendChild(cell);
+          }
+          cells.push(cell);
+        }
+      }
+      const segCount = cells.length || desiredSegs;
       const activeSegs = frac <= 0 ? 0 : Math.min(segCount, Math.round(frac * segCount));
       cells.forEach((cell, idx) => {
         const logicalIdxAttr = cell.getAttribute('data-cell-index');
@@ -725,6 +762,7 @@
         const cCol = isLit ? activeColor : bgCol;
         cell.setAttribute('data-cell-lit', isLit ? 'true' : 'false');
         cell.setAttribute('fill', cCol);
+        if (cell.getAttribute('opacity') === '0.38') cell.setAttribute('opacity', '1');
         if (cell.style) cell.style.fill = cCol;
       });
     } else if (variant === 'level') {
@@ -2650,13 +2688,41 @@
         }
         break;
       }
+      case 'segments': {
+        if (el && el.getAttribute('data-lite-kind') === 'gauge-lite') {
+          const segs = Math.max(2, Math.min(32, parseInt(value, 10) || 10));
+          el.setAttribute('data-gauge-segments', String(segs));
+          updateGaugeLiteDOM(el);
+        }
+        break;
+      }
       case 'labelText':
       case 'unit': {
         if (el && el.getAttribute('data-lite-kind') === 'gauge-lite') {
           if (property === 'labelText') {
-            el.setAttribute('data-gauge-label', String(value === undefined || value === null ? '' : value));
-            const lblNode = el.querySelector('.lite-gauge-label-text');
-            if (lblNode) lblNode.textContent = String(value === undefined || value === null ? '' : value);
+            const lblVal = String(value === undefined || value === null ? '' : value);
+            el.setAttribute('data-gauge-label', lblVal);
+            let lblNode = el.querySelector('.lite-gauge-label-text');
+            const variant = el.getAttribute('data-gauge-variant') || 'ring';
+            if (!lblNode && lblVal && variant !== 'hbar' && variant !== 'segmented' && el.ownerDocument) {
+              const svgNS = 'http://www.w3.org/2000/svg';
+              const gx = parseFloat(el.getAttribute('data-gauge-x')) || 0;
+              const gy = parseFloat(el.getAttribute('data-gauge-y')) || 0;
+              const gw = parseFloat(el.getAttribute('data-gauge-w')) || 96;
+              const gh = parseFloat(el.getAttribute('data-gauge-h')) || 96;
+              lblNode = el.ownerDocument.createElementNS(svgNS, 'text');
+              lblNode.setAttribute('class', 'lite-gauge-label-text');
+              lblNode.setAttribute('x', (gx + gw / 2).toFixed(2));
+              lblNode.setAttribute('y', (variant === 'ring' ? (gy + gh * 0.68) : (gy + gh * 0.72)).toFixed(2));
+              lblNode.setAttribute('text-anchor', 'middle');
+              lblNode.setAttribute('dominant-baseline', 'central');
+              lblNode.setAttribute('fill', '#cbd5e1');
+              lblNode.setAttribute('font-family', 'system-ui, -apple-system, sans-serif');
+              lblNode.setAttribute('font-size', Math.max(8, Math.min(13, Math.min(gw, gh) * 0.12)).toFixed(1));
+              lblNode.setAttribute('pointer-events', 'none');
+              el.appendChild(lblNode);
+            }
+            if (lblNode) lblNode.textContent = lblVal;
           } else {
             el.setAttribute('data-gauge-unit', String(value === undefined || value === null ? '' : value));
           }

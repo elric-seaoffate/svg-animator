@@ -60,17 +60,27 @@ type DependencyDiagnostics struct {
 }
 
 var (
-	depMu              sync.RWMutex
-	configuredBrowser  string
-	configuredFFmpeg   string
+	depMu             sync.RWMutex
+	configuredBrowser string
+	configuredFFmpeg  string
+
+	depCacheMu     sync.Mutex
+	depCacheVal    DependencyDiagnostics
+	depCacheKey    string
+	depCacheExpiry time.Time
 )
 
 // ConfigureDependencies sets explicit browser/FFmpeg executable paths (from config.json or CLI flags).
 func ConfigureDependencies(browserPath, ffmpegPath string) {
 	depMu.Lock()
-	defer depMu.Unlock()
 	configuredBrowser = strings.TrimSpace(browserPath)
 	configuredFFmpeg = strings.TrimSpace(ffmpegPath)
+	depMu.Unlock()
+
+	depCacheMu.Lock()
+	depCacheExpiry = time.Time{}
+	depCacheKey = ""
+	depCacheMu.Unlock()
 }
 
 // ResolveBrowserPath returns the best available Chromium-compatible executable path (or empty string if none found).
@@ -252,9 +262,36 @@ func findWinGetFFmpeg(localAppData, programFiles string) string {
 	return ""
 }
 
+func cloneDependencyDiagnostics(d DependencyDiagnostics) DependencyDiagnostics {
+	cp := d
+	if d.FFmpeg.Encoders != nil {
+		cp.FFmpeg.Encoders = make(map[string]bool, len(d.FFmpeg.Encoders))
+		for k, v := range d.FFmpeg.Encoders {
+			cp.FFmpeg.Encoders[k] = v
+		}
+	}
+	return cp
+}
+
 // DiscoverDependencies probes Chromium/Edge and FFmpeg availability and versions,
 // and computes per-format export capabilities strictly from verified runtime capabilities.
+// Results are cached for 30 seconds (keyed by configured/env overrides and PATH) so
+// unauthenticated diagnostic endpoints cannot trigger repeated subprocess storms.
 func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
+	depMu.RLock()
+	cfgB, cfgF := configuredBrowser, configuredFFmpeg
+	depMu.RUnlock()
+	cacheKey := cfgB + "|" + cfgF + "|" + os.Getenv("SVG_ANIMATOR_BROWSER") + "|" + os.Getenv("SVG_ANIMATOR_FFMPEG") + "|" + os.Getenv("PATH")
+
+	now := time.Now()
+	depCacheMu.Lock()
+	if now.Before(depCacheExpiry) && depCacheKey == cacheKey {
+		cached := cloneDependencyDiagnostics(depCacheVal)
+		depCacheMu.Unlock()
+		return cached
+	}
+	depCacheMu.Unlock()
+
 	var diag DependencyDiagnostics
 
 	bPath, bSource := ResolveBrowserPath()
@@ -318,6 +355,13 @@ func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
 	if !diag.Browser.Found || !diag.FFmpeg.Found {
 		diag.InstallHint = combinedInstallHint(!diag.Browser.Found, !diag.FFmpeg.Found)
 	}
+	if ctx.Err() == nil {
+		depCacheMu.Lock()
+		depCacheVal = cloneDependencyDiagnostics(diag)
+		depCacheKey = cacheKey
+		depCacheExpiry = time.Now().Add(30 * time.Second)
+		depCacheMu.Unlock()
+	}
 	return diag
 }
 
@@ -372,6 +416,11 @@ func (d DependencyDiagnostics) CanExport(format string) (bool, string) {
 		return d.Capabilities.MP4.Available, d.Capabilities.MP4.Reason
 	case "webp":
 		return d.Capabilities.AnimatedWebP.Available, d.Capabilities.AnimatedWebP.Reason
+	case "png":
+		if d.Browser.Found {
+			return true, ""
+		}
+		return false, "Single-frame PNG rasterization requires a compatible headless Chromium/Chrome/Edge browser."
 	case "apng":
 		return d.Capabilities.APNG.Available, d.Capabilities.APNG.Reason
 	case "both":

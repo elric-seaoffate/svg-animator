@@ -330,7 +330,11 @@
       if (readout && loadedAudioTrueDuration > 0) {
         readout.innerHTML = '✅ WebAudio Decoded Length: <strong style="color:#3fb950;">' + loadedAudioTrueDuration.toFixed(2) + 's</strong>';
       } else if (readout) {
-        readout.innerHTML = '<span style="color:#ff7b72;">Audio probe error: ' + err.message + '</span>';
+        const safeMsg = String((err && err.message) || err || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        readout.innerHTML = '<span style="color:#ff7b72;">Audio probe error: ' + safeMsg + '</span>';
       }
       return null;
     } finally {
@@ -509,7 +513,7 @@
       vid.removeAttribute('src');
       vid.load();
     }
-    const previewImg = document.getElementById('previewImg');
+    const previewImg = document.getElementById('previewImage');
     if (previewImg) previewImg.removeAttribute('src');
 
     if (cachedPreviewBlobUrl) {

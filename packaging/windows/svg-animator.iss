@@ -7,13 +7,13 @@
 ;   powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version 1.3.0
 
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.4.0-rc3"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\release\v1.3.0\win-stage"
+  #define SourceDir "..\..\release\v1.4.0-rc3\win-stage"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\..\release\v1.3.0"
+  #define OutputDir "..\..\release\v1.4.0-rc3"
 #endif
 
 #define AppName "SVG Animator Studio"
@@ -64,15 +64,18 @@ Name: "associate_sva"; Description: "Associate .sva project files with {#AppName
 
 [Dirs]
 Name: "{app}\bin"
+Name: "{app}\docs\installation"
 
 [Files]
 Source: "{#SourceDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\{#AppConsoleExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\bin\sva-remote.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "svg-animator.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README-FFMPEG.txt"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\Windows_Binary_Deployment_Guide.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\docs\installation\*.md"; DestDir: "{app}\docs\installation"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Parameters: "--mode desktop"; IconFilename: "{app}\svg-animator.ico"; Comment: "Launch SVG Animator Studio"

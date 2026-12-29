@@ -1484,15 +1484,10 @@
         window.PresentationManager.syncFromEngine(snap.presentation);
       }
 
+      const controlPatch = {};
       const setDomVal = (id, val) => {
         if (val === undefined || val === null) return;
-        const el = document.getElementById(id);
-        if (!el) return;
-        if (el.type === 'checkbox') {
-          el.checked = !!val;
-        } else {
-          el.value = String(val);
-        }
+        controlPatch[id] = typeof val === 'boolean' ? !!val : String(val);
       };
 
       if (snap.canvas) {
@@ -1599,6 +1594,11 @@
         if (typeof fFillet === 'boolean') setDomVal('chkFrameFillet', fFillet);
       }
 
+      if (window.ControlStateAdaptor && typeof window.ControlStateAdaptor.syncToDOM === 'function') {
+        window.ControlStateAdaptor.syncToDOM(controlPatch);
+      } else if (window.SceneState && typeof window.SceneState.setControl === 'function') {
+        Object.keys(controlPatch).forEach((k) => window.SceneState.setControl(k, controlPatch[k]));
+      }
       if (window.ControlStateAdaptor && window.SceneState) {
         window.ControlStateAdaptor.syncFromDOM(window.SceneState.trackedControlIds);
       }
@@ -4390,10 +4390,9 @@
         } else if (m.type === 'lite' && window.LiteEffects) {
           const le = window.LiteEffects.getLiteEffect(m.id);
           if (le) {
-            const cEl = document.getElementById('canvasWidthInput');
-            const hEl = document.getElementById('canvasHeightInput');
-            const cw = (cEl && parseFloat(cEl.value)) || 1280;
-            const ch = (hEl && parseFloat(hEl.value)) || 720;
+            const cMap = (window.SceneState && window.SceneState.controls) ? window.SceneState.controls : {};
+            const cw = parseFloat(cMap.canvasWidthInput) || 1280;
+            const ch = parseFloat(cMap.canvasHeightInput) || 720;
             if (le.kind === 'flow-lite' && Array.isArray(le.points)) {
               le.points = le.points.map((pt) => ({
                 x: Math.round((pt.x + deltaX) * 1000) / 1000,
@@ -4658,10 +4657,9 @@
       (payload.liteEffects || []).forEach((le) => {
         if (window.LiteEffects && typeof window.LiteEffects.createLiteEffect === 'function') {
           const clone = JSON.parse(JSON.stringify(le));
-          const cEl = document.getElementById('canvasWidthInput');
-          const hEl = document.getElementById('canvasHeightInput');
-          const cw = (cEl && parseFloat(cEl.value)) || 1280;
-          const ch = (hEl && parseFloat(hEl.value)) || 720;
+          const cMap = (window.SceneState && window.SceneState.controls) ? window.SceneState.controls : {};
+          const cw = parseFloat(cMap.canvasWidthInput) || 1280;
+          const ch = parseFloat(cMap.canvasHeightInput) || 720;
           if (clone.kind === 'flow-lite' && Array.isArray(clone.points)) {
             clone.points = clone.points.map((pt) => ({
               x: Math.round((pt.x + offsetX) * 1000) / 1000,

@@ -23,6 +23,10 @@ func ValidateGlow(g *Glow) error {
 	if g == nil {
 		return errors.New("nil glow")
 	}
+	if !isFiniteFloat(g.X) || !isFiniteFloat(g.Y) || !isFiniteFloat(g.Size) || !isFiniteFloat(g.Duration) ||
+		!isFiniteFloat(g.Opacity) || !isFiniteFloat(g.Scale) || !isFiniteFloat(g.Delay) || !isFiniteFloat(g.CustomW) || !isFiniteFloat(g.CustomH) {
+		return errors.New("glow numeric parameters must be finite")
+	}
 	if g.Size < 0 {
 		return errors.New("size cannot be negative")
 	}
@@ -100,12 +104,13 @@ func (s *Scene) CreateGlow(initial Glow) Glow {
 		}
 	}
 	if initial.Name != "" {
-		initial.Name = s.EnsureUniqueObjectName(SelectionGlow, initial.Name, initial.ID)
+		initial.Name = s.ensureUniqueObjectNameLocked(SelectionGlow, initial.Name, initial.ID)
 	}
-	s.glows[initial.ID] = initial
+	stored := DeepCopyGlow(initial)
+	s.glows[initial.ID] = stored
 	s.revision++
 
-	return initial
+	return DeepCopyGlow(stored)
 }
 
 // GetGlow returns a pointer to a copy of the glow by ID, or nil if not found.
@@ -116,7 +121,7 @@ func (s *Scene) GetGlow(id StringID) *Glow {
 	if !exists {
 		return nil
 	}
-	res := g
+	res := DeepCopyGlow(g)
 	return &res
 }
 
@@ -126,7 +131,7 @@ func (s *Scene) GetAllGlows() []Glow {
 	defer s.mu.RUnlock()
 	res := make([]Glow, len(s.glowIDs))
 	for i, id := range s.glowIDs {
-		res[i] = s.glows[id]
+		res[i] = DeepCopyGlow(s.glows[id])
 	}
 	return res
 }
@@ -155,7 +160,7 @@ func (s *Scene) UpdateGlow(g Glow) {
 			s.glowsCounter = idNum
 		}
 	}
-	s.glows[g.ID] = g
+	s.glows[g.ID] = DeepCopyGlow(g)
 	s.revision++
 }
 
@@ -213,7 +218,7 @@ func (s *Scene) FindGlowAt(xPct, yPct, canvasW, canvasH float64) *Glow {
 				hw = 20
 			}
 			if testPx >= gx-hw && testPx <= gx+hw && testPy >= gy-hw && testPy <= gy+hw {
-				res := g
+				res := DeepCopyGlow(g)
 				return &res
 			}
 		} else if g.Shape == "custom" && g.CustomW > 0 && g.CustomH > 0 {
@@ -226,7 +231,7 @@ func (s *Scene) FindGlowAt(xPct, yPct, canvasW, canvasH float64) *Glow {
 				hh = 20
 			}
 			if testPx >= gx-hw && testPx <= gx+hw && testPy >= gy-hh && testPy <= gy+hh {
-				res := g
+				res := DeepCopyGlow(g)
 				return &res
 			}
 		} else {
@@ -235,7 +240,7 @@ func (s *Scene) FindGlowAt(xPct, yPct, canvasW, canvasH float64) *Glow {
 			dx := testPx - gx
 			dy := testPy - gy
 			if dx*dx+dy*dy <= hitR*hitR {
-				res := g
+				res := DeepCopyGlow(g)
 				return &res
 			}
 		}

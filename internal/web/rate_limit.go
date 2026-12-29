@@ -11,10 +11,12 @@ const maxRateLimitBuckets = 4096
 
 // APIRateLimiter provides a thread-safe per-client sliding-window request ceiling (Stage 25/29 security hardening).
 type APIRateLimiter struct {
-	mu      sync.Mutex
-	maxReq  int
-	window  time.Duration
-	buckets map[string][]time.Time
+	mu         sync.Mutex
+	maxReq     int
+	window     time.Duration
+	maxBuckets int
+	isPinKey   func(string) bool
+	buckets    map[string][]time.Time
 }
 
 // NewAPIRateLimiter constructs a rate limiter permitting maxReq requests per window per client key.
@@ -26,9 +28,10 @@ func NewAPIRateLimiter(maxReq int, window time.Duration) *APIRateLimiter {
 		window = time.Minute
 	}
 	return &APIRateLimiter{
-		maxReq:  maxReq,
-		window:  window,
-		buckets: make(map[string][]time.Time),
+		maxReq:     maxReq,
+		window:     window,
+		maxBuckets: maxRateLimitBuckets,
+		buckets:    make(map[string][]time.Time),
 	}
 }
 
@@ -43,18 +46,22 @@ func (rl *APIRateLimiter) Allow(clientKey string) (bool, int) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	// Bounded memory: prune expired buckets first, then evict oldest if still at ceiling
-	if len(rl.buckets) >= maxRateLimitBuckets {
+	maxB := rl.maxBuckets
+	if maxB <= 0 {
+		maxB = maxRateLimitBuckets
+	}
+	// Bounded memory: prune expired buckets first, then evict oldest unpinned bucket if still at ceiling
+	if len(rl.buckets) >= maxB {
 		for k, ts := range rl.buckets {
 			if len(ts) == 0 || ts[len(ts)-1].Before(cutoff) {
 				delete(rl.buckets, k)
 			}
 		}
-		if len(rl.buckets) >= maxRateLimitBuckets {
+		if len(rl.buckets) >= maxB {
 			var oldestKey string
 			var oldestTime time.Time
 			for k, ts := range rl.buckets {
-				if k == clientKey {
+				if k == clientKey || (rl.isPinKey != nil && rl.isPinKey(k)) {
 					continue
 				}
 				var last time.Time

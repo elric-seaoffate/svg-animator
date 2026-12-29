@@ -1,0 +1,21 @@
+# Enforce LF line endings on embedded assets and shell scripts so Linux and
+# Windows CI builders produce bit-for-bit identical Agent Skill bundles and
+# static web assets without CRLF drift.
+skills/** text eol=lf
+internal/web/static/** text eol=lf
+docs/installation/** text eol=lf
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.wasm binary
+*.zip binary
+*.gz binary
+*.deb binary
+*.exe binary
+*.sva binary
+*.mp3 binary
+*.mp4 binary

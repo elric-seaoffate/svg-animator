@@ -1591,7 +1591,13 @@ type WidgetResolveConflictRequest struct {
 }
 
 // Dispatch processes incoming commands and returns JSON-encoded responses.
-func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
+func Dispatch(command string, payloadJSON []byte) (out []byte, retErr error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			out = nil
+			retErr = fmt.Errorf("recovered panic in protocol command %q: %v", command, rec)
+		}
+	}()
 	switch command {
 	case "Engine.Ping":
 		info := EngineInfo{
@@ -2667,20 +2673,20 @@ func Dispatch(command string, payloadJSON []byte) ([]byte, error) {
 		if req.Canvas != nil {
 			p := req.Canvas
 			if p.Width != nil {
-				if *p.Width < scene.MinCanvasDimension {
-					return json.Marshal(map[string]any{"success": false, "error": fmt.Sprintf("canvas width must be at least %g pixels", scene.MinCanvasDimension)})
+				if math.IsNaN(*p.Width) || math.IsInf(*p.Width, 0) || *p.Width < scene.MinCanvasDimension || *p.Width > 12000 {
+					return json.Marshal(map[string]any{"success": false, "error": fmt.Sprintf("canvas width must be a finite value of at least %g pixels (max 12000)", scene.MinCanvasDimension)})
 				}
 				cfg.Width = *p.Width
 			}
 			if p.Height != nil {
-				if *p.Height < scene.MinCanvasDimension {
-					return json.Marshal(map[string]any{"success": false, "error": fmt.Sprintf("canvas height must be at least %g pixels", scene.MinCanvasDimension)})
+				if math.IsNaN(*p.Height) || math.IsInf(*p.Height, 0) || *p.Height < scene.MinCanvasDimension || *p.Height > 12000 {
+					return json.Marshal(map[string]any{"success": false, "error": fmt.Sprintf("canvas height must be a finite value of at least %g pixels (max 12000)", scene.MinCanvasDimension)})
 				}
 				cfg.Height = *p.Height
 			}
 			if p.Duration != nil {
-				if *p.Duration <= 0 {
-					return json.Marshal(map[string]any{"success": false, "error": "canvas duration must be positive"})
+				if math.IsNaN(*p.Duration) || math.IsInf(*p.Duration, 0) || *p.Duration <= 0 {
+					return json.Marshal(map[string]any{"success": false, "error": "canvas duration must be a finite positive value"})
 				}
 				cfg.Duration = *p.Duration
 			}

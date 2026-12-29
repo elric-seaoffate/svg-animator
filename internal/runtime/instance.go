@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -111,6 +113,16 @@ func QueuePendingOpen(cacheDir, svaPath string) error {
 	clean := strings.TrimSpace(svaPath)
 	if clean == "" {
 		return nil
+	}
+	// Accept Freedesktop file:// URIs defensively in case a launcher passes %u instead of %f.
+	if strings.HasPrefix(strings.ToLower(clean), "file://") {
+		if u, uErr := url.Parse(clean); uErr == nil && strings.EqualFold(u.Scheme, "file") {
+			decoded := u.Path
+			if runtime.GOOS == "windows" && strings.HasPrefix(decoded, "/") && len(decoded) >= 3 && decoded[2] == ':' {
+				decoded = decoded[1:]
+			}
+			clean = filepath.FromSlash(decoded)
+		}
 	}
 	if !strings.EqualFold(filepath.Ext(clean), ".sva") {
 		return fmt.Errorf("only .sva project files can be queued for opening")

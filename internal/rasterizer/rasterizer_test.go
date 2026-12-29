@@ -134,11 +134,11 @@ func TestFanOutDistributor_EncoderError(t *testing.T) {
 
 func TestNormalizeParams_DimensionsAndPingPong(t *testing.T) {
 	w, h, fps, capDur, totalFrames := normalizeParams(2.5, 10, "pingpong", 333, 111)
-	if w != 334 {
-		t.Fatalf("expected even width 334, got %d", w)
+	if w != 333 {
+		t.Fatalf("expected exact requested width 333, got %d", w)
 	}
-	if h != 112 {
-		t.Fatalf("expected even height 112, got %d", h)
+	if h != 111 {
+		t.Fatalf("expected exact requested height 111, got %d", h)
 	}
 	if fps != 10 {
 		t.Fatalf("expected fps 10, got %d", fps)

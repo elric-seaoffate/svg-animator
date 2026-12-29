@@ -877,7 +877,7 @@ window.StillExportStudio = {
       this.cachedBlobUrl = null;
     }
     this.cachedBlob = null;
-    const previewImg = document.getElementById('stillPreviewImg');
+    const previewImg = document.getElementById('stillPreviewImage');
     if (previewImg) previewImg.removeAttribute('src');
     document.getElementById('stillExportModal').style.display = 'none';
   },

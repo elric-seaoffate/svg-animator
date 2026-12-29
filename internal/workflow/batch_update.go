@@ -101,6 +101,9 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		})
 	}
 	for _, mf := range []string{"master.yaml", "master.yml", "master.json"} {
+		if req.MasterScript != nil && mf != "master.yaml" {
+			continue
+		}
 		src := filepath.Join(ws.RootDir, mf)
 		if raw, err := ReadRegularFileSafe(ws.RootDir, src); err == nil {
 			_ = os.WriteFile(filepath.Join(stageDir, mf), raw, 0o644)
@@ -202,6 +205,23 @@ func ApplyAtomicScriptBatch(ws *Workspace, req BatchScriptUpdateRequest) (*Batch
 		}
 		backups = append(backups, entry)
 		updatedFiles = append(updatedFiles, rel)
+	}
+	if req.MasterScript != nil {
+		for _, legacyMaster := range []string{"master.yml", "master.json"} {
+			p := filepath.Join(ws.RootDir, legacyMaster)
+			if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
+				prev, rerr := os.ReadFile(p)
+				if rerr == nil {
+					backups = append(backups, rollbackEntry{
+						dst:     p,
+						existed: true,
+						prev:    prev,
+						perm:    info.Mode().Perm(),
+					})
+				}
+				_ = os.Remove(p)
+			}
+		}
 	}
 
 	// Re-sync live workspace SQLite script snapshots and propagate any unexpected load error

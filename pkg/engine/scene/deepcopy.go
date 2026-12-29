@@ -11,14 +11,41 @@ func deepCopyBoolPtr(b *bool) *bool {
 	return &v
 }
 
-// deepCopyMetadata returns a shallow copy of the metadata map (extension data).
+// deepCopyAny recursively clones JSON-like maps and slices stored in extension metadata or default values.
+func deepCopyAny(v any) any {
+	if v == nil {
+		return nil
+	}
+	switch val := v.(type) {
+	case map[string]any:
+		return deepCopyMetadata(val)
+	case map[string]string:
+		return deepCopyStringMap(val)
+	case []any:
+		cp := make([]any, len(val))
+		for i, elem := range val {
+			cp[i] = deepCopyAny(elem)
+		}
+		return cp
+	case []string:
+		return append([]string(nil), val...)
+	case []float64:
+		return append([]float64(nil), val...)
+	case []int:
+		return append([]int(nil), val...)
+	default:
+		return v
+	}
+}
+
+// deepCopyMetadata returns a recursive deep copy of the metadata map (extension data).
 func deepCopyMetadata(m map[string]any) map[string]any {
 	if m == nil {
 		return nil
 	}
 	cp := make(map[string]any, len(m))
 	for k, v := range m {
-		cp[k] = v
+		cp[k] = deepCopyAny(v)
 	}
 	return cp
 }
@@ -115,6 +142,7 @@ func DeepCopyRipple(r Ripple) Ripple {
 // DeepCopyGroupPropertyMapping creates an isolated deep copy of a GroupPropertyMapping.
 func DeepCopyGroupPropertyMapping(m GroupPropertyMapping) GroupPropertyMapping {
 	cp := m
+	cp.Default = deepCopyAny(m.Default)
 	cp.Min = deepCopyFloatPtr(m.Min)
 	cp.Max = deepCopyFloatPtr(m.Max)
 	cp.Step = deepCopyFloatPtr(m.Step)
@@ -305,20 +333,7 @@ func DeepCopyClipboardPayload(p ClipboardPayload) ClipboardPayload {
 		}
 	}
 	if p.Parameters != nil {
-		cp.Parameters = make([]WidgetParameter, len(p.Parameters))
-		for i, wp := range p.Parameters {
-			wpCopy := wp
-			wpCopy.Min = deepCopyFloatPtr(wp.Min)
-			wpCopy.Max = deepCopyFloatPtr(wp.Max)
-			wpCopy.Step = deepCopyFloatPtr(wp.Step)
-			if wp.Options != nil {
-				wpCopy.Options = append([]string(nil), wp.Options...)
-			}
-			if wp.Targets != nil {
-				wpCopy.Targets = append([]WidgetTargetBinding(nil), wp.Targets...)
-			}
-			cp.Parameters[i] = wpCopy
-		}
+		cp.Parameters = DeepCopyWidgetParameters(p.Parameters)
 	}
 	return cp
 }
@@ -337,20 +352,7 @@ func DeepCopyCompositeDef(c CompositeDef) CompositeDef {
 		cp.Tags = append([]string(nil), c.Tags...)
 	}
 	if c.Parameters != nil {
-		cp.Parameters = make([]WidgetParameter, len(c.Parameters))
-		for i, p := range c.Parameters {
-			pCopy := p
-			pCopy.Min = deepCopyFloatPtr(p.Min)
-			pCopy.Max = deepCopyFloatPtr(p.Max)
-			pCopy.Step = deepCopyFloatPtr(p.Step)
-			if p.Options != nil {
-				pCopy.Options = append([]string(nil), p.Options...)
-			}
-			if p.Targets != nil {
-				pCopy.Targets = append([]WidgetTargetBinding(nil), p.Targets...)
-			}
-			cp.Parameters[i] = pCopy
-		}
+		cp.Parameters = DeepCopyWidgetParameters(c.Parameters)
 	}
 	if c.Dependencies != nil {
 		cp.Dependencies = append([]ComponentDepRef(nil), c.Dependencies...)
@@ -537,9 +539,10 @@ func DeepCopySnapshot(snap Snapshot) Snapshot {
 }
 
 // DeepCopyWidgetParameter returns an isolated deep copy of a WidgetParameter including
-// its pointer constraints (Min/Max/Step), Options slice, and Targets bindings slice.
+// its pointer constraints (Min/Max/Step), Options slice, Default value, and Targets bindings slice.
 func DeepCopyWidgetParameter(p WidgetParameter) WidgetParameter {
 	pCopy := p
+	pCopy.Default = deepCopyAny(p.Default)
 	if p.Min != nil {
 		v := *p.Min
 		pCopy.Min = &v
@@ -556,7 +559,12 @@ func DeepCopyWidgetParameter(p WidgetParameter) WidgetParameter {
 		pCopy.Options = append([]string(nil), p.Options...)
 	}
 	if p.Targets != nil {
-		pCopy.Targets = append([]WidgetTargetBinding(nil), p.Targets...)
+		pCopy.Targets = make([]WidgetTargetBinding, len(p.Targets))
+		for i, tb := range p.Targets {
+			tbCopy := tb
+			tbCopy.Value = deepCopyAny(tb.Value)
+			pCopy.Targets[i] = tbCopy
+		}
 	}
 	return pCopy
 }

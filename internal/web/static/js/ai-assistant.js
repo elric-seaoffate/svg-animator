@@ -213,6 +213,47 @@
       }
     });
     if (tabName === 'author') updateSelectionSummaryBar();
+    if (tabName === 'settings') loadServerPolicyAndStorageSummary();
+  }
+
+  async function loadServerPolicyAndStorageSummary() {
+    const modeBadge = el('aiServerPolicyModeBadge');
+    const textEl = el('aiServerPolicySummaryText');
+    if (!modeBadge || !textEl) return;
+    try {
+      const r = await fetch('/api/agent/v1/discovery', { cache: 'no-store' });
+      if (!r.ok) {
+        modeBadge.textContent = 'unavailable';
+        textEl.textContent = 'Remote discovery summary is not available in this session.';
+        return;
+      }
+      const d = await r.json();
+      const ap = (d && d.authentication && d.authentication.accessPolicy) || {};
+      const out = (d && d.outputDelivery) || {};
+      const tmp = out.tempStorage || {};
+      const modeStr = String(ap.mode || d.mode || 'loopback_desktop');
+      modeBadge.textContent = modeStr;
+      const parts = [
+        `Runtime: ${d.mode || 'server'}`,
+        `LAN CIDRs: ${ap.allowedCidrsConfigured ? 'configured' : 'none'}`,
+        `Reverse proxy: ${ap.trustedProxiesConfigured ? 'trusted' : 'direct'}`,
+        `Output delivery: ${out.defaultDelivery || 'stream'} (max ${out.maxConcurrentExports || 2} concurrent)`
+      ];
+      if (tmp.enabled) {
+        const usedMB = ((Number(tmp.usedBytes) || 0) / (1024 * 1024)).toFixed(1);
+        const maxMB = ((Number(tmp.maxBytes) || 0) / (1024 * 1024)).toFixed(0);
+        parts.push(`Temp quota: ${usedMB}/${maxMB} MiB (TTL ${tmp.ttlSeconds || 900}s)`);
+      } else {
+        parts.push('Temp storage: disabled (stream-only)');
+      }
+      if (Array.isArray(out.namedDestinations) && out.namedDestinations.length > 0) {
+        parts.push(`Named destinations: ${out.namedDestinations.join(', ')}`);
+      }
+      textEl.textContent = parts.join(' • ');
+    } catch (_) {
+      modeBadge.textContent = 'offline';
+      textEl.textContent = 'Local/offline Studio mode — network discovery not queried.';
+    }
   }
 
   function renderStatusBadge() {
@@ -620,6 +661,7 @@
     modal.style.display = 'flex';
     updateSelectionSummaryBar();
     loadConfig();
+    loadServerPolicyAndStorageSummary();
   }
 
   function closeModal() {

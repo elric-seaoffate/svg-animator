@@ -1260,7 +1260,7 @@ func (s *Scene) UpdateOptical(opt OpticalConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.optical = opt
+	s.optical = DeepCopyOptical(opt)
 	s.revision++
 }
 
@@ -1268,5 +1268,5 @@ func (s *Scene) UpdateOptical(opt OpticalConfig) {
 func (s *Scene) GetOptical() OpticalConfig {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.optical
+	return DeepCopyOptical(s.optical)
 }

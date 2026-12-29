@@ -15483,6 +15483,310 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 128 PASS.');
 
+  // ===========================================================================
+  // Stage 35 Platform Audit Regression Scenarios (Scenarios 129–133)
+  // ===========================================================================
+  console.log('[HARNESS] Testing Scenario 129: Stage 35 UI-001 / ENG-07 Go CompileSVG & JS LiteEffects 5-Variant gauge-lite Parity...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const netPrev = window.EngineBridge.previewApplet({
+      appletId: 'network-link-status',
+      mode: 'create',
+      params: { linkName: 'WAN-CORE', linkState: 'online', utilizationPercent: 65, bandwidthLabel: '40 Gbps' }
+    });
+    assert.ok(netPrev && netPrev.svg, 'S35-129a: network-link-status preview compiled SVG');
+    const utilCount = (netPrev.svg.match(/TRAFFIC:\s*65%/g) || []).length;
+    assert.strictEqual(utilCount, 1, 'S35-129b: hbar gauge-lite emits exactly one combined "TRAFFIC: 65%" readout (zero stacked duplicate label)');
+    assert.ok(netPrev.svg.includes('class="lite-payload lite-gauge-hbar"'), 'S35-129c: hbar compiled SVG includes .lite-gauge-hbar class');
+    assert.ok(!netPrev.svg.includes('class="lite-gauge-label-text"'), 'S35-129d: hbar omits separate stacked .lite-gauge-label-text');
+
+    // Verify all 5 gauge-lite variants (ring, hbar, vbar, segmented, level) compile with exact classes & sorted thresholds
+    const variants = ['ring', 'hbar', 'vbar', 'segmented', 'level'];
+    for (const v of variants) {
+      window.LiteEffects.createLiteEffect({
+        kind: 'gauge-lite',
+        name: `s35-g-${v}`,
+        variant: v,
+        x: 40,
+        y: 40,
+        width: 140,
+        height: 44,
+        value: 82,
+        minValue: 0,
+        maxValue: 100,
+        segments: 8,
+        labelText: 'LOAD',
+        unit: '%',
+        thresholds: [
+          { enabled: true, value: 90, color: '#ef4444' },
+          { enabled: true, value: 70, color: '#f59e0b' }
+        ]
+      });
+    }
+    const compRes = window.EngineBridge.dispatch('Scene.CompileSVG', {});
+    const compSvg = (compRes && compRes.svg) || '';
+    assert.ok(compSvg.includes('lite-gauge-arc'), 'S35-129e: CompileSVG renders ring .lite-gauge-arc');
+    assert.ok(compSvg.includes('lite-gauge-hbar'), 'S35-129f: CompileSVG renders hbar .lite-gauge-hbar');
+    assert.ok(compSvg.includes('lite-gauge-vbar'), 'S35-129g: CompileSVG renders vbar .lite-gauge-vbar');
+    assert.ok(compSvg.includes('lite-gauge-cell'), 'S35-129h: CompileSVG renders segmented .lite-gauge-cell');
+    assert.ok(compSvg.includes('lite-gauge-vessel') && compSvg.includes('lite-gauge-level'), 'S35-129i: CompileSVG renders level .lite-gauge-vessel + .lite-gauge-level');
+    assert.ok(compSvg.includes('#f59e0b'), 'S35-129j: Unsorted thresholds evaluated in ascending order (82 >= 70 -> #f59e0b, not #ef4444)');
+
+    // Verify SVGWidget runtime dynamic segments rebuild & dynamic labelText creation
+    if (window.SVGWidget && typeof window.SVGWidget.mount === 'function') {
+      const wrap = document.createElement('div');
+      document.body.appendChild(wrap);
+      const segOnlySvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><g id="lite-1" class="lite-effect" data-semantic-target="lite-1" data-semantic-name="segg" data-lite-kind="gauge-lite" data-gauge-variant="segmented" data-gauge-x="10" data-gauge-y="10" data-gauge-w="160" data-gauge-h="28" data-gauge-cr="4" data-gauge-min="0" data-gauge-max="100" data-gauge-value="50" data-gauge-segments="4" data-gauge-color="#22c55e" data-gauge-bg="#1e293b" data-gauge-unit="%"><rect class="lite-payload lite-gauge-cell" data-cell-index="0" x="10" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="1" x="50" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="2" x="90" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="3" x="130" y="10" width="35" height="28"/><text class="lite-gauge-value-text" x="90" y="24">50%</text></g><g id="lite-2" class="lite-effect" data-semantic-target="lite-2" data-semantic-name="ringg" data-lite-kind="gauge-lite" data-gauge-variant="ring" data-gauge-x="10" data-gauge-y="45" data-gauge-w="50" data-gauge-h="50" data-gauge-min="0" data-gauge-max="100" data-gauge-value="40" data-gauge-color="#38bdf8" data-gauge-bg="#1e293b" data-gauge-label="" data-gauge-unit="%"><circle class="lite-gauge-track" cx="35" cy="70" r="20"/><circle class="lite-payload lite-gauge-arc" cx="35" cy="70" r="20" pathLength="100"/><text class="lite-gauge-value-text" x="35" y="65">40%</text></g></svg>`;
+      const mounted = window.SVGWidget.mount(wrap, segOnlySvg, { instanceId: 's35w', scopeCss: false });
+      mounted.setParameter('segg-lite-segments', 10);
+      assert.strictEqual(wrap.querySelectorAll('.lite-gauge-cell').length, 10, 'S35-129k: SVGWidget dynamically rebuilds 10 .lite-gauge-cell elements');
+      mounted.setParameter('ringg-lite-labelText', 'CORE');
+      const dynLbl = wrap.querySelector('.lite-gauge-label-text');
+      assert.ok(dynLbl && dynLbl.textContent === 'CORE', 'S35-129l: SVGWidget dynamically creates .lite-gauge-label-text when initially empty');
+
+      // F-C03 / RA-03: Verify Go-compiled reversed (direction="reverse") hbar & segmented gauges preserve reverse direction on SVGWidget updates
+      window.ProjectManager.resetToNewProject();
+      window.LiteEffects.createLiteEffect({
+        kind: 'gauge-lite', name: 'revhbar', variant: 'hbar', direction: 'reverse',
+        x: 100, y: 40, width: 120, height: 24, value: 25, minValue: 0, maxValue: 100, unit: '%'
+      });
+      window.LiteEffects.createLiteEffect({
+        kind: 'gauge-lite', name: 'revseg', variant: 'segmented', direction: 'reverse',
+        x: 100, y: 100, width: 120, height: 40, segments: 4, value: 25, minValue: 0, maxValue: 100, unit: '%'
+      });
+      const revComp = window.EngineBridge.dispatch('Scene.CompileSVG', {});
+      const revWrap = document.createElement('div');
+      document.body.appendChild(revWrap);
+      const revMounted = window.SVGWidget.mount(revWrap, revComp.svg, { instanceId: 's35rev', scopeCss: false });
+      revMounted.setParameter('revhbar-lite-value', 50);
+      const revBarRect = revWrap.querySelector('.lite-gauge-hbar');
+      assert.ok(revBarRect && Math.abs(parseFloat(revBarRect.getAttribute('x')) - 100) < 1, `S35-129m: Reversed Go-compiled hbar anchors from right edge (x=100 for 50% of [40..160], got ${revBarRect && revBarRect.getAttribute('x')})`);
+      revMounted.setParameter('revseg-lite-segments', 8);
+      revMounted.setParameter('revseg-lite-value', 25); // 2 of 8 rightmost cells lit
+      const revCells = Array.from(revWrap.querySelectorAll('.lite-gauge-cell'));
+      assert.strictEqual(revCells.length, 8, 'S35-129n: Reversed Go-compiled segmented gauge rebuilt 8 cells');
+      assert.strictEqual(revCells[7].getAttribute('data-cell-lit'), 'true', 'S35-129o: Rightmost cell is lit on reversed segmented gauge');
+      assert.strictEqual(revCells[0].getAttribute('data-cell-lit'), 'false', 'S35-129p: Leftmost cell is unlit on reversed segmented gauge');
+      assert.ok(parseFloat(revCells[0].getAttribute('height')) < 38, `S35-129q: Rebuilt segmented cells preserve bottom readout clearance height (${revCells[0].getAttribute('height')} < 40)`);
+    }
+  }
+  console.log('[HARNESS] Scenario 129 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 130: Stage 35 UI-002 Group Member Count Badge & Compact Canvas Non-Overlapping Inspector...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const netCreated = window.EngineBridge.invokeApplet({
+      appletId: 'network-link-status',
+      mode: 'create',
+      instanceName: 's35-wan',
+      resizeCanvas: true,
+      params: { linkName: 'EDGE-01', linkState: 'online', utilizationPercent: 48, bandwidthLabel: '10 Gbps' }
+    });
+    assert.ok(netCreated && netCreated.result && netCreated.result.groupId, 'S35-130a: network-link-status created on 320x180 compact canvas');
+    window.AppCoordinator.syncFromGoSnapshot(netCreated.snapshot);
+    const gid = netCreated.result.groupId;
+    const grpObj = window.EngineBridge.getGroup(gid);
+    const expectedMembers = Array.isArray(grpObj.members) ? grpObj.members.length : 0;
+    assert.ok(expectedMembers >= 5, 'S35-130b: Applet group has multiple members (' + expectedMembers + ')');
+
+    // Selecting group via selectObject('group', gid) must delegate to selectGroup and populate all members!
+    window.FloatingPropertiesEditor._clickCoords = { clientX: 160, clientY: 90 };
+    window.AppCoordinator.selectObject('group', gid);
+    window.FloatingPropertiesEditor.openFor('group', gid, { resetPosition: true });
+    assert.strictEqual(window.FloatingPropertiesEditor._clickCoords, null, 'S35-130c: openFor clears stale _clickCoords');
+    const barTxt = document.getElementById('fctx-multiBarText');
+    assert.ok(barTxt && barTxt.textContent.includes(`(${expectedMembers} members)`), `S35-130d: Floating editor displays accurate "(${expectedMembers} members)" instead of "(1 members)", got "${barTxt && barTxt.textContent}"`);
+
+    // Mock compact 320x180 #svgContainer centered inside 1280x800 #stageMain and verify zero overlap
+    const stageEl = document.getElementById('stageMain');
+    const svgCont = document.getElementById('svgContainer');
+    const fctxEl = document.getElementById('floatingContextEditor');
+    if (stageEl && svgCont && fctxEl) {
+      const origStageRect = stageEl.getBoundingClientRect;
+      const origSvgRect = svgCont.getBoundingClientRect;
+      stageEl.getBoundingClientRect = () => ({ left: 60, top: 48, right: 1220, bottom: 780, width: 1160, height: 732 });
+      svgCont.getBoundingClientRect = () => ({ left: 480, top: 310, right: 800, bottom: 490, width: 320, height: 180 });
+      try {
+        window.FloatingPropertiesEditor.updatePosition(true);
+        const dockedLeft = parseInt(fctxEl.style.left, 10);
+        assert.ok(dockedLeft >= 816 || (dockedLeft + (fctxEl.offsetWidth || 380)) <= 464, `S35-130e: Floating editor docks outside compact #svgContainer (left=${dockedLeft})`);
+      } finally {
+        stageEl.getBoundingClientRect = origStageRect;
+        svgCont.getBoundingClientRect = origSvgRect;
+      }
+    }
+  }
+  console.log('[HARNESS] Scenario 130 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 131: Stage 35 Applet Paste Slug Uniqueness, Moved Position Preservation & Slot Recreation...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const cpuCreated = window.EngineBridge.invokeApplet({
+      appletId: 'cpu-server-status',
+      mode: 'create',
+      instanceName: 's35-cpu-move',
+      params: { cpuPercent: 42, serverName: 'NODE-A', x: 40, y: 40 }
+    });
+    window.AppCoordinator.syncFromGoSnapshot(cpuCreated.snapshot);
+    const gid = cpuCreated.result.groupId;
+
+    // 1. Copy & Paste applet group -> pasted copy must receive a distinct appletInstance slug and remapped slots
+    const copied = window.EngineBridge.copySelection([], gid);
+    assert.ok(copied && Array.isArray(copied.groups) && copied.groups.length === 1, 'S35-131a: copySelection succeeded on applet group');
+    const pasted = window.EngineBridge.pastePayload(copied, 10, 10);
+    assert.ok(pasted && pasted.success, 'S35-131b: pastePayload succeeded on applet group');
+    const allGrps = window.EngineBridge.listGroups();
+    assert.strictEqual(allGrps.length, 2, 'S35-131c: Two groups exist after paste');
+    assert.notStrictEqual(allGrps[0].metadata.appletInstance, allGrps[1].metadata.appletInstance, 'S35-131d: Pasted applet group received unique appletInstance slug');
+
+    // 2. Move original applet group + delete one slot member, then update cpuPercent -> position preserved & slot recreated!
+    window.EngineBridge.moveGroup(gid, 15, 10); // delta in % of canvas (x: 40 -> 55, y: 40 -> 50)
+    const grpBeforeUpd = window.EngineBridge.getGroup(gid);
+    const gaugeSlot = grpBeforeUpd.slots && grpBeforeUpd.slots.gauge;
+    assert.ok(gaugeSlot && gaugeSlot.type === 'lite' && gaugeSlot.id, 'S35-131e: gauge slot tracked on original applet');
+    window.EngineBridge.deleteLiteEffect(gaugeSlot.id);
+
+    const cpuUpd = window.EngineBridge.invokeApplet({
+      appletId: 'cpu-server-status',
+      mode: 'update',
+      instanceName: 's35-cpu-move',
+      params: { cpuPercent: 93 }
+    });
+    assert.ok(cpuUpd && cpuUpd.result && cpuUpd.result.outputs.statusLabel === 'CRITICAL', 'S35-131f: Updated original applet to CRITICAL without colliding with pasted clone');
+    const grpAfterUpd = window.EngineBridge.getGroup(gid);
+    const savedX = grpAfterUpd.metadata && grpAfterUpd.metadata.appletParams ? Number(grpAfterUpd.metadata.appletParams.x) : NaN;
+    assert.ok(Math.abs(savedX - 55) < 2, `S35-131g: Moved X (~55%) preserved on update instead of snapping back to 40% (got ${savedX})`);
+    const newGaugeSlot = grpAfterUpd.slots && grpAfterUpd.slots.gauge;
+    assert.ok(newGaugeSlot && newGaugeSlot.id && (cpuUpd.snapshot.liteEffects || []).some((l) => String(l.id) === String(newGaugeSlot.id)), 'S35-131h: Deleted gauge slot recreated cleanly during applet update');
+  }
+  console.log('[HARNESS] Scenario 131 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 132: Stage 35 Modal Shortcut Guard, Lite Delete Deselection & ComponentBuilder XSS Escaping...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const n = window.DiagramNodes.createNode({ shape: 'rounded', text: 'KeepMe', x: 50, y: 50 });
+    window.AppCoordinator.selectObject('node', n.id);
+    const aiModal = document.getElementById('aiAssistantModal');
+    if (aiModal) {
+      aiModal.style.display = 'flex';
+      assert.strictEqual(window.isBlockingModalOpen(), true, 'S35-132a: isBlockingModalOpen detects open #aiAssistantModal');
+      const undoBefore = window.EngineBridge.getHistoryState().undoCount;
+      window.HistoryManager.handleKeydown({ key: 'z', ctrlKey: true, target: document.body, preventDefault() {} });
+      assert.strictEqual(window.EngineBridge.getHistoryState().undoCount, undoBefore, 'S35-132b: HistoryManager ignores Ctrl+Z while blocking modal is open');
+      aiModal.style.display = 'none';
+      assert.strictEqual(window.isBlockingModalOpen(), false, 'S35-132c: isBlockingModalOpen clears when modal closes');
+    }
+
+    const le = window.LiteEffects.createLiteEffect({ kind: 'pulse', name: 'temp-pulse', x: 200, y: 200, width: 60, height: 60 });
+    window.AppCoordinator.selectObject('lite', le.id);
+    assert.strictEqual(window.AppCoordinator.getActiveSelection().type, 'lite', 'S35-132d: lite selected');
+    window.LiteEffects.deleteLiteEffect(le.id);
+    assert.strictEqual(window.AppCoordinator.getActiveSelection().id, null, 'S35-132e: deleteLiteEffect clears active selection');
+
+    if (window.ComponentBuilder && typeof window.ComponentBuilder.renderSection === 'function') {
+      const origGetCB = window.ComponentBuilder.getComponentBuilderParameters;
+      window.ComponentBuilder.getComponentBuilderParameters = () => [{
+        name: 'safe-prop"><script>alert(1)</script>',
+        type: 'string',
+        target: 'root',
+        eventTrigger: 'hover"><img src=x onerror=alert(1)>',
+        default: '<img src=x onerror=alert(1)>',
+        targets: [{ target: 'node-' + n.id, property: 'text', action: 'set_property' }]
+      }];
+      try {
+        window.ComponentBuilder.renderSection();
+      } finally {
+        window.ComponentBuilder.getComponentBuilderParameters = origGetCB;
+      }
+      const cbList = document.getElementById('componentBuilderParamsList');
+      if (cbList) {
+        assert.ok(!cbList.innerHTML.includes('<img src=x') && !cbList.innerHTML.includes('<script>alert(1)'), 'S35-132f: ComponentBuilder escapes HTML tags in name, eventTrigger & default value');
+      }
+    }
+
+    // F-C01: Verify renderGroupSemanticMappingsSection escapes crafted alias, label, type, target & default payloads
+    if (typeof window.renderGroupSemanticMappingsSection === 'function') {
+      const n2 = window.DiagramNodes.createNode({ shape: 'rounded', text: 'Peer', x: 60, y: 60 });
+      const gCreated = window.EngineBridge.createGroup('xss-grp', [{ type: 'node', id: n.id }, { type: 'node', id: n2.id }]);
+      const gidXss = gCreated && gCreated.group ? gCreated.group.id : (gCreated && gCreated.id);
+      if (gidXss) {
+        const origGetGrp = window.EngineBridge.getGroup;
+        window.EngineBridge.getGroup = (id) => ({
+          id,
+          name: 'xss-grp',
+          members: [{ type: 'node', id: n.id }, { type: 'node', id: n2.id }],
+          mappings: [{
+            alias: 'al"><img src=x onerror=alert(1)>',
+            label: '<script>alert(2)</script>',
+            type: 'string"><svg onload=alert(3)>',
+            default: '<img src=y onerror=alert(4)>',
+            targets: [{ target: 'node-<img src=z onerror=alert(5)>', property: 'text' }]
+          }]
+        });
+        const mapBox = document.createElement('div');
+        try {
+          window.renderGroupSemanticMappingsSection(mapBox, { type: 'group', id: gidXss }, null);
+        } finally {
+          window.EngineBridge.getGroup = origGetGrp;
+        }
+        const collectHTML = (node) => (node && node.innerHTML ? String(node.innerHTML) : '') + ((node && Array.isArray(node.children)) ? node.children.map(collectHTML).join('') : '');
+        const renderedHTML = collectHTML(mapBox);
+        assert.ok(renderedHTML.includes('&lt;script&gt;alert(2)&lt;/script&gt;') && !renderedHTML.includes('<img src=') && !renderedHTML.includes('<script>alert') && !renderedHTML.includes('<svg onload'), 'S35-132g: renderGroupSemanticMappingsSection escapes all dynamic fields against Stored/DOM XSS');
+      }
+    }
+
+    // F-C02: Verify closeTopmostBlockingModal closes stacked #thirdPartyLicencesModal above #exportModal first, and calls StillExportStudio.close()
+    const expModal = document.getElementById('exportModal');
+    const licModal = document.getElementById('thirdPartyLicencesModal');
+    const stillModal = document.getElementById('stillExportModal');
+    if (expModal && licModal) {
+      expModal.style.display = 'flex';
+      licModal.style.display = 'flex';
+      window.closeTopmostBlockingModal();
+      assert.strictEqual(licModal.style.display, 'none', 'S35-132h: Topmost #thirdPartyLicencesModal (z=2700) closes first on Escape');
+      assert.strictEqual(expModal.style.display, 'flex', 'S35-132i: Underlying #exportModal remains open when child licences modal closes');
+      expModal.style.display = 'none';
+    }
+    if (stillModal && window.StillExportStudio) {
+      let stillCloseCalled = false;
+      const origStillClose = window.StillExportStudio.close;
+      window.StillExportStudio.close = function() {
+        stillCloseCalled = true;
+        stillModal.style.display = 'none';
+      };
+      try {
+        stillModal.style.display = 'flex';
+        window.closeTopmostBlockingModal();
+        assert.strictEqual(stillCloseCalled, true, 'S35-132j: closeTopmostBlockingModal invokes window.StillExportStudio.close()');
+      } finally {
+        window.StillExportStudio.close = origStillClose;
+        stillModal.style.display = 'none';
+      }
+    }
+  }
+  console.log('[HARNESS] Scenario 132 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 133: Stage 35 .sva Theme Round-Trip & Timeline Flow PlaybackMode Evaluation...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const st = window.EngineBridge.dispatch('Scene.GetState', {});
+    st.theme = { name: 'Cyber Gold', version: '1.0.0', palette: { accent: '#ffd700', bg: '#0b1021' } };
+    window.EngineBridge.dispatch('Scene.SetState', st);
+    const curStateAfterTheme = window.EngineBridge.dispatch('Scene.GetState', {});
+    const enc = window.EngineBridge.encodeSVA('Stage35Theme', 'Stage 35', curStateAfterTheme);
+    assert.ok(enc && enc.dataB64, 'S35-133a: encodeSVA succeeded with Theme');
+    const dec = window.EngineBridge.decodeSVA(enc.dataB64);
+    assert.ok(dec && dec.state && dec.state.theme && dec.state.theme.palette && dec.state.theme.palette.accent === '#ffd700', 'S35-133b: .sva round-trip preserves Theme palette tokens');
+
+    const fl = window.DataFlows.createFlow({ nodes: [{ x: 20, y: 50 }, { x: 80, y: 50 }], speed: 2.0, playbackMode: 'once', hideOnDelay: true, play: true });
+    const evalDone = window.EngineBridge.dispatch('Timeline.EvaluateSceneAtTime', { time: 3.5 });
+    const flSample = evalDone && Array.isArray(evalDone.flows)
+      ? evalDone.flows.find((x) => String(x.id) === String(fl.id))
+      : null;
+    assert.ok(flSample && flSample.progress === 1 && flSample.opacity === 0, 'S35-133c: Timeline.EvaluateSceneAtTime honors Flow playbackMode="once" (progress=1, opacity=0 vs looped 0.75)');
+  }
+  console.log('[HARNESS] Scenario 133 PASS.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

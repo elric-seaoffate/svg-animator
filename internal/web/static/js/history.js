@@ -833,6 +833,9 @@ window.HistoryManager = {
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
       return;
     }
+    if (typeof window !== 'undefined' && typeof window.isBlockingModalOpen === 'function' && window.isBlockingModalOpen()) {
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key && e.key.toLowerCase() === 'z') {
       if (typeof e.preventDefault === 'function') e.preventDefault();
       this.undo();
