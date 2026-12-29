@@ -70,10 +70,22 @@
 2. **Linux ARM64 Cross-Built Only:** ARM64 `.tar.gz` and `.deb` packages are cross-compiled and archive-hygiene verified, but native ARM64 runtime execution is **NOT TESTED** (no ARM64 hardware available).
 3. **macOS Native Runtime:** Cross-compilation (`GOOS=darwin GOARCH=arm64 go vet`) passes, but macOS runtime is **NOT TESTED** (no macOS host available).
 4. **Full Bare-Metal Reboot Persistence:** Linux `systemd` boot enablement was verified via `systemctl enable --runtime` and `systemctl restart` inside a shared Linux container; a physical host reboot cycle was **NOT TESTED**.
+5. **Pre-Release `.deb` Version Ordering Note (Reviewer B):** Under Debian `dpkg` rules, pre-release hyphenated `1.4.0-rc3` sorts higher than `1.4.0` (unlike `1.4.0~rc3`). Fresh GA `1.4.0` installs and `1.4.0 → 1.4.1` upgrades are unaffected; if an RC `.deb` is distributed before GA, normalize `DEBIAN/control` `Version:` to tilde notation (`1.4.0~rc3`) prior to publishing pre-release `.deb` packages.
 
 ---
 
-## 5. Exact Non-Fast-Forward Merge & Release Procedure (Awaiting Explicit Owner Approval)
+## 5. Independent Release-Candidate Review Verdicts (Stage 35C Part 2)
+
+| Reviewer | Domain | Verdict | Findings Summary |
+|---|---|---|---|
+| **Reviewer A (`9443f841`)** | Release Integration (Git ancestry, WASM/Skill parity, CI, manifest) | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `1 MEDIUM` (`F-INT-01` — closed in this commit by recording exact reviewer IDs/verdicts and syncing remotes), `2 LOW`, `2 OBS` |
+| **Reviewer B (`29dbac12`)** | Linux Server & Desktop (`systemd`, `.deb`, XDG, hardening, upgrade/uninstall) | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `1 MEDIUM` (Debian `.deb` `~rc` pre-release version-sorting note recorded above), `2 LOW`, `3 OBS` |
+| **Reviewer C (`b6beaa27`)** | Windows Installer & Portable (Inno Setup 6, shortcuts, SmartScreen, data preservation) | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `0 MEDIUM`, `2 LOW`, `3 OBS` |
+| **Reviewer D (`13a14036`)** | Security & Public Distribution (hygiene, secrets, auth defaults, notices) | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `0 MEDIUM`, `0 LOW`, `5 OBS` (`0` private hostname/IP/secret leaks) |
+
+---
+
+## 6. Exact Non-Fast-Forward Merge & Release Procedure (Awaiting Explicit Owner Approval)
 
 Do **not** execute until the project owner grants explicit approval:
 
