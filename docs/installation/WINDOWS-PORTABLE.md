@@ -18,6 +18,8 @@ Get-Content SHA256SUMS.txt | Select-String "windows_amd64.zip"
 
 **Expected result:** Both SHA-256 hashes match exactly.
 
+> **Windows Defender SmartScreen Notice (Unsigned Builds):** Pre-release and community Windows builds are currently **unsigned** (no Authenticode certificate is provisioned). Because files extracted from an internet-downloaded ZIP carry Windows' Mark of the Web, Windows Defender SmartScreen may display *"Windows protected your PC"* on first launch. Verify the SHA-256 checksum above, then click **More info → Run anyway** (or right-click the downloaded ZIP → **Properties** → **Unblock** before extracting). Do **not** disable Windows Defender or SmartScreen globally.
+
 ---
 
 ## 2. Extract to a User-Writable Directory

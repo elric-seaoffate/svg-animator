@@ -54,9 +54,9 @@ jobs:
           go vet ./...
           go test -race -count=1 ./cmd/svg-animator/... ./internal/runtime/... ./internal/web/... ./internal/recoverycheck/... ./skills/...
 
-      - name: Build Linux server, desktop, Debian & portable distributions
+      - name: Build Linux server, desktop, Debian & ARM64 cross-built distributions
         run: |
-          ARCHS="amd64" BUILD_WINDOWS="0" OUT_DIR="release/v${RELEASE_VERSION}-linux" ./scripts/build-release.sh "${RELEASE_VERSION}"
+          ARCHS="amd64 arm64" BUILD_WINDOWS="0" OUT_DIR="release/v${RELEASE_VERSION}-linux" ./scripts/build-release.sh "${RELEASE_VERSION}"
           ./scripts/verify-distribution.sh "release/v${RELEASE_VERSION}-linux"
 
       - name: Verify systemd unit syntax and clean non-root Linux desktop install + smoke test
@@ -78,11 +78,14 @@ jobs:
       - name: Upload Linux distribution CI artefacts (non-release)
         uses: actions/upload-artifact@v4
         with:
-          name: svg-animator-v${{ env.RELEASE_VERSION }}-linux-amd64
+          name: svg-animator-v${{ env.RELEASE_VERSION }}-linux
           path: |
             release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_amd64.tar.gz
             release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_desktop_amd64.tar.gz
             release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_amd64.deb
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_arm64.tar.gz
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_linux_desktop_arm64.tar.gz
+            release/v${{ env.RELEASE_VERSION }}-linux/svg-animator_${{ env.RELEASE_VERSION }}_arm64.deb
             release/v${{ env.RELEASE_VERSION }}-linux/svg-animator-skill-${{ env.RELEASE_VERSION }}.zip
             release/v${{ env.RELEASE_VERSION }}-linux/BUILD-METADATA.json
             release/v${{ env.RELEASE_VERSION }}-linux/BUILD_MANIFEST.txt

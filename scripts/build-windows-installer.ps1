@@ -43,7 +43,7 @@ Write-Host "============================================================"
 # 1. Compile Go/WASM engine
 $WasmOut = "internal\web\static\wasm\engine.wasm"
 $env:GOOS = "js"; $env:GOARCH = "wasm"; $env:CGO_ENABLED = "0"
-go build -trimpath -ldflags="-s -w" -o $WasmOut .\cmd\wasm
+go build -trimpath -buildvcs=false -ldflags="-s -w" -o $WasmOut .\cmd\wasm
 $WasmHash = (Get-FileHash -Algorithm SHA256 $WasmOut).Hash.ToLowerInvariant()
 Write-Host ">> Embedded engine.wasm SHA-256: $WasmHash"
 

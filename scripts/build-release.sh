@@ -309,10 +309,11 @@ cat > "${OUT_DIR}/RELEASE_NOTES.md" <<EOF
 
 ## Included Artefacts
 
-- \`svg-animator_${VERSION}_linux_amd64.tar.gz\` — Self-hosted Linux x86_64 server & portable archive (includes \`install-linux-server.sh\`, hardened \`systemd\` units, example configs, \`sva-remote\`, and Agent Skill ZIP)
-- \`svg-animator_${VERSION}_linux_desktop_amd64.tar.gz\` — Non-root Linux x86_64 Desktop Mode launcher archive (includes \`install-linux-desktop.sh\`, \`.desktop\`, icon, and \`.sva\` MIME registration)
-- \`svg-animator_${VERSION}_amd64.deb\` — Debian/Ubuntu x86_64 package (Desktop + hardened \`systemd\` service)
-- \`svg-animator_${VERSION}_windows_amd64.zip\` — Portable Windows 10/11 x64 archive (GUI, Diagnostic Console, \`sva-remote.exe\`, and Agent Skill ZIP)
+- \`svg-animator_${VERSION}_linux_amd64.tar.gz\` — Self-hosted Linux x86_64 server & portable archive (includes \`install-linux-server.sh\`, hardened \`systemd\` units, example configs, \`sva-remote\`, \`docs/installation/\`, and Agent Skill ZIP)
+- \`svg-animator_${VERSION}_linux_desktop_amd64.tar.gz\` — Non-root Linux x86_64 Desktop Mode launcher archive (includes \`install-linux-desktop.sh\`, \`.desktop\`, icon, \`docs/installation/\`, and \`.sva\` MIME registration)
+- \`svg-animator_${VERSION}_amd64.deb\` — Debian/Ubuntu x86_64 package (Desktop + hardened \`systemd\` service + \`/usr/share/doc/svg-animator/installation/\`)
+- \`svg-animator_${VERSION}_linux_arm64.tar.gz\`, \`svg-animator_${VERSION}_linux_desktop_arm64.tar.gz\`, \`svg-animator_${VERSION}_arm64.deb\` — Linux ARM64 cross-built packages (when \`arm64\` is included in \`ARCHS\`; cross-built and hygiene-verified; native ARM64 runtime NOT TESTED)
+- \`svg-animator_${VERSION}_windows_amd64.zip\` — Portable Windows 10/11 x64 archive (GUI, Diagnostic Console, \`sva-remote.exe\`, \`docs/installation/\`, and Agent Skill ZIP; when \`BUILD_WINDOWS=1\` or built via \`build-windows-installer.ps1\`)
 - \`svg-animator-skill-${VERSION}.zip\` — Standalone portable Agent Skill bundle
 - \`BUILD-METADATA.json\` & \`SHA256SUMS.txt\` — Machine-readable build metadata and SHA-256 verification checksums
 
