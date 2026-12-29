@@ -134,12 +134,14 @@ build_arch() {
     cp LICENSE THIRD_PARTY_NOTICES.md Linux_Binary_Deployment_Guide.md "${deb_root}/usr/share/doc/svg-animator/"
     cp docs/installation/*.md "${deb_root}/usr/share/doc/svg-animator/installation/"
 
-    local installed_kb
+    local installed_kb deb_version
     installed_kb="$(du -sk "${deb_root}" | awk '{print $1}')"
+    # Debian dpkg sorts tilde (~) pre-release versions strictly lower than final GA (e.g. 1.4.0~rc3 < 1.4.0)
+    deb_version="${VERSION//-/\~}"
 
     cat > "${deb_root}/DEBIAN/control" <<EOF
 Package: svg-animator
-Version: ${VERSION}
+Version: ${deb_version}
 Section: graphics
 Priority: optional
 Architecture: ${debarch}
@@ -177,6 +179,7 @@ if [ "$1" = "configure" ]; then
   if id -u svg-animator >/dev/null 2>&1; then
     chown -R svg-animator:svg-animator /etc/svg-animator /var/lib/svg-animator /var/cache/svg-animator || true
     chmod 0750 /etc/svg-animator /var/lib/svg-animator /var/cache/svg-animator || true
+    [ -f /etc/svg-animator/config.json ] && chmod 0640 /etc/svg-animator/config.json || true
   fi
   if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --container --quiet 2>/dev/null; then
     for unit in svg-animator.service svg-animator@.service; do

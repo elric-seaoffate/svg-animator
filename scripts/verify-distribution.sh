@@ -77,7 +77,7 @@ scan_public_text() {
 import os, re, sys
 root = sys.argv[1]
 pattern = re.compile(
-    r'(blackgrape|kiwiberry|hazelnut|raisin|quince|elderberry|echo4svg\.seaoffate\.net|e3animator\.seaoffate\.net|/home/nigel|192\.168\.100\.40|192\.168\.111\.20|192\.168\.100\.9|192\.168\.100\.47)',
+    r'(blackgrape|kiwiberry|hazelnut|raisin|quince|elderberry|echo4svg\.seaoffate\.net|e3animator\.seaoffate\.net|/home/nigel|192\.168\.100\.|192\.168\.111\.)',
     re.IGNORECASE,
 )
 exts = {'.md', '.txt', '.json', '.service', '.desktop', '.xml', '.sh', '.ps1', '.yaml', '.yml', '.iss'}
@@ -186,10 +186,10 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     dpkg-deb -I "${deb}" >/dev/null || fail "${base} dpkg-deb -I failed"
     dpkg-deb -c "${deb}" | awk '{print $6}' > "${list_f}"
     check_file_list "${base}" "${list_f}"
-    if ! grep -q './usr/bin/svg-animator$' "${list_f}" || ! grep -q './lib/systemd/system/svg-animator.service$' "${list_f}" || ! grep -q './usr/share/doc/svg-animator/installation/README.md$' "${list_f}"; then
-      fail "${base} missing /usr/bin/svg-animator, systemd service, or bundled installation manual"
+    if ! grep -q './usr/bin/svg-animator$' "${list_f}" || ! grep -q './lib/systemd/system/svg-animator.service$' "${list_f}" || ! grep -q './usr/share/doc/svg-animator/installation/README.md$' "${list_f}" || ! grep -q './usr/share/doc/svg-animator/LICENSE$' "${list_f}" || ! grep -q './usr/share/doc/svg-animator/THIRD_PARTY_NOTICES.md$' "${list_f}"; then
+      fail "${base} missing /usr/bin/svg-animator, systemd service, licence notices, or bundled installation manual"
     else
-      pass "${base} Debian package layout and bundled installation manual verified"
+      pass "${base} Debian package layout, licence notices, and bundled installation manual verified"
     fi
     ext_dir="${TMP_DIR}/ext-${base}"
     mkdir -p "${ext_dir}"

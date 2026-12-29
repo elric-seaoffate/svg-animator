@@ -44,6 +44,7 @@ Write-Host "============================================================"
 $WasmOut = "internal\web\static\wasm\engine.wasm"
 $env:GOOS = "js"; $env:GOARCH = "wasm"; $env:CGO_ENABLED = "0"
 go build -trimpath -buildvcs=false -ldflags="-s -w" -o $WasmOut .\cmd\wasm
+if ($LASTEXITCODE -ne 0) { throw "Failed to build engine.wasm ($LASTEXITCODE)" }
 $WasmHash = (Get-FileHash -Algorithm SHA256 $WasmOut).Hash.ToLowerInvariant()
 Write-Host ">> Embedded engine.wasm SHA-256: $WasmHash"
 
@@ -59,14 +60,17 @@ $BaseLdflags = "-s -w -X main.Version=$Version -X main.GitCommit=$GitCommit -X m
 $env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"
 Write-Host ">> Building svg-animator.exe (Windows GUI)..."
 go build -trimpath -ldflags="$BaseLdflags -H=windowsgui" -o (Join-Path $StageDir "svg-animator.exe") .\cmd\svg-animator
+if ($LASTEXITCODE -ne 0) { throw "Failed to build svg-animator.exe ($LASTEXITCODE)" }
 
 Write-Host ">> Building svg-animator-console.exe (Diagnostic Console)..."
 go build -trimpath -ldflags="$BaseLdflags" -o (Join-Path $StageDir "svg-animator-console.exe") .\cmd\svg-animator
+if ($LASTEXITCODE -ne 0) { throw "Failed to build svg-animator-console.exe ($LASTEXITCODE)" }
 
 Write-Host ">> Building sva-remote.exe (Remote AI & MCP Client)..."
 $SvaRemoteStage = Join-Path $StageDir "bin\sva-remote.exe"
 $SvaRemoteOut = Join-Path $OutDir "sva-remote.exe"
 go build -trimpath -ldflags="$BaseLdflags -X main.ClientVersion=$Version" -o $SvaRemoteStage .\cmd\sva-remote
+if ($LASTEXITCODE -ne 0) { throw "Failed to build sva-remote.exe ($LASTEXITCODE)" }
 Copy-Item $SvaRemoteStage $SvaRemoteOut -Force
 
 Write-Host ">> Exporting matching portable Agent Skill bundle..."
