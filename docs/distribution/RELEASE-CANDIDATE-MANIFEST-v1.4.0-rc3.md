@@ -73,7 +73,16 @@
 
 ---
 
-## 5. Remaining Owner Approvals Required
+## 5. Independent Post-Merge Review Verdicts (Stage 35D)
+
+| Reviewer | Scope | Verdict | Findings |
+|---|---|---|---|
+| **Post-Merge Reviewer 1 (`4ed14676`)** | Git ancestry, `--no-ff` preservation, WASM/Skill provenance, `167c42f` fixes, CI & manifest parity | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `0 MEDIUM`, `2 LOW`, `3 OBS` (`LOW-01` stale pre-merge doc rows resolved in final sync commit) |
+| **Post-Merge Reviewer 2 (`4bfd98e3`)** | Linux/Windows packaging, security defaults, public hygiene, installation docs & third-party notices | **APPROVED WITH OBSERVATIONS** | `0 CRITICAL`, `0 HIGH`, `0 MEDIUM`, `2 LOW`, `2 OBS` (`0` private leaks; `LOW-1` & `LOW-2` resolved in final sync commit) |
+
+---
+
+## 6. Remaining Owner Approvals Required
 
 1. **Controlled Deployment Approval (Separate Decision):** Existing managed installations remain on Stage 34A until explicit owner deployment approval (with database/config backup).
 2. **Formal Public `v1.4.0` Release Publication Approval (Separate Decision):** Tagging `v1.4.0` on `main`, rebuilding GA `1.4.0` packages from the tag, and publishing a public GitHub Release remain gated on explicit owner approval.
