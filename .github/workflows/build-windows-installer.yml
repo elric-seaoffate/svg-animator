@@ -30,6 +30,10 @@ jobs:
       RELEASE_VERSION: ${{ inputs.version || '1.4.0-rc3' }}
 
     steps:
+      - name: Disable Git autocrlf for deterministic cross-OS asset hashes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 

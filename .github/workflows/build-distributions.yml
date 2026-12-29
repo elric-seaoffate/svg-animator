@@ -100,6 +100,10 @@ jobs:
       RELEASE_VERSION: ${{ inputs.version || '1.4.0-rc3' }}
 
     steps:
+      - name: Disable Git autocrlf for deterministic cross-OS asset hashes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -144,6 +148,7 @@ jobs:
       - name: Build Windows portable ZIP and Inno Setup 6 installer
         shell: pwsh
         run: |
+          git status --short
           powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version $env:RELEASE_VERSION
           $outDir = "release\v$($env:RELEASE_VERSION)"
           $required = @(
