@@ -1,5 +1,18 @@
 # SVG Animator Studio — Release Notes
 
+## Release Candidate v1.4.0-rc3 (Integrated on `main` — Stage 35D; Pending Owner Deployment & Public Release Approval)
+
+- **Main-Branch Integration (`7a17cd8` / build `167c42f`):** Non-fast-forward merge of the complete Stage 35 audit, Stage 35B self-hosted distribution, and Stage 35C installation documentation lineage onto `main`, rebuilt and verified across Linux (`amd64` + cross-built `arm64`) and Windows (`amd64`) CI (Runs `52457584373` & `52457584390` `success`) with bit-for-bit identical embedded `engine.wasm` (`12520936...`) and portable Agent Skill ZIP (`7d6628ac...`).
+- **Platform Audit & Stabilisation (Stage 35):** Remediated 49 engineering, security, rasterizer, UI, and cross-platform findings, including Chrome 155 tiny-viewport multi-frame export & exact odd-dimension preservation (`120×25`), 5-variant `gauge-lite` Go/JS parity, non-overlapping compact-canvas floating inspector, Windows UTF-8 BOM config/workflow support, canonical SVG sanitization, Studio auth anti-enumeration & live session revocation, zero-DOM `engine-bridge.js`, read-only server policy summary card, and Windows `sva-remote.exe` + `-export-skill-bundle` packaging.
+- **Self-Hosted Distribution & Packaging (Stage 35B / 35D):** Hardened Linux Server `systemd` installer with automatic LXC container compatibility, Debian/Ubuntu `.deb` packages (`Version: 1.4.0~rc3` sorting strictly `< 1.4.0`, `0640` config mode, data-preserving remove/purge), non-root Linux Desktop XDG launcher, Windows Inno Setup 6 per-user `.exe` installer (unsigned community/RC build; independent unchecked-by-default FFmpeg & headless browser opt-in with licensing notices) & portable `.zip`, `-init-config`, built-in `-smoke-test`, busy-port fallback, and `scripts/verify-distribution.sh`.
+- **Complete 12-Document Installation Manual (Stage 35C):** Bundled `docs/installation/` across all Linux `.tar.gz`/`.deb` and Windows `.exe`/`.zip` packages covering Linux Server, Linux Desktop, Windows Installer, Windows Portable, First Run, Configuration & Security, Upgrade & Backup, Uninstall, Troubleshooting, Package Manifest, and Verification Reports.
+- **Visual Applet Studio & Compiled Go Applets (Stages 33–34A):** Schema-driven Visual Applet Studio (`cpu-server-status`, `network-link-status`, `server-rack-status`), isolated Go `Applet.Preview`, AI `applet.invoke`, 43 workflow skills, and 22 MCP tools.
+- **Reverse-Proxy Compatibility & Studio Authentication (Stage 32):** `trusted_proxies`, canonical `external_origins`, PBKDF2-SHA256 `studio_users.json` + CSRF browser Studio sessions, and strict `localhost_only` first-run defaults with AI disabled/offline by default.
+
+> **Release Boundary Note:** `v1.4.0-rc3` is an integrated `main` release candidate — **no `v1.4.0` release tag or public GitHub Release has been published yet**, and existing managed deployments remain on Stage 34A pending explicit owner deployment and release approvals.
+
+---
+
 ## Stage 30 / 30.5 Unreleased Candidate (`stage30-release-readiness` / `stage30-5-config-user-guide`, Pending Merge & Rollout Approval)
 
 - **Native Cross-Platform Scripting & Slideshows (Stage 26 Addendum):** Added 42nd workflow skill `slideshow.build` (pure-Go mitered frames, Ken Burns SVG slides, FFmpeg 5–8 MP4 encoding with complete audio loops), persisted `history/run-*.log` & `outputs/last-run.log`, and verified 12/12 native Windows 11 Pro scripting checks with stripped `PATH` (zero Go/Python/Bash/WSL).
