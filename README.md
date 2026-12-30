@@ -17,22 +17,21 @@ You can install via the **Windows Inno Setup installer** (or portable ZIP), down
 
 ---
 
-### Option A: Pre-Compiled Releases
+### Option A: Pre-Compiled Releases (`v1.4.0` — Linux AMD64 & Windows AMD64)
 
-#### 🪟 Windows 11 Installation (Recommended)
-1. Download **`SVG-Animator-Studio-<version>-setup-x64.exe`** (per-user Inno Setup installer) or the portable ZIP **`svg-animator_<version>_windows_amd64.zip`** from Releases.
+> **Complete Self-Hosted Installation Manual:** See [`docs/installation/README.md`](docs/installation/README.md) for step-by-step installation, verification, security, backup, upgrade, uninstall, and troubleshooting guides (bundled inside every release archive).
+
+#### 🪟 Windows 10/11 AMD64 Installation (Recommended)
+1. Download **`SVG-Animator-Studio-1.4.0-setup-x64.exe`** (per-user Inno Setup installer; unsigned — verify against `SHA256SUMS.txt`) or the portable ZIP **`svg-animator_1.4.0_windows_amd64.zip`** from Releases.
 2. During interactive setup, the installer detects existing FFmpeg and Edge/Chrome installations and presents **independent, opt-in third-party dependency & licensing consent pages** (WinGet `Gyan.FFmpeg` and browser detection; neither is bundled).
 3. Launch **SVG Animator Studio** from the Start Menu (desktop mode binds strictly to loopback `127.0.0.1` and opens your browser automatically).
-4. Optional standalone remote CLI client: **`sva-remote.exe`** (no Go/Python/Bash required).
+4. Optional standalone remote CLI client: **`bin\sva-remote.exe`** (bundled in installer and portable ZIP; no Go/Python/Bash required).
 
-#### 🐧 Linux Server / Desktop Installation
-1. Download **`svg-animator`** (and optionally **`sva-remote`**) from Releases and mark executable (`chmod +x svg-animator`).
-2. Start in desktop mode (`./svg-animator`) or server mode:
-   ```bash
-   ./svg-animator -mode server -host 0.0.0.0 -port 8088 -datadir ./data
-   ```
-   Open `http://localhost:8088`. By default, non-loopback server mode enforces `access_policy.mode: "authenticated"` (configurable via `config.json`: `authenticated`, `localhost_only`, `cidr_allowlist`, or `public_unauthenticated`).
-3. *(Optional, for raster/video exports only)* Install **FFmpeg** (`sudo apt install ffmpeg`) and an unconfined **Google Chrome** `.deb` package (Ubuntu Snap Chromium's sandbox blocks `/tmp` frame writes).
+#### 🐧 Linux AMD64 Server / Desktop Installation
+1. Download **`svg-animator_1.4.0_linux_amd64.tar.gz`** (Server `systemd` / portable), **`svg-animator_1.4.0_amd64.deb`** (Debian/Ubuntu), or **`svg-animator_1.4.0_linux_desktop_amd64.tar.gz`** (non-root XDG Desktop launcher) from Releases and verify against `SHA256SUMS.txt`.
+2. Follow [`docs/installation/LINUX-SERVER.md`](docs/installation/LINUX-SERVER.md) (`sudo ./install-linux-server.sh --install --enable --start`) or [`docs/installation/LINUX-DESKTOP.md`](docs/installation/LINUX-DESKTOP.md) (`./install-linux-desktop.sh`).
+3. First-run server configuration binds safely to `127.0.0.1:8088` (`localhost_only`) with AI disabled by default; see [`docs/installation/CONFIGURATION-AND-SECURITY.md`](docs/installation/CONFIGURATION-AND-SECURITY.md) for LAN or HTTPS reverse-proxy authentication.
+4. *(Optional, for raster/video exports only)* Install **FFmpeg** (`sudo apt install ffmpeg`) and an unconfined **Google Chrome** `.deb` package (Ubuntu Snap Chromium's sandbox blocks `/tmp` frame writes).
 
 ---
 

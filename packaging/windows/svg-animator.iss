@@ -7,13 +7,13 @@
 ;   powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version 1.3.0
 
 #ifndef AppVersion
-  #define AppVersion "1.4.0-rc3"
+  #define AppVersion "1.4.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\release\v1.4.0-rc3\win-stage"
+  #define SourceDir "..\..\release\v1.4.0\win-stage"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\..\release\v1.4.0-rc3"
+  #define OutputDir "..\..\release\v1.4.0"
 #endif
 
 #define AppName "SVG Animator Studio"

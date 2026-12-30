@@ -1,6 +1,46 @@
 # SVG Animator Studio — Release Notes
 
-## Release Candidate v1.4.0-rc3 (Integrated on `main` — Stage 35D; Pending Owner Deployment & Public Release Approval)
+## Release v1.4.0 (General Availability — Linux AMD64 & Windows AMD64)
+
+### What SVG Animator Studio Is
+
+**SVG Animator Studio** is a self-hosted, **Go-authoritative** graphical SVG creation, animation, widget, and workflow platform with an embedded WebAssembly browser Studio (`//go:embed`), pure-Go SQLite project storage, and optional AI integration. It runs as a single self-contained native binary with no Go compiler, Node.js, Python, Bash on Windows, WSL, or external database server required.
+
+### Main Capabilities
+
+- **SVG Drawing, Editing & Visual Effects:** Interactive vector canvas, 12 built-in parametric shapes, parametric primitives, Bézier paths, 2D Boolean geometry, clipping/masking, layout constraints, persistent groups, unified layers, non-destructive image cropping, Camera Rig motion (Ken Burns, perspective tilt, handheld drift), optical effects, mitered frames, and editable animated multi-slide presentations.
+- **Low-Load Animations & Reusable Components:** Filter-free Low-Load Effects (`perimeter-tracer`, `pulse`, `flash`, `flow-lite`, `radar-lite`, 4-threshold `gauge-lite`, `oscilloscope-lite`, `text-lite`), Component Builder with multi-action state mappings, nested reusable components with theme tokens, and self-contained collision-free Stage 16C widget packages.
+- **Visual Applet Studio & Compiled Go Applets:** Schema-driven graphical Applet Browser/Editor with isolated non-mutating Go previews and three built-in engineering applets (`cpu-server-status`, `network-link-status`, `server-rack-status`).
+- **Native Cross-Platform Workflows & Slideshows:** Declarative hierarchical YAML/JSON macro workflows (`43` built-in skills including native `slideshow.build`), durable checkpoints, versioned task history, selective regeneration, and impact analysis.
+- **Exports & Interchange:** Standalone SVG, Standalone HTML, Interactive Presentation HTML, `.sva` self-contained project archives, Stage 16C Widget Packages, Digital Twin `0.5.0-rc1` `.dtpack` archives where supported, and optional headless Chromium/FFmpeg raster/video exports (PNG, JPEG, Animated WebP, APNG, MP4 with exact small-viewport/odd-dimension support).
+- **External AI, REST & MCP Interfaces:** Self-describing discovery (`/api/agent/v1/discovery`), OpenAPI 3.1, embedded portable Agent Skill bundle (`svg-animator-skill-1.4.0.zip`), authenticated HTTP & stdio MCP (`22` tools), standalone `sva-remote` CLI client, and optional in-app AI Assistant (local Ollama or OpenAI-compatible providers, strictly disabled and offline by default).
+
+### How to Install `v1.4.0`
+
+See the complete 12-document [Installation Manual](installation/README.md) (bundled in every distribution package):
+
+- **Linux AMD64 Server (`systemd`):** `svg-animator_1.4.0_linux_amd64.tar.gz` (with `install-linux-server.sh` and automatic unprivileged-container compatibility) or `svg-animator_1.4.0_amd64.deb`.
+- **Linux AMD64 Desktop (Non-Root XDG):** `svg-animator_1.4.0_linux_desktop_amd64.tar.gz` (with `install-linux-desktop.sh`, desktop launcher, and `.sva` MIME association).
+- **Windows 10/11 AMD64 Installer (Recommended):** `SVG-Animator-Studio-1.4.0-setup-x64.exe` (per-user Inno Setup 6 installer with Start Menu/Desktop shortcuts, `.sva` association, and independent opt-in FFmpeg/browser consent pages).
+- **Windows 10/11 AMD64 Portable:** `svg-animator_1.4.0_windows_amd64.zip` (`svg-animator.exe`, `svg-animator-console.exe`, `bin\sva-remote.exe`, docs, and Agent Skill bundle).
+
+### Security & Operational Defaults
+
+- **Local-first by default:** First-run server configurations bind strictly to `127.0.0.1:8088` (`access_policy.mode: "localhost_only"`), and Desktop Mode binds to an ephemeral loopback port (`127.0.0.1:0`).
+- **Configurable authenticated remote access:** Built-in PBKDF2-SHA256 browser Studio sessions with CSRF protection, scoped Bearer tokens for API/MCP clients, `trusted_proxies` and canonical `external_origins` enforcement behind HTTPS reverse proxies, canonical XML/HTML5-aligned SVG sanitization, and optional AI strictly disabled/offline by default.
+- **Data-preserving lifecycle:** Upgrades and default uninstalls preserve existing SQLite project databases and configuration files.
+
+### Known Limitations
+
+- **Unsigned Windows binaries:** `SVG-Animator-Studio-1.4.0-setup-x64.exe` and Windows executables are unsigned (`Authenticode: NotSigned`). Windows Defender SmartScreen may display a warning on first launch; verify SHA-256 checksums against `SHA256SUMS.txt` before running, and do not disable Windows Defender globally.
+- **Officially supported platforms:** Official `v1.4.0` release packages are verified for **Linux AMD64** and **Windows AMD64** only.
+- **macOS:** Not supported and not tested.
+- **Linux ARM64:** Not officially verified or included in the official `v1.4.0` release downloads (development CI cross-build only).
+- **Optional external media dependencies:** Neither FFmpeg nor Chromium/Chrome/Edge binaries are bundled; both remain independent third-party dependencies required only for server-side raster/video exports (see `THIRD_PARTY_NOTICES.md`).
+
+---
+
+## Release Candidate v1.4.0-rc3 (Historical Pre-Release — Stages 35–35E)
 
 - **Main-Branch Integration (`7a17cd8` / build `167c42f`):** Non-fast-forward merge of the complete Stage 35 audit, Stage 35B self-hosted distribution, and Stage 35C installation documentation lineage onto `main`, rebuilt and verified across Linux (`amd64` + cross-built `arm64`) and Windows (`amd64`) CI (Runs `52457584373` & `52457584390` `success`) with bit-for-bit identical embedded `engine.wasm` (`12520936...`) and portable Agent Skill ZIP (`7d6628ac...`).
 - **Platform Audit & Stabilisation (Stage 35):** Remediated 49 engineering, security, rasterizer, UI, and cross-platform findings, including Chrome 155 tiny-viewport multi-frame export & exact odd-dimension preservation (`120×25`), 5-variant `gauge-lite` Go/JS parity, non-overlapping compact-canvas floating inspector, Windows UTF-8 BOM config/workflow support, canonical SVG sanitization, Studio auth anti-enumeration & live session revocation, zero-DOM `engine-bridge.js`, read-only server policy summary card, and Windows `sva-remote.exe` + `-export-skill-bundle` packaging.

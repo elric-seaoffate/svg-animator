@@ -6,16 +6,16 @@ You do **not** need Go, Node.js, Python, Git, Bash on Windows, WSL, Electron, or
 
 ---
 
-## 1. Choose Your Installation Path
+## 1. Choose Your Installation Path (Current Release: `v1.4.0`)
 
 SVG Animator Studio runs in two operating modes from the same core binary. Choose the guide that matches how you plan to use it:
 
-| How You Want to Run Studio | Recommended Package | Administrator Privileges? | Installation Guide |
+| How You Want to Run Studio | Official `v1.4.0` Package (`<version>` = `1.4.0`) | Administrator Privileges? | Installation Guide |
 |---|---|---|---|
-| **Linux Server (always-on `systemd` service)** | `svg-animator_<version>_linux_amd64.tar.gz` or `svg-animator_<version>_amd64.deb` | Yes (`sudo`) | [Linux Server Installation](./LINUX-SERVER.md) |
-| **Linux Desktop (local personal app)** | `svg-animator_<version>_linux_desktop_amd64.tar.gz` | **No** (non-root XDG user install) | [Linux Desktop Installation](./LINUX-DESKTOP.md) |
-| **Windows 10/11 Desktop (standard installer)** | `SVG-Animator-Studio-<version>-setup-x64.exe` | **No** (per-user installer by default) | [Windows Installer Guide](./WINDOWS-INSTALLER.md) |
-| **Windows 10/11 Portable (no installer)** | `svg-animator_<version>_windows_amd64.zip` | **No** | [Windows Portable ZIP Guide](./WINDOWS-PORTABLE.md) |
+| **Linux Server (always-on `systemd` service)** | `svg-animator_1.4.0_linux_amd64.tar.gz` or `svg-animator_1.4.0_amd64.deb` | Yes (`sudo`) | [Linux Server Installation](./LINUX-SERVER.md) |
+| **Linux Desktop (local personal app)** | `svg-animator_1.4.0_linux_desktop_amd64.tar.gz` | **No** (non-root XDG user install) | [Linux Desktop Installation](./LINUX-DESKTOP.md) |
+| **Windows 10/11 Desktop (standard installer)** | `SVG-Animator-Studio-1.4.0-setup-x64.exe` | **No** (per-user installer by default) | [Windows Installer Guide](./WINDOWS-INSTALLER.md) |
+| **Windows 10/11 Portable (no installer)** | `svg-animator_1.4.0_windows_amd64.zip` | **No** | [Windows Portable ZIP Guide](./WINDOWS-PORTABLE.md) |
 
 ---
 
@@ -37,14 +37,14 @@ SVG Animator Studio runs in two operating modes from the same core binary. Choos
 
 ---
 
-## 3. Supported Platforms & Verification Status
+## 3. Supported Platforms & Verification Status (`v1.4.0`)
 
-| Platform & Architecture | Distribution Format | Verification Status |
+| Platform & Architecture | Distribution Format | Support & Verification Status |
 |---|---|---|
-| **Linux `amd64`** (Debian, Ubuntu, and systemd-based distributions) | `.tar.gz` (Server & Desktop), `.deb` | **Verified** (clean `systemd` server & non-root XDG desktop install tested) |
-| **Windows 10 / 11 `x64`** | Inno Setup 6 `.exe` installer, Portable `.zip` | **Verified** (clean per-user install, upgrade, uninstall & portable ZIP tested on Windows 11 Pro) |
-| **Linux `arm64`** | `.tar.gz` (Server & Desktop), `.deb` | **Cross-built & hygiene-verified** (native ARM64 runtime not yet tested) |
-| **macOS** | Source build only | **NOT TESTED** (not claimed as a verified distribution target) |
+| **Linux `amd64`** (Debian, Ubuntu, and `systemd`-based distributions) | `.tar.gz` (Server & Desktop), `.deb` | **Officially Supported & Verified** (clean `systemd` server, `.deb`, and non-root XDG desktop install tested) |
+| **Windows 10 / 11 `x64`** | Inno Setup 6 `.exe` installer, Portable `.zip` | **Officially Supported & Verified** (clean per-user install, upgrade, uninstall & portable ZIP tested on Windows 11 Pro; executables are unsigned) |
+| **Linux `arm64`** | Development CI cross-build only | **Not officially supported in `v1.4.0`** (cross-built only; native ARM64 runtime not verified and omitted from official `v1.4.0` release downloads) |
+| **macOS** | Source build only | **Not supported / NOT TESTED** |
 
 ---
 

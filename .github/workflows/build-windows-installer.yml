@@ -4,10 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.4.0-rc3)"
+        description: "Release version (e.g. 1.4.0)"
         required: true
-        default: "1.4.0-rc3"
+        default: "1.4.0"
   push:
+    tags:
+      - "v*"
     branches:
       - main
     paths:
@@ -27,7 +29,7 @@ jobs:
   windows-amd64:
     runs-on: windows-latest
     env:
-      RELEASE_VERSION: ${{ inputs.version || '1.4.0-rc3' }}
+      RELEASE_VERSION: ${{ inputs.version || '1.4.0' }}
 
     steps:
       - name: Disable Git autocrlf for deterministic cross-OS asset hashes
