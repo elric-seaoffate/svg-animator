@@ -117,13 +117,16 @@ func (tm *TokenManager) CreateTokenWithTTL(label string, scopes []enginewf.Permi
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return "", WorkflowTokenRecord{}, fmt.Errorf("generating secure token: %w", err)
 	}
+	var idBytes [6]byte
+	if _, err := rand.Read(idBytes[:]); err != nil {
+		return "", WorkflowTokenRecord{}, fmt.Errorf("generating token id: %w", err)
+	}
 	plaintext := "svawf_" + hex.EncodeToString(rnd[:])
 	digest := sha256Hex(plaintext)
-	idBytes := rnd[:6]
 	now := time.Now().UTC()
 
 	rec := WorkflowTokenRecord{
-		TokenID:   "tok_" + hex.EncodeToString(idBytes),
+		TokenID:   "tok_" + hex.EncodeToString(idBytes[:]),
 		Label:     strings.TrimSpace(label),
 		SHA256:    digest,
 		Scopes:    dedup,
@@ -169,12 +172,16 @@ func (tm *TokenManager) RotateToken(tokenID string, ttl time.Duration) (string, 
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return "", WorkflowTokenRecord{}, fmt.Errorf("generating secure token: %w", err)
 	}
+	var idBytes [6]byte
+	if _, err := rand.Read(idBytes[:]); err != nil {
+		return "", WorkflowTokenRecord{}, fmt.Errorf("generating token id: %w", err)
+	}
 	plaintext := "svawf_" + hex.EncodeToString(rnd[:])
 	digest := sha256Hex(plaintext)
 	now := time.Now().UTC()
 
 	newRec := WorkflowTokenRecord{
-		TokenID:     "tok_" + hex.EncodeToString(rnd[:6]),
+		TokenID:     "tok_" + hex.EncodeToString(idBytes[:]),
 		Label:       tm.records[idx].Label,
 		SHA256:      digest,
 		Scopes:      append([]enginewf.PermissionScope{}, tm.records[idx].Scopes...),
@@ -211,7 +218,11 @@ func (tm *TokenManager) Verify(plaintext string, requiredScope enginewf.Permissi
 		}
 		if subtle.ConstantTimeCompare([]byte(rec.SHA256), []byte(gotDigest)) == 1 {
 			if rec.ExpiresAt != "" {
-				if exp, err := time.Parse(time.RFC3339, rec.ExpiresAt); err == nil && !now.Before(exp) {
+				exp, err := time.Parse(time.RFC3339, rec.ExpiresAt)
+				if err != nil {
+					return nil, fmt.Errorf("TOKEN_EXPIRED: token %q has malformed expiration timestamp", rec.TokenID)
+				}
+				if !now.Before(exp) {
 					return nil, fmt.Errorf("TOKEN_EXPIRED: token %q expired at %s", rec.TokenID, rec.ExpiresAt)
 				}
 			}

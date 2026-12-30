@@ -915,6 +915,7 @@ var reservedGroupPropertyAliases = map[string]bool{
 	"visibility":     true,
 	"speed":          true,
 	"playbackrate":   true,
+	"play":           true,
 	"state":          true,
 	"operatingstate": true,
 }

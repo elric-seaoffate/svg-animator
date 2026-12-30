@@ -597,13 +597,7 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 				hasTemplatedThreshold := false
 				for pk, pv := range rawAppletParams {
 					if ps, ok := pv.(string); ok && strings.Contains(ps, "${") {
-						*errs = append(*errs, ValidationError{
-							ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
-							Field: "params.params." + pk, Parameter: pk, Category: "parameter", Code: "UNRESOLVED_THEME_TOKEN",
-							Message:    fmt.Sprintf("unresolved theme/asset token %q in applet parameter %q", ps, pk),
-							Expected:   "defined ${theme.palette.<key>} token or concrete typed value",
-							Suggestion: "Define the referenced key under master script theme.palette.",
-						})
+						// Unresolved theme/asset tokens inside params were already reported once by checkParamConstraint(ParamObject).
 						if pk == "warnThreshold" || pk == "critThreshold" {
 							hasTemplatedThreshold = true
 						}
@@ -611,7 +605,12 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 					}
 					concreteParams[pk] = pv
 				}
-				if hasTemplatedThreshold {
+				// In update mode, a partial override of only warnThreshold OR critThreshold merges against
+				// the existing instance at execution time rather than the default sibling threshold (C-15).
+				modeStr, _ := resolved["mode"].(string)
+				_, hasWarn := concreteParams["warnThreshold"]
+				_, hasCrit := concreteParams["critThreshold"]
+				if hasTemplatedThreshold || (strings.EqualFold(strings.TrimSpace(modeStr), "update") && (hasWarn != hasCrit)) {
 					delete(concreteParams, "warnThreshold")
 					delete(concreteParams, "critThreshold")
 				}
@@ -1063,24 +1062,4 @@ func cloneAnyMap(src map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
-}
-
-func containsTemplateString(v any) bool {
-	switch val := v.(type) {
-	case string:
-		return strings.Contains(val, "${")
-	case map[string]any:
-		for _, sub := range val {
-			if containsTemplateString(sub) {
-				return true
-			}
-		}
-	case []any:
-		for _, sub := range val {
-			if containsTemplateString(sub) {
-				return true
-			}
-		}
-	}
-	return false
 }

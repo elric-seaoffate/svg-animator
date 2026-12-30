@@ -89,11 +89,11 @@ func (s *Scene) SetSelection(selType SelectionType, id StringID) (SelectionState
 	switch selType {
 	case SelectionNone, "":
 		s.selection = SelectionState{Type: SelectionNone, ID: "", Items: nil}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 
 	case SelectionNode, SelectionFlow, SelectionGlow, SelectionRipple, SelectionLite, SelectionImage:
 		if !s.objectExistsLocked(selType, id) {
-			return s.selection, errors.New(string(selType) + " not found: " + string(id))
+			return DeepCopySelection(s.selection), errors.New(string(selType) + " not found: " + string(id))
 		}
 		item := SelectionItem{Type: selType, ID: id}
 		s.selection = SelectionState{
@@ -101,12 +101,12 @@ func (s *Scene) SetSelection(selType SelectionType, id StringID) (SelectionState
 			ID:    id,
 			Items: []SelectionItem{item},
 		}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 
 	case SelectionGroup:
 		grp, exists := s.groups[id]
 		if !exists {
-			return s.selection, errors.New("group not found: " + string(id))
+			return DeepCopySelection(s.selection), errors.New("group not found: " + string(id))
 		}
 		items := make([]SelectionItem, len(grp.Members))
 		for i, m := range grp.Members {
@@ -117,10 +117,10 @@ func (s *Scene) SetSelection(selType SelectionType, id StringID) (SelectionState
 			ID:    id,
 			Items: items,
 		}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 
 	default:
-		return s.selection, errors.New("unsupported selection type: " + string(selType))
+		return DeepCopySelection(s.selection), errors.New("unsupported selection type: " + string(selType))
 	}
 }
 
@@ -131,7 +131,7 @@ func (s *Scene) SetMultiSelection(items []SelectionItem, primary *SelectionItem)
 
 	if len(items) == 0 {
 		s.selection = SelectionState{Type: SelectionNone, ID: "", Items: nil}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 	}
 
 	seen := make(map[string]bool, len(items))
@@ -154,7 +154,7 @@ func (s *Scene) SetMultiSelection(items []SelectionItem, primary *SelectionItem)
 
 	if len(validItems) == 0 {
 		s.selection = SelectionState{Type: SelectionNone, ID: "", Items: nil}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 	}
 
 	// Determine primary selection
@@ -171,7 +171,7 @@ func (s *Scene) SetMultiSelection(items []SelectionItem, primary *SelectionItem)
 		ID:    primaryItem.ID,
 		Items: validItems,
 	}
-	return s.selection, nil
+	return DeepCopySelection(s.selection), nil
 }
 
 // restoreSelectionLocked restores the selection from a history snapshot, preserving multi-selection
@@ -240,24 +240,26 @@ func (s *Scene) AddToSelection(item SelectionItem) (SelectionState, error) {
 	defer s.mu.Unlock()
 
 	if !s.objectExistsLocked(item.Type, item.ID) {
-		return s.selection, errors.New(string(item.Type) + " not found: " + string(item.ID))
+		return DeepCopySelection(s.selection), errors.New(string(item.Type) + " not found: " + string(item.ID))
 	}
 
 	for _, existing := range s.selection.Items {
 		if existing.Type == item.Type && existing.ID == item.ID {
 			s.selection.Type = item.Type
 			s.selection.ID = item.ID
-			return s.selection, nil
+			return DeepCopySelection(s.selection), nil
 		}
 	}
 
-	newItems := append(s.selection.Items, item)
+	newItems := make([]SelectionItem, len(s.selection.Items)+1)
+	copy(newItems, s.selection.Items)
+	newItems[len(s.selection.Items)] = item
 	s.selection = SelectionState{
 		Type:  item.Type,
 		ID:    item.ID,
 		Items: newItems,
 	}
-	return s.selection, nil
+	return DeepCopySelection(s.selection), nil
 }
 
 // ToggleSelection adds the item if not selected, or removes it if already selected.
@@ -266,7 +268,7 @@ func (s *Scene) ToggleSelection(item SelectionItem) (SelectionState, error) {
 	defer s.mu.Unlock()
 
 	if !s.objectExistsLocked(item.Type, item.ID) {
-		return s.selection, errors.New(string(item.Type) + " not found: " + string(item.ID))
+		return DeepCopySelection(s.selection), errors.New(string(item.Type) + " not found: " + string(item.ID))
 	}
 
 	foundIdx := -1
@@ -284,7 +286,7 @@ func (s *Scene) ToggleSelection(item SelectionItem) (SelectionState, error) {
 
 		if len(newItems) == 0 {
 			s.selection = SelectionState{Type: SelectionNone, ID: "", Items: nil}
-			return s.selection, nil
+			return DeepCopySelection(s.selection), nil
 		}
 
 		primaryType := s.selection.Type
@@ -299,16 +301,18 @@ func (s *Scene) ToggleSelection(item SelectionItem) (SelectionState, error) {
 			ID:    primaryID,
 			Items: newItems,
 		}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 	}
 
-	newItems := append(s.selection.Items, item)
+	newItems := make([]SelectionItem, len(s.selection.Items)+1)
+	copy(newItems, s.selection.Items)
+	newItems[len(s.selection.Items)] = item
 	s.selection = SelectionState{
 		Type:  item.Type,
 		ID:    item.ID,
 		Items: newItems,
 	}
-	return s.selection, nil
+	return DeepCopySelection(s.selection), nil
 }
 
 // RemoveFromSelection removes an item from the selection set.
@@ -325,7 +329,7 @@ func (s *Scene) RemoveFromSelection(item SelectionItem) (SelectionState, error) 
 	}
 
 	if foundIdx < 0 {
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 	}
 
 	newItems := make([]SelectionItem, 0, len(s.selection.Items)-1)
@@ -334,7 +338,7 @@ func (s *Scene) RemoveFromSelection(item SelectionItem) (SelectionState, error) 
 
 	if len(newItems) == 0 {
 		s.selection = SelectionState{Type: SelectionNone, ID: "", Items: nil}
-		return s.selection, nil
+		return DeepCopySelection(s.selection), nil
 	}
 
 	primaryType := s.selection.Type
@@ -349,7 +353,7 @@ func (s *Scene) RemoveFromSelection(item SelectionItem) (SelectionState, error) 
 		ID:    primaryID,
 		Items: newItems,
 	}
-	return s.selection, nil
+	return DeepCopySelection(s.selection), nil
 }
 
 // ClearSelection resets canonical selection to none.

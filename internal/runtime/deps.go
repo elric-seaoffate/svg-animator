@@ -273,6 +273,10 @@ func cloneDependencyDiagnostics(d DependencyDiagnostics) DependencyDiagnostics {
 	return cp
 }
 
+var (
+	depProbeMu     sync.Mutex
+)
+
 // DiscoverDependencies probes Chromium/Edge and FFmpeg availability and versions,
 // and computes per-format export capabilities strictly from verified runtime capabilities.
 // Results are cached for 30 seconds (keyed by configured/env overrides and PATH) so
@@ -284,6 +288,18 @@ func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
 	cacheKey := cfgB + "|" + cfgF + "|" + os.Getenv("SVG_ANIMATOR_BROWSER") + "|" + os.Getenv("SVG_ANIMATOR_FFMPEG") + "|" + os.Getenv("PATH")
 
 	now := time.Now()
+	depCacheMu.Lock()
+	if now.Before(depCacheExpiry) && depCacheKey == cacheKey {
+		cached := cloneDependencyDiagnostics(depCacheVal)
+		depCacheMu.Unlock()
+		return cached
+	}
+	depCacheMu.Unlock()
+
+	// Serialize cache refresh probes to prevent thundering herd subprocess storms on TTL expiry (D-14)
+	depProbeMu.Lock()
+	defer depProbeMu.Unlock()
+	now = time.Now()
 	depCacheMu.Lock()
 	if now.Before(depCacheExpiry) && depCacheKey == cacheKey {
 		cached := cloneDependencyDiagnostics(depCacheVal)

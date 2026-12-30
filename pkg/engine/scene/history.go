@@ -61,9 +61,9 @@ func (h *HistoryManager) Record(snap Snapshot, sel SelectionState) bool {
 			topCmp.Revision = 0
 			curCmp := normSnap
 			curCmp.Revision = 0
-			topB, _ := json.Marshal(topCmp)
-			curB, _ := json.Marshal(curCmp)
-			if string(topB) == string(curB) {
+			topB, err1 := json.Marshal(topCmp)
+			curB, err2 := json.Marshal(curCmp)
+			if err1 == nil && err2 == nil && string(topB) == string(curB) {
 				return false
 			}
 		}
@@ -77,7 +77,12 @@ func (h *HistoryManager) Record(snap Snapshot, sel SelectionState) bool {
 
 	h.undoStack = append(h.undoStack, entry)
 	if len(h.undoStack) > h.maxDepth {
-		h.undoStack = h.undoStack[len(h.undoStack)-h.maxDepth:]
+		excess := len(h.undoStack) - h.maxDepth
+		copy(h.undoStack, h.undoStack[excess:])
+		for i := len(h.undoStack) - excess; i < len(h.undoStack); i++ {
+			h.undoStack[i] = HistoryEntry{}
+		}
+		h.undoStack = h.undoStack[:h.maxDepth]
 	}
 	h.redoStack = nil // Invalidate redo on new edit
 	return true

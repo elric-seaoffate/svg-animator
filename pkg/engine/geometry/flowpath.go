@@ -226,9 +226,9 @@ func SampleFlowPathAtProgress(nodes []Point, curvature float64, width, height fl
 		return Point{X: px(nodes[0].X, width), Y: py(nodes[0].Y, height)}, 0
 	}
 
-	if progress < 0 {
+	if math.IsNaN(progress) || math.IsInf(progress, -1) || progress < 0 {
 		progress = 0
-	} else if progress > 1 {
+	} else if math.IsInf(progress, 1) || progress > 1 {
 		progress = 1
 	}
 
@@ -306,7 +306,10 @@ func SampleFlowPathAtProgress(nodes []Point, curvature float64, width, height fl
 	scaled := progress * float64(numSegments)
 	segIdx := int(scaled)
 	var u float64
-	if segIdx >= numSegments {
+	if segIdx < 0 {
+		segIdx = 0
+		u = 0.0
+	} else if segIdx >= numSegments {
 		segIdx = numSegments - 1
 		u = 1.0
 	} else {

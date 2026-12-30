@@ -125,6 +125,13 @@ func hasDangerousCSS(raw string) bool {
 	return false
 }
 
+func neutralizeStyleMarkup(s string) string {
+	s = reStyleEndBreak.ReplaceAllString(s, "/*sanitized*/")
+	s = strings.ReplaceAll(s, "<", "/*lt*/")
+	s = strings.ReplaceAll(s, ">", "/*gt*/")
+	return s
+}
+
 func sanitizeCSSChunk(chunk string) string {
 	if hasDangerousCSS(chunk) {
 		// Decode CSS escapes BEFORE removing comments so `@/**/import "..."` and `java\73/**/cript:` collapse cleanly.
@@ -147,9 +154,9 @@ func sanitizeCSSChunk(chunk string) string {
 			}
 			return full
 		})
-		return reStyleEndBreak.ReplaceAllString(cleaned, "/*sanitized*/")
+		return neutralizeStyleMarkup(cleaned)
 	}
-	return reStyleEndBreak.ReplaceAllString(chunk, "/*sanitized*/")
+	return neutralizeStyleMarkup(chunk)
 }
 
 func svgLocalName(name string) string {
@@ -567,23 +574,24 @@ func sanitizeSVGMarkup(svg string) string {
 			continue
 		}
 
-		// Block SMIL <set>/<animate> targeting href, xlink:href, src, or on* event attributes
+		// Block SMIL <set>/<animate> targeting href, xlink:href, src, style, or on* event attributes,
+		// or supplying dangerous URIs / external CSS url(...) in to/from/values.
 		if local == "set" || local == "animate" {
 			dangerousSMIL := false
 			for _, a := range attrs {
 				al := svgLocalName(a.name)
 				if al == "attributename" {
 					tgt := svgLocalName(unescapeHTMLTwice(a.val))
-					if tgt == "href" || tgt == "src" || strings.HasPrefix(tgt, "on") {
+					if tgt == "href" || tgt == "src" || tgt == "style" || strings.HasPrefix(tgt, "on") {
 						dangerousSMIL = true
 						break
 					}
 				}
-				if (al == "to" || al == "from") && isDangerousExternalOrActiveURI(a.val) {
+				if (al == "to" || al == "from") && (isDangerousExternalOrActiveURI(a.val) || hasDangerousCSS(a.val)) {
 					dangerousSMIL = true
 					break
 				}
-				if al == "values" && hasDangerousSMILValues(a.val) {
+				if al == "values" && (hasDangerousSMILValues(a.val) || hasDangerousCSS(a.val)) {
 					dangerousSMIL = true
 					break
 				}
@@ -630,6 +638,12 @@ func sanitizeSVGMarkup(svg string) string {
 			}
 			if al == "style" && hasDangerousCSS(a.val) {
 				continue
+			}
+			switch al {
+			case "filter", "fill", "stroke", "clip-path", "mask", "marker-start", "marker-mid", "marker-end", "cursor":
+				if hasDangerousCSS(a.val) {
+					continue
+				}
 			}
 			if isDangerousSVGURI(a.val) {
 				continue

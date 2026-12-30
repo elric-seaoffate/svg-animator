@@ -1650,6 +1650,7 @@ func Dispatch(command string, payloadJSON []byte) (out []byte, retErr error) {
 			}
 		}
 		activeScene.SetFromSnapshot(snap)
+		activeScene.ClearSelection()
 		activeScene.History().Clear()
 		activeScene.History().Record(activeScene.GetSnapshot(), activeScene.GetSelection())
 		return json.Marshal(SetSceneStateResponse{
@@ -4495,9 +4496,6 @@ func Dispatch(command string, payloadJSON []byte) (out []byte, retErr error) {
 		if len(manifest.Parameters) == 0 && strings.TrimSpace(req.SVG) != "" {
 			if extracted := scene.ExtractWidgetManifest(req.SVG); extracted != nil {
 				manifest = extracted
-				for _, p := range extracted.Parameters {
-					_ = activeScene.AddParameter(p)
-				}
 			}
 		}
 		svgToEmbed := req.SVG

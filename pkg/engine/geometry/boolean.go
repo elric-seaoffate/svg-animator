@@ -29,8 +29,22 @@ func ComposePolygons(op string, polyA, polyB []Point) ([][]Point, string, error)
 		return nil, "", fmt.Errorf("combined vertex count %d exceeds safety limit %d", len(polyA)+len(polyB), MaxBooleanVertices)
 	}
 
+	for _, pt := range polyA {
+		if math.IsNaN(pt.X) || math.IsInf(pt.X, 0) || math.IsNaN(pt.Y) || math.IsInf(pt.Y, 0) {
+			return nil, "", fmt.Errorf("boolean operation %q received non-finite vertex in polygon A", op)
+		}
+	}
+	for _, pt := range polyB {
+		if math.IsNaN(pt.X) || math.IsInf(pt.X, 0) || math.IsNaN(pt.Y) || math.IsInf(pt.Y, 0) {
+			return nil, "", fmt.Errorf("boolean operation %q received non-finite vertex in polygon B", op)
+		}
+	}
+
 	a := ensureCCW(cleanPolygon(polyA))
 	b := ensureCCW(cleanPolygon(polyB))
+	if len(a) < 3 || len(b) < 3 {
+		return nil, "", fmt.Errorf("boolean operation %q requires two non-degenerate polygons with >= 3 distinct vertices each", op)
+	}
 
 	segsA := splitPolygonAgainst(a, b)
 	segsB := splitPolygonAgainst(b, a)

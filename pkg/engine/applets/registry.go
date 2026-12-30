@@ -328,7 +328,8 @@ func (r *Registry) Preview(baseScene *scene.Scene, req InvokeRequest) (*PreviewR
 	if baseScene != nil {
 		tmp.SetCanvas(baseScene.Canvas())
 		cleanInst := strings.TrimSpace(req.InstanceName)
-		if req.Mode == ModeUpdate || req.Mode == ModeUpsert || req.Mode == "" {
+		normMode := InvokeMode(strings.ToLower(strings.TrimSpace(string(req.Mode))))
+		if normMode == ModeUpdate || normMode == ModeUpsert || normMode == "" {
 			if prep, ok := a.(SceneParamPreparer); ok {
 				prepReq := req
 				prepReq.Mode = ModeUpdate

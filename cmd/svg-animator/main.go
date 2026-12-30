@@ -287,7 +287,8 @@ func resolveListenAddr(cfg AppConfig, explicitFlags map[string]bool, hostFlag st
 		port = portFlag
 	}
 
-	return fmt.Sprintf("%s:%d", host, port)
+	cleanHost := strings.TrimPrefix(strings.TrimSuffix(strings.TrimSpace(host), "]"), "[")
+	return net.JoinHostPort(cleanHost, strconv.Itoa(port))
 }
 
 func main() {

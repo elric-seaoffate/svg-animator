@@ -385,7 +385,7 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 		}
 		content, mimeType, err := s.readMCPResource(ctx, rReq.URI)
 		if err != nil {
-			resp.Error = &jsonRPCError{Code: -32002, Message: err.Error()}
+			resp.Error = &jsonRPCError{Code: -32002, Message: s.redactHostPathText(err.Error())}
 			return resp
 		}
 		resp.Result = map[string]any{
@@ -408,19 +408,9 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 		}
 		resultObj, err := s.dispatchTool(ctx, call.Name, call.Arguments)
 		if err != nil {
-			errMsg := err.Error()
-			if s.RedactHostPaths && strings.TrimSpace(s.WorkspaceRoot) != "" {
-				cleanRoot := filepath.Clean(s.WorkspaceRoot)
-				if symRoot, symErr := filepath.EvalSymlinks(cleanRoot); symErr == nil && symRoot != "" && symRoot != cleanRoot {
-					errMsg = strings.ReplaceAll(errMsg, symRoot+string(filepath.Separator), "workspace/")
-					errMsg = strings.ReplaceAll(errMsg, symRoot, "workspace")
-				}
-				errMsg = strings.ReplaceAll(errMsg, cleanRoot+string(filepath.Separator), "workspace/")
-				errMsg = strings.ReplaceAll(errMsg, cleanRoot, "workspace")
-			}
 			resp.Result = map[string]any{
 				"isError": true,
-				"content": []map[string]any{{"type": "text", "text": errMsg}},
+				"content": []map[string]any{{"type": "text", "text": s.redactHostPathText(err.Error())}},
 			}
 			return resp
 		}
@@ -434,6 +424,20 @@ func (s *MCPServer) handleRequest(ctx context.Context, req jsonRPCRequest) jsonR
 		resp.Error = &jsonRPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
 	}
 	return resp
+}
+
+func (s *MCPServer) redactHostPathText(errMsg string) string {
+	if !s.RedactHostPaths || strings.TrimSpace(s.WorkspaceRoot) == "" {
+		return errMsg
+	}
+	cleanRoot := filepath.Clean(s.WorkspaceRoot)
+	if symRoot, symErr := filepath.EvalSymlinks(cleanRoot); symErr == nil && symRoot != "" && symRoot != cleanRoot {
+		errMsg = strings.ReplaceAll(errMsg, symRoot+string(filepath.Separator), "workspace/")
+		errMsg = strings.ReplaceAll(errMsg, symRoot, "workspace")
+	}
+	errMsg = strings.ReplaceAll(errMsg, cleanRoot+string(filepath.Separator), "workspace/")
+	errMsg = strings.ReplaceAll(errMsg, cleanRoot, "workspace")
+	return errMsg
 }
 
 func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[string]any) (any, error) {
@@ -479,6 +483,15 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 			}
 			defer ws.Close()
 			skills := ws.ListEffectiveSkills()
+			if strings.TrimSpace(cat) != "" {
+				filtered := make([]enginewf.SkillSpec, 0, len(skills))
+				for _, sk := range skills {
+					if strings.EqualFold(sk.Category, strings.TrimSpace(cat)) {
+						filtered = append(filtered, sk)
+					}
+				}
+				skills = filtered
+			}
 			return map[string]any{"count": len(skills), "skills": skills}, nil
 		}
 		skills := enginewf.ListSkills(cat)

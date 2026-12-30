@@ -84,7 +84,16 @@ func normalizeExternalOrigin(raw string) (string, error) {
 	if u.User != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("invalid external_origins entry %q: expected scheme://host[:port] with no path or query", raw)
 	}
-	return scheme + "://" + strings.ToLower(u.Host), nil
+	host := strings.ToLower(u.Host)
+	if (scheme == "https" && u.Port() == "443") || (scheme == "http" && u.Port() == "80") {
+		h := strings.ToLower(u.Hostname())
+		if strings.Contains(h, ":") {
+			host = "[" + h + "]"
+		} else {
+			host = h
+		}
+	}
+	return scheme + "://" + host, nil
 }
 
 func isValidHeaderName(name string) bool {

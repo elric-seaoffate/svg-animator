@@ -151,6 +151,14 @@ func NewOutputStorageManager(cfg OutputStorageConfig, defaultCacheDir string) *O
 		scratchDir = filepath.Join(os.TempDir(), "svg-animator-agent-scratch")
 	}
 	_ = os.MkdirAll(scratchDir, 0o700)
+	// Sweep orphaned agent-render-* scratch directories left behind by unclean shutdowns (D-13)
+	if entries, err := os.ReadDir(scratchDir); err == nil {
+		for _, ent := range entries {
+			if ent.IsDir() && strings.HasPrefix(ent.Name(), "agent-render-") {
+				_ = os.RemoveAll(filepath.Join(scratchDir, ent.Name()))
+			}
+		}
+	}
 
 	named := make(map[string]string, len(cfg.NamedDestinations))
 	for k, v := range cfg.NamedDestinations {

@@ -400,6 +400,7 @@ func DeepCopyCompositeDef(c CompositeDef) CompositeDef {
 		cp.ComponentParameters = make([]ComponentParamDef, len(c.ComponentParameters))
 		for i, p := range c.ComponentParameters {
 			pCopy := p
+			pCopy.Default = deepCopyAny(p.Default)
 			pCopy.Min = deepCopyFloatPtr(p.Min)
 			pCopy.Max = deepCopyFloatPtr(p.Max)
 			if p.Options != nil {

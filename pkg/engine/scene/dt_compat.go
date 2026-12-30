@@ -189,6 +189,7 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 	rep.EntryCount = len(zr.File)
 	if len(zr.File) > DTMaxArchiveEntries {
 		addErr(fmt.Sprintf("ZIP entry count (%d) exceeds DT limit (%d)", len(zr.File), DTMaxArchiveEntries))
+		return rep
 	}
 
 	var totalUncomp uint64
@@ -207,10 +208,15 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 		}
 		if f.UncompressedSize64 > DTMaxEntryUncompressed {
 			addErr(fmt.Sprintf("entry %q uncompressed size (%d) exceeds 2 MiB", f.Name, f.UncompressedSize64))
+			continue
 		}
-		totalUncomp += f.UncompressedSize64
+		if f.CompressedSize64 > uint64(len(zipBytes)) {
+			addErr(fmt.Sprintf("entry %q compressed size (%d) exceeds archive size", f.Name, f.CompressedSize64))
+			continue
+		}
 		if f.CompressedSize64 > 0 && float64(f.UncompressedSize64)/float64(f.CompressedSize64) > DTMaxCompressionRatio {
 			addErr(fmt.Sprintf("entry %q compression ratio exceeds 50:1", f.Name))
+			continue
 		}
 
 		rc, err := f.Open()
@@ -224,6 +230,21 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 			addErr(fmt.Sprintf("cannot read entry %q: %v", f.Name, err))
 			continue
 		}
+		actualSize := uint64(len(data))
+		if actualSize > DTMaxEntryUncompressed {
+			addErr(fmt.Sprintf("entry %q actual uncompressed size exceeds 2 MiB", f.Name))
+			continue
+		}
+		if f.CompressedSize64 > 0 && actualSize > 0 && float64(actualSize)/float64(f.CompressedSize64) > DTMaxCompressionRatio {
+			addErr(fmt.Sprintf("entry %q actual compression ratio exceeds 50:1", f.Name))
+			continue
+		}
+		if actualSize > DTMaxTotalUncompressed-totalUncomp {
+			totalUncomp = DTMaxTotalUncompressed + 1
+			addErr(fmt.Sprintf("total uncompressed size exceeds DT 8 MiB limit"))
+			break
+		}
+		totalUncomp += actualSize
 
 		base := f.Name
 		if idx := strings.LastIndex(base, "/"); idx >= 0 {

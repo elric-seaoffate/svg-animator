@@ -74,6 +74,14 @@ func (s *Scene) ApplyAIPlan(plan *engineai.Plan, expectedRevision int64, approve
 	s.RecordHistory()
 
 	beforeSnap := s.GetSnapshot()
+	beforeSel := s.GetSelection()
+	var beforeUndo, beforeRedo []HistoryEntry
+	if s.history != nil {
+		s.history.mu.RLock()
+		beforeUndo = append([]HistoryEntry(nil), s.history.undoStack...)
+		beforeRedo = append([]HistoryEntry(nil), s.history.redoStack...)
+		s.history.mu.RUnlock()
+	}
 	createdIDs := make(map[string]string)
 
 	s.mu.Lock()
@@ -88,17 +96,33 @@ func (s *Scene) ApplyAIPlan(plan *engineai.Plan, expectedRevision int64, approve
 			s.mu.Unlock()
 		})
 	}
-	defer restoreSuppressed()
+	committed := false
+	defer func() {
+		if !committed {
+			restoreSuppressed()
+			s.SetFromSnapshot(beforeSnap)
+			s.mu.Lock()
+			s.restoreSelectionLocked(beforeSel)
+			s.mu.Unlock()
+			if s.history != nil {
+				s.history.mu.Lock()
+				s.history.undoStack = beforeUndo
+				s.history.redoStack = beforeRedo
+				s.history.mu.Unlock()
+			}
+		} else {
+			restoreSuppressed()
+		}
+	}()
 
 	for i, act := range plan.Actions {
 		if err := s.executeAIAction(i, act, createdIDs); err != nil {
-			// Atomic rollback: restore exact pre-plan snapshot
-			restoreSuppressed()
-			s.SetFromSnapshot(beforeSnap)
+			// Atomic rollback handled cleanly by defer (!committed)
 			return ApplyAIPlanResult{}, fmt.Errorf("action %d (%s) failed, rolled back all changes: %w", i, act.Type, err)
 		}
 	}
 
+	committed = true
 	restoreSuppressed()
 	// Record a single atomic undoable history entry for the entire plan
 	s.RecordHistory()

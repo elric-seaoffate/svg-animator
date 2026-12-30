@@ -58,10 +58,11 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
 		cleanMime = "image/jpeg"
 	}
 
+	safeDur := sanitizeCSSDuration(opts.Duration)
 	params := effects.Params{
 		Width:              width,
 		Height:             height,
-		Duration:           opts.Duration,
+		Duration:           safeDur,
 		LoopMode:           opts.LoopMode,
 		CameraMotion:       opts.CameraMotion,
 		StartX:             opts.StartX,
@@ -109,15 +110,15 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
 
 	var animRule string
 	if opts.CameraMotion == "handheld-drift" {
-		animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite normal;", opts.Duration)
+		animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite normal;", safeDur)
 	} else {
 		switch opts.LoopMode {
 		case "pingpong":
-			animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite alternate;", opts.Duration)
+			animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite alternate;", safeDur)
 		case "loop":
-			animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite normal;", opts.Duration)
+			animRule = fmt.Sprintf("animation: animEffect %s ease-in-out infinite normal;", safeDur)
 		default:
-			animRule = fmt.Sprintf("animation: animEffect %s cubic-bezier(0.25, 1, 0.5, 1) 1 normal forwards;", opts.Duration)
+			animRule = fmt.Sprintf("animation: animEffect %s cubic-bezier(0.25, 1, 0.5, 1) 1 normal forwards;", safeDur)
 		}
 	}
 
@@ -136,6 +137,7 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
 		overlaysCombined += "\n" + frameMarkup.Overlays
 	}
 
+	safeB64 := sanitizeBase64Payload(b64Data)
 	commentGuide := fmt.Sprintf(`  <!--
     =============================================================================
     SVG ANIMATION EDITING GUIDE (STACKED PIPELINE):
@@ -145,7 +147,7 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
     Start Framing: Center (%.1f%%, %.1f%%) | Zoom: %.2fx
     End Framing:   Center (%.1f%%, %.1f%%) | Zoom: %.2fx
     =============================================================================
-  -->`, opts.Duration, opts.LoopMode, opts.CameraMotion, opts.FrameStyle, opts.FrameDepth, opts.StartX, opts.StartY, opts.StartScale, opts.EndX, opts.EndY, opts.EndScale)
+  -->`, sanitizeXMLCommentText(safeDur), sanitizeXMLCommentText(opts.LoopMode), sanitizeXMLCommentText(opts.CameraMotion), sanitizeXMLCommentText(opts.FrameStyle), opts.FrameDepth, opts.StartX, opts.StartY, opts.StartScale, opts.EndX, opts.EndY, opts.EndScale)
 
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 %d %d" width="100%%" height="100%%">
@@ -168,7 +170,40 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
     </g>
   </g>
   %s
-</svg>`, width, height, commentGuide, defsCombined, markup.Keyframes, animRule, finalFilterAttr, width, height, cleanMime, b64Data, cleanMime, b64Data, overlaysCombined)
+</svg>`, width, height, commentGuide, defsCombined, markup.Keyframes, animRule, finalFilterAttr, width, height, cleanMime, safeB64, cleanMime, safeB64, overlaysCombined)
+}
+
+var reSafeCSSDuration = regexp.MustCompile(`^\d+(?:\.\d+)?s$`)
+
+func sanitizeCSSDuration(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if reSafeCSSDuration.MatchString(trimmed) {
+		return trimmed
+	}
+	return "7.0s"
+}
+
+func sanitizeXMLCommentText(raw string) string {
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' || c == ' ' {
+			b.WriteByte(c)
+		}
+	}
+	return strings.ReplaceAll(strings.TrimSpace(b.String()), "--", "-")
+}
+
+func sanitizeBase64Payload(raw string) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=' {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // BuildStandaloneHTML wraps the animated SVG in a responsive HTML container.
@@ -240,7 +275,7 @@ func BuildStandaloneWidgetHTML(title string, width, height int, svgMarkup string
 	if err != nil {
 		isolated = svgMarkup
 	}
-	return fmt.Sprintf(`<div class="sva-widget-container" id="container-%s" style="width: 100%%; max-width: %dpx; aspect-ratio: %d / %d;">%s</div>`, instanceID, width, width, height, isolated)
+	return fmt.Sprintf(`<div class="sva-widget-container" id="container-%s" style="width: 100%%; max-width: %dpx; aspect-ratio: %d / %d;">%s</div>`, html.EscapeString(instanceID), width, width, height, isolated)
 }
 
 // Run executes the generation workflow for headless CLI usage.
@@ -321,10 +356,7 @@ func Run(opts Options) error {
 	}
 
 	if genFormat == "webp" || genFormat == "apng" || genFormat == "mp4" || genFormat == "all" {
-		localTemp := filepath.Join(".", "render_workspace")
-		os.MkdirAll(localTemp, 0755)
-
-		tmpRenderDir, err := os.MkdirTemp(localTemp, "cli-render-*")
+		tmpRenderDir, err := os.MkdirTemp("", "svg-cli-render-*")
 		if err != nil {
 			return fmt.Errorf("creating temp render dir: %w", err)
 		}

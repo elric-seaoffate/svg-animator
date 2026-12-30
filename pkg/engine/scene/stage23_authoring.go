@@ -205,6 +205,30 @@ func (s *Scene) SetNodeClipMask(nodeID StringID, clipTargetID, maskTargetID, mas
 		s.mu.Unlock()
 		return Node{}, fmt.Errorf("node %q not found", nodeID)
 	}
+	hasClipMaskCycleLocked := func(startID StringID) bool {
+		visited := map[StringID]bool{nodeID: true}
+		stack := []StringID{startID}
+		for len(stack) > 0 {
+			cur := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if cur == nodeID {
+				return true
+			}
+			if visited[cur] {
+				continue
+			}
+			visited[cur] = true
+			if cn, ok := s.nodes[cur]; ok {
+				if cn.ClipTargetID != "" {
+					stack = append(stack, StringID(cn.ClipTargetID))
+				}
+				if cn.MaskTargetID != "" {
+					stack = append(stack, StringID(cn.MaskTargetID))
+				}
+			}
+		}
+		return false
+	}
 	if clipID != "" {
 		if StringID(clipID) == nodeID {
 			s.mu.Unlock()
@@ -213,6 +237,10 @@ func (s *Scene) SetNodeClipMask(nodeID StringID, clipTargetID, maskTargetID, mas
 		if _, exists := s.nodes[StringID(clipID)]; !exists {
 			s.mu.Unlock()
 			return Node{}, fmt.Errorf("clip target node %q not found", clipID)
+		}
+		if hasClipMaskCycleLocked(StringID(clipID)) {
+			s.mu.Unlock()
+			return Node{}, fmt.Errorf("clip target %q creates a circular clip/mask cycle", clipID)
 		}
 	}
 	if maskID != "" {
@@ -223,6 +251,10 @@ func (s *Scene) SetNodeClipMask(nodeID StringID, clipTargetID, maskTargetID, mas
 		if _, exists := s.nodes[StringID(maskID)]; !exists {
 			s.mu.Unlock()
 			return Node{}, fmt.Errorf("mask target node %q not found", maskID)
+		}
+		if hasClipMaskCycleLocked(StringID(maskID)) {
+			s.mu.Unlock()
+			return Node{}, fmt.Errorf("mask target %q creates a circular clip/mask cycle", maskID)
 		}
 	}
 	n.ClipTargetID = clipID
@@ -375,12 +407,16 @@ func (s *Scene) SetComponentLayoutAnchors(compKey string, anchors map[string]Ass
 // actively evaluating AssemblyAnchor layout constraints (pinning, margins, size/aspect preservation)
 // across all direct slots and nested child component instances.
 func (s *Scene) ResizeComponentInstance(groupID StringID, targetWidthPx, targetHeightPx float64) (Group, error) {
-	if targetWidthPx < 16 || targetHeightPx < 16 || targetWidthPx > 8192 || targetHeightPx > 8192 {
+	if !isFiniteFloat(targetWidthPx) || !isFiniteFloat(targetHeightPx) || targetWidthPx < 16 || targetHeightPx < 16 || targetWidthPx > 8192 || targetHeightPx > 8192 {
 		return Group{}, fmt.Errorf("invalid target component dimensions (%.1f x %.1f): must be within [16, 8192]", targetWidthPx, targetHeightPx)
 	}
 
 	s.mu.RLock()
-	grp, ok := s.groups[groupID]
+	rawGrp, ok := s.groups[groupID]
+	var grp Group
+	if ok {
+		grp = DeepCopyGroup(rawGrp)
+	}
 	s.mu.RUnlock()
 	if !ok {
 		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
@@ -433,7 +469,11 @@ func (s *Scene) ResizeComponentInstance(groupID StringID, targetWidthPx, targetH
 	}
 
 	s.mu.Lock()
-	st := s.groups[groupID]
+	st, stillExists := s.groups[groupID]
+	if !stillExists {
+		s.mu.Unlock()
+		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
+	}
 	slotByMember := make(map[string]string, len(st.Slots))
 	for sName, m := range st.Slots {
 		slotByMember[string(m.Type)+":"+string(m.ID)] = sName
@@ -594,7 +634,11 @@ func (s *Scene) ResizeComponentInstance(groupID StringID, targetWidthPx, targetH
 	// Reposition & optionally resize nested child component groups according to their anchors
 	for _, cid := range childIDs {
 		s.mu.RLock()
-		cg, cok := s.groups[cid]
+		rawCG, cok := s.groups[cid]
+		var cg Group
+		if cok {
+			cg = DeepCopyGroup(rawCG)
+		}
 		s.mu.RUnlock()
 		if !cok {
 			continue
@@ -772,7 +816,11 @@ func (s *Scene) SetComponentInstanceAnimationState(groupID StringID, stateName s
 	}
 
 	s.mu.RLock()
-	grp, ok := s.groups[groupID]
+	rawGrp, ok := s.groups[groupID]
+	var grp Group
+	if ok {
+		grp = DeepCopyGroup(rawGrp)
+	}
 	s.mu.RUnlock()
 	if !ok {
 		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
@@ -795,7 +843,11 @@ func (s *Scene) SetComponentInstanceAnimationState(groupID StringID, stateName s
 	}
 
 	s.mu.Lock()
-	st := s.groups[groupID]
+	st, stillExists := s.groups[groupID]
+	if !stillExists {
+		s.mu.Unlock()
+		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
+	}
 	for _, act := range preset.Actions {
 		// Check dotted nested child slot target ("childSlot.innerSlot")
 		if dot := strings.Index(act.Slot, "."); dot > 0 {

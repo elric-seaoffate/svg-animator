@@ -450,9 +450,35 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 		if isTarget {
 			attempts = 1 + maxRetries
 		}
+		// Snapshot stage runtime state before retryable execution so failed attempts never leak partial mutations into retries (C-04)
+		var retrySnap scene.Snapshot
+		var retrySlots map[string]scene.GroupMember
+		var retryGroups map[string]scene.StringID
+		if isTarget && attempts > 1 {
+			retrySnap = st.scene.GetSnapshot()
+			retrySlots = make(map[string]scene.GroupMember, len(st.slots))
+			for k, v := range st.slots {
+				retrySlots[k] = v
+			}
+			retryGroups = make(map[string]scene.StringID, len(st.groupsByName))
+			for k, v := range st.groupsByName {
+				retryGroups[k] = v
+			}
+		}
 		lastAttempt := 1
 	retryLoop:
 		for attempt := 1; attempt <= attempts; attempt++ {
+			if attempt > 1 {
+				st.scene.SetFromSnapshot(retrySnap)
+				st.slots = make(map[string]scene.GroupMember, len(retrySlots))
+				for k, v := range retrySlots {
+					st.slots[k] = v
+				}
+				st.groupsByName = make(map[string]scene.StringID, len(retryGroups))
+				for k, v := range retryGroups {
+					st.groupsByName[k] = v
+				}
+			}
 			lastAttempt = attempt
 			if isTarget {
 				_ = ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
@@ -593,8 +619,12 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 				artPath = execOut.artifacts[0].Path
 				artSHA = execOut.artifacts[0].SHA256
 			}
-			sceneCPPath, _ := SaveStageCheckpoint(ws, runID, stageKey, gn.Key, st)
-			_ = ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
+			sceneCPPath, cpSaveErr := SaveStageCheckpoint(ws, runID, stageKey, gn.Key, st)
+			if cpSaveErr != nil {
+				res.Logs = append(res.Logs, fmt.Sprintf("[WARN] %s checkpoint save failed: %v", gn.Key, cpSaveErr))
+				sceneCPPath = ""
+			}
+			if cpDBErr := ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
 				RunID:               runID,
 				ProjectID:           loaded.Master.Project.ID,
 				TaskKey:             gn.Key,
@@ -606,8 +636,11 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 				ArtifactSHA256:      artSHA,
 				SceneCheckpointPath: sceneCPPath,
 				DurationMs:          durationMs,
-			})
-			res.CheckpointsSaved++
+			}); cpDBErr != nil {
+				res.Logs = append(res.Logs, fmt.Sprintf("[WARN] %s checkpoint DB upsert failed: %v", gn.Key, cpDBErr))
+			} else if cpSaveErr == nil {
+				res.CheckpointsSaved++
+			}
 			_ = ws.Store.UpdateRunStatus(runID, enginewf.StatusRunning, completedCount, failedCount, "")
 			res.Logs = append(res.Logs, fmt.Sprintf("[PASS] %s v%d (%s)", gn.Key, rec.Version, gn.Task.Skill))
 			// For selective reruns (scope != "full"), collect downstream dependents outside targetSet to mark stale!
@@ -1036,16 +1069,68 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 		st.slots[pStr(p, "name", aid)] = scene.GroupMember{Type: scene.SelectionImage, ID: im.ID}
 
 	case "flow.create":
+		startX, startY := pFloat(p, "startX", 15), pFloat(p, "startY", 50)
+		endX, endY := pFloat(p, "endX", 85), pFloat(p, "endY", 50)
+		var fromNodeID, toNodeID scene.StringID
+		resolveNodeRef := func(ref string) (*scene.Node, bool) {
+			ref = strings.TrimSpace(ref)
+			if ref == "" {
+				return nil, false
+			}
+			if m, ok := st.slots[ref]; ok && m.Type == scene.SelectionNode {
+				for _, n := range s.GetAllNodes() {
+					if n.ID == m.ID {
+						nc := n
+						return &nc, true
+					}
+				}
+			}
+			for _, n := range s.GetAllNodes() {
+				if string(n.ID) == ref || strings.EqualFold(n.Name, ref) || strings.EqualFold(n.Text, ref) {
+					nc := n
+					return &nc, true
+				}
+			}
+			return nil, false
+		}
+		if fromRef := pStr(p, "from", ""); fromRef != "" {
+			if n, ok := resolveNodeRef(fromRef); ok {
+				fromNodeID = n.ID
+				if _, hasSX := p["startX"]; !hasSX {
+					startX = n.X
+				}
+				if _, hasSY := p["startY"]; !hasSY {
+					startY = n.Y
+				}
+			} else {
+				return out, fmt.Errorf("TARGET_NOT_FOUND: flow.create 'from' node %q not found", fromRef)
+			}
+		}
+		if toRef := pStr(p, "to", ""); toRef != "" {
+			if n, ok := resolveNodeRef(toRef); ok {
+				toNodeID = n.ID
+				if _, hasEX := p["endX"]; !hasEX {
+					endX = n.X
+				}
+				if _, hasEY := p["endY"]; !hasEY {
+					endY = n.Y
+				}
+			} else {
+				return out, fmt.Errorf("TARGET_NOT_FOUND: flow.create 'to' node %q not found", toRef)
+			}
+		}
 		f := s.CreateFlow(scene.Flow{
-			Name:      pStr(p, "name", gn.TaskID),
-			Color:     pStr(p, "color", "#38bdf8"),
-			Speed:     pFloat(p, "speed", 2.0),
-			LineWidth: pFloat(p, "lineWidth", 3.0),
-			Opacity:   1.0,
-			ShowLine:  true,
+			Name:       pStr(p, "name", gn.TaskID),
+			FromNodeID: fromNodeID,
+			ToNodeID:   toNodeID,
+			Color:      pStr(p, "color", "#38bdf8"),
+			Speed:      pFloat(p, "speed", 2.0),
+			LineWidth:  pFloat(p, "lineWidth", 3.0),
+			Opacity:    1.0,
+			ShowLine:   true,
 			Nodes: []geometry.Point{
-				{X: pFloat(p, "startX", 15), Y: pFloat(p, "startY", 50)},
-				{X: pFloat(p, "endX", 85), Y: pFloat(p, "endY", 50)},
+				{X: startX, Y: startY},
+				{X: endX, Y: endY},
 			},
 		})
 		st.slots[pStr(p, "name", gn.TaskID)] = scene.GroupMember{Type: scene.SelectionFlow, ID: f.ID}
@@ -1209,20 +1294,45 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 
 	case "optics.configure":
 		opt := s.GetOptical()
-		if v := pStr(p, "type", ""); v != "" {
-			opt.Type = v
+		explicitType := pStr(p, "type", "")
+		if explicitType != "" {
+			opt.Type = explicitType
+		}
+		if mode := pStr(p, "mode", ""); mode != "" {
+			opt.Mode = mode
+		}
+		if _, ok := p["focusDur"]; ok {
+			opt.FocusDur = pFloat(p, "focusDur", opt.FocusDur)
 		}
 		if _, ok := p["vignette"]; ok {
 			opt.VigIntensity = pFloat(p, "vignette", opt.VigIntensity)
+			if explicitType == "" && (opt.Type == "" || opt.Type == "none") && opt.VigIntensity > 0 {
+				opt.Type = "vignette"
+			}
 		}
 		if _, ok := p["chromaticAberration"]; ok {
 			opt.CAOffset = pFloat(p, "chromaticAberration", opt.CAOffset)
+			if explicitType == "" && (opt.Type == "" || opt.Type == "none") && opt.CAOffset > 0 {
+				opt.Type = "chromatic-aberration"
+			}
+		}
+		if _, ok := p["bloom"]; ok {
+			opt.BloomIntensity = pFloat(p, "bloom", opt.BloomIntensity)
+			if explicitType == "" && (opt.Type == "" || opt.Type == "none") && opt.BloomIntensity > 0 {
+				opt.Type = "bloom"
+			}
 		}
 		if _, ok := p["startBlur"]; ok {
 			opt.StartBlur = pFloat(p, "startBlur", opt.StartBlur)
+			if explicitType == "" && (opt.Type == "" || opt.Type == "none") && opt.StartBlur > 0 {
+				opt.Type = "focus-pull"
+			}
 		}
 		if _, ok := p["endBlur"]; ok {
 			opt.EndBlur = pFloat(p, "endBlur", opt.EndBlur)
+			if explicitType == "" && (opt.Type == "" || opt.Type == "none") && opt.EndBlur > 0 {
+				opt.Type = "focus-pull"
+			}
 		}
 		s.UpdateOptical(opt)
 
@@ -1245,13 +1355,19 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 		}
 
 	case "presentation.slide.add":
-		if _, err := s.AddPresentationSlide(scene.PresentationSlide{
+		slide := scene.PresentationSlide{
 			Title:          pStr(p, "title", "Slide"),
 			Notes:          pStr(p, "notes", ""),
 			TransitionType: pStr(p, "transitionType", "camera-fly"),
 			TransitionDur:  pFloat(p, "transitionDur", 1.0),
 			HoldDuration:   pFloat(p, "holdDur", 3.5),
-		}); err != nil {
+		}
+		if rawCam, ok := p["camera"].(map[string]any); ok && len(rawCam) > 0 {
+			if b, err := json.Marshal(rawCam); err == nil {
+				_ = json.Unmarshal(b, &slide.Camera)
+			}
+		}
+		if _, err := s.AddPresentationSlide(slide); err != nil {
 			return out, fmt.Errorf("presentation.slide.add: %w", err)
 		}
 
@@ -1895,6 +2011,49 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 			out.artifacts = append(out.artifacts, art)
 		}
 
+	case "group.create":
+		gName := pStr(p, "name", gn.TaskID)
+		var members []scene.GroupMember
+		if rawList, ok := p["memberSlots"].([]any); ok {
+			for _, item := range rawList {
+				if slotName, ok := item.(string); ok {
+					if m, found := st.slots[strings.TrimSpace(slotName)]; found {
+						members = append(members, m)
+					}
+				}
+			}
+		}
+		if len(members) == 0 {
+			if rawList, ok := p["members"].([]any); ok {
+				for _, item := range rawList {
+					if mMap, ok := item.(map[string]any); ok {
+						mType := scene.SelectionType(strings.TrimSpace(pStr(mMap, "type", "node")))
+						mID := scene.StringID(strings.TrimSpace(pStr(mMap, "id", "")))
+						if mID != "" {
+							members = append(members, scene.GroupMember{Type: mType, ID: mID})
+						}
+					} else if slotName, ok := item.(string); ok {
+						if m, found := st.slots[strings.TrimSpace(slotName)]; found {
+							members = append(members, m)
+						}
+					}
+				}
+			}
+		}
+		if len(members) == 0 {
+			for _, m := range st.slots {
+				members = append(members, m)
+			}
+		}
+		if len(members) == 0 {
+			return out, fmt.Errorf("group.create %q requires at least one valid member or stage slot", gName)
+		}
+		grp, gErr := s.CreateGroup(gName, members)
+		if gErr != nil {
+			return out, fmt.Errorf("group.create: %w", gErr)
+		}
+		st.groupsByName[gName] = grp.ID
+
 	default:
 		return out, fmt.Errorf("skill %q is not executable in headless macro executor", skill)
 	}
@@ -1930,8 +2089,9 @@ func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *engin
 		}
 	}
 
+	standaloneMode := pBool(p, "standalone", false)
 	targetScene := st.scene
-	if pBool(p, "standalone", false) {
+	if standaloneMode {
 		targetScene = scene.NewScene()
 		w := math.Max(220, def.BaseWidthPx*1.35)
 		h := math.Max(220, def.BaseHeightPx*1.35)
@@ -1968,12 +2128,16 @@ func executeComponentInstantiate(ws *Workspace, st *stageRuntimeState, gn *engin
 	// Apply optional active layout-constrained resize if explicit width & height provided (Stage 23)
 	if rw, okW := asFloat(p["width"]); okW && rw >= 16 {
 		if rh, okH := asFloat(p["height"]); okH && rh >= 16 {
-			if resized, rErr := targetScene.ResizeComponentInstance(grp.ID, rw, rh); rErr == nil {
-				grp = resized
+			resized, rErr := targetScene.ResizeComponentInstance(grp.ID, rw, rh)
+			if rErr != nil {
+				return out, fmt.Errorf("component.instantiate resize %q: %w", instName, rErr)
 			}
+			grp = resized
 		}
 	}
-	st.groupsByName[instName] = grp.ID
+	if !standaloneMode {
+		st.groupsByName[instName] = grp.ID
+	}
 
 	if strings.TrimSpace(gn.Task.OutputPath) != "" && writeOutputs {
 		dtSafe := pBool(p, "dtSafe", true)

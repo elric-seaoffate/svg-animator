@@ -24,6 +24,7 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 		if bPath, _ := ResolveBrowserPath(); bPath != "" {
 			cmd := exec.Command(bPath, "--app="+cleanURL)
 			if err := cmd.Start(); err == nil {
+				go func() { _ = cmd.Wait() }()
 				return nil
 			}
 		}
@@ -42,5 +43,9 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 			return fmt.Errorf("no browser launcher (xdg-open or Chromium) found; open %s manually", cleanURL)
 		}
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

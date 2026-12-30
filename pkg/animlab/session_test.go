@@ -2,6 +2,7 @@ package animlab
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ import (
 
 func countRemoteTestChrome(t *testing.T, host string) (int, string) {
 	t.Helper()
-	out, err := runHostCmd(host, `ps -eo pid=,args= | grep '/tmp/sva-headless-chrome-' | grep -v grep || true`)
+	out, err := runHostCmd(host, `ps -eo pid=,args= | grep '/tmp/sva-headless-chrome-' | grep -v grep | grep -vE '^\s*[0-9]+\s+(rm|sh|bash)\b' || true`)
 	if err != nil {
 		t.Fatalf("probing remote processes on %s: %v", host, err)
 	}
@@ -24,9 +25,15 @@ func countRemoteTestChrome(t *testing.T, host string) (int, string) {
 }
 
 func TestBrowserSessionLifecycle(t *testing.T) {
-	const host = "nigel@192.168.100.40"
+	if testing.Short() {
+		t.Skip("skipping live SSH browser lifecycle test in -short mode")
+	}
+	host := strings.TrimSpace(os.Getenv("SVA_ANIMLAB_SSH_HOST"))
+	if host == "" {
+		t.Skip("set SVA_ANIMLAB_SSH_HOST (e.g. user@host) to run live remote Chrome lifecycle test")
+	}
 	if _, err := runHostCmd(host, "echo ok"); err != nil {
-		t.Skipf("Kiwiberry (%s) not reachable via SSH: %v", host, err)
+		t.Skipf("Remote animlab host (%s) not reachable via SSH: %v", host, err)
 	}
 
 	// Ensure clean starting baseline

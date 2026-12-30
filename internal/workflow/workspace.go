@@ -185,7 +185,7 @@ func (w *Workspace) LoadAndValidate() (*LoadedWorkspace, error) {
 		}
 	}
 
-	rawMaster, err := os.ReadFile(masterPath)
+	rawMaster, err := ReadRegularFileSafe(w.RootDir, masterPath)
 	if err != nil {
 		return nil, fmt.Errorf("reading master script: %w", err)
 	}
@@ -523,7 +523,7 @@ func (w *Workspace) SaveComponent(def scene.CompositeDef) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(full, raw, 0o644); err != nil {
+	if err := atomicWriteFileSafe(full, raw, 0o644); err != nil {
 		return "", err
 	}
 	return filepath.ToSlash(filepath.Join("components", filename)), nil

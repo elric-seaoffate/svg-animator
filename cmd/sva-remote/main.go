@@ -864,6 +864,11 @@ func cmdExport(ctx context.Context, c *remoteClient, args []string) int {
 		payload["relativePath"] = strings.TrimSpace(*relPath)
 	}
 
+	if strings.EqualFold(*delivery, "stream") && strings.TrimSpace(*outFile) == "" {
+		fmt.Fprintln(os.Stderr, "error: --out <local-file> is required when --delivery stream")
+		return 2
+	}
+
 	body, err := json.Marshal(payload)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "encoding request: %v\n", err)
@@ -878,16 +883,12 @@ func cmdExport(ctx context.Context, c *remoteClient, args []string) int {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		raw, _ := io.ReadAll(resp.Body)
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 		fmt.Fprintf(os.Stderr, "export failed (HTTP %d): %s\n", resp.StatusCode, strings.TrimSpace(string(raw)))
 		return 1
 	}
 
 	if strings.EqualFold(*delivery, "stream") {
-		if strings.TrimSpace(*outFile) == "" {
-			fmt.Fprintln(os.Stderr, "error: --out <local-file> is required when --delivery stream")
-			return 2
-		}
 		n, shaHex, err := downloadAtomic(resp, *outFile)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "saving streamed export failed: %v\n", err)
@@ -906,7 +907,7 @@ func cmdExport(ctx context.Context, c *remoteClient, args []string) int {
 		return 0
 	}
 
-	raw, _ := io.ReadAll(resp.Body)
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
 	printPrettyJSON(raw)
 	return 0
 }
@@ -977,6 +978,18 @@ func cmdMCP(ctx context.Context, c *remoteClient, args []string) int {
 		return 1
 	}
 	printPrettyJSON(raw)
+	// Return non-zero exit code on JSON-RPC errors or MCP tool isError responses so scripts fail cleanly (C-26)
+	var envelope struct {
+		Error  any `json:"error"`
+		Result struct {
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(raw, &envelope) == nil {
+		if envelope.Error != nil || envelope.Result.IsError {
+			return 1
+		}
+	}
 	return 0
 }
 

@@ -51,7 +51,12 @@ func SaveStageCheckpoint(ws *Workspace, runID, stageKey, lastTaskKey string, st 
 	if err != nil {
 		return "", err
 	}
-	relPath := filepath.ToSlash(filepath.Join("checkpoints", runID, safeCheckpointFilename(stageKey)))
+	// Key checkpoint file per (stage, task) so reconciling/retrying task T2 never reloads T2's own mutated scene (C-03)
+	cpKey := stageKey
+	if strings.TrimSpace(lastTaskKey) != "" {
+		cpKey = stageKey + "__" + lastTaskKey
+	}
+	relPath := filepath.ToSlash(filepath.Join("checkpoints", runID, safeCheckpointFilename(cpKey)))
 	absPath := filepath.Join(ws.RootDir, filepath.FromSlash(relPath))
 	if !isWithinDir(ws.RootDir, absPath) {
 		return "", fmt.Errorf("checkpoint path escapes workspace sandbox")

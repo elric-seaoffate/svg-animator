@@ -1051,13 +1051,17 @@ func (s *Scene) CreateLiteEffect(initial LiteEffect) LiteEffect {
 		initial.Visible = &v
 	}
 
-	s.liteEffects[initial.ID] = initial
-	s.liteEffectOrder = append(s.liteEffectOrder, initial.ID)
-	if len(s.layers) > 0 {
-		s.layers = append(s.layers, LayerEntry{Type: SelectionLite, ID: initial.ID})
+	_, alreadyExists := s.liteEffects[initial.ID]
+	stored := DeepCopyLiteEffect(initial)
+	s.liteEffects[stored.ID] = stored
+	if !alreadyExists {
+		s.liteEffectOrder = append(s.liteEffectOrder, stored.ID)
+		if len(s.layers) > 0 {
+			s.layers = append(s.layers, LayerEntry{Type: SelectionLite, ID: stored.ID})
+		}
 	}
 	s.revision++
-	return initial
+	return DeepCopyLiteEffect(stored)
 }
 
 // UpdateLiteEffect modifies an existing LiteEffect.
@@ -1065,10 +1069,12 @@ func (s *Scene) UpdateLiteEffect(id StringID, patch map[string]any) (LiteEffect,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing, ok := s.liteEffects[id]
+	rawExisting, ok := s.liteEffects[id]
 	if !ok {
 		return LiteEffect{}, fmt.Errorf("lite effect not found: %s", id)
 	}
+	// Deep-copy before patching so validation failures never mutate live Thresholds/Samples/Waypoints in place (A-04)
+	existing := DeepCopyLiteEffect(rawExisting)
 
 	oldName := existing.Name
 	nameChanged := false

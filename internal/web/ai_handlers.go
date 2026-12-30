@@ -94,6 +94,18 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 			aiConfigMu.Lock()
 			prevCfg := appai.LoadConfig(configDir)
 
+			// Validate candidate config BEFORE mutating/clearing the stored API key so an invalid URL cannot wipe a working credential (C-19)
+			pcfg.Normalize()
+			if pcfg.Enabled {
+				if err := appai.ValidateEndpointURL(pcfg.EndpointURL); err != nil {
+					aiConfigMu.Unlock()
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+					return
+				}
+			}
+
 			// SEC-001: If the configured endpoint origin (scheme://host:port) changed and the caller
 			// did not explicitly supply a new API key, clear any previously stored API key BEFORE saving
 			// the new endpoint so an endpoint substitution cannot exfiltrate credentials to a different host.

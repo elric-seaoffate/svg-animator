@@ -172,6 +172,22 @@ func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
 		return dataURI, false
 	}
 
+	const (
+		maxRasterDecodeDim    = 16384
+		maxRasterDecodePixels = 64_000_000
+	)
+	var cfg image.Config
+	if isPNG {
+		cfg, err = png.DecodeConfig(bytes.NewReader(rawBytes))
+	} else {
+		cfg, err = jpeg.DecodeConfig(bytes.NewReader(rawBytes))
+	}
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxRasterDecodeDim || cfg.Height > maxRasterDecodeDim ||
+		int64(cfg.Width)*int64(cfg.Height) > maxRasterDecodePixels {
+		return dataURI, false
+	}
+
 	var srcImg image.Image
 	if isPNG {
 		srcImg, err = png.Decode(bytes.NewReader(rawBytes))

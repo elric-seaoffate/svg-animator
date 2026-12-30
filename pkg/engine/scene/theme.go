@@ -162,15 +162,19 @@ func (s *Scene) UpdateThemeTokens(category string, tokens map[string]string, app
 	if len(tokens) == 0 {
 		return ThemeConfig{}, 0, errors.New("at least one theme token update is required")
 	}
+	cat := strings.ToLower(strings.TrimSpace(category))
+	switch cat {
+	case "", "palette", "colors", "typography", "fonts", "spacing", "radii", "radius", "animationdefaults", "animation":
+	default:
+		return ThemeConfig{}, 0, fmt.Errorf("unsupported theme category %q (expected palette, typography, spacing, radii, or animationDefaults)", category)
+	}
+
 	s.mu.Lock()
 	if s.theme == nil {
 		def := DefaultThemeConfig()
 		s.theme = &def
 	}
 	cp := *DeepCopyTheme(s.theme)
-	s.mu.Unlock()
-
-	cat := strings.ToLower(strings.TrimSpace(category))
 	var target *map[string]string
 	switch cat {
 	case "", "palette", "colors":
@@ -198,13 +202,30 @@ func (s *Scene) UpdateThemeTokens(category string, tokens map[string]string, app
 			cp.AnimationDefaults = make(map[string]string)
 		}
 		target = &cp.AnimationDefaults
-	default:
-		return ThemeConfig{}, 0, fmt.Errorf("unsupported theme category %q (expected palette, typography, spacing, radii, or animationDefaults)", category)
 	}
 	for k, v := range tokens {
 		(*target)[k] = v
 	}
-	return s.SetTheme(cp, applyNow)
+	if err := validateThemeConfig(cp); err != nil {
+		s.mu.Unlock()
+		return ThemeConfig{}, 0, err
+	}
+	if strings.TrimSpace(cp.Name) == "" {
+		cp.Name = "Custom Theme"
+	}
+	if strings.TrimSpace(cp.Version) == "" {
+		cp.Version = "1.0.0"
+	}
+	s.theme = DeepCopyTheme(&cp)
+	updated := 0
+	if applyNow {
+		updated = s.applyThemeTokensLocked()
+	}
+	s.revision++
+	out := *DeepCopyTheme(s.theme)
+	s.mu.Unlock()
+	s.RecordHistory()
+	return out, updated, nil
 }
 
 // BindObjectThemeTokens attaches property -> "${theme.cat.key}" bindings to a node or lite effect and resolves them immediately.

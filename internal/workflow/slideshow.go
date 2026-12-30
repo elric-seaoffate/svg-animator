@@ -318,7 +318,17 @@ func isAllowedAudioExt(ext string) bool {
 }
 
 func parseFrameStylesParam(p map[string]any) []string {
-	allowed := map[string]bool{"none": true, "walnut": true, "gold": true, "matte": true, "obsidian": true}
+	allowed := map[string]bool{
+		"none":      true,
+		"walnut":    true,
+		"dark-wood": true,
+		"oak":       true,
+		"mahogany":  true,
+		"gold":      true,
+		"matte":     true,
+		"obsidian":  true,
+		"gallery":   true,
+	}
 	var styles []string
 	switch v := p["frameStyles"].(type) {
 	case []any:
@@ -414,13 +424,6 @@ func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (f
 		}
 	}
 	return 0, fmt.Errorf("could not determine duration of media file %q", filepath.Base(mediaPath))
-}
-
-func makeTransparentPNGBytes(w, h int) []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	return buf.Bytes()
 }
 
 // renderMiteredFramePNGPureGo renders a deterministic, zero-browser transparent-aperture
@@ -698,6 +701,9 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	exportSvgSlides := pBool(p, "exportSvgSlides", true)
 	exportMp4 := pBool(p, "exportMp4", false)
 	mp4Filename := filepath.Base(filepath.Clean(defaultStr(pStr(p, "outputFilename", "slideshow.mp4"), "slideshow.mp4")))
+	if mp4Filename == "." || mp4Filename == ".." || mp4Filename == "/" || mp4Filename == "" {
+		mp4Filename = "slideshow.mp4"
+	}
 	if !strings.HasSuffix(strings.ToLower(mp4Filename), ".mp4") {
 		mp4Filename += ".mp4"
 	}

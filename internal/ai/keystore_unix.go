@@ -4,10 +4,12 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type unixCredentialStore struct {
@@ -38,7 +40,9 @@ func (s *unixCredentialStore) fallbackPath() string {
 
 func (s *unixCredentialStore) GetAPIKey() (string, error) {
 	if s.hasSecretTool {
-		out, err := exec.Command("secret-tool", "lookup", "service", credentialTargetName, "account", "default").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "secret-tool", "lookup", "service", credentialTargetName, "account", "default").Output()
 		if err == nil {
 			return strings.TrimSpace(string(out)), nil
 		}
@@ -62,7 +66,9 @@ func (s *unixCredentialStore) SetAPIKey(key string) error {
 		return s.DeleteAPIKey()
 	}
 	if s.hasSecretTool {
-		cmd := exec.Command("secret-tool", "store", "--label=SVG Animator Studio AI API Key", "service", credentialTargetName, "account", "default")
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "secret-tool", "store", "--label=SVG Animator Studio AI API Key", "service", credentialTargetName, "account", "default")
 		cmd.Stdin = bytes.NewBufferString(key)
 		if err := cmd.Run(); err == nil {
 			_ = os.Remove(s.fallbackPath())
@@ -77,7 +83,9 @@ func (s *unixCredentialStore) SetAPIKey(key string) error {
 
 func (s *unixCredentialStore) DeleteAPIKey() error {
 	if s.hasSecretTool {
-		_ = exec.Command("secret-tool", "clear", "service", credentialTargetName, "account", "default").Run()
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(ctx, "secret-tool", "clear", "service", credentialTargetName, "account", "default").Run()
 	}
 	if strings.TrimSpace(s.configDir) == "" {
 		return nil

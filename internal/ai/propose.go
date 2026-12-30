@@ -57,6 +57,7 @@ Allowed action types:
 - group.create, group.update, group.delete
 - applet.invoke
 - camera.update, optics.update, canvas.update
+- presentation.configure, presentation.slide.add
 Schema:
 {
   "schemaVersion": "1.0.0",

@@ -190,6 +190,10 @@ func MatchesFileURL(reqURL, expectedFileURL string) bool {
 	if !strings.EqualFold(uReq.Scheme, "file") || !strings.EqualFold(uExp.Scheme, "file") {
 		return false
 	}
+	// Reject non-empty file:// hosts (prevents Windows UNC file://attacker/... bypasses)
+	if uReq.Host != "" || uExp.Host != "" || uReq.RawQuery != "" || uReq.Fragment != "" {
+		return false
+	}
 	p1 := strings.TrimPrefix(uReq.Path, "/")
 	p2 := strings.TrimPrefix(uExp.Path, "/")
 	if runtime.GOOS == "windows" {

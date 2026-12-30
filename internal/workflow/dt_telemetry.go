@@ -75,11 +75,15 @@ func BuildDTTelemetryManifest(s *scene.Scene, sceneKey, sceneTitle string) (*DTT
 
 	instances := make([]DTTelemetryInstance, 0, len(snap.Groups))
 	for _, g := range snap.Groups {
+		semTarget := string(g.ID)
+		if !strings.HasPrefix(semTarget, "group-") {
+			semTarget = "group-" + semTarget
+		}
 		inst := DTTelemetryInstance{
 			InstanceID:     string(g.ID),
 			InstanceName:   g.Name,
 			AnimationState: g.ActiveAnimationState,
-			SemanticTarget: fmt.Sprintf("group-%s", string(g.ID)),
+			SemanticTarget: semTarget,
 		}
 		if g.CompositeID != "" {
 			if c, ok := compByID[g.CompositeID]; ok {

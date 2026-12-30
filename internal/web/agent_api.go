@@ -965,7 +965,8 @@ func executeAgentExport(
 		if err != nil {
 			return nil, "", "", http.StatusBadRequest, "SVG_COMPILE_FAILED", err.Error()
 		}
-		pack, err := appwf.BuildDTPack(safeBase, projName, safeBase+".svg", []byte(svgStr))
+		sceneKey := normalizeDTPackSceneKey(safeBase)
+		pack, err := appwf.BuildDTPack(sceneKey, projName, safeBase+".svg", []byte(svgStr))
 		if err != nil {
 			return nil, "", "", http.StatusUnprocessableEntity, "DTPACK_FAILED", err.Error()
 		}
@@ -1035,6 +1036,14 @@ func executeAgentExport(
 		defer cancel()
 		if err := rasterizer.ExportContext(rCtx, htmlPath, outPath, rasterFmt, dur, fps, "once", "", "", nil, width, height); err != nil {
 			return nil, "", "", http.StatusInternalServerError, "RASTERIZER_ERROR", err.Error()
+		}
+		outInfo, statErr := os.Stat(outPath)
+		if statErr != nil {
+			return nil, "", "", http.StatusInternalServerError, "READ_OUTPUT_FAILED", statErr.Error()
+		}
+		const maxAgentExportReadBytes = 256 * 1024 * 1024
+		if outInfo.Size() > maxAgentExportReadBytes {
+			return nil, "", "", http.StatusInsufficientStorage, "OUTPUT_TOO_LARGE", fmt.Sprintf("Rendered output (%d bytes) exceeds maximum single-export buffer limit (%d bytes)", outInfo.Size(), maxAgentExportReadBytes)
 		}
 		raw, err := os.ReadFile(outPath)
 		if err != nil {
@@ -1216,4 +1225,26 @@ func destinationExtMatchesFormat(relPath, format string) bool {
 	default:
 		return false
 	}
+}
+
+// normalizeDTPackSceneKey maps an arbitrary sanitized filename stem into a valid
+// Digital Twin sceneKey matching ^[a-z0-9][a-z0-9._-]{0,63}$ (Stage 36A C-13).
+func normalizeDTPackSceneKey(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.TrimLeft(b.String(), "._-")
+	if out == "" {
+		out = "scene"
+	}
+	if len(out) > 64 {
+		out = out[:64]
+	}
+	return out
 }

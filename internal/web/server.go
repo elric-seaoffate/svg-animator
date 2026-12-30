@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,6 +91,7 @@ var (
 	renderWorkspaceMu sync.RWMutex
 	renderWorkspace   string        = "./render_workspace"
 	renderSemaphore   chan struct{} = make(chan struct{}, 2) // Max 2 concurrent headless render jobs
+	reValidJobID      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 	allowedAudioExts = map[string]bool{
 		".mp3":  true,
@@ -577,7 +579,18 @@ func StartServerWithContext(parentCtx context.Context, cfg ServerConfig, readyCh
 			_ = json.NewEncoder(w).Encode(map[string]any{"found": false})
 			return
 		}
-		raw, readErr := os.ReadFile(svaPath)
+		info, statErr := os.Stat(svaPath)
+		if statErr != nil || !info.Mode().IsRegular() || info.Size() > 50*1024*1024 {
+			_ = json.NewEncoder(w).Encode(map[string]any{"found": false, "error": "could not read queued .sva file"})
+			return
+		}
+		f, openErr := os.Open(svaPath)
+		if openErr != nil {
+			_ = json.NewEncoder(w).Encode(map[string]any{"found": false, "error": "could not read queued .sva file"})
+			return
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(f, 50*1024*1024+1))
+		_ = f.Close()
 		if readErr != nil || len(raw) > 50*1024*1024 {
 			_ = json.NewEncoder(w).Encode(map[string]any{"found": false, "error": "could not read queued .sva file"})
 			return
@@ -1242,10 +1255,15 @@ func handleImportSVA(w http.ResponseWriter, r *http.Request) {
 
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
-		if err := r.ParseMultipartForm(100 * 1024 * 1024); err != nil {
+		if err := r.ParseMultipartForm(16 * 1024 * 1024); err != nil {
 			http.Error(w, "Failed to parse multipart form: "+err.Error(), http.StatusBadRequest)
 			return
 		}
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
 		file, _, err := r.FormFile("file")
 		if err != nil {
 			http.Error(w, "Missing file parameter in form: "+err.Error(), http.StatusBadRequest)
@@ -1521,7 +1539,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		Phase:      "Starting render pipeline...",
 		cancelFunc: cancelRender,
 	}
-	if req.JobID == "" {
+	if req.JobID == "" || !reValidJobID.MatchString(req.JobID) {
 		req.JobID = generateSecureID("job")
 	}
 	if oldVal, loaded := activeJobs.Load(req.JobID); loaded {
@@ -1575,12 +1593,23 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, extErr.Error(), http.StatusBadRequest)
 			return
 		}
-		rawAudio, err := base64.StdEncoding.DecodeString(req.AudioB64)
-		if err == nil && len(rawAudio) > 0 {
-			audioPath = filepath.Join(tmpDir, "audio_input"+ext)
-			if err := os.WriteFile(audioPath, rawAudio, 0644); err != nil {
-				audioPath = ""
-			}
+		if len(req.AudioB64) > 35*1024*1024 {
+			http.Error(w, "Audio payload exceeds 25MB limit", http.StatusRequestEntityTooLarge)
+			return
+		}
+		rawAudio, decErr := base64.StdEncoding.DecodeString(req.AudioB64)
+		if decErr != nil || len(rawAudio) == 0 {
+			http.Error(w, "Invalid base64 audio payload", http.StatusBadRequest)
+			return
+		}
+		if len(rawAudio) > 25*1024*1024 {
+			http.Error(w, "Audio payload exceeds 25MB limit", http.StatusRequestEntityTooLarge)
+			return
+		}
+		audioPath = filepath.Join(tmpDir, "audio_input"+ext)
+		if err := os.WriteFile(audioPath, rawAudio, 0600); err != nil {
+			http.Error(w, "Failed to stage audio input", http.StatusInternalServerError)
+			return
 		}
 	}
 
@@ -1639,16 +1668,36 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 
 		svgText = generator.BuildStandaloneSVG(st.Image.Width, st.Image.Height, st.Image.Mime, st.Image.B64, opts)
 	}
+	svgText = sanitizeSVGMarkup(svgText)
 
 	htmlText := generator.BuildStandaloneHTMLWithBackground("export", exportWidth, exportHeight, svgText, st.Camera.BgTransparent, st.Camera.BgColor)
 
 	htmlPath := filepath.Join(tmpDir, "index.html")
-	if err := os.WriteFile(htmlPath, []byte(htmlText), 0644); err != nil {
+	if err := os.WriteFile(htmlPath, []byte(htmlText), 0600); err != nil {
 		http.Error(w, "Failed to write temp HTML", http.StatusInternalServerError)
 		return
 	}
 
 	if req.Format == "both" || req.Format == "all" {
+		bundleMu.Lock()
+		if bundleCount >= maxActiveBundles {
+			bundleMu.Unlock()
+			http.Error(w, "Server has reached maximum temporary export bundle capacity; please retry shortly", http.StatusTooManyRequests)
+			return
+		}
+		bundleCount++
+		bundleMu.Unlock()
+		bundleCommitted := false
+		defer func() {
+			if !bundleCommitted {
+				bundleMu.Lock()
+				if bundleCount > 0 {
+					bundleCount--
+				}
+				bundleMu.Unlock()
+			}
+		}()
+
 		webpPath := filepath.Join(tmpDir, "output.webp")
 		apngPath := filepath.Join(tmpDir, "output.png")
 		mp4Path := ""
@@ -1665,15 +1714,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		bundleMu.Lock()
-		if bundleCount >= maxActiveBundles {
-			bundleMu.Unlock()
-			http.Error(w, "Server has reached maximum temporary export bundle capacity; please retry shortly", http.StatusTooManyRequests)
-			return
-		}
-		bundleCount++
-		bundleMu.Unlock()
-
+		bundleCommitted = true
 		keepTmpDir = true
 		bundleID := generateSecureID("bundle")
 		bundleRec := &renderedBundle{

@@ -59,11 +59,12 @@ func startMockEncoder(ctx context.Context, name string, fail bool) (*ffmpegPipeE
 		return nil, err
 	}
 	enc := &ffmpegPipeEncoder{
-		name:  name,
-		cmd:   cmd,
-		stdin: stdin,
+		name:   name,
+		cmd:    cmd,
+		stdin:  stdin,
+		stderr: newLimitedBuffer(64 * 1024),
 	}
-	cmd.Stderr = &enc.stderr
+	cmd.Stderr = enc.stderr
 	if err := cmd.Start(); err != nil {
 		stdin.Close()
 		return nil, err

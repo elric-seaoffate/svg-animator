@@ -233,6 +233,7 @@ func (s *Scene) SetLayers(entries []LayerEntry) error {
 	seen := make(map[string]bool)
 	validated := make([]LayerEntry, 0, len(entries))
 
+	// Phase 1: Validate all entries before mutating any visibility/locked flags (A-11)
 	for _, e := range entries {
 		key := string(e.Type) + ":" + string(e.ID)
 		if seen[key] {
@@ -244,17 +245,25 @@ func (s *Scene) SetLayers(entries []LayerEntry) error {
 		seen[key] = true
 		var visPtr *bool
 		if e.Visible != nil {
-			_ = s.setObjectVisibilityLocked(e.Type, e.ID, *e.Visible)
 			vVal := *e.Visible
 			visPtr = &vVal
 		}
 		var lockPtr *bool
 		if e.Locked != nil {
-			_ = s.setObjectLockedLocked(e.Type, e.ID, *e.Locked)
 			lVal := *e.Locked
 			lockPtr = &lVal
 		}
 		validated = append(validated, LayerEntry{Type: e.Type, ID: e.ID, Visible: visPtr, Locked: lockPtr})
+	}
+
+	// Phase 2: Commit visibility/locked flags atomically
+	for _, e := range validated {
+		if e.Visible != nil {
+			_ = s.setObjectVisibilityLocked(e.Type, e.ID, *e.Visible)
+		}
+		if e.Locked != nil {
+			_ = s.setObjectLockedLocked(e.Type, e.ID, *e.Locked)
+		}
 	}
 
 	s.layers = validated

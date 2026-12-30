@@ -337,6 +337,17 @@ func (s *StudioUserStore) HasUser(username string) bool {
 	return ok
 }
 
+// HasUserCached checks the in-memory user map without hitting the filesystem (safe inside hot rate-limiter eviction loops).
+func (s *StudioUserStore) HasUserCached(username string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.users[strings.ToLower(strings.TrimSpace(username))]
+	return ok
+}
+
 func (s *StudioUserStore) RoleForUser(username string) (string, bool) {
 	if s == nil {
 		return "", false
@@ -431,7 +442,7 @@ func newStudioSessionManager(cfg ServerConfig, policy AccessPolicyConfig, trust 
 	if userStore != nil {
 		loginLim.isPinKey = func(k string) bool {
 			if idx := strings.Index(k, "|user:"); idx >= 0 {
-				return userStore.HasUser(k[idx+len("|user:"):])
+				return userStore.HasUserCached(k[idx+len("|user:"):])
 			}
 			return false
 		}

@@ -357,7 +357,7 @@ func (s *BrowserSession) startManagedLocal(cdpEndpoint string) error {
 		"--use-angle=swiftshader-webgl",
 		"about:blank",
 	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	configureLocalBrowserProc(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = os.RemoveAll(uDir)
 		return fmt.Errorf("starting local headless Chrome: %w", err)
@@ -379,27 +379,7 @@ func (s *BrowserSession) startManagedLocal(cdpEndpoint string) error {
 
 func (s *BrowserSession) stopManagedLocal() {
 	if s.localCmd != nil && s.localCmd.Process != nil {
-		pgid, err := syscall.Getpgid(s.localCmd.Process.Pid)
-		if err == nil && pgid > 1 {
-			_ = syscall.Kill(-pgid, syscall.SIGTERM)
-		} else {
-			_ = s.localCmd.Process.Signal(syscall.SIGTERM)
-		}
-		done := make(chan struct{})
-		go func() {
-			_, _ = s.localCmd.Process.Wait()
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-time.After(2500 * time.Millisecond):
-			if err == nil && pgid > 1 {
-				_ = syscall.Kill(-pgid, syscall.SIGKILL)
-			} else {
-				_ = s.localCmd.Process.Kill()
-			}
-			<-done
-		}
+		terminateLocalBrowserProc(s.localCmd)
 		s.localCmd = nil
 	}
 	if s.localProfile != "" && strings.Contains(s.localProfile, "sva-headless-chrome-") {

@@ -36,7 +36,6 @@ func Validate(data []byte) (*Manifest, error) {
 	}
 
 	var totalUncompressed int64
-	var totalCompressed int64
 	var manifestFile *zip.File
 
 	for _, f := range zr.File {
@@ -48,17 +47,19 @@ func Validate(data []byte) (*Manifest, error) {
 			return nil, ErrSymlinkNotAllowed
 		}
 
-		uncompressed := int64(f.UncompressedSize64)
-		if uncompressed > MaxSingleEntryBytes {
+		if f.UncompressedSize64 > uint64(MaxSingleEntryBytes) {
 			return nil, ErrEntryTooLarge
 		}
+		if f.CompressedSize64 > uint64(len(data)) {
+			return nil, ErrInvalidZip
+		}
+		uncompressed := int64(f.UncompressedSize64)
 		totalUncompressed += uncompressed
-		totalCompressed += int64(f.CompressedSize64)
 		if totalUncompressed > MaxTotalUncompressedBytes {
 			return nil, ErrArchiveTooLarge
 		}
 
-		if f.CompressedSize64 > 0 && uncompressed > 1024*1024 {
+		if f.CompressedSize64 > 0 && uncompressed >= 1024*1024 {
 			ratio := float64(uncompressed) / float64(f.CompressedSize64)
 			if ratio > MaxCompressionRatio {
 				return nil, ErrZipBombAttempt
@@ -91,7 +92,7 @@ func Validate(data []byte) (*Manifest, error) {
 				return nil, ErrArchiveTooLarge
 			}
 		}
-		if f.CompressedSize64 > 0 && actualBytes > 1024*1024 {
+		if f.CompressedSize64 > 0 && actualBytes >= 1024*1024 {
 			if float64(actualBytes)/float64(f.CompressedSize64) > MaxCompressionRatio {
 				return nil, ErrZipBombAttempt
 			}
@@ -101,8 +102,8 @@ func Validate(data []byte) (*Manifest, error) {
 			manifestFile = f
 		}
 	}
-	if totalCompressed > 0 && totalUncompressed > 1024*1024 {
-		if float64(totalUncompressed)/float64(totalCompressed) > MaxCompressionRatio {
+	if len(data) > 0 && totalUncompressed > 1024*1024 {
+		if float64(totalUncompressed)/float64(len(data)) > MaxCompressionRatio {
 			return nil, ErrZipBombAttempt
 		}
 	}
@@ -524,16 +525,17 @@ func ExtractStudioState(proj *Project) ([]byte, error) {
 }
 
 func checkVersionCompatibility(minReaderVer string) error {
-	if minReaderVer == "" {
+	trimmed := strings.TrimSpace(minReaderVer)
+	if trimmed == "" {
 		return nil
 	}
-	parts := strings.Split(minReaderVer, ".")
+	parts := strings.Split(trimmed, ".")
 	if len(parts) == 0 {
-		return nil
+		return fmt.Errorf("%w: invalid minReaderVersion %q", ErrUnsupportedVersion, minReaderVer)
 	}
 	major, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return nil
+	if err != nil || major < 0 {
+		return fmt.Errorf("%w: invalid minReaderVersion %q", ErrUnsupportedVersion, minReaderVer)
 	}
 	// Current reader supports major version 1
 	if major > 1 {

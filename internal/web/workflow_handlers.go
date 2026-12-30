@@ -348,6 +348,15 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			defer ws.Close()
 			skills := ws.ListEffectiveSkills()
+			if category := strings.TrimSpace(r.URL.Query().Get("category")); category != "" {
+				filtered := make([]enginewf.SkillSpec, 0, len(skills))
+				for _, sk := range skills {
+					if strings.EqualFold(sk.Category, category) {
+						filtered = append(filtered, sk)
+					}
+				}
+				skills = filtered
+			}
 			writeWFJSON(w, http.StatusOK, map[string]any{
 				"schemaVersion": enginewf.SchemaVersion,
 				"projectId":     projID,
@@ -460,6 +469,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if len(body.Scopes) == 0 {
 				body.Scopes = enginewf.AllPermissionScopes()
 			}
+			if body.TTLSeconds < 0 {
+				writeWFError(w, http.StatusBadRequest, "INVALID_TTL", "ttlSeconds must be >= 0")
+				return
+			}
 			var ttl time.Duration
 			if body.TTLSeconds > 0 {
 				ttl = time.Duration(body.TTLSeconds) * time.Second
@@ -507,6 +520,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			if body.TTLSeconds < 0 {
+				writeWFError(w, http.StatusBadRequest, "INVALID_TTL", "ttlSeconds must be >= 0")
 				return
 			}
 			var ttl time.Duration
@@ -652,9 +669,13 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			projects := make([]map[string]any, 0, len(entries))
 			for _, e := range entries {
 				if e.IsDir() && appwf.ValidateProjectSlug(e.Name()) == nil {
+					pDir := filepath.Join(st.workspaceRoot, e.Name())
+					hasMaster := fileExists(filepath.Join(pDir, "master.yaml")) ||
+						fileExists(filepath.Join(pDir, "master.yml")) ||
+						fileExists(filepath.Join(pDir, "master.json"))
 					projects = append(projects, map[string]any{
 						"projectId": e.Name(),
-						"hasMaster": fileExists(filepath.Join(st.workspaceRoot, e.Name(), "master.yaml")),
+						"hasMaster": hasMaster,
 					})
 				}
 			}
@@ -1338,6 +1359,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				}
 				w.Header().Set("Content-Type", ct)
 				w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(filepath.Base(fullPath))))
+				w.Header().Set("X-Artifact-SHA256", enginewf.ContentSHA256(raw))
 				w.Header().Set("X-Content-Type-Options", "nosniff")
 				w.Header().Set("Content-Security-Policy", "sandbox")
 				_, _ = w.Write(raw)
@@ -1389,6 +1411,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			w.Header().Set("Content-Type", ct)
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderFilename(filepath.Base(fullPath))))
+			w.Header().Set("X-Artifact-SHA256", enginewf.ContentSHA256(raw))
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Content-Security-Policy", "sandbox")
 			w.Header().Set("Cache-Control", "no-store")
@@ -1570,10 +1593,13 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 	mux.HandleFunc("/api/workflow/v1/libraries/", func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/workflow/v1/libraries/"), "/")
 		parts := strings.Split(rest, "/")
-		libStore, err := appwf.NewSharedLibraryStore(libRoot)
-		if err != nil {
-			writeWFError(w, http.StatusInternalServerError, "LIBRARY_STORE_ERROR", err.Error())
-			return
+		openLibStore := func() (*appwf.SharedLibraryStore, bool) {
+			libStore, err := appwf.NewSharedLibraryStore(libRoot)
+			if err != nil {
+				writeWFError(w, http.StatusInternalServerError, "LIBRARY_STORE_ERROR", err.Error())
+				return nil, false
+			}
+			return libStore, true
 		}
 
 		// POST /api/workflow/v1/libraries/components (publish) or /components/restore
@@ -1584,6 +1610,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					return
 				}
 				if !st.authorize(w, r, enginewf.ScopeRestore) {
+					return
+				}
+				libStore, ok := openLibStore()
+				if !ok {
 					return
 				}
 				var req struct {
@@ -1608,6 +1638,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				return
 			}
 			if !st.authorize(w, r, enginewf.ScopeModify) {
+				return
+			}
+			libStore, ok := openLibStore()
+			if !ok {
 				return
 			}
 			var req struct {
@@ -1669,6 +1703,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeModify) {
 				return
 			}
+			libStore, ok := openLibStore()
+			if !ok {
+				return
+			}
 			var req struct {
 				Library   string                `json:"library"`
 				ProjectID string                `json:"projectId"`
@@ -1712,6 +1750,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 		// GET /api/workflow/v1/libraries/{libName}
 		if r.Method == http.MethodGet && len(parts) == 1 && parts[0] != "" {
 			if !st.authorize(w, r, enginewf.ScopeDiscover) {
+				return
+			}
+			libStore, ok := openLibStore()
+			if !ok {
 				return
 			}
 			meta, err := libStore.GetLibrary(parts[0])

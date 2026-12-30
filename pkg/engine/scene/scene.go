@@ -1395,6 +1395,9 @@ func (s *Scene) ResolveParameterConflict(target, property, keepName string) erro
 	var matched []WidgetParameter
 	var keepFound bool
 	for _, p := range s.parameters {
+		if len(p.Targets) > 0 {
+			continue
+		}
 		if p.Target == target && p.Property == property {
 			matched = append(matched, p)
 			if p.Name == keepName {
@@ -1412,7 +1415,7 @@ func (s *Scene) ResolveParameterConflict(target, property, keepName string) erro
 
 	var updated []WidgetParameter
 	for _, p := range s.parameters {
-		if p.Target == target && p.Property == property {
+		if len(p.Targets) == 0 && p.Target == target && p.Property == property {
 			if p.Name == keepName {
 				updated = append(updated, p)
 			}

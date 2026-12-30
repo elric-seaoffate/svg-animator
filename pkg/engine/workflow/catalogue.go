@@ -330,9 +330,15 @@ func buildSkillCatalogue() map[string]SkillSpec {
 			Outputs:         []string{"scene.optics"},
 			Errors:          []string{"OUT_OF_RANGE"},
 			Parameters: []ParameterSchema{
+				{Name: "type", Type: ParamString, Required: false, Default: "none", Enum: []string{"none", "focus-pull", "tilt-shift", "motion-blur", "vignette", "color-grade", "chromatic-aberration", "bloom"}, Description: "Active Stage 18 optical shader type."},
+				{Name: "mode", Type: ParamString, Required: false, Default: "static", Enum: []string{"static", "animated"}, Description: "Static or animated optical evaluation mode."},
 				{Name: "vignette", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Vignette strength (0..1)."},
-				{Name: "filmGrain", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Film grain intensity (0..1)."},
-				{Name: "chromaticAberration", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Chromatic aberration intensity (0..1)."},
+				{Name: "filmGrain", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Deprecated legacy alias retained for backward compatibility."},
+				{Name: "chromaticAberration", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Chromatic aberration offset intensity (0..1)."},
+				{Name: "bloom", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(1), Description: "Bounded bloom intensity (0..1)."},
+				{Name: "startBlur", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(40), Description: "Focus-pull start blur radius in pixels."},
+				{Name: "endBlur", Type: ParamNumber, Required: false, Default: 0.0, Min: f64(0), Max: f64(40), Description: "Focus-pull end blur radius in pixels."},
+				{Name: "focusDur", Type: ParamNumber, Required: false, Default: 2.0, Min: f64(0.1), Max: f64(300), Description: "Optical transition duration in seconds."},
 			},
 			Examples: []TaskSpec{
 				{ID: "hud-optics", Name: "Sci-Fi HUD Vignette", Skill: "optics.configure", Params: map[string]any{"vignette": 0.35}},

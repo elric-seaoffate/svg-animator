@@ -40,6 +40,7 @@ func OpenBrowser(targetURL string, appWindow bool) error {
 				CreationFlags: windows.CREATE_BREAKAWAY_FROM_JOB,
 			}
 			if err := cmd.Start(); err == nil {
+				go func() { _ = cmd.Wait() }()
 				return nil
 			}
 		}

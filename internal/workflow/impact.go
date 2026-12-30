@@ -162,7 +162,15 @@ func PlanImpact(ws *Workspace, opts ImpactOptions) (*ImpactReport, error) {
 		}
 
 		item.CurrentVersion = activeRec.Version
-		item.NextVersion = activeRec.Version + 1
+		nextVer := activeRec.Version + 1
+		if hist, hErr := ws.Store.GetTaskHistory(loaded.Master.Project.ID, taskKey); hErr == nil {
+			for _, h := range hist {
+				if h.Version >= nextVer {
+					nextVer = h.Version + 1
+				}
+			}
+		}
+		item.NextVersion = nextVer
 
 		// Check whether inputs, script, params, theme, or stale status changed
 		var reasons []string
@@ -175,14 +183,10 @@ func PlanImpact(ws *Workspace, opts ImpactOptions) (*ImpactReport, error) {
 		if activeRec.ThemeVersion != gn.ResolvedTheme.Version {
 			reasons = append(reasons, fmt.Sprintf("theme version changed (%s -> %s)", activeRec.ThemeVersion, gn.ResolvedTheme.Version))
 		}
-		// Compare resolved params deterministically
-		mergedParams := make(map[string]any, len(gn.ResolvedParams)+len(opts.ParamOverrides))
-		for k, v := range gn.ResolvedParams {
-			mergedParams[k] = v
-		}
-		for k, v := range opts.ParamOverrides {
-			mergedParams[k] = v
-		}
+		// Compare resolved params deterministically using deep merge matching executor.go (C-08)
+		mergedParams := make(map[string]any, len(gn.ResolvedParams))
+		mergeParamMaps(mergedParams, gn.ResolvedParams)
+		mergeParamMaps(mergedParams, opts.ParamOverrides)
 		newParamB, _ := json.Marshal(mergedParams)
 		oldParamB, _ := json.Marshal(activeRec.ResolvedParams)
 		if string(newParamB) != string(oldParamB) {

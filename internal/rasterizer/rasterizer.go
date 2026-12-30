@@ -51,13 +51,62 @@ func parseHMS(hStr, mStr, sStr string) float64 {
 	return h*3600.0 + m*60.0 + s
 }
 
+// limitedBuffer captures up to maxBytes of subprocess stderr/stdout to prevent unbounded RAM growth.
+type limitedBuffer struct {
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	maxBytes  int
+	truncated bool
+}
+
+func newLimitedBuffer(maxBytes int) *limitedBuffer {
+	if maxBytes <= 0 {
+		maxBytes = 64 * 1024
+	}
+	return &limitedBuffer{maxBytes: maxBytes}
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	rem := l.maxBytes - l.buf.Len()
+	if rem > 0 {
+		if len(p) <= rem {
+			_, _ = l.buf.Write(p)
+		} else {
+			_, _ = l.buf.Write(p[:rem])
+			l.truncated = true
+		}
+	} else if len(p) > 0 {
+		l.truncated = true
+	}
+	return len(p), nil
+}
+
+func (l *limitedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.truncated {
+		return l.buf.String() + "\n... [output truncated at 64 KiB]"
+	}
+	return l.buf.String()
+}
+
+func runLimitedCombinedOutput(cmd *exec.Cmd, maxBytes int) ([]byte, error) {
+	lb := newLimitedBuffer(maxBytes)
+	cmd.Stdout = lb
+	cmd.Stderr = lb
+	err := cmd.Run()
+	return []byte(lb.String()), err
+}
+
 // ProbeAudioFile runs a full FFmpeg null-sink decode to measure the true sample duration vs header duration.
 func ProbeAudioFile(ctx context.Context, audioPath string) (AudioInspectResult, error) {
 	var res AudioInspectResult
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), "-hide_banner", "-protocol_whitelist", "file", "-i", audioPath, "-f", "null", "-")
 	appruntime.ConfigureSubprocess(cmd)
-	outBytes, err := cmd.CombinedOutput()
+	outBytes, err := runLimitedCombinedOutput(cmd, 256*1024)
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("audio probe cancelled or timed out: %w", ctx.Err())
 	}
@@ -109,7 +158,7 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
 	appruntime.ConfigureSubprocess(cmd)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := runLimitedCombinedOutput(cmd, 64*1024); err != nil {
 		return fmt.Errorf("ffmpeg audio fix failed: %v\nOutput: %s", err, string(out))
 	}
 	return nil
@@ -119,17 +168,21 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 func normalizeAudioToWAV(ctx context.Context, rawAudioPath, cleanWavPath string) error {
 	cmd := exec.CommandContext(ctx, ffmpegBin(), "-y", "-protocol_whitelist", "file", "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", cleanWavPath)
 	appruntime.ConfigureSubprocess(cmd)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := runLimitedCombinedOutput(cmd, 64*1024); err != nil {
 		return fmt.Errorf("audio normalization failed: %v\nOutput: %s", err, string(out))
 	}
 	return nil
 }
 
 type ffmpegPipeEncoder struct {
-	name   string
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stderr bytes.Buffer
+	name     string
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	stderr   *limitedBuffer
+	waitOnce sync.Once
+	waitErr  error
+	closeMu  sync.Mutex
+	closed   bool
 }
 
 func startFFmpegPipe(ctx context.Context, name string, args []string) (*ffmpegPipeEncoder, error) {
@@ -140,32 +193,55 @@ func startFFmpegPipe(ctx context.Context, name string, args []string) (*ffmpegPi
 		return nil, fmt.Errorf("failed to open ffmpeg stdin pipe for %s: %w", name, err)
 	}
 	enc := &ffmpegPipeEncoder{
-		name:  name,
-		cmd:   cmd,
-		stdin: stdin,
+		name:   name,
+		cmd:    cmd,
+		stdin:  stdin,
+		stderr: newLimitedBuffer(64 * 1024),
 	}
-	cmd.Stderr = &enc.stderr
+	cmd.Stderr = enc.stderr
 	if err := cmd.Start(); err != nil {
-		stdin.Close()
+		_ = stdin.Close()
 		return nil, fmt.Errorf("failed to start ffmpeg for %s: %w", name, err)
 	}
 	return enc, nil
 }
 
+func (e *ffmpegPipeEncoder) closeStdin() {
+	e.closeMu.Lock()
+	if !e.closed && e.stdin != nil {
+		e.closed = true
+		_ = e.stdin.Close()
+	}
+	e.closeMu.Unlock()
+}
+
+func (e *ffmpegPipeEncoder) wait() error {
+	e.waitOnce.Do(func() {
+		if e.cmd != nil {
+			e.waitErr = e.cmd.Wait()
+		}
+	})
+	return e.waitErr
+}
+
 func (e *ffmpegPipeEncoder) finish() error {
-	_ = e.stdin.Close()
-	if err := e.cmd.Wait(); err != nil {
+	e.closeStdin()
+	if err := e.wait(); err != nil {
 		return fmt.Errorf("ffmpeg %s encode failed: %v\nOutput: %s", e.name, err, e.stderr.String())
 	}
 	return nil
 }
 
 func (e *ffmpegPipeEncoder) abort() {
-	_ = e.stdin.Close()
-	if e.cmd.Process != nil {
-		_ = e.cmd.Process.Kill()
-	}
-	_ = e.cmd.Wait()
+	e.closeStdin()
+	e.waitOnce.Do(func() {
+		if e.cmd != nil {
+			if e.cmd.Process != nil {
+				_ = e.cmd.Process.Kill()
+			}
+			e.waitErr = e.cmd.Wait()
+		}
+	})
 }
 
 func buildWebPPipeArgs(outPath string, fps int, loopMode string) []string {
@@ -296,20 +372,39 @@ func ExportBothContext(ctx context.Context, htmlPath, webpOutPath, apngOutPath s
 }
 
 type encoderWorker struct {
-	enc *ffmpegPipeEncoder
-	ch  chan []byte
-	err error
-	wg  sync.WaitGroup
+	enc   *ffmpegPipeEncoder
+	ch    chan []byte
+	errMu sync.Mutex
+	err   error
+	wg    sync.WaitGroup
+}
+
+func (w *encoderWorker) setErr(err error) {
+	w.errMu.Lock()
+	if w.err == nil {
+		w.err = err
+	}
+	w.errMu.Unlock()
+}
+
+func (w *encoderWorker) getErr() error {
+	w.errMu.Lock()
+	defer w.errMu.Unlock()
+	return w.err
 }
 
 type fanOutDistributor struct {
-	workers []*encoderWorker
-	ctx     context.Context
+	workers     []*encoderWorker
+	ctx         context.Context
+	cancel      context.CancelFunc
+	closeChOnce sync.Once
 }
 
 func newFanOutDistributor(ctx context.Context, encoders []*ffmpegPipeEncoder) *fanOutDistributor {
+	distCtx, cancel := context.WithCancel(ctx)
 	d := &fanOutDistributor{
-		ctx: ctx,
+		ctx:    distCtx,
+		cancel: cancel,
 	}
 	for _, enc := range encoders {
 		w := &encoderWorker{
@@ -319,17 +414,18 @@ func newFanOutDistributor(ctx context.Context, encoders []*ffmpegPipeEncoder) *f
 		w.wg.Add(1)
 		go func(worker *encoderWorker) {
 			defer worker.wg.Done()
-			defer worker.enc.stdin.Close()
+			defer worker.enc.closeStdin()
 			for {
 				select {
-				case <-ctx.Done():
+				case <-distCtx.Done():
 					return
 				case frame, ok := <-worker.ch:
 					if !ok {
 						return
 					}
 					if _, err := worker.enc.stdin.Write(frame); err != nil {
-						worker.err = fmt.Errorf("write error on %s: %w", worker.enc.name, err)
+						worker.setErr(fmt.Errorf("write error on %s: %w", worker.enc.name, err))
+						cancel()
 						return
 					}
 				}
@@ -340,11 +436,26 @@ func newFanOutDistributor(ctx context.Context, encoders []*ffmpegPipeEncoder) *f
 	return d
 }
 
-func (d *fanOutDistributor) Write(frame []byte) (int, error) {
+func (d *fanOutDistributor) firstWorkerErr() error {
 	for _, w := range d.workers {
-		if w.err != nil {
-			return 0, w.err
+		if err := w.getErr(); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func (d *fanOutDistributor) closeChannels() {
+	d.closeChOnce.Do(func() {
+		for _, w := range d.workers {
+			close(w.ch)
+		}
+	})
+}
+
+func (d *fanOutDistributor) Write(frame []byte) (int, error) {
+	if err := d.firstWorkerErr(); err != nil {
+		return 0, err
 	}
 	frameCopy := make([]byte, len(frame))
 	copy(frameCopy, frame)
@@ -352,6 +463,9 @@ func (d *fanOutDistributor) Write(frame []byte) (int, error) {
 	for _, w := range d.workers {
 		select {
 		case <-d.ctx.Done():
+			if err := d.firstWorkerErr(); err != nil {
+				return 0, err
+			}
 			return 0, d.ctx.Err()
 		case w.ch <- frameCopy:
 		}
@@ -359,13 +473,23 @@ func (d *fanOutDistributor) Write(frame []byte) (int, error) {
 	return len(frame), nil
 }
 
-func (d *fanOutDistributor) Finish() error {
-	for _, w := range d.workers {
-		close(w.ch)
-	}
+func (d *fanOutDistributor) Abort() {
+	d.cancel()
+	d.closeChannels()
 	for _, w := range d.workers {
 		w.wg.Wait()
 	}
+	for _, w := range d.workers {
+		w.enc.abort()
+	}
+}
+
+func (d *fanOutDistributor) Finish() error {
+	d.closeChannels()
+	for _, w := range d.workers {
+		w.wg.Wait()
+	}
+	d.cancel()
 
 	var wg sync.WaitGroup
 	var errMu sync.Mutex
@@ -375,13 +499,14 @@ func (d *fanOutDistributor) Finish() error {
 		wg.Add(1)
 		go func(worker *encoderWorker) {
 			defer wg.Done()
-			if worker.err != nil {
+			if wErr := worker.getErr(); wErr != nil {
+				worker.enc.abort()
 				errMu.Lock()
-				errList = append(errList, worker.err)
+				errList = append(errList, wErr)
 				errMu.Unlock()
 				return
 			}
-			if err := worker.enc.cmd.Wait(); err != nil {
+			if err := worker.enc.wait(); err != nil {
 				errMu.Lock()
 				errList = append(errList, fmt.Errorf("ffmpeg %s encode failed: %v\nOutput: %s", worker.enc.name, err, worker.enc.stderr.String()))
 				errMu.Unlock()
@@ -449,7 +574,7 @@ func ExportBundleContext(ctx context.Context, htmlPath, webpOutPath, apngOutPath
 	distributor := newFanOutDistributor(ctx, encoders)
 
 	if err := streamFramesToWriter(ctx, htmlPath, distributor, captureDuration, fps, width, height, onProgress); err != nil {
-		abortAll()
+		distributor.Abort()
 		return fmt.Errorf("frame capture failed: %w", err)
 	}
 
@@ -458,7 +583,6 @@ func ExportBundleContext(ctx context.Context, htmlPath, webpOutPath, apngOutPath
 	}
 
 	if err := distributor.Finish(); err != nil {
-		abortAll()
 		return err
 	}
 
@@ -2113,17 +2237,29 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 		}
 	}
 
-	// Wait for any embedded images or images to fully decode before starting frame capture (H-001)
+	// Wait for embedded HTML <img> and SVG <image> elements to decode with a bounded timeout so already-loaded SVG images never hang (D-07)
 	waitForImagesJS := `(async () => {
 		const imgs = Array.from(document.querySelectorAll('image, img'));
-		await Promise.all(imgs.map((img) => {
-			if (img.complete) return Promise.resolve();
-			if (typeof img.decode === 'function') return img.decode().catch(() => {});
-			return new Promise((res) => { img.onload = img.onerror = res; });
-		}));
+		const withTimeout = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
+		await Promise.all(imgs.map((el) => withTimeout((async () => {
+			if (el.tagName && el.tagName.toLowerCase() === 'img') {
+				if (el.complete) return;
+				if (typeof el.decode === 'function') { await el.decode().catch(() => {}); return; }
+				await new Promise((res) => { el.addEventListener('load', res, { once: true }); el.addEventListener('error', res, { once: true }); });
+				return;
+			}
+			const href = el.getAttribute('href') || el.getAttribute('xlink:href') || '';
+			if (!href) return;
+			const loader = new Image();
+			loader.src = href;
+			if (loader.complete) return;
+			if (typeof loader.decode === 'function') { await loader.decode().catch(() => {}); return; }
+			await new Promise((res) => { loader.onload = loader.onerror = res; });
+		})(), 3000)));
+		await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
 		return true;
 	})()`
-	if _, err := chromedp.Run(ctx, chromedp.Evaluate[any](waitForImagesJS)); err != nil {
+	if _, err := chromedp.Run(ctx, chromedp.Evaluate[any](waitForImagesJS, chromedp.EvalAwaitPromise)); err != nil {
 		fmt.Printf(">> Notice: image pre-decode completed or bypassed: %v\n", err)
 	}
 
