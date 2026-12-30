@@ -594,7 +594,11 @@ window.Ripples = {
       if (lbl) lbl.innerText = 'Editing Ripple ' + rp.id + (rp.name ? ' (' + rp.name + ')' : '');
       this.syncEditorUI(rp);
       if (window.FloatingContextEditor && typeof window.FloatingContextEditor.isOpen === 'boolean' && window.FloatingContextEditor.isOpen && window.FloatingContextEditor.activeType === 'ripple' && window.FloatingContextEditor.activeId === rp.id) {
-        window.FloatingContextEditor.open('ripple', rp.id);
+        if (typeof window.FloatingContextEditor.syncFromActiveObject === 'function') {
+          window.FloatingContextEditor.syncFromActiveObject();
+        } else if (typeof window.FloatingContextEditor.openFor === 'function') {
+          window.FloatingContextEditor.openFor('ripple', rp.id);
+        }
       }
       this.renderList();
       this.triggerAppRender();

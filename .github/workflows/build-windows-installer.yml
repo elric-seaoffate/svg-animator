@@ -1,4 +1,4 @@
-name: Build Windows Installer (Stage 20-M2)
+name: Build Windows Installer (Legacy Manual Dispatch)
 
 on:
   workflow_dispatch:
@@ -7,20 +7,6 @@ on:
         description: "Release version (e.g. 1.4.1)"
         required: true
         default: "1.4.1"
-  push:
-    tags:
-      - "v*"
-    branches:
-      - main
-    paths:
-      - "cmd/**"
-      - "internal/**"
-      - "pkg/**"
-      - "skills/**"
-      - "packaging/windows/**"
-      - "scripts/build-windows-installer.ps1"
-      - "scripts/verify-windows-m2.ps1"
-      - ".github/workflows/build-windows-installer.yml"
 
 permissions:
   contents: read

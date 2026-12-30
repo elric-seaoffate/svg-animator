@@ -19,7 +19,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-cd "${REPO_ROOT}"
+cd "${REPO_ROOT}" || exit 1
 
 COMBINED_LOG="$(mktemp /tmp/svg-animator-phase1-results.XXXXXX)"
 trap 'rm -f "${COMBINED_LOG}"' EXIT

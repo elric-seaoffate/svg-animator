@@ -18,7 +18,7 @@ If `GET /api/agent/v1/discovery` returns `HTTP 404`:
 | Status | Code / Cause | Resolution |
 |---|---|---|
 | `401 Unauthorized` | Missing or invalid Bearer token on `/api/workflow/v1/*` or `/api/agent/v1/mcp` | Supply `Authorization: Bearer <token>` provisioned via `-workflow-token-create` |
-| `403 Forbidden` | `INSUFFICIENT_SCOPE` or cross-origin write blocked | Mint a token with the required scope (`discover`, `validate`, `modify`, `execute`, `artifact`) |
+| `403 Forbidden` | `INSUFFICIENT_SCOPE` or cross-origin write blocked | Mint a token with the required scope (`workflow:discover`, `workflow:validate`, `workflow:modify`, `workflow:execute`, `workflow:artifacts:read`, `workflow:restore`) |
 | `400 Bad Request` | `INVALID_DESTINATION`, `UNSAFE_PATH`, or invalid JSON | Check configured destination names at `GET /api/agent/v1/storage/status` and use clean relative paths |
 | `422 Unprocessable Entity` | Schema validation failure or missing optional FFmpeg/Chrome | Inspect structured `validation.errors` or `runtimeCapabilities` |
 | `429 Too Many Requests` | Rate limit or concurrent export ceiling reached | Retry with backoff |

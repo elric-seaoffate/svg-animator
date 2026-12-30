@@ -825,12 +825,14 @@ window.StillExportStudio = {
     const dpiSel = document.getElementById('stillDpiSelect');
     const mult = parseFloat(dpiSel ? dpiSel.value : '1') || 1.0;
 
-    document.getElementById('stillWidthInput').value = Math.round(this.baseWidth * mult);
-    document.getElementById('stillHeightInput').value = Math.round(this.baseHeight * mult);
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+    setVal('stillWidthInput', Math.round(this.baseWidth * mult));
+    setVal('stillHeightInput', Math.round(this.baseHeight * mult));
 
     if (st.image.filename) {
       const cleanBase = st.image.filename.includes('.') ? st.image.filename.split('.')[0] : st.image.filename;
-      document.getElementById('stillFilename').value = cleanBase + '_still';
+      setVal('stillFilename', cleanBase + '_still');
     }
 
     const dur = st.duration || 7;
@@ -853,17 +855,18 @@ window.StillExportStudio = {
       if (tReadout) tReadout.textContent = 't = ' + parseFloat(tSlider.value).toFixed(2) + 's';
     }
 
-    document.getElementById('stillEnableNodes').checked = window.DiagramNodes ? window.DiagramNodes.list.length > 0 : true;
-    document.getElementById('stillEnableFlows').checked = window.DataFlows ? window.DataFlows.list.length > 0 : true;
-    document.getElementById('stillEnablePayloads').checked = window.DataFlows ? window.DataFlows.list.length > 0 : true;
-    document.getElementById('stillEnableGlows').checked = window.Glows ? window.Glows.list.length > 0 : true;
-    document.getElementById('stillEnableRipples').checked = window.Ripples ? window.Ripples.list.length > 0 : true;
-    document.getElementById('stillEnableCamera').checked = st.camera.motion !== 'static';
-    document.getElementById('stillEnableOptical').checked = st.optical.type !== 'none';
-    document.getElementById('stillEnableFrame').checked = !!st.overlays.frame;
+    setChk('stillEnableNodes', window.DiagramNodes ? window.DiagramNodes.list.length > 0 : true);
+    setChk('stillEnableFlows', window.DataFlows ? window.DataFlows.list.length > 0 : true);
+    setChk('stillEnablePayloads', window.DataFlows ? window.DataFlows.list.length > 0 : true);
+    setChk('stillEnableGlows', window.Glows ? window.Glows.list.length > 0 : true);
+    setChk('stillEnableRipples', window.Ripples ? window.Ripples.list.length > 0 : true);
+    setChk('stillEnableCamera', st.camera && st.camera.motion !== 'static');
+    setChk('stillEnableOptical', st.optical && st.optical.type !== 'none');
+    setChk('stillEnableFrame', !!(st.overlays && st.overlays.frame));
 
     this.updateButtonLabel();
-    document.getElementById('stillExportModal').style.display = 'flex';
+    const stillModal = document.getElementById('stillExportModal');
+    if (stillModal) stillModal.style.display = 'flex';
 
     requestAnimationFrame(() => {
       this.renderPreview();

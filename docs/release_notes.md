@@ -70,7 +70,7 @@ See the complete 12-document [Installation Manual](installation/README.md) (bund
 
 ---
 
-## Release Candidate v1.4.0-rc2 (Stages 21–25 + Stage 26 Part 1 — Deployed on Kiwiberry `70aad1b`)
+## Release Candidate v1.4.0-rc2 (Stages 21–25 + Stage 26 Part 1 — Historical Pre-Release `70aad1b`)
 
 - **Optional In-App AI Assistant (Stage 21 + Stage 26 Part 1):** Local Ollama & OpenAI-compatible provider support, OS Credential Manager storage (no plaintext Windows fallback), explicit remote consent, atomic undoable Scene & Presentation proposals, and `▶ Apply & Run`.
 - **Parametric Primitives, 2D Booleans, Nested Components & Workflows (Stages 22–24):** Parametric primitive/Bézier builder, 2D Boolean shape operations, clip/mask, layout constraints, nested reusable components & theme tokens, hierarchical `sva-macro` workflows (41 skills), durable checkpoints/resume, dry-run impact planning, shared component libraries, stdio MCP (19 tools), and Digital Twin `0.5.0-rc1` `.dtpack` export.

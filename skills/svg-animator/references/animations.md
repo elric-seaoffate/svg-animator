@@ -4,14 +4,14 @@
 
 All 8 Stage 16D Low-Load Effects compile to lightweight, filter-free declarative SVG/CSS without requiring WASM at playback time:
 
-1. `perimeter-tracer` — animated stroke tracer around `rect`, `rounded`, `pill`, `circle`, `ellipse`, `polygon` (`sides: 3..64`), or custom `pathD`.
-2. `pulse` — smooth scale/opacity heartbeat pulse.
-3. `flash` — timed alert flash/strobe indicator.
-4. `flow-lite` — multi-point dashed/dotted animated path flow.
-5. `radar-lite` — expanding concentric radar ping rings.
-6. `gauge-lite` — zero-idle-animation numeric gauge (`ring`, `hbar`, `vbar`, `segmented`, `level`) with `minValue`, `maxValue`, `value`, `unit`, `labelText`, and up to 4 colour thresholds.
-7. `oscilloscope-lite` — waveform display (`ecg`, `sine`, `square`, `triangle`, `sawtooth`, `polyline`, `bezier`).
-8. `text-lite` — styled text and badge container (`none`, `rect`, `rounded`, `pill`) with `bgColor`, `bgOpacity`, `borderColor`, `strokeWidth`, `cornerRadius`, `color`, `fontSize`, and `fontWeight`.
+1. `perimeter-tracer` — animated stroke tracer around `rect`, `rounded`, `pill`, `circle`, `ellipse`, or `polygon` (`variant`, `sides: 3..64`, `strokeWidth`, `color`, `speed`, `play`).
+2. `pulse` — smooth scale/opacity heartbeat pulse (`radius`, `color`, `speed`, `play`).
+3. `flash` — timed alert flash/strobe indicator (`radius`, `color`, `speed`, `play`).
+4. `flow-lite` — multi-point dashed/dotted animated path flow (`color`, `strokeWidth`, `speed`, `play`).
+5. `radar-lite` — expanding concentric radar ping rings (`variant`, `radius`, `color`, `speed`, `play`).
+6. `gauge-lite` — zero-idle-animation numeric gauge (`gaugeStyle`: `ring`, `hbar`, `vbar`, `segmented`, `level`) with `minValue`, `maxValue`, `value`, `unit`, `text`, `color`, and `strokeWidth`.
+7. `oscilloscope-lite` — waveform display (`waveform`: `ecg`, `sine`, `square`, `triangle`, `sawtooth`, `polyline`, `bezier`, `color`, `speed`, `play`).
+8. `text-lite` — styled text and badge container (`variant`: `none`, `rect`, `rounded`, `pill`) with `text`, `color`, `fontSize`, `strokeWidth`, `width`, `height`, `speed`, and `play`.
 
 ## Optical, Camera & Timeline Skills
 

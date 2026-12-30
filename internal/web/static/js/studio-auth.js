@@ -30,38 +30,42 @@
     }
   }
 
-  const nativeFetch = window.fetch.bind(window);
-  window.fetch = async function (input, init) {
-    if (!isSameOriginApiRequest(input)) {
-      return nativeFetch(input, init);
-    }
-
-    const opts = Object.assign({}, init || {});
-    if (!opts.credentials) {
-      opts.credentials = 'same-origin';
-    }
-    const method = String(opts.method || (input && input.method) || 'GET').toUpperCase();
-    const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
-
-    if (isMutating && csrfToken) {
-      const headers = new Headers(opts.headers || (input && input.headers) || undefined);
-      if (!headers.has('X-CSRF-Token')) {
-        headers.set('X-CSRF-Token', csrfToken);
+  const nativeFetch = window.__svaNativeFetch || window.fetch.bind(window);
+  window.__svaNativeFetch = nativeFetch;
+  if (!window.__svaAuthFetchWrapped) {
+    window.__svaAuthFetchWrapped = true;
+    window.fetch = async function (input, init) {
+      if (!isSameOriginApiRequest(input)) {
+        return nativeFetch(input, init);
       }
-      opts.headers = headers;
-    }
 
-    const resp = await nativeFetch(input, opts);
-
-    // If an active proxied session expires or gets rejected with auth failure, re-check session state.
-    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    if ((resp.status === 401 || resp.status === 403) && !urlStr.includes('/api/auth/')) {
-      if (sessionState.loginRequired || sessionState.authMethod === 'session') {
-        void checkSession(false);
+      const opts = Object.assign({}, init || {});
+      if (!opts.credentials) {
+        opts.credentials = 'same-origin';
       }
-    }
-    return resp;
-  };
+      const method = String(opts.method || (input && input.method) || 'GET').toUpperCase();
+      const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+
+      if (isMutating && csrfToken) {
+        const headers = new Headers(opts.headers || (input && input.headers) || undefined);
+        if (!headers.has('X-CSRF-Token')) {
+          headers.set('X-CSRF-Token', csrfToken);
+        }
+        opts.headers = headers;
+      }
+
+      const resp = await nativeFetch(input, opts);
+
+      // If an active proxied session expires or gets rejected with auth failure, re-check session state.
+      const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      if ((resp.status === 401 || resp.status === 403) && !urlStr.includes('/api/auth/')) {
+        if (sessionState.loginRequired || sessionState.authMethod === 'session') {
+          void checkSession(false);
+        }
+      }
+      return resp;
+    };
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -143,9 +147,9 @@
         showAuthModal('');
       } else {
         hideAuthModal();
-        if (refreshAfterAuth && window.ProjectManager && typeof window.ProjectManager.refreshProjectList === 'function') {
+        if (refreshAfterAuth && window.ProjectManager && typeof window.ProjectManager.refreshProjectsList === 'function') {
           try {
-            window.ProjectManager.refreshProjectList();
+            window.ProjectManager.refreshProjectsList();
           } catch (_e) {}
         }
       }
@@ -200,9 +204,9 @@
       sessionState.logoutSupported = true;
       updateHeaderUI();
       hideAuthModal();
-      if (window.ProjectManager && typeof window.ProjectManager.refreshProjectList === 'function') {
+      if (window.ProjectManager && typeof window.ProjectManager.refreshProjectsList === 'function') {
         try {
-          window.ProjectManager.refreshProjectList();
+          window.ProjectManager.refreshProjectsList();
         } catch (_e) {}
       }
       if (window.StudioNotification && typeof window.StudioNotification.show === 'function') {

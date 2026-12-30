@@ -216,10 +216,23 @@ fi
 exit 0
 EOF
 
+    cat > "${deb_root}/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] && command -v systemctl >/dev/null 2>&1; then
+  systemctl stop svg-animator.service >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+
     cat > "${deb_root}/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
 # Never delete user project data (~/.local/share/svg-animator, ~/.config/svg-animator, /var/lib/svg-animator, or /etc/svg-animator).
+if [ "$1" = "purge" ]; then
+  rm -f /etc/systemd/system/svg-animator.service.d/container-compat.conf /etc/systemd/system/svg-animator@.service.d/container-compat.conf || true
+  rmdir /etc/systemd/system/svg-animator.service.d /etc/systemd/system/svg-animator@.service.d 2>/dev/null || true
+fi
 if command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload >/dev/null 2>&1 || true
 fi
@@ -232,7 +245,7 @@ fi
 exit 0
 EOF
 
-    chmod 0755 "${deb_root}/DEBIAN/postinst" "${deb_root}/DEBIAN/postrm"
+    chmod 0755 "${deb_root}/DEBIAN/postinst" "${deb_root}/DEBIAN/prerm" "${deb_root}/DEBIAN/postrm"
 
     local deb_out="${OUT_DIR}/svg-animator_${VERSION}_${debarch}.deb"
     dpkg-deb --root-owner-group --build "${deb_root}" "${deb_out}" >/dev/null

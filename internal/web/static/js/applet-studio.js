@@ -807,8 +807,18 @@
             const parser = new DOMParser();
             const doc = parser.parseFromString(prev.svg, 'image/svg+xml');
             const svgEl = doc && doc.documentElement;
-            if (svgEl && svgEl.nodeName.toLowerCase() === 'svg') {
-              svgEl.querySelectorAll('script, foreignObject').forEach((bad) => bad.remove());
+            if (svgEl && svgEl.nodeName.toLowerCase() === 'svg' && !svgEl.querySelector('parsererror')) {
+              svgEl.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((bad) => bad.remove());
+              [svgEl].concat(Array.from(svgEl.querySelectorAll('*'))).forEach((el) => {
+                if (!el.attributes) return;
+                Array.from(el.attributes).forEach((attr) => {
+                  const n = String(attr.name || '').toLowerCase();
+                  const v = String(attr.value || '').trim();
+                  if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href' || n === 'src') && /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(v))) {
+                    el.removeAttribute(attr.name);
+                  }
+                });
+              });
               stage.appendChild(document.importNode(svgEl, true));
             } else {
               stage.innerHTML = '<div class="applet-empty-state">Preview SVG could not be parsed.</div>';
@@ -972,7 +982,11 @@
       const opWord = res.result.operation === 'updated' ? 'Updated' : 'Created';
       const labelTxt = (res.result.outputs && res.result.outputs.statusLabel) ? ` (${res.result.outputs.statusLabel})` : '';
       const toastMsg = `${opWord} ${this._selectedAppletId} "${res.result.instanceName}"${labelTxt}.`;
-      if (global.Notifications && typeof global.Notifications.show === 'function') {
+      if (global.AppCoordinator && typeof global.AppCoordinator.showNotification === 'function') {
+        global.AppCoordinator.showNotification(toastMsg, 'success');
+      } else if (global.StudioNotification && typeof global.StudioNotification.show === 'function') {
+        global.StudioNotification.show(toastMsg, 'success');
+      } else if (global.Notifications && typeof global.Notifications.show === 'function') {
         global.Notifications.show(toastMsg, 'success');
       }
       this._setStatus(toastMsg);

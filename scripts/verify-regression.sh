@@ -25,7 +25,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-cd "${REPO_ROOT}"
+cd "${REPO_ROOT}" || exit 1
 
 FAIL_COUNT=0
 
@@ -145,4 +145,7 @@ else
 fi
 
 echo "============================================================================="
-exit $([ "${FAIL_COUNT}" -gt 0 ] && echo 1 || echo 0)
+if [ "${FAIL_COUNT}" -gt 0 ]; then
+  exit 1
+fi
+exit 0

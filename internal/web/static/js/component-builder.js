@@ -109,8 +109,15 @@
         });
       });
     }
-    if (window.AppCoordinator && typeof window.AppCoordinator.getGroups === 'function') {
-      const groups = window.AppCoordinator.getGroups() || [];
+    let groups = [];
+    if (window.EngineBridge && typeof window.EngineBridge.listGroups === 'function' && window.EngineBridge.isReady && window.EngineBridge.isReady()) {
+      groups = window.EngineBridge.listGroups() || [];
+    } else if (window.AppCoordinator && typeof window.AppCoordinator.getAllGroups === 'function') {
+      groups = window.AppCoordinator.getAllGroups() || [];
+    } else if (window.AppCoordinator && typeof window.AppCoordinator.getGroups === 'function') {
+      groups = window.AppCoordinator.getGroups() || [];
+    }
+    if (Array.isArray(groups) && groups.length > 0) {
       groups.forEach((grp) => {
         const gId = String(grp.id).startsWith('group-') ? String(grp.id) : `group-${grp.id}`;
         const disp = grp.name ? `${grp.name} (Group ${gId})` : `Group ${gId}`;

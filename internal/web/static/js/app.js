@@ -4849,8 +4849,8 @@ window.initDrawerWidgetEvents = function() {
             const img = window.ImageObjects.getImage(sel.id);
             if (img) img.name = newName;
           } else if (sel.type === 'group') {
-            if (window.LayersPanel && typeof window.LayersPanel.render === 'function') {
-              window.LayersPanel.render();
+            if (window.LayersUI && typeof window.LayersUI.render === 'function') {
+              window.LayersUI.render();
             }
           }
           if (statusMsg) {
@@ -6193,8 +6193,10 @@ document.addEventListener('DOMContentLoaded', () => {
           pw = ph;
           ph = tmp;
         }
-        document.getElementById('canvasWidthInput').value = pw;
-        document.getElementById('canvasHeightInput').value = ph;
+        const wIn = document.getElementById('canvasWidthInput');
+        const hIn = document.getElementById('canvasHeightInput');
+        if (wIn) wIn.value = pw;
+        if (hIn) hIn.value = ph;
 
         const dpiSel = document.getElementById('stillDpiSelect');
         if (dpiSel && paperSpecs[pw + 'x' + ph]) {
@@ -6245,9 +6247,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const hasCrop = crop && crop.enabled !== false && (crop.sourceWidth || crop.width) > 0;
       const targetW = hasCrop ? (crop.sourceWidth || crop.width) : (loadedPhoto.naturalWidth || 1280);
       const targetH = hasCrop ? (crop.sourceHeight || crop.height) : (loadedPhoto.naturalHeight || 720);
-      document.getElementById('canvasWidthInput').value = Math.round(targetW);
-      document.getElementById('canvasHeightInput').value = Math.round(targetH);
-      document.getElementById('photoFitSelect').value = 'match';
+      const wIn = document.getElementById('canvasWidthInput');
+      const hIn = document.getElementById('canvasHeightInput');
+      const fitEl = document.getElementById('photoFitSelect');
+      if (wIn) wIn.value = Math.round(targetW);
+      if (hIn) hIn.value = Math.round(targetH);
+      if (fitEl) fitEl.value = 'match';
       syncPresetDropdownFromInputs();
       updateOrientationAndPaperUI();
       syncBackgroundUIVisibility();
@@ -6646,8 +6651,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const [tp, tid] = (tSel.value || 'coords:').split(':');
         next[idx].targetType = tp || 'coords';
         next[idx].targetId = tid || '';
-        if (tp && tp !== 'coords' && tid && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
-          const res = window.EffectsEngine.resolveCameraTargetPosition(tp, tid, next[idx].x ?? 50, next[idx].y ?? 50);
+        const fxMod = window.Effects || window.EffectsEngine;
+        if (tp && tp !== 'coords' && tid && fxMod && typeof fxMod.resolveCameraTargetPosition === 'function') {
+          const res = fxMod.resolveCameraTargetPosition(tp, tid, next[idx].x ?? 50, next[idx].y ?? 50);
           next[idx].x = Math.round(res.x * 10) / 10;
           next[idx].y = Math.round(res.y * 10) / 10;
           next[idx].targetMissing = Boolean(res.missing);
@@ -6662,8 +6668,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Check live target missing status
       let isMissing = !targetExists;
-      if (st.targetType && st.targetType !== 'coords' && st.targetId && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
-        const res = window.EffectsEngine.resolveCameraTargetPosition(st.targetType, st.targetId, st.x ?? 50, st.y ?? 50);
+      const fxMod2 = window.Effects || window.EffectsEngine;
+      if (st.targetType && st.targetType !== 'coords' && st.targetId && fxMod2 && typeof fxMod2.resolveCameraTargetPosition === 'function') {
+        const res = fxMod2.resolveCameraTargetPosition(st.targetType, st.targetId, st.x ?? 50, st.y ?? 50);
         if (res.missing) isMissing = true;
       }
       if (isMissing) {
@@ -6824,8 +6831,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('camTrackTargetSelect')?.addEventListener('change', (e) => {
     const val = e.target.value || 'coords:';
     const [tp, tid] = val.split(':');
-    if (tp && tp !== 'coords' && tid && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
-      const res = window.EffectsEngine.resolveCameraTargetPosition(tp, tid, 50, 50);
+    const fxMod3 = window.Effects || window.EffectsEngine;
+    if (tp && tp !== 'coords' && tid && fxMod3 && typeof fxMod3.resolveCameraTargetPosition === 'function') {
+      const res = fxMod3.resolveCameraTargetPosition(tp, tid, 50, 50);
       if (!res.missing) {
         syncVal('endX', Math.round(res.x));
         syncVal('endY', Math.round(res.y));
@@ -8187,10 +8195,11 @@ document.addEventListener('DOMContentLoaded', () => {
       presentation: { available: !!(diag.browser && diag.browser.found && diag.ffmpeg && diag.ffmpeg.found) }
     };
 
-    const ffSt = (diag.ffmpeg && diag.ffmpeg.status) || (diag.ffmpeg && diag.ffmpeg.found ? 'installed' : 'missing');
-    const brSt = (diag.browser && diag.browser.status) || (diag.browser && diag.browser.found ? 'installed' : 'missing');
-    const ffDetail = (diag.ffmpeg && diag.ffmpeg.found) ? ` (${diag.ffmpeg.source || 'detected'})` : '';
-    const brDetail = (diag.browser && diag.browser.found) ? ` (${diag.browser.name || 'detected'})` : '';
+    const escDiag = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const ffSt = escDiag((diag.ffmpeg && diag.ffmpeg.status) || (diag.ffmpeg && diag.ffmpeg.found ? 'installed' : 'missing'));
+    const brSt = escDiag((diag.browser && diag.browser.status) || (diag.browser && diag.browser.found ? 'installed' : 'missing'));
+    const ffDetail = (diag.ffmpeg && diag.ffmpeg.found) ? ` (${escDiag(diag.ffmpeg.source || 'detected')})` : '';
+    const brDetail = (diag.browser && diag.browser.found) ? ` (${escDiag(diag.browser.name || 'detected')})` : '';
 
     const warnLines = [];
     if (!diag.ffmpeg || !diag.ffmpeg.found) {
@@ -8200,7 +8209,7 @@ document.addEventListener('DOMContentLoaded', () => {
       warnLines.push('Media export is unavailable because a compatible rendering browser is not installed.');
     }
     if (diag.browser && diag.browser.warning) {
-      warnLines.push(diag.browser.warning);
+      warnLines.push(escDiag(diag.browser.warning));
     }
 
     const allOk = caps.mp4.available && caps.animatedWebp.available && caps.apng.available;

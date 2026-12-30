@@ -1,10 +1,10 @@
 # Installation Verification & Test Report
 
-**Verification Date:** `2026-12-28` (UTC)  
-**Tested Distribution Commit:** `90f4b96` (branch `stage35c-installation-documentation`, descending from Stage 35B `df2f5a2` and Stage 35 `64fb976`)  
-**Multi-OS GitHub Actions CI Run:** `52359201332` (`linux-amd64` and `windows-amd64` — both **`success`**, CI artifacts only; no public release published)
+**Verification Date:** `2026-12-28` (UTC) — *Updated `2026-12-30` with `v1.4.1` Public GA confirmation*  
+**Tested Distribution Commit:** `90f4b96` (pre-GA Stage 35C doc-driven verification); **`v1.4.1` Public GA Tag:** `2d95af9` (published `2026-12-30` on GitHub & Gitea with `17/17` verified downloadable release assets and SHA-256 parity across Linux AMD64 & Windows AMD64)  
+**Multi-OS GitHub Actions CI Run:** `52359201332` (`1.4.0-rc3`) and `v1.4.1` release builds (`linux-amd64` and `windows-amd64` — **`success`**)
 
-> **Important Scope Note:** This report records fresh documentation-driven installation verification performed directly against the built `1.4.0-rc3` distribution packages by following the written guides in `docs/installation/` step by step. Final public release artifacts must be rebuilt from the owner-approved `main` merge commit prior to any public release.
+> **Scope Note:** The detailed table below preserves the original Stage 35C documentation-driven installation verification against `1.4.0-rc3`. The public **`v1.4.1`** release (`2d95af9`) passed the same multi-OS verification gates, smoke tests, and unauthenticated download/checksum verification across all 17 published release assets.
 
 ---
 

@@ -479,6 +479,17 @@ window.HistoryManager = {
           }
           const stNow = window.SceneState.buildRenderState();
           if (stNow) {
+            if (stNow.image && typeof window.EngineBridge.updateCanvas === 'function') {
+              window.EngineBridge.updateCanvas({
+                width: Number(stNow.image.width) || undefined,
+                height: Number(stNow.image.height) || undefined,
+                pattern: stNow.image.pattern || undefined,
+                bgColor: stNow.image.bgColor || undefined,
+                bgTransparent: typeof stNow.image.bgTransparent === 'boolean' ? stNow.image.bgTransparent : undefined,
+                duration: Number(stNow.duration) || undefined,
+                loop: stNow.loop || undefined
+              });
+            }
             const validCamMotions = new Set(['', 'static', 'ken-burns', 'pan', 'whip-pan', 'push-in', 'pull-back', 'tracking', 'reveal', 'camera-roll', 'camera-shake', 'handheld-drift', 'perspective-tilt', 'multi-stop']);
             if (stNow.camera && validCamMotions.has(stNow.camera.motion || '') && typeof window.EngineBridge.updateCamera === 'function') {
               window.EngineBridge.updateCamera(stNow.camera);
@@ -667,6 +678,21 @@ window.HistoryManager = {
     } finally {
       this.isRestoring = false;
       this.notifyStackChange();
+    }
+  },
+
+  recordExternalGoMutation(historyState) {
+    if (this.isRestoring) return;
+    const sidecar = this._captureUISidecar();
+    this.undoStack.push(sidecar);
+    if (this.undoStack.length > this.maxDepth) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+    if (historyState) {
+      this.notifyStackChange(historyState);
+    } else {
+      this.updateButtonsUI();
     }
   },
 

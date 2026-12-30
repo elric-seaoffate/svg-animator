@@ -4983,7 +4983,7 @@
   <!-- =========================================================================
        MODAL 0: SQLITE PROJECT LIBRARY
        ========================================================================= -->
-  <div id="projectsModal" class="modal-overlay" style="display: none;">
+  <div id="projectsModal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Projects Library">
     <div class="modal-content" style="width: 920px; max-height: 86vh;">
       <div class="modal-header">
         <div>
@@ -5046,7 +5046,7 @@
   <!-- =========================================================================
        MODAL 1: DEDICATED STILL FLAT IMAGE & PRINT DPI EXPORT STUDIO
        ========================================================================= -->
-  <div id="stillExportModal" class="modal-overlay" style="display: none;">
+  <div id="stillExportModal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Still and Print Export">
     <div class="modal-content">
       <div class="modal-header">
         <div>
@@ -5175,7 +5175,7 @@
   <!-- =========================================================================
        MODAL 2: ANIMATED BITMAP & MP4 VIDEO EXPORT STUDIO
        ========================================================================= -->
-  <div id="exportModal" class="modal-overlay" style="display: none;">
+  <div id="exportModal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Animated Media Export">
     <div class="modal-content">
       <div class="modal-header">
         <div>
@@ -5473,7 +5473,7 @@
   </div>
 
   <!-- BAKE IMAGE INTO BACKGROUND MODAL -->
-  <div id="bakeConfirmModal" class="modal-overlay" style="display: none; z-index: 1050;">
+  <div id="bakeConfirmModal" class="modal-overlay" style="display: none; z-index: 1050;" role="dialog" aria-modal="true" aria-label="Confirm Image Bake">
     <div class="modal-content" style="width: 480px; max-width: 95vw; background: #161b22; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6);">
       <div class="modal-header" style="padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
         <h3 style="margin: 0; font-size: 1rem; color: #58a6ff; display: flex; align-items: center; gap: 0.5rem;">🍳 Bake Image into Background</h3>
@@ -5504,7 +5504,7 @@
   </div>
 
   <!-- COMMIT CURRENT CROP MODAL -->
-  <div id="commitCropModal" class="modal-overlay" style="display: none; z-index: 1050;">
+  <div id="commitCropModal" class="modal-overlay" style="display: none; z-index: 1050;" role="dialog" aria-modal="true" aria-label="Confirm Crop">
     <div class="modal-content" style="width: 500px; max-width: 95vw; background: #161b22; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6);">
       <div class="modal-header" style="padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
         <h3 style="margin: 0; font-size: 1rem; color: #38d39f; display: flex; align-items: center; gap: 0.5rem;">💾 Commit Current Crop</h3>
@@ -5542,7 +5542,7 @@
   </div>
 
   <!-- GROUP SEMANTIC PROPERTY MAPPING DIALOG (STAGE 16E) -->
-  <div id="groupMappingModal" class="modal-overlay" style="display: none; z-index: 1060;">
+  <div id="groupMappingModal" class="modal-overlay" style="display: none; z-index: 1060;" role="dialog" aria-modal="true" aria-labelledby="groupMappingModalTitle">
     <div class="modal-content" style="width: 720px; max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 20px 44px rgba(0,0,0,0.75);">
       <div class="modal-header" style="padding: 0.85rem 1.15rem; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; background: #161b22; border-radius: 10px 10px 0 0;">
         <div style="display: flex; flex-direction: column; gap: 2px;">
@@ -5734,7 +5734,7 @@
   </div>
 
   <!-- COMPONENT BUILDER MODAL (STAGE 16F — MULTI-ACTION STATE MAPPINGS WITHOUT GROUPING) -->
-  <div id="componentBuilderModal" class="modal-overlay" style="display: none; z-index: 2150;">
+  <div id="componentBuilderModal" class="modal-overlay" style="display: none; z-index: 2150;" role="dialog" aria-modal="true" aria-label="Component and Widget Builder">
     <div class="modal-content" style="width: 960px; max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; box-shadow: 0 24px 52px rgba(0,0,0,0.82);">
       <div class="modal-header" style="padding: 0.85rem 1.2rem; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; background: #161b22; border-radius: 10px 10px 0 0;">
         <div style="display: flex; flex-direction: column; gap: 2px;">
@@ -6234,6 +6234,7 @@
   <script src="js/color-picker.js?v=6.0"></script>
   <script src="js/timeline.js?v=6.0"></script>
   <script src="js/layers-ui.js?v=6.0"></script>
+  <script src="js/svg-widget.js?v=6.0"></script>
   <script src="js/context-editor.js?v=6.0"></script>
   <script src="js/app.js?v=6.0"></script>
   <script src="js/component-library.js?v=6.0"></script>
@@ -6264,7 +6265,7 @@
   </div>
 
   <!-- Stage 22: Scriptable Workflows, Parametric Primitives & Component Library Modal -->
-  <div id="workflowStudioModal" class="modal-overlay" style="display: none; z-index: 2180;" role="dialog" aria-label="Stage 22 Workflow and Component Studio">
+  <div id="workflowStudioModal" class="modal-overlay" style="display: none; z-index: 2180;" role="dialog" aria-modal="true" aria-label="Stage 22 Workflow and Component Studio">
     <div class="wf-studio-modal">
       <div class="wf-studio-header">
         <h2>⚙️ Workflows, Resilient Orchestration &amp; Shared Libraries (Stage 22–24)</h2>
@@ -6288,9 +6289,9 @@
           <input type="text" id="wfScopeInput" placeholder="Scope: full | task:s/st/t | component:name" value="full">
           <button type="button" class="history-btn" id="wfBtnRunProject">▶ Run</button>
           <button type="button" class="history-btn" id="wfBtnRerunScope">⟳ Selective Rerun</button>
-          <button type="button" class="history-btn" id="wfBtnPauseRun">⏸</button>
-          <button type="button" class="history-btn" id="wfBtnResumeRun">▶</button>
-          <button type="button" class="history-btn" id="wfBtnCancelRun">■</button>
+          <button type="button" class="history-btn" id="wfBtnPauseRun" aria-label="Pause Workflow Run" title="Pause Workflow Run">⏸</button>
+          <button type="button" class="history-btn" id="wfBtnResumeRun" aria-label="Resume Workflow Run" title="Resume Workflow Run">▶</button>
+          <button type="button" class="history-btn" id="wfBtnCancelRun" aria-label="Cancel Workflow Run" title="Cancel Workflow Run">■</button>
         </div>
         <div id="wfTaskTree" class="wf-tree-box">No workspace selected.</div>
       </div>

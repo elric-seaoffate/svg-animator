@@ -240,6 +240,8 @@ window.Stage = {
   },
 
   init(onPlaceCallback, onFileLoadedCallback) {
+    if (this._initialized) return;
+    this._initialized = true;
     this.previewBox = document.getElementById('previewBox');
     this.svgContainer = document.getElementById('svgContainer');
     this.overlayLayer = document.getElementById('stageOverlayLayer');
@@ -1512,8 +1514,8 @@ window.Stage = {
             if (window.DiagramNodes && typeof window.DiagramNodes.refreshAfterChange === 'function') {
               window.DiagramNodes.refreshAfterChange();
             }
-            if (window.EngineBridge && typeof window.EngineBridge.getSnapshot === 'function') {
-              const snap = window.EngineBridge.getSnapshot();
+            if (window.EngineBridge && typeof window.EngineBridge.getSceneState === 'function') {
+              const snap = window.EngineBridge.getSceneState();
               if (snap && Array.isArray(snap.flows) && window.DataFlows) {
                 snap.flows.forEach((sf) => {
                   const existing = window.DataFlows.getFlow(sf.id);
@@ -1638,12 +1640,7 @@ window.Stage = {
       });
     }
     if (btnFit) {
-      btnFit.addEventListener('click', () => {
-        this.zoomMode = 'fit';
-        this.panX = 0;
-        this.panY = 0;
-        this.syncOverlayBounds(this.canvasWidth, this.canvasHeight);
-      });
+      btnFit.addEventListener('click', () => this.fitToScreen());
     }
     if (btn100) {
       btn100.addEventListener('click', () => {
@@ -1652,6 +1649,13 @@ window.Stage = {
         this.setManualZoomPct(100);
       });
     }
+  },
+
+  fitToScreen() {
+    this.zoomMode = 'fit';
+    this.panX = 0;
+    this.panY = 0;
+    this.syncOverlayBounds(this.canvasWidth, this.canvasHeight);
   },
 
   setManualZoomPct(pct) {
@@ -1805,8 +1809,9 @@ window.Stage = {
       if (!Number.isFinite(rx)) rx = 50;
       if (!Number.isFinite(ry)) ry = 50;
       const tType = String(st.targetType || 'coords').toLowerCase();
-      if (tType && tType !== 'coords' && st.targetId && window.EffectsEngine && typeof window.EffectsEngine.resolveCameraTargetPosition === 'function') {
-        const res = window.EffectsEngine.resolveCameraTargetPosition(tType, st.targetId, rx, ry, w, h);
+      const fxMod = window.Effects || window.EffectsEngine;
+      if (tType && tType !== 'coords' && st.targetId && fxMod && typeof fxMod.resolveCameraTargetPosition === 'function') {
+        const res = fxMod.resolveCameraTargetPosition(tType, st.targetId, rx, ry, w, h);
         rx = res.x;
         ry = res.y;
       }
@@ -2950,8 +2955,9 @@ window.Stage = {
         window.LiteEffects.updateLiteEffect(targetId, lePatch);
       }
     }
-    if (window.ContextEditor && typeof window.ContextEditor.syncFromActiveObject === 'function') {
-      try { window.ContextEditor.syncFromActiveObject(); } catch (_) {}
+    const fce = window.FloatingPropertiesEditor || window.FloatingContextEditor || window.ContextEditor;
+    if (fce && typeof fce.syncFromActiveObject === 'function') {
+      try { fce.syncFromActiveObject(); } catch (_) {}
     }
     if (window.AppCoordinator) {
       window.AppCoordinator.requestRender();

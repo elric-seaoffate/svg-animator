@@ -90,7 +90,11 @@
     },
 
     _notify(msg, level) {
-      if (global.Notifications && typeof global.Notifications.show === 'function') {
+      if (global.AppCoordinator && typeof global.AppCoordinator.showNotification === 'function') {
+        global.AppCoordinator.showNotification(msg, level || 'info');
+      } else if (global.StudioNotification && typeof global.StudioNotification.show === 'function') {
+        global.StudioNotification.show(msg, level || 'info');
+      } else if (global.Notifications && typeof global.Notifications.show === 'function') {
         global.Notifications.show(msg, level || 'info');
       }
       const statusEl = document.getElementById('wfStudioStatus');
@@ -266,10 +270,16 @@
       activeTasks.forEach((t) => {
         const row = document.createElement('div');
         row.className = 'wf-tree-row';
-        const statusCls = t.stale ? 'wf-badge-stale' : ('wf-badge-' + (t.status || 'pending'));
-        row.innerHTML =
-          '<span class="wf-task-key">' + (t.taskKey || '') + '</span>' +
-          '<span class="wf-badge ' + statusCls + '">' + (t.stale ? 'STALE' : (t.status || 'pending')) + ' v' + (t.version || 1) + '</span>';
+        const safeStatus = String(t.status || 'pending').replace(/[^a-z0-9_-]/gi, '');
+        const statusCls = t.stale ? 'wf-badge-stale' : ('wf-badge-' + (safeStatus || 'pending'));
+        const keySpan = document.createElement('span');
+        keySpan.className = 'wf-task-key';
+        keySpan.textContent = String(t.taskKey || '');
+        const badgeSpan = document.createElement('span');
+        badgeSpan.className = 'wf-badge ' + statusCls;
+        badgeSpan.textContent = (t.stale ? 'STALE' : (t.status || 'pending')) + ' v' + (t.version || 1);
+        row.appendChild(keySpan);
+        row.appendChild(badgeSpan);
         container.appendChild(row);
       });
     },

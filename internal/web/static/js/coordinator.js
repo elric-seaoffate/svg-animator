@@ -89,11 +89,13 @@
         if (window.ProjectManager && typeof window.ProjectManager.markDirty === 'function') {
           window.ProjectManager.markDirty();
         }
-        if (window.HistoryManager && typeof window.HistoryManager.notifyStackChange === 'function') {
+        if (window.HistoryManager) {
           const hs = (window.EngineBridge && typeof window.EngineBridge.getHistoryState === 'function')
             ? window.EngineBridge.getHistoryState()
             : null;
-          if (hs) {
+          if (!window.HistoryManager.isRestoring && typeof window.HistoryManager.recordExternalGoMutation === 'function') {
+            window.HistoryManager.recordExternalGoMutation(hs);
+          } else if (hs && typeof window.HistoryManager.notifyStackChange === 'function') {
             window.HistoryManager.notifyStackChange(hs);
           } else if (typeof window.HistoryManager.updateButtonsUI === 'function') {
             window.HistoryManager.updateButtonsUI();
@@ -106,8 +108,12 @@
       }
       const newW = (snap.canvas && snap.canvas.width) ? Number(snap.canvas.width) : prevW;
       const newH = (snap.canvas && snap.canvas.height) ? Number(snap.canvas.height) : prevH;
-      if ((newW !== prevW || newH !== prevH) && window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
-        try { window.StageViewport.fitToScreen(); } catch (_) {}
+      if (newW !== prevW || newH !== prevH) {
+        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
+        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+          try { window.StageViewport.fitToScreen(); } catch (_) {}
+        }
       }
     },
 

@@ -295,6 +295,7 @@
     if (el('aiModelInput')) el('aiModelInput').value = currentConfig.model || '';
     if (el('aiTimeoutInput')) el('aiTimeoutInput').value = String(currentConfig.timeoutSeconds || 30);
     if (el('aiRemoteConsentChk')) el('aiRemoteConsentChk').checked = !!currentConfig.remoteConsentGranted;
+    if (el('aiIncludeContextChk')) el('aiIncludeContextChk').checked = !!currentConfig.allowContextSharing;
     if (el('aiApiKeyInput')) el('aiApiKeyInput').value = '';
     if (el('aiKeyStatusLabel')) {
       el('aiKeyStatusLabel').textContent = currentConfig.hasApiKey
@@ -605,7 +606,9 @@
         if (typeof window.triggerRender === 'function') {
           window.triggerRender();
         }
-        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
+        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
           try { window.StageViewport.fitToScreen(); } catch (_) {}
         }
         const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);
@@ -806,8 +809,12 @@
       }
 
       syncAuthoritativeSnapshot(res.snapshot);
-      if (window.PresentationManager && typeof window.PresentationManager.refreshFromEngine === 'function') {
-        window.PresentationManager.refreshFromEngine();
+      if (window.PresentationManager) {
+        if (typeof window.PresentationManager.syncFromEngine === 'function') {
+          window.PresentationManager.syncFromEngine();
+        } else if (typeof window.PresentationManager.refreshFromEngine === 'function') {
+          window.PresentationManager.refreshFromEngine();
+        }
       }
       const planJsonBox = el('aiPlanJsonInput');
       if (planJsonBox && appliedPlan) {
@@ -821,7 +828,9 @@
       if (runAfterApply) {
         closeModal();
         if (typeof window.triggerRender === 'function') window.triggerRender();
-        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
+        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
           try { window.StageViewport.fitToScreen(); } catch (_) {}
         }
         const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);

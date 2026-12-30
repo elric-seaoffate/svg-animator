@@ -70,7 +70,11 @@
     }
 
     let groups = [];
-    if (window.EngineBridge && typeof window.EngineBridge.getGroups === 'function' && window.EngineBridge.isReady && window.EngineBridge.isReady()) {
+    if (window.EngineBridge && typeof window.EngineBridge.listGroups === 'function' && window.EngineBridge.isReady && window.EngineBridge.isReady()) {
+      groups = window.EngineBridge.listGroups() || [];
+    } else if (window.AppCoordinator && typeof window.AppCoordinator.getAllGroups === 'function') {
+      groups = window.AppCoordinator.getAllGroups() || [];
+    } else if (window.EngineBridge && typeof window.EngineBridge.getGroups === 'function' && window.EngineBridge.isReady && window.EngineBridge.isReady()) {
       groups = window.EngineBridge.getGroups() || [];
     } else if (window.AppCoordinator && typeof window.AppCoordinator.getGroups === 'function') {
       groups = window.AppCoordinator.getGroups() || [];

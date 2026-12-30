@@ -100,8 +100,13 @@
               return resolve(true);
             }
 
-            // Wait briefly for ready event if set up asynchronously
+            // Wait for ready event if set up asynchronously
+            let initTimer = null;
             const onReady = () => {
+              if (initTimer !== null) {
+                clearTimeout(initTimer);
+                initTimer = null;
+              }
               window.removeEventListener('svg-animator-wasm-ready', onReady);
               if (window.__svgAnimatorWasmBridge) {
                 this._bridge = window.__svgAnimatorWasmBridge;
@@ -113,7 +118,9 @@
             };
             window.addEventListener('svg-animator-wasm-ready', onReady);
 
-            setTimeout(() => {
+            initTimer = setTimeout(() => {
+              initTimer = null;
+              window.removeEventListener('svg-animator-wasm-ready', onReady);
               if (this.status !== 'ready') {
                 if (window.__svgAnimatorWasmBridge) {
                   this._bridge = window.__svgAnimatorWasmBridge;
@@ -126,7 +133,7 @@
                   resolve(false);
                 }
               }
-            }, 1000);
+            }, 5000);
           } catch (loadErr) {
             this.status = 'fallback';
             this._stats.errors++;
@@ -1489,14 +1496,21 @@
         if (val === undefined || val === null) return;
         controlPatch[id] = typeof val === 'boolean' ? !!val : String(val);
       };
+      const setSliderPair = (sliderId, numId, val) => {
+        if (val === undefined || val === null) return;
+        setDomVal(sliderId, val);
+        if (numId) setDomVal(numId, val);
+      };
 
       if (snap.canvas) {
         if (snap.canvas.width) setDomVal('canvasWidthInput', snap.canvas.width);
         if (snap.canvas.height) setDomVal('canvasHeightInput', snap.canvas.height);
         if (snap.canvas.pattern) setDomVal('canvasPatternSelect', snap.canvas.pattern);
-        if (snap.canvas.duration > 0) setDomVal('durationSlider', snap.canvas.duration);
+        if (snap.canvas.duration > 0) setSliderPair('durationSlider', 'durationNum', snap.canvas.duration);
         if (snap.canvas.loop || snap.canvas.playbackMode) setDomVal('loopSelect', snap.canvas.loop || snap.canvas.playbackMode);
-        if (snap.canvas.gridSize > 0) setDomVal('canvasGridSizeSlider', snap.canvas.gridSize);
+        if (snap.canvas.gridSize > 0) setSliderPair('canvasGridSizeSlider', 'canvasGridSizeNum', snap.canvas.gridSize);
+        if (snap.canvas.gridColor) setDomVal('canvasGridColorPicker', snap.canvas.gridColor);
+        if (snap.canvas.gridOpacity !== undefined) setSliderPair('canvasGridOpacitySlider', 'canvasGridOpacityNum', snap.canvas.gridOpacity);
         if (snap.canvas.bgColor) setDomVal('canvasBgColorPicker', snap.canvas.bgColor);
         if (typeof snap.canvas.bgTransparent === 'boolean') setDomVal('canvasBgTransparent', snap.canvas.bgTransparent);
       }
@@ -1505,26 +1519,27 @@
         const c = snap.camera;
         setDomVal('cameraMotionSelect', c.motion || 'static');
         const camDur = c.camDuration > 0 ? c.camDuration : c.duration;
-        if (camDur > 0) {
-          setDomVal('camDurationSlider', camDur);
-          setDomVal('camDurationNum', camDur);
-        }
+        if (camDur > 0) setSliderPair('camDurationSlider', 'camDurationNum', camDur);
         const camLp = c.camLoop || c.loop;
         if (camLp) setDomVal('camLoopSelect', camLp);
-        if (c.startX !== undefined) setDomVal('startXSlider', c.startX);
-        if (c.startY !== undefined) setDomVal('startYSlider', c.startY);
-        if (c.startZoom > 0) setDomVal('startXZoomSlider', c.startZoom);
-        if (c.endX !== undefined) setDomVal('endXSlider', c.endX);
-        if (c.endY !== undefined) setDomVal('endYSlider', c.endY);
-        if (c.endZoom > 0) setDomVal('endXZoomSlider', c.endZoom);
-        if (c.sway !== undefined) setDomVal('driftSwaySlider', c.sway);
-        if (c.breathe !== undefined) setDomVal('driftBreatheSlider', c.breathe);
-        if (c.tiltX !== undefined) setDomVal('perspTiltXSlider', c.tiltX);
-        if (c.tiltY !== undefined) setDomVal('perspTiltYSlider', c.tiltY);
-        if (c.startRoll !== undefined) setDomVal('camStartRollSlider', c.startRoll);
-        if (c.endRoll !== undefined) setDomVal('camEndRollSlider', c.endRoll);
-        if (c.shakeIntensity !== undefined) setDomVal('camShakeIntensitySlider', c.shakeIntensity);
-        if (c.shakeFreq !== undefined) setDomVal('camShakeFreqSlider', c.shakeFreq);
+        if (c.easing) setDomVal('camEasingSelect', c.easing);
+        if (c.startDelay !== undefined) setSliderPair('camStartDelaySlider', 'camStartDelayNum', c.startDelay);
+        if (c.holdStart !== undefined) setSliderPair('camHoldStartSlider', 'camHoldStartNum', c.holdStart);
+        if (c.holdEnd !== undefined) setSliderPair('camHoldEndSlider', 'camHoldEndNum', c.holdEnd);
+        if (c.startX !== undefined) setSliderPair('startXSlider', 'startXNum', c.startX);
+        if (c.startY !== undefined) setSliderPair('startYSlider', 'startYNum', c.startY);
+        if (c.startZoom > 0) setSliderPair('startXZoomSlider', 'startZoomNum', c.startZoom);
+        if (c.endX !== undefined) setSliderPair('endXSlider', 'endXNum', c.endX);
+        if (c.endY !== undefined) setSliderPair('endYSlider', 'endYNum', c.endY);
+        if (c.endZoom > 0) setSliderPair('endXZoomSlider', 'endZoomNum', c.endZoom);
+        if (c.sway !== undefined) setSliderPair('driftSwaySlider', 'driftSwayNum', c.sway);
+        if (c.breathe !== undefined) setSliderPair('driftBreatheSlider', 'driftBreatheNum', c.breathe);
+        if (c.tiltX !== undefined) setSliderPair('perspTiltXSlider', 'perspTiltXNum', c.tiltX);
+        if (c.tiltY !== undefined) setSliderPair('perspTiltYSlider', 'perspTiltYNum', c.tiltY);
+        if (c.startRoll !== undefined) setSliderPair('camStartRollSlider', 'camStartRollNum', c.startRoll);
+        if (c.endRoll !== undefined) setSliderPair('camEndRollSlider', 'camEndRollNum', c.endRoll);
+        if (c.shakeIntensity !== undefined) setSliderPair('camShakeIntensitySlider', 'camShakeIntensityNum', c.shakeIntensity);
+        if (c.shakeFreq !== undefined) setSliderPair('camShakeFreqSlider', 'camShakeFreqNum', c.shakeFreq);
         if (c.shakeEnvelope) setDomVal('camShakeEnvelopeSelect', c.shakeEnvelope);
         if (c.trackTargetId !== undefined) setDomVal('camTrackTargetSelect', c.trackTargetId);
         if (typeof c.clampToCanvas === 'boolean') setDomVal('chkCamClampOverscan', c.clampToCanvas);
@@ -1540,27 +1555,40 @@
         const o = snap.optical;
         setDomVal('effectSelect', o.type || 'none');
         if (o.mode) setDomVal('optModeSelect', o.mode);
-        if (o.startBlur !== undefined) setDomVal('startBlurSlider', o.startBlur);
-        if (o.endBlur !== undefined) setDomVal('endBlurSlider', o.endBlur);
-        if (o.focusDur !== undefined) setDomVal('focusDurSlider', o.focusDur);
-        if (o.focusPosX !== undefined) setDomVal('focusPosXSlider', o.focusPosX);
-        if (o.focusPosY !== undefined) setDomVal('focusPosYSlider', o.focusPosY);
-        if (o.focusRadius !== undefined) setDomVal('focusRadiusSlider', o.focusRadius);
+        if (o.easing) setDomVal('optEasingSelect', o.easing);
+        if (o.optLoop) setDomVal('optLoopSelect', o.optLoop);
+        if (o.startDelay !== undefined) setSliderPair('optStartDelaySlider', 'optStartDelayNum', o.startDelay);
+        if (o.holdStart !== undefined) setSliderPair('optHoldStartSlider', 'optHoldStartNum', o.holdStart);
+        if (o.holdEnd !== undefined) setSliderPair('optHoldEndSlider', 'optHoldEndNum', o.holdEnd);
+        if (o.startBlur !== undefined) setSliderPair('startBlurSlider', 'startBlurNum', o.startBlur);
+        if (o.endBlur !== undefined) setSliderPair('endBlurSlider', 'endBlurNum', o.endBlur);
+        if (o.focusDur !== undefined) setSliderPair('focusDurSlider', 'focusDurNum', o.focusDur);
+        if (o.focusRegionMode) setDomVal('focusRegionModeSelect', o.focusRegionMode);
+        if (o.focusPosX !== undefined) setSliderPair('focusPosXSlider', 'focusPosXNum', o.focusPosX);
+        if (o.focusPosY !== undefined) setSliderPair('focusPosYSlider', 'focusPosYNum', o.focusPosY);
+        if (o.focusRadius !== undefined) setSliderPair('focusRadiusSlider', 'focusRadiusNum', o.focusRadius);
+        if (o.focusFeather !== undefined) setSliderPair('focusFeatherSlider', 'focusFeatherNum', o.focusFeather);
         if (o.tsShape) setDomVal('tsShapeSelect', o.tsShape);
-        if (o.tsPosX !== undefined) setDomVal('tsPosXSlider', o.tsPosX);
-        if (o.tsPos !== undefined) setDomVal('tsPosSlider', o.tsPos);
-        if (o.tsWidth !== undefined) setDomVal('tsWidthSlider', o.tsWidth);
-        if (o.tsBlur !== undefined) setDomVal('tsBlurSlider', o.tsBlur);
-        if (o.mbInt !== undefined) setDomVal('mbIntSlider', o.mbInt);
-        if (o.mbAng !== undefined) setDomVal('mbAngSlider', o.mbAng);
-        if (o.vigIntensity !== undefined) setDomVal('vigIntensitySlider', o.vigIntensity);
+        if (o.tsPosX !== undefined) setSliderPair('tsPosXSlider', 'tsPosXNum', o.tsPosX);
+        if (o.tsPos !== undefined) setSliderPair('tsPosSlider', 'tsPosNum', o.tsPos);
+        if (o.tsWidth !== undefined) setSliderPair('tsWidthSlider', 'tsWidthNum', o.tsWidth);
+        if (o.tsBlur !== undefined) setSliderPair('tsBlurSlider', 'tsBlurNum', o.tsBlur);
+        if (o.mbInt !== undefined) setSliderPair('mbIntSlider', 'mbIntNum', o.mbInt);
+        if (o.mbAng !== undefined) setSliderPair('mbAngSlider', 'mbAngNum', o.mbAng);
+        if (o.vigIntensity !== undefined) setSliderPair('vigIntensitySlider', 'vigIntensityNum', o.vigIntensity);
+        if (o.vigEndIntensity !== undefined) setSliderPair('vigEndIntensitySlider', 'vigEndIntensityNum', o.vigEndIntensity);
+        if (o.vigRadius !== undefined) setSliderPair('vigRadiusSlider', 'vigRadiusNum', o.vigRadius);
+        if (o.vigSoftness !== undefined) setSliderPair('vigSoftnessSlider', 'vigSoftnessNum', o.vigSoftness);
         if (o.vigColor) setDomVal('vigColorPicker', o.vigColor);
-        if (o.cgBrightness !== undefined) setDomVal('cgBrightnessSlider', o.cgBrightness);
-        if (o.cgContrast !== undefined) setDomVal('cgContrastSlider', o.cgContrast);
-        if (o.cgSaturation !== undefined) setDomVal('cgSaturationSlider', o.cgSaturation);
-        if (o.bloomIntensity !== undefined) setDomVal('bloomIntensitySlider', o.bloomIntensity);
-        if (o.bloomRadius !== undefined) setDomVal('bloomRadiusSlider', o.bloomRadius);
-        if (o.bloomThreshold !== undefined) setDomVal('bloomThresholdSlider', o.bloomThreshold);
+        if (o.cgBrightness !== undefined) setSliderPair('cgBrightnessSlider', 'cgBrightnessNum', o.cgBrightness);
+        if (o.cgContrast !== undefined) setSliderPair('cgContrastSlider', 'cgContrastNum', o.cgContrast);
+        if (o.cgSaturation !== undefined) setSliderPair('cgSaturationSlider', 'cgSaturationNum', o.cgSaturation);
+        if (o.caOffset !== undefined) setSliderPair('caOffsetSlider', 'caOffsetNum', o.caOffset);
+        if (o.caEndOffset !== undefined) setSliderPair('caEndOffsetSlider', 'caEndOffsetNum', o.caEndOffset);
+        if (o.bloomIntensity !== undefined) setSliderPair('bloomIntensitySlider', 'bloomIntensityNum', o.bloomIntensity);
+        if (o.bloomEndIntensity !== undefined) setSliderPair('bloomEndIntensitySlider', 'bloomEndIntensityNum', o.bloomEndIntensity);
+        if (o.bloomRadius !== undefined) setSliderPair('bloomRadiusSlider', 'bloomRadiusNum', o.bloomRadius);
+        if (o.bloomThreshold !== undefined) setSliderPair('bloomThresholdSlider', 'bloomThresholdNum', o.bloomThreshold);
         if (o.coord) {
           if (o.coord.syncTiming) setDomVal('optCoordSyncSelect', o.coord.syncTiming);
           if (o.coord.focalSpace) setDomVal('optCoordFocalSpaceSelect', o.coord.focalSpace);

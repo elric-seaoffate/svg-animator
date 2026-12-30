@@ -20,7 +20,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-cd "${REPO_ROOT}"
+cd "${REPO_ROOT}" || exit 1
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "[RESULT] NOT VERIFIED | ARCH-ALL | [STATIC] | python3 is not available to run comment/string-stripped static analysis"

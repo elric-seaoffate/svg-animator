@@ -177,6 +177,14 @@ if [ "${ACTION}" = "uninstall" ]; then
     run_cmd rm -rf "${SHARE_DIR}"
   fi
   if [ "${PURGE_DATA}" -eq 1 ]; then
+    for d in "${DATA_DIR}" "${CACHE_DIR}" "${CONFIG_DIR}"; do
+      case "${d}" in
+        ""|"/"|"/etc"|"/var"|"/var/lib"|"/var/cache"|"/usr"|"/usr/local"|"/home"|"/root"|"/tmp")
+          echo "[ERROR] Refusing to purge unsafe directory path: '${d}'" >&2
+          exit 1
+          ;;
+      esac
+    done
     log "Removing data, cache, and config directories (--purge-data requested)..."
     run_cmd rm -rf "${DATA_DIR}" "${CACHE_DIR}" "${CONFIG_DIR}"
   else

@@ -865,6 +865,7 @@ async function runHarness() {
   loadProductionScript('color-picker.js');
   loadProductionScript('timeline.js');
   loadProductionScript('layers-ui.js');
+  loadProductionScript('svg-widget.js');
   loadProductionScript('context-editor.js');
   loadProductionScript('app.js');
 
@@ -2249,7 +2250,7 @@ async function runHarness() {
   while ((scriptMatch = scriptRegex.exec(htmlSource)) !== null) {
     scriptTagsInHtml.push(scriptMatch[1]);
   }
-  assert.strictEqual(scriptTagsInHtml.length, 36, 'index.html must contain exactly 36 script tags');
+  assert.strictEqual(scriptTagsInHtml.length, 37, 'index.html must contain exactly 37 script tags');
   const expectedScriptOrder = [
     'js/wasm_exec.js',
     'js/engine-bridge.js',
@@ -2274,6 +2275,7 @@ async function runHarness() {
     'js/color-picker.js',
     'js/timeline.js',
     'js/layers-ui.js',
+    'js/svg-widget.js',
     'js/context-editor.js',
     'js/app.js',
     'js/component-library.js',
@@ -2288,7 +2290,7 @@ async function runHarness() {
     'js/stage23-authoring.js',
     'js/stage24-orchestration.js'
   ];
-  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '36 script tags must be in exact dependency order');
+  assert.deepStrictEqual(scriptTagsInHtml, expectedScriptOrder, '37 script tags must be in exact dependency order');
 
   // 14. Phase 4: Floating Contextual Object Properties Editor Verification
   assert.ok(window.FloatingPropertiesEditor, 'window.FloatingPropertiesEditor must be defined');
@@ -9188,8 +9190,8 @@ async function runHarness() {
   while ((s74Match = s74ScriptRegex.exec(s74IndexHtmlContent)) !== null) {
     expectedHtmlScripts.push(s74Match[1]);
   }
-  assert.strictEqual(expectedHtmlScripts.length, 36, 'Test 1: index.html must declare exactly 36 scripts');
-  assert.strictEqual(harnessLoadedScripts.length, 36, 'Test 1: Harness must load exactly 36 production scripts');
+  assert.strictEqual(expectedHtmlScripts.length, 37, 'Test 1: index.html must declare exactly 37 scripts');
+  assert.strictEqual(harnessLoadedScripts.length, 37, 'Test 1: Harness must load exactly 37 production scripts');
   for (let i = 0; i < expectedHtmlScripts.length; i++) {
     assert.strictEqual(
       harnessLoadedScripts[i],
@@ -15786,6 +15788,107 @@ async function runHarness() {
     assert.ok(flSample && flSample.progress === 1 && flSample.opacity === 0, 'S35-133c: Timeline.EvaluateSceneAtTime honors Flow playbackMode="once" (progress=1, opacity=0 vs looped 0.75)');
   }
   console.log('[HARNESS] Scenario 133 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 134: Stage 36A S36-C02 WidgetExportDialog Group/Applet Target Resolution...');
+  window.ProjectManager.resetToNewProject();
+  {
+    const apRes = window.EngineBridge.dispatch('Applet.Invoke', {
+      appletId: 'cpu-server-status',
+      mode: 'create',
+      instanceName: 's36-cpu-1',
+      params: { cpuPercent: 68, serverName: 'NODE-36' }
+    });
+    assert.ok(apRes && !apRes.error && apRes.result && apRes.result.groupId, 'S36-134a: Applet.Invoke created group');
+    if (apRes.snapshot) {
+      window.AppCoordinator.syncFromGoSnapshot(apRes.snapshot);
+    }
+    const groups = window.EngineBridge.listGroups();
+    assert.ok(Array.isArray(groups) && groups.length >= 1, 'S36-134b: EngineBridge.listGroups() returns created applet group');
+    // Verify WidgetExportDialog does not reject valid group-targeted parameters as orphaned
+    if (window.WidgetExportDialog && typeof window.WidgetExportDialog.validateBeforeExport === 'function') {
+      const check = window.WidgetExportDialog.validateBeforeExport();
+      const badOrphan = (check && Array.isArray(check.errors) ? check.errors : []).find((e) => /orphaned|group-/i.test(String(e)));
+      assert.ok(!badOrphan, 'S36-134c: WidgetExportDialog must recognize group-targeted applet parameters without phantom orphan errors (got: ' + badOrphan + ')');
+    }
+  }
+  console.log('[HARNESS] Scenario 134 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 135: Stage 36A REV-B-02 Ripple Live Edit & REV-B-03 ComponentBuilder Group Listing...');
+  {
+    const rp = window.Ripples.createRipple({ x: 40, y: 40, outerR: 60, innerR: 15, color: '#38bdf8' });
+    window.Ripples.activeId = rp.id;
+    const origFCE = window.FloatingContextEditor;
+    let syncCalled = false;
+    window.FloatingContextEditor = {
+      isOpen: true,
+      activeType: 'ripple',
+      activeId: rp.id,
+      syncFromActiveObject() { syncCalled = true; }
+    };
+    try {
+      window.Ripples.updateActive('outerR', 85);
+      assert.strictEqual(syncCalled, true, 'S36-135a: Ripples.updateActive calls FloatingContextEditor.syncFromActiveObject() without throwing');
+    } finally {
+      window.FloatingContextEditor = origFCE;
+    }
+    const cbSrc = fs.readFileSync(path.join(staticDir, 'js/component-builder.js'), 'utf8');
+    assert.ok(cbSrc.includes('EngineBridge.listGroups'), 'S36-135b: component-builder.js uses EngineBridge.listGroups()');
+  }
+  console.log('[HARNESS] Scenario 135 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 136: Stage 36A REV-B-05 History Sidecar Sync, Stage 18 Snapshot Sync & Stage.fitToScreen...');
+  {
+    assert.strictEqual(typeof window.HistoryManager.recordExternalGoMutation, 'function', 'S36-136a: HistoryManager.recordExternalGoMutation exists');
+    const beforeDepth = window.HistoryManager.undoStack.length;
+    window.HistoryManager.recordExternalGoMutation({ canUndo: true, canRedo: false, undoCount: beforeDepth + 1, redoCount: 0 });
+    assert.strictEqual(window.HistoryManager.undoStack.length, beforeDepth + 1, 'S36-136b: recordExternalGoMutation pushes synchronized UI sidecar');
+
+    window.EngineBridge.syncFromEngineSnapshot({
+      canvas: { width: 640, height: 360, duration: 9, gridSize: 24, bgColor: '#112233' },
+      camera: { motion: 'ken-burns', camDuration: 5, easing: 'cinematic', startX: 25, endX: 75 },
+      optical: { type: 'bloom', bloomIntensity: 0.7, caOffset: 3 }
+    });
+    assert.strictEqual(document.getElementById('durationNum')?.value, '9', 'S36-136c: paired numeric input durationNum synced from snapshot');
+    assert.strictEqual(document.getElementById('bloomIntensitySlider')?.value, '0.7', 'S36-136d: optical bloomIntensitySlider synced from snapshot');
+
+    assert.strictEqual(typeof window.Stage.fitToScreen, 'function', 'S36-136e: Stage.fitToScreen() is exposed');
+    window.Stage.fitToScreen();
+    assert.strictEqual(window.Stage.zoomMode, 'fit', 'S36-136f: Stage.fitToScreen() sets zoomMode="fit"');
+  }
+  console.log('[HARNESS] Scenario 136 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 137: Stage 36A REV-B-06 SVGWidget Manifest Escaping & Mounted SVG Sanitization...');
+  {
+    const baseSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect id="r1" width="100" height="100"/></svg>';
+    const isolated = window.SVGWidget.isolate(baseSvg, {
+      instanceId: 's36test',
+      manifest: {
+        parameters: [{ name: 'label', type: 'text', default: '</script><img src=x onerror=alert(1)><!--' }]
+      }
+    });
+    assert.ok(!isolated.includes('</script><img'), 'S36-137a: SVGWidget.isolate escapes </script> inside manifest JSON');
+    assert.ok(isolated.includes('\\u003c/script\\u003e'), 'S36-137b: SVGWidget.isolate encodes angle brackets via unicode escapes');
+
+    const hostileSvg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><script type="application/json" id="inst__sva-widget-manifest">{"ok":true}</script><foreignObject><div>x</div></foreignObject><a href="javascript:alert(3)"><rect onclick="alert(4)" width="10" height="10"/></a></svg>';
+    const cleaned = window.SVGWidget.sanitizeMountedSVG(hostileSvg);
+    assert.ok(!cleaned.includes('alert(1)') && !cleaned.includes('alert(2)') && !cleaned.includes('alert(3)') && !cleaned.includes('alert(4)'), 'S36-137c: sanitizeMountedSVG strips executable script, on* handlers, and javascript: href');
+    assert.ok(!/<foreignObject/i.test(cleaned), 'S36-137d: sanitizeMountedSVG removes foreignObject');
+    assert.ok(cleaned.includes('inst__sva-widget-manifest'), 'S36-137e: sanitizeMountedSVG preserves JSON widget manifest script');
+  }
+  console.log('[HARNESS] Scenario 137 PASS.');
+
+  console.log('[HARNESS] Testing Scenario 138: Stage 36A REV-B-04/07/19/22 Studio Auth, Script Inclusion & Modal Accessibility...');
+  {
+    const idxHtml = fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8');
+    assert.ok(idxHtml.includes('js/svg-widget.js'), 'S36-138a: index.html loads js/svg-widget.js');
+    assert.ok(/id="projectsModal"[^>]*role="dialog"[^>]*aria-modal="true"/.test(idxHtml), 'S36-138b: projectsModal has role=dialog and aria-modal=true');
+    assert.ok(/id="groupMappingModal"[^>]*role="dialog"[^>]*aria-modal="true"/.test(idxHtml), 'S36-138c: groupMappingModal has role=dialog and aria-modal=true');
+    assert.ok(/id="wfBtnPauseRun"[^>]*aria-label=/.test(idxHtml), 'S36-138d: wfBtnPauseRun has aria-label');
+    const authSrc = fs.readFileSync(path.join(staticDir, 'js/studio-auth.js'), 'utf8');
+    assert.ok(authSrc.includes('__svaAuthFetchWrapped'), 'S36-138e: studio-auth.js guards fetch wrapping idempotently');
+    assert.ok(authSrc.includes('refreshProjectsList') && !authSrc.includes('refreshProjectList('), 'S36-138f: studio-auth.js calls ProjectManager.refreshProjectsList()');
+  }
+  console.log('[HARNESS] Scenario 138 PASS.');
 
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }

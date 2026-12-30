@@ -39,9 +39,11 @@ You can install via the **Windows Inno Setup installer** (or portable ZIP), down
 ### Option B: Compile From Source (For Developers)
 
 #### Prerequisites
-* **Go 1.24+** (tested on Go `1.26.0`)
+* **Go 1.26.0+** (matches `go.mod` toolchain requirement)
 * **Node.js** (for running `scripts/regression-harness.js`)
 * *(Optional)* **FFmpeg** & **Google Chrome / Edge** for raster/video export tests
+
+> **Windows Developers:** When building from source on Windows, compile the embedded WebAssembly engine first (`$env:GOOS="js"; $env:GOARCH="wasm"; go build -trimpath -buildvcs=false -ldflags="-s -w" -o internal\web\static\wasm\engine.wasm .\cmd\wasm`) or run `scripts\build-windows-installer.ps1`.
 
 #### Build Studio, WASM & Remote Client
 ```bash

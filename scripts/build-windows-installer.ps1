@@ -48,6 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build engine.wasm ($LASTEXITCODE)" }
 $WasmHash = (Get-FileHash -Algorithm SHA256 $WasmOut).Hash.ToLowerInvariant()
 Write-Host ">> Embedded engine.wasm SHA-256: $WasmHash"
 
+if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $StageDir = Join-Path $OutDir "win-stage"
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }

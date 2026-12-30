@@ -329,14 +329,40 @@ window.ComponentLibrary = {
     }
     this._syncRevisionFields();
 
-    // Render live preview
+    // Render live preview safely (REV-B-09: sanitize parsed SVG DOM before mounting)
     if (previewBox) {
+      previewBox.innerHTML = '';
       const svgMarkup = this._buildPreviewSVG();
-      previewBox.innerHTML = svgMarkup || '<span style="color:#8b949e;font-size:0.72rem;">Preview unavailable</span>';
-      const svgEl = previewBox.querySelector('svg');
-      if (svgEl) {
-        svgEl.style.maxWidth = '100%';
-        svgEl.style.maxHeight = '120px';
+      let mounted = false;
+      if (svgMarkup && typeof DOMParser === 'function') {
+        try {
+          const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+          const svgEl = doc && doc.documentElement;
+          if (svgEl && svgEl.nodeName.toLowerCase() === 'svg' && !svgEl.querySelector('parsererror')) {
+            svgEl.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((bad) => bad.remove());
+            [svgEl].concat(Array.from(svgEl.querySelectorAll('*'))).forEach((el) => {
+              if (!el.attributes) return;
+              Array.from(el.attributes).forEach((attr) => {
+                const n = String(attr.name || '').toLowerCase();
+                const v = String(attr.value || '').trim();
+                if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href' || n === 'src') && /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(v))) {
+                  el.removeAttribute(attr.name);
+                }
+              });
+            });
+            const imported = document.importNode(svgEl, true);
+            imported.style.maxWidth = '100%';
+            imported.style.maxHeight = '120px';
+            previewBox.appendChild(imported);
+            mounted = true;
+          }
+        } catch (_) {}
+      }
+      if (!mounted) {
+        const span = document.createElement('span');
+        span.style.cssText = 'color:#8b949e;font-size:0.72rem;';
+        span.textContent = 'Preview unavailable';
+        previewBox.appendChild(span);
       }
     }
 

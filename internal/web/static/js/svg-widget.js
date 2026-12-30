@@ -308,7 +308,13 @@
 
     // 5. Re-inject stripped embedded manifest block or inject options.manifest if provided
     if (options.manifest && Array.isArray(options.manifest.parameters) && options.manifest.parameters.length > 0) {
-      const manifestJson = JSON.stringify(options.manifest);
+      // Escape script-closing and HTML comment tokens so untrusted strings cannot break out of <script> (REV-B-06)
+      const manifestJson = JSON.stringify(options.manifest)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
       const manifestTag = '\n  <script type="application/json" id="' + prefix + 'sva-widget-manifest">' + manifestJson + '<' + '/script>\n';
       const lastSvgIdx = transformed.lastIndexOf('</svg>');
       if (lastSvgIdx !== -1) {
@@ -2746,6 +2752,67 @@
     }
   }
 
+  // Sanitize SVG markup before mounting into host DOM (REV-B-06): removes executable
+  // scripts (preserving only type="application/json" widget manifest blocks), foreignObject,
+  // inline on* event handlers, and javascript:/vbscript:/data:text/html URIs.
+  function sanitizeMountedSVG(svgMarkup) {
+    if (typeof svgMarkup !== 'string' || !svgMarkup) return '';
+    if (typeof DOMParser === 'function' && typeof XMLSerializer === 'function') {
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
+        const root = doc && doc.documentElement;
+        if (root && root.nodeName.toLowerCase() === 'svg' && !root.querySelector('parsererror')) {
+          const allEls = [root].concat(Array.from(root.querySelectorAll('*')));
+          for (const el of allEls) {
+            const tag = (el.localName || el.nodeName || '').toLowerCase();
+            if (tag === 'foreignobject' || tag === 'iframe' || tag === 'object' || tag === 'embed') {
+              el.remove();
+              continue;
+            }
+            if (tag === 'script') {
+              const typ = String(el.getAttribute('type') || '').trim().toLowerCase();
+              const idAttr = String(el.getAttribute('id') || '');
+              const isManifest = typ === 'application/json' && /(?:^|__)sva-widget-manifest$/.test(idAttr);
+              if (!isManifest) {
+                el.remove();
+                continue;
+              }
+            }
+            if (el.attributes) {
+              for (const attr of Array.from(el.attributes)) {
+                const aName = String(attr.name || '').toLowerCase();
+                const aVal = String(attr.value || '').trim();
+                if (aName.startsWith('on')) {
+                  el.removeAttribute(attr.name);
+                } else if (
+                  (aName === 'href' || aName === 'xlink:href' || aName === 'src' || aName === 'action' || aName === 'formaction') &&
+                  /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(aVal)
+                ) {
+                  el.removeAttribute(attr.name);
+                }
+              }
+            }
+          }
+          return new XMLSerializer().serializeToString(root);
+        }
+      } catch (_parseErr) {
+        // Fall through to deterministic string sanitizer
+      }
+    }
+    let out = svgMarkup;
+    out = out.replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '');
+    out = out.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (full, attrs) => {
+      if (/type\s*=\s*["']application\/json["']/i.test(attrs) && /id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']/i.test(attrs)) {
+        return full;
+      }
+      return '';
+    });
+    out = out.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    out = out.replace(/\b(?:xlink:)?href\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"']*\1/gi, '');
+    return out;
+  }
+
   const SVGWidget = {
     version: '1.2.0',
 
@@ -2753,6 +2820,7 @@
     resolveTargetElement,
     applyPropertyToElement,
     applyLifecycleAction,
+    sanitizeMountedSVG,
 
     /**
      * Isolates an SVG string so all IDs, references, CSS, and animations
@@ -2840,7 +2908,9 @@
       wrapper.style.position = 'relative';
       wrapper.style.overflow = 'hidden';
 
-      wrapper.innerHTML = details.isolatedSvg;
+      // Sanitize isolated SVG before mounting into host DOM so untrusted SVGs cannot execute scripts or handlers (REV-B-06)
+      const safeSvgFragment = sanitizeMountedSVG(details.isolatedSvg);
+      wrapper.innerHTML = safeSvgFragment;
       mountRoot.appendChild(wrapper);
 
       const svgEl = wrapper.querySelector('svg');

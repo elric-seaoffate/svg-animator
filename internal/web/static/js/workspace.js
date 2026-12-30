@@ -31,7 +31,8 @@
     'aiAssistantModal',
     'projectsModal',
     'bakeConfirmModal',
-    'commitCropModal'
+    'commitCropModal',
+    'customColorPickerModal'
   ];
 
   function isModalElementOpen(el) {

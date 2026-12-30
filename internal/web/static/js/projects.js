@@ -1180,7 +1180,9 @@ window.ProjectManager = {
     // 5. Reset coordination, group edit mode and selection
     if (window.AppCoordinator) {
       window.AppCoordinator.groupEditModeGroupId = null;
-      if (typeof window.AppCoordinator.selectNone === 'function') {
+      if (typeof window.AppCoordinator.clearSelection === 'function') {
+        window.AppCoordinator.clearSelection();
+      } else if (typeof window.AppCoordinator.selectNone === 'function') {
         window.AppCoordinator.selectNone();
       }
     }

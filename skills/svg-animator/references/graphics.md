@@ -12,18 +12,18 @@ Always query `GET /api/workflow/v1/skills` for live parameter limits, defaults, 
 Registered shapes: `rounded`, `rect`, `pill`, `circle`, `diamond`, `hexagon`, `cylinder`, `cloud`, `parallelogram`, `octagon`.
 Built-in node animations: `none`, `pulse-border`, `float`, `breathe`, `glow`, `spin`.
 
-## Parametric Primitives (`primitive.create`, `primitive.update`, `primitive.path_edit`)
+## Parametric Primitives (`primitive.create`, `primitive.update`, `primitive.bezier_edit`)
 
 Supported primitive kinds include: `rect`, `rounded-rect`, `circle`, `ellipse`, `line`, `polygon`, `polyline`, `path`, `bezier`, `arc`, `ring`, `sector`, `star`, `regular-polygon`, `chamfered-panel`, `notched-panel`, `connector`.
 Every primitive has a stable semantic `name`/`slot`, geometry bounds, fill, stroke, opacity, rotation, and full SVG export fidelity.
 
-## Non-Destructive 2D Booleans (`primitive.boolean`, `primitive.boolean_edit`)
+## Non-Destructive 2D Booleans (`primitive.boolean`, `primitive.boolean_update`)
 
 Compositional operations (`union`, `difference`, `intersection`, `exclusion`) computed deterministically in Go across existing primitive targets, preserving editable source inputs.
 
 ## Clipping, Masking & Vector Assets
 
-- `scene.clip_assign`, `scene.mask_assign` — attach SVG `<clipPath>` or `<mask>` targets cleanly.
+- `node.set_clip_mask` — attach SVG `<clipPath>` or `<mask>` targets cleanly to a node.
 - `asset.place_svg` — embeds sanitized SVG icons from the workspace `assets/` directory with automatic ID prefix isolation (rejects `<script>`, `<foreignObject>`, `on*` handlers, and external URLs).
 
 ## Network Diagrams & Connectors
