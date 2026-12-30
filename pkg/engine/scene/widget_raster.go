@@ -104,6 +104,11 @@ func OptimizeSVGWidgetRasterImages(rawSVG string, policy string) string {
 		mult = 2.0
 	}
 
+	// D-HIGH-05: Track cumulative decoded pixels across all <image> tags in one SVG so
+	// multi-image amplification cannot trigger OOM or hundreds of millions of pixel iterations.
+	const maxCumulativeSVGDecodePixels int64 = 64_000_000
+	var remainingPixelBudget int64 = maxCumulativeSVGDecodePixels
+
 	return reImageTag.ReplaceAllStringFunc(rawSVG, func(tag string) string {
 		updated := tag
 		// 1. If both href="data:image/..." and xlink:href="data:image/..." exist, remove duplicate xlink:href
@@ -114,7 +119,7 @@ func OptimizeSVGWidgetRasterImages(rawSVG string, policy string) string {
 			updated = reImageOnlyXlink.ReplaceAllString(updated, `href=${1}${2}${3}`)
 		}
 
-		if !downsample {
+		if !downsample || remainingPixelBudget <= 0 {
 			return updated
 		}
 
@@ -144,7 +149,8 @@ func OptimizeSVGWidgetRasterImages(rawSVG string, policy string) string {
 		quote := hrefMatch[1]
 		dataURI := hrefMatch[2]
 
-		newURI, changed := downsampleDataURI(dataURI, targetW, targetH)
+		newURI, usedPixels, changed := downsampleDataURIWithBudget(dataURI, targetW, targetH, remainingPixelBudget)
+		remainingPixelBudget -= usedPixels
 		if !changed || len(newURI) >= len(dataURI) {
 			return updated
 		}
@@ -154,9 +160,14 @@ func OptimizeSVGWidgetRasterImages(rawSVG string, policy string) string {
 }
 
 func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
+	out, _, changed := downsampleDataURIWithBudget(dataURI, targetW, targetH, 64_000_000)
+	return out, changed
+}
+
+func downsampleDataURIWithBudget(dataURI string, targetW, targetH int, maxPixelBudget int64) (string, int64, bool) {
 	commaIdx := strings.IndexByte(dataURI, ',')
 	if commaIdx <= 0 {
-		return dataURI, false
+		return dataURI, 0, false
 	}
 	header := strings.ToLower(dataURI[:commaIdx])
 	b64Payload := dataURI[commaIdx+1:]
@@ -164,12 +175,12 @@ func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
 	isPNG := strings.Contains(header, "image/png")
 	isJPEG := strings.Contains(header, "image/jpeg") || strings.Contains(header, "image/jpg")
 	if !isPNG && !isJPEG {
-		return dataURI, false
+		return dataURI, 0, false
 	}
 
 	rawBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64Payload))
 	if err != nil || len(rawBytes) == 0 {
-		return dataURI, false
+		return dataURI, 0, false
 	}
 
 	const (
@@ -182,10 +193,11 @@ func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
 	} else {
 		cfg, err = jpeg.DecodeConfig(bytes.NewReader(rawBytes))
 	}
+	pixels := int64(cfg.Width) * int64(cfg.Height)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 ||
 		cfg.Width > maxRasterDecodeDim || cfg.Height > maxRasterDecodeDim ||
-		int64(cfg.Width)*int64(cfg.Height) > maxRasterDecodePixels {
-		return dataURI, false
+		pixels > maxRasterDecodePixels || pixels > maxPixelBudget {
+		return dataURI, 0, false
 	}
 
 	var srcImg image.Image
@@ -195,24 +207,24 @@ func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
 		srcImg, err = jpeg.Decode(bytes.NewReader(rawBytes))
 	}
 	if err != nil || srcImg == nil {
-		return dataURI, false
+		return dataURI, pixels, false
 	}
 
 	b := srcImg.Bounds()
 	srcW := b.Dx()
 	srcH := b.Dy()
 	if srcW <= 0 || srcH <= 0 {
-		return dataURI, false
+		return dataURI, pixels, false
 	}
 
 	// Never upscale an image that is already at or below the target pixel dimensions
 	if srcW <= targetW && srcH <= targetH {
-		return dataURI, false
+		return dataURI, pixels, false
 	}
 
 	scale := math.Min(float64(targetW)/float64(srcW), float64(targetH)/float64(srcH))
 	if scale >= 1.0 {
-		return dataURI, false
+		return dataURI, pixels, false
 	}
 
 	dstW := int(math.Round(float64(srcW) * scale))
@@ -232,21 +244,21 @@ func downsampleDataURI(dataURI string, targetW, targetH int) (string, bool) {
 		mime = "image/png"
 		enc := png.Encoder{CompressionLevel: png.BestCompression}
 		if err := enc.Encode(&outBuf, dstImg); err != nil {
-			return dataURI, false
+			return dataURI, pixels, false
 		}
 	} else {
 		mime = "image/jpeg"
 		if err := jpeg.Encode(&outBuf, dstImg, &jpeg.Options{Quality: 90}); err != nil {
-			return dataURI, false
+			return dataURI, pixels, false
 		}
 	}
 
 	newB64 := base64.StdEncoding.EncodeToString(outBuf.Bytes())
 	newURI := "data:" + mime + ";base64," + newB64
 	if len(newURI) >= len(dataURI) {
-		return dataURI, false
+		return dataURI, pixels, false
 	}
-	return newURI, true
+	return newURI, pixels, true
 }
 
 // resampleAreaAverageNRGBA downsamples src to dstW x dstH using box/area averaging in premultiplied alpha space,

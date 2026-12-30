@@ -322,24 +322,22 @@ func getComponentUsageLocked(componentID string) (*ComponentUsageReport, error) 
 	}
 	needle := `"` + componentID + `"`
 
-	// 1. Check parent components referencing componentID in their definition_json
+	// 1. Check parent components referencing componentID in their definition_json (filtered inside SQLite, D-MED-04)
 	rows, err := conn.Query(`
-		SELECT component_id, name, definition_json
+		SELECT component_id, name
 		FROM components
-		WHERE component_id != ?
-	`, componentID)
+		WHERE component_id != ? AND instr(definition_json, ?) > 0
+	`, componentID, needle)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var otherID, otherName, defJSON string
-		if err := rows.Scan(&otherID, &otherName, &defJSON); err != nil {
+		var otherID, otherName string
+		if err := rows.Scan(&otherID, &otherName); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if strings.Contains(defJSON, needle) {
-			rep.ParentComponents = append(rep.ParentComponents, fmt.Sprintf("%s (%s)", otherName, otherID))
-		}
+		rep.ParentComponents = append(rep.ParentComponents, fmt.Sprintf("%s (%s)", otherName, otherID))
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -347,21 +345,19 @@ func getComponentUsageLocked(componentID string) (*ComponentUsageReport, error) 
 	}
 	rows.Close()
 
-	// 2. Check saved projects referencing componentID in schema_json
-	pRows, err := conn.Query(`SELECT id, name, schema_json FROM projects`)
+	// 2. Check saved projects referencing componentID in schema_json (filtered inside SQLite, D-MED-04)
+	pRows, err := conn.Query(`SELECT id, name FROM projects WHERE instr(schema_json, ?) > 0`, needle)
 	if err != nil {
 		return nil, err
 	}
 	for pRows.Next() {
 		var pid int64
-		var pName, schemaJSON string
-		if err := pRows.Scan(&pid, &pName, &schemaJSON); err != nil {
+		var pName string
+		if err := pRows.Scan(&pid, &pName); err != nil {
 			pRows.Close()
 			return nil, err
 		}
-		if strings.Contains(schemaJSON, needle) {
-			rep.Projects = append(rep.Projects, fmt.Sprintf("%s (#%d)", pName, pid))
-		}
+		rep.Projects = append(rep.Projects, fmt.Sprintf("%s (#%d)", pName, pid))
 	}
 	if err := pRows.Err(); err != nil {
 		pRows.Close()

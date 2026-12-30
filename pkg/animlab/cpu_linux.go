@@ -27,12 +27,14 @@ type BrowserOwnership struct {
 }
 
 func runHostCmd(sshHost, script string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 	var out []byte
 	var err error
 	if sshHost != "" {
-		out, err = exec.Command("ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", sshHost, script).Output()
+		out, err = exec.CommandContext(ctx, "ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "--", sshHost, script).Output()
 	} else {
-		out, err = exec.Command("bash", "-c", script).Output()
+		out, err = exec.CommandContext(ctx, "bash", "-c", script).Output()
 	}
 	return strings.TrimSpace(string(out)), err
 }

@@ -59,6 +59,12 @@ type DependencyDiagnostics struct {
 	InstallHint  string             `json:"installHint,omitempty"`
 }
 
+type depProbeFlight struct {
+	key  string
+	done chan struct{}
+	res  DependencyDiagnostics
+}
+
 var (
 	depMu             sync.RWMutex
 	configuredBrowser string
@@ -68,6 +74,7 @@ var (
 	depCacheVal    DependencyDiagnostics
 	depCacheKey    string
 	depCacheExpiry time.Time
+	depInFlight    *depProbeFlight
 )
 
 // ConfigureDependencies sets explicit browser/FFmpeg executable paths (from config.json or CLI flags).
@@ -273,10 +280,6 @@ func cloneDependencyDiagnostics(d DependencyDiagnostics) DependencyDiagnostics {
 	return cp
 }
 
-var (
-	depProbeMu     sync.Mutex
-)
-
 // DiscoverDependencies probes Chromium/Edge and FFmpeg availability and versions,
 // and computes per-format export capabilities strictly from verified runtime capabilities.
 // Results are cached for 30 seconds (keyed by configured/env overrides and PATH) so
@@ -294,20 +297,51 @@ func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
 		depCacheMu.Unlock()
 		return cached
 	}
-	depCacheMu.Unlock()
-
-	// Serialize cache refresh probes to prevent thundering herd subprocess storms on TTL expiry (D-14)
-	depProbeMu.Lock()
-	defer depProbeMu.Unlock()
-	now = time.Now()
-	depCacheMu.Lock()
-	if now.Before(depCacheExpiry) && depCacheKey == cacheKey {
-		cached := cloneDependencyDiagnostics(depCacheVal)
+	// ADV-B-02: Detached-context singleflight so waiting callers respect ctx.Done() and
+	// aborted client connections cannot repeatedly starve cache population under a global mutex.
+	if depInFlight != nil && depInFlight.key == cacheKey {
+		flight := depInFlight
 		depCacheMu.Unlock()
-		return cached
+		select {
+		case <-ctx.Done():
+			return DependencyDiagnostics{}
+		case <-flight.done:
+			return cloneDependencyDiagnostics(flight.res)
+		}
 	}
+	flight := &depProbeFlight{
+		key:  cacheKey,
+		done: make(chan struct{}),
+	}
+	depInFlight = flight
 	depCacheMu.Unlock()
 
+	go func() {
+		probeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		diag := runDependencyProbe(probeCtx)
+		flight.res = diag
+
+		depCacheMu.Lock()
+		depCacheVal = cloneDependencyDiagnostics(diag)
+		depCacheKey = cacheKey
+		depCacheExpiry = time.Now().Add(30 * time.Second)
+		if depInFlight == flight {
+			depInFlight = nil
+		}
+		close(flight.done)
+		depCacheMu.Unlock()
+	}()
+
+	select {
+	case <-ctx.Done():
+		return DependencyDiagnostics{}
+	case <-flight.done:
+		return cloneDependencyDiagnostics(flight.res)
+	}
+}
+
+func runDependencyProbe(ctx context.Context) DependencyDiagnostics {
 	var diag DependencyDiagnostics
 
 	bPath, bSource := ResolveBrowserPath()
@@ -370,13 +404,6 @@ func DiscoverDependencies(ctx context.Context) DependencyDiagnostics {
 	diag.MediaReady = diag.Capabilities.MP4.Available || diag.Capabilities.AnimatedWebP.Available || diag.Capabilities.APNG.Available
 	if !diag.Browser.Found || !diag.FFmpeg.Found {
 		diag.InstallHint = combinedInstallHint(!diag.Browser.Found, !diag.FFmpeg.Found)
-	}
-	if ctx.Err() == nil {
-		depCacheMu.Lock()
-		depCacheVal = cloneDependencyDiagnostics(diag)
-		depCacheKey = cacheKey
-		depCacheExpiry = time.Now().Add(30 * time.Second)
-		depCacheMu.Unlock()
 	}
 	return diag
 }
@@ -468,8 +495,15 @@ func checkExecutable(p string) string {
 	if p == "" {
 		return ""
 	}
-	if info, err := os.Stat(p); err == nil && !info.IsDir() {
-		return p
+	// D-MED-05: Only os.Stat explicit paths (containing a separator), and verify the Unix execute bit
+	// so bare command names never accidentally match a non-executable regular file in CWD.
+	if filepath.IsAbs(p) || strings.ContainsAny(p, `/\`) {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			if runtime.GOOS == "windows" || info.Mode()&0o111 != 0 {
+				return p
+			}
+		}
+		return ""
 	}
 	if lp, err := exec.LookPath(p); err == nil {
 		return lp

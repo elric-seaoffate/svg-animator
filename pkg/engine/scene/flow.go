@@ -199,14 +199,17 @@ func (s *Scene) FindFlowAt(xPct, yPct, canvasW, canvasH float64) *Flow {
 
 // GetFlowBounds calculates the pixel bounding box and midpoint for a flow.
 func (s *Scene) GetFlowBounds(f Flow, canvasW, canvasH float64) (geometry.FlowBounds, geometry.Point) {
-	if canvasW <= 0 {
-		canvasW = s.canvas.Width
+	if canvasW <= 0 || canvasH <= 0 {
+		cv := s.Canvas()
+		if canvasW <= 0 {
+			canvasW = cv.Width
+		}
+		if canvasH <= 0 {
+			canvasH = cv.Height
+		}
 	}
 	if canvasW <= 0 {
 		canvasW = 1280
-	}
-	if canvasH <= 0 {
-		canvasH = s.canvas.Height
 	}
 	if canvasH <= 0 {
 		canvasH = 720

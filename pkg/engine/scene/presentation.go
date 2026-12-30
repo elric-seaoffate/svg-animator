@@ -246,6 +246,17 @@ func (s *Scene) UpdatePresentation(cfg PresentationConfig) (PresentationConfig, 
 	return DeepCopyPresentation(s.presentation), nil
 }
 
+func deepCopyPresentationSlide(sl PresentationSlide) PresentationSlide {
+	cp := sl
+	if len(sl.HiddenTargets) > 0 {
+		cp.HiddenTargets = append([]string(nil), sl.HiddenTargets...)
+	}
+	if len(sl.RevealedTargets) > 0 {
+		cp.RevealedTargets = append([]string(nil), sl.RevealedTargets...)
+	}
+	return cp
+}
+
 func (s *Scene) AddPresentationSlide(sl PresentationSlide) (PresentationSlide, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -261,6 +272,7 @@ func (s *Scene) AddPresentationSlide(sl PresentationSlide) (PresentationSlide, e
 		}
 	}
 	idx := len(s.presentation.Slides) + 1
+	sl = deepCopyPresentationSlide(sl)
 	normalizePresentationSlide(&sl, fmt.Sprintf("Slide %d", idx))
 	s.presentation.Slides = append(s.presentation.Slides, sl)
 	s.presentation.Enabled = true
@@ -269,7 +281,7 @@ func (s *Scene) AddPresentationSlide(sl PresentationSlide) (PresentationSlide, e
 		s.presentation.DefaultHoldDur = 3.0
 	}
 	s.revision++
-	return sl, nil
+	return deepCopyPresentationSlide(sl), nil
 }
 
 func (s *Scene) UpdatePresentationSlide(id string, sl PresentationSlide) (PresentationSlide, error) {
@@ -278,11 +290,12 @@ func (s *Scene) UpdatePresentationSlide(id string, sl PresentationSlide) (Presen
 
 	for i := range s.presentation.Slides {
 		if s.presentation.Slides[i].ID == id {
+			sl = deepCopyPresentationSlide(sl)
 			sl.ID = id
 			normalizePresentationSlide(&sl, fmt.Sprintf("Slide %d", i+1))
 			s.presentation.Slides[i] = sl
 			s.revision++
-			return sl, nil
+			return deepCopyPresentationSlide(sl), nil
 		}
 	}
 	return PresentationSlide{}, fmt.Errorf("presentation slide not found: %s", id)

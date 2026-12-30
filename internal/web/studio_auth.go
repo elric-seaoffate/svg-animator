@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
@@ -180,6 +181,7 @@ func (s *StudioUserStore) reloadLocked() error {
 	if err != nil {
 		return err
 	}
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		s.users = make(map[string]StudioUserRecord)
 		s.lastModTime = info.ModTime()
@@ -220,9 +222,20 @@ func (s *StudioUserStore) saveLocked() error {
 		return err
 	}
 	data = append(data, '\n')
-	tmp := fmt.Sprintf("%s.tmp.%d", s.path, time.Now().UnixNano())
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	tmpFile, err := os.CreateTemp(filepath.Dir(s.path), ".studio_users.*.tmp")
+	if err != nil {
 		return err
+	}
+	tmp := tmpFile.Name()
+	_ = tmpFile.Chmod(0o600)
+	_, wErr := tmpFile.Write(data)
+	cErr := tmpFile.Close()
+	if wErr != nil || cErr != nil {
+		_ = os.Remove(tmp)
+		if wErr != nil {
+			return wErr
+		}
+		return cErr
 	}
 	if err := os.Rename(tmp, s.path); err != nil {
 		_ = os.Remove(tmp)

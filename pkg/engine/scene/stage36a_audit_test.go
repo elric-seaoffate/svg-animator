@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"hash/crc32"
+	"image/png"
 	"math"
 	"sync"
 	"testing"
@@ -196,7 +198,8 @@ func TestStage36A_A05_ApplyInstanceOverridesDoesNotScaleExponentially(t *testing
 }
 
 func TestStage36A_A07_DownsampleDataURIRejectsImageDecompressionBomb(t *testing.T) {
-	// Craft minimal PNG signature + IHDR declaring 20000x20000 pixels (exceeds 16384 dim & 64M pixel cap)
+	// Craft PNG signature + valid CRC32 IHDR declaring 20000x20000 pixels (exceeds 16384 dim & 64M pixel cap).
+	// Verify png.DecodeConfig itself succeeds with 20000x20000 so the test genuinely exercises the pixel ceiling (REV-E-05).
 	var buf bytes.Buffer
 	buf.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
 	var ihdr bytes.Buffer
@@ -204,14 +207,19 @@ func TestStage36A_A07_DownsampleDataURIRejectsImageDecompressionBomb(t *testing.
 	_ = binary.Write(&ihdr, binary.BigEndian, uint32(20000))
 	ihdr.Write([]byte{8, 6, 0, 0, 0}) // 8-bit RGBA
 	_ = binary.Write(&buf, binary.BigEndian, uint32(ihdr.Len()))
-	buf.WriteString("IHDR")
-	buf.Write(ihdr.Bytes())
-	_ = binary.Write(&buf, binary.BigEndian, uint32(0)) // CRC ignored by DecodeConfig check
+	chunkTypeAndData := append([]byte("IHDR"), ihdr.Bytes()...)
+	buf.Write(chunkTypeAndData)
+	_ = binary.Write(&buf, binary.BigEndian, crc32.ChecksumIEEE(chunkTypeAndData))
+
+	cfg, err := png.DecodeConfig(bytes.NewReader(buf.Bytes()))
+	if err != nil || cfg.Width != 20000 || cfg.Height != 20000 {
+		t.Fatalf("expected valid 20000x20000 PNG IHDR for DecodeConfig test, got (%dx%d, err=%v)", cfg.Width, cfg.Height, err)
+	}
 
 	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
-	got, changed := downsampleDataURI(uri, 100, 100)
-	if changed || got != uri {
-		t.Fatalf("expected decompression bomb PNG to be skipped safely without OOM")
+	got, usedPx, changed := downsampleDataURIWithBudget(uri, 100, 100, 64_000_000)
+	if changed || got != uri || usedPx != 0 {
+		t.Fatalf("expected decompression bomb PNG to be rejected BEFORE decode (changed=%v, usedPx=%d)", changed, usedPx)
 	}
 }
 

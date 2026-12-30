@@ -1366,7 +1366,7 @@ func (s *Scene) DetectParameterConflicts() []ParameterConflict {
 			continue
 		}
 		key := p.Target + "::" + p.Property
-		groups[key] = append(groups[key], p)
+		groups[key] = append(groups[key], DeepCopyWidgetParameter(p))
 	}
 
 	var conflicts []ParameterConflict
@@ -1566,7 +1566,7 @@ func (s *Scene) SetBackground(bg *BackgroundConfig) {
 		return
 	}
 
-	b := *bg
+	b := *DeepCopyBackground(bg)
 	nw := b.NaturalWidth
 	if nw <= 0 {
 		nw = b.SourceWidth

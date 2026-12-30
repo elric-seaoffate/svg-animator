@@ -21,6 +21,27 @@ import (
 	"github.com/chromedp/chromedp/remote"
 )
 
+// safeSyncBuffer protects subprocess stderr writes against concurrent reads during startup timeouts (ADV-B-12).
+type safeSyncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeSyncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.buf.Len() >= 32*1024 {
+		return len(p), nil
+	}
+	return b.buf.Write(p)
+}
+
+func (b *safeSyncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 // BrowserSession manages a chromedp browser session that either connects to an existing
 // CDP endpoint or spawns an ephemeral, isolated headless Chrome instance (locally or via SSH on
 // a target host) with its own temporary user-data-dir and process group.
@@ -251,9 +272,10 @@ exit 1
 		"-o", "ConnectTimeout=5",
 		"-o", "ExitOnForwardFailure=yes",
 		"-N", "-L", tunnelSpec,
+		"--",
 		sshHost,
 	)
-	var stderr bytes.Buffer
+	var stderr safeSyncBuffer
 	tCmd.Stderr = &stderr
 	if err := tCmd.Start(); err != nil {
 		return fmt.Errorf("starting SSH CDP tunnel to %s: %w", sshHost, err)
@@ -281,9 +303,11 @@ func (s *BrowserSession) stopManagedRemote() {
 		return
 	}
 	// Verify the remote PID / user-data-dir still belongs to our ephemeral session before signaling.
+	// Single-quote UDIR safely so remote shell never expands $(...) or backticks (D-LOW-01).
+	safeUDIR := "'" + strings.ReplaceAll(s.remoteProfile, "'", "'\"'\"'") + "'"
 	cleanupScript := fmt.Sprintf(`
 BPID=%d
-UDIR=%q
+UDIR=%s
 if [ -n "$BPID" ] && [ "$BPID" -gt 1 ] && [ -d "/proc/$BPID" ]; then
   CMD=$(tr '\0' ' ' < "/proc/$BPID/cmdline" 2>/dev/null || true)
   if echo "$CMD" | grep -qF -- "$UDIR"; then
@@ -315,7 +339,7 @@ if [ -n "$UDIR" ] && echo "$UDIR" | grep -q '^/tmp/sva-headless-chrome-'; then
     rm -rf "$UDIR" 2>/dev/null || true
   fi
 fi
-`, s.remotePID, s.remoteProfile)
+`, s.remotePID, safeUDIR)
 	_, _ = runHostCmd(s.remoteHost, cleanupScript)
 }
 

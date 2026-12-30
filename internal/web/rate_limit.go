@@ -75,6 +75,13 @@ func (rl *APIRateLimiter) Allow(clientKey string) (bool, int) {
 			}
 			if oldestKey != "" {
 				delete(rl.buckets, oldestKey)
+			} else if _, exists := rl.buckets[clientKey]; !exists {
+				// ADV-B-03: All buckets are pinned and map is at capacity; fail closed to bound memory and lock CPU.
+				waitSec := int(rl.window.Seconds())
+				if waitSec < 1 {
+					waitSec = 1
+				}
+				return false, waitSec
 			}
 		}
 	}

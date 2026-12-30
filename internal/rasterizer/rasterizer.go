@@ -52,9 +52,12 @@ func parseHMS(hStr, mStr, sStr string) float64 {
 }
 
 // limitedBuffer captures up to maxBytes of subprocess stderr/stdout to prevent unbounded RAM growth.
+// When output exceeds maxBytes, it preserves the first half (header/errors) and last half (tail/progress)
+// so FFmpeg ProbeAudioFile never loses the final time= line on verbose/long audio (ADV-B-13).
 type limitedBuffer struct {
 	mu        sync.Mutex
-	buf       bytes.Buffer
+	head      bytes.Buffer
+	tail      []byte
 	maxBytes  int
 	truncated bool
 }
@@ -69,16 +72,46 @@ func newLimitedBuffer(maxBytes int) *limitedBuffer {
 func (l *limitedBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	rem := l.maxBytes - l.buf.Len()
-	if rem > 0 {
-		if len(p) <= rem {
-			_, _ = l.buf.Write(p)
+	if len(p) == 0 {
+		return 0, nil
+	}
+	headCap := l.maxBytes / 2
+	if headCap < 1 {
+		headCap = l.maxBytes
+	}
+	tailCap := l.maxBytes - headCap
+
+	if !l.truncated && l.head.Len()+len(p) <= l.maxBytes {
+		_, _ = l.head.Write(p)
+		return len(p), nil
+	}
+	if !l.truncated {
+		// Transition from contiguous buffer to head+tail ring
+		combined := append([]byte(nil), l.head.Bytes()...)
+		combined = append(combined, p...)
+		l.head.Reset()
+		if len(combined) > headCap {
+			_, _ = l.head.Write(combined[:headCap])
+			rest := combined[headCap:]
+			if len(rest) > tailCap {
+				rest = rest[len(rest)-tailCap:]
+			}
+			l.tail = append(l.tail[:0], rest...)
 		} else {
-			_, _ = l.buf.Write(p[:rem])
-			l.truncated = true
+			_, _ = l.head.Write(combined)
 		}
-	} else if len(p) > 0 {
 		l.truncated = true
+		return len(p), nil
+	}
+	if tailCap > 0 {
+		if len(p) >= tailCap {
+			l.tail = append(l.tail[:0], p[len(p)-tailCap:]...)
+		} else {
+			l.tail = append(l.tail, p...)
+			if len(l.tail) > tailCap {
+				l.tail = append([]byte(nil), l.tail[len(l.tail)-tailCap:]...)
+			}
+		}
 	}
 	return len(p), nil
 }
@@ -87,9 +120,9 @@ func (l *limitedBuffer) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.truncated {
-		return l.buf.String() + "\n... [output truncated at 64 KiB]"
+		return l.head.String() + fmt.Sprintf("\n... [output truncated at %d bytes] ...\n", l.maxBytes) + string(l.tail)
 	}
-	return l.buf.String()
+	return l.head.String()
 }
 
 func runLimitedCombinedOutput(cmd *exec.Cmd, maxBytes int) ([]byte, error) {
@@ -100,11 +133,73 @@ func runLimitedCombinedOutput(cmd *exec.Cmd, maxBytes int) ([]byte, error) {
 	return []byte(lb.String()), err
 }
 
+// DetectSafeAudioDemuxer sniffs magic bytes and validates the audio file against an explicit
+// safe FFmpeg demuxer allowlist so crafted HLS/M3U8/concat playlists cannot trigger local file
+// reads via FFmpeg auto-detection (D-HIGH-02).
+func DetectSafeAudioDemuxer(audioPath string) (string, error) {
+	f, err := os.Open(audioPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to open audio file: %w", err)
+	}
+	defer f.Close()
+	hdr := make([]byte, 32)
+	n, err := io.ReadFull(f, hdr)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return "", fmt.Errorf("failed to inspect audio header: %w", err)
+	}
+	hdr = hdr[:n]
+	if len(hdr) < 4 {
+		return "", fmt.Errorf("audio file is too small or empty")
+	}
+	// Explicitly block playlist/script text formats
+	upperHead := strings.ToUpper(string(hdr))
+	if strings.Contains(upperHead, "#EXTM3U") || strings.Contains(upperHead, "FFCONCAT") || strings.Contains(upperHead, "<?XML") {
+		return "", fmt.Errorf("unsupported or unsafe playlist container")
+	}
+
+	ext := strings.ToLower(filepath.Ext(audioPath))
+	// RIFF....WAVE
+	if len(hdr) >= 12 && string(hdr[:4]) == "RIFF" && string(hdr[8:12]) == "WAVE" {
+		return "wav", nil
+	}
+	// OggS
+	if string(hdr[:4]) == "OggS" {
+		return "ogg", nil
+	}
+	// fLaC
+	if string(hdr[:4]) == "fLaC" {
+		return "flac", nil
+	}
+	// ISO BMFF / MP4 / M4A (ftyp at offset 4)
+	if len(hdr) >= 8 && string(hdr[4:8]) == "ftyp" {
+		return "mov", nil
+	}
+	// ID3v2 tag (MP3 or AAC)
+	if string(hdr[:3]) == "ID3" {
+		if ext == ".aac" {
+			return "aac", nil
+		}
+		return "mp3", nil
+	}
+	// Raw ADTS AAC syncword (0xFFF0 mask) vs MPEG Layer 3 syncword (0xFFE0 mask)
+	if hdr[0] == 0xFF && (hdr[1]&0xE0) == 0xE0 {
+		if ext == ".aac" && (hdr[1]&0xF6) == 0xF0 {
+			return "aac", nil
+		}
+		return "mp3", nil
+	}
+	return "", fmt.Errorf("unrecognized or unsupported audio format (magic header rejected)")
+}
+
 // ProbeAudioFile runs a full FFmpeg null-sink decode to measure the true sample duration vs header duration.
 func ProbeAudioFile(ctx context.Context, audioPath string) (AudioInspectResult, error) {
 	var res AudioInspectResult
+	demuxer, err := DetectSafeAudioDemuxer(audioPath)
+	if err != nil {
+		return res, err
+	}
 
-	cmd := exec.CommandContext(ctx, ffmpegBin(), "-hide_banner", "-protocol_whitelist", "file", "-i", audioPath, "-f", "null", "-")
+	cmd := exec.CommandContext(ctx, ffmpegBin(), "-hide_banner", "-protocol_whitelist", "file", "-f", demuxer, "-i", audioPath, "-f", "null", "-")
 	appruntime.ConfigureSubprocess(cmd)
 	outBytes, err := runLimitedCombinedOutput(cmd, 256*1024)
 	if ctx.Err() != nil {
@@ -147,14 +242,18 @@ func ProbeAudioFile(ctx context.Context, audioPath string) (AudioInspectResult, 
 
 // FixAudioContainer rewrites the audio container with clean Xing/VBR seek headers so Windows and Linux report identical lengths.
 func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
+	demuxer, err := DetectSafeAudioDemuxer(inPath)
+	if err != nil {
+		return err
+	}
 	ext := strings.ToLower(filepath.Ext(outPath))
-	args := []string{"-y", "-protocol_whitelist", "file", "-i", inPath, "-vn"}
+	args := []string{"-y", "-protocol_whitelist", "file", "-f", demuxer, "-i", inPath, "-vn"}
 	if ext == ".mp3" {
 		args = append(args, "-c:a", "libmp3lame", "-q:a", "2", "-write_xing", "1")
 	} else {
 		args = append(args, "-c:a", "copy")
 	}
-	args = append(args, outPath)
+	args = append(args, "-fs", "67108864", outPath)
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
 	appruntime.ConfigureSubprocess(cmd)
@@ -166,7 +265,11 @@ func FixAudioContainer(ctx context.Context, inPath, outPath string) error {
 
 // normalizeAudioToWAV pre-decodes any uploaded audio into a clean 48kHz stereo PCM WAV so corrupt VBR headers never affect muxing.
 func normalizeAudioToWAV(ctx context.Context, rawAudioPath, cleanWavPath string) error {
-	cmd := exec.CommandContext(ctx, ffmpegBin(), "-y", "-protocol_whitelist", "file", "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", cleanWavPath)
+	demuxer, err := DetectSafeAudioDemuxer(rawAudioPath)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, ffmpegBin(), "-y", "-protocol_whitelist", "file", "-f", demuxer, "-i", rawAudioPath, "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", "-fs", "268435456", cleanWavPath)
 	appruntime.ConfigureSubprocess(cmd)
 	if out, err := runLimitedCombinedOutput(cmd, 64*1024); err != nil {
 		return fmt.Errorf("audio normalization failed: %v\nOutput: %s", err, string(out))
@@ -263,7 +366,7 @@ func buildWebPPipeArgs(outPath string, fps int, loopMode string) []string {
 	} else {
 		args = append(args, "-loop", "0")
 	}
-	return append(args, outPath)
+	return append(args, "-fs", "268435456", outPath)
 }
 
 func buildAPNGPipeArgs(outPath string, fps int, loopMode string) []string {
@@ -282,7 +385,7 @@ func buildAPNGPipeArgs(outPath string, fps int, loopMode string) []string {
 	} else {
 		args = append(args, "-plays", "0")
 	}
-	return append(args, outPath)
+	return append(args, "-fs", "268435456", outPath)
 }
 
 func buildMP4PipeArgs(outPath string, fps int, durationSecs float64, effectiveAudioPath, audioFit string) []string {
@@ -296,10 +399,14 @@ func buildMP4PipeArgs(outPath string, fps int, durationSecs float64, effectiveAu
 	}
 
 	if effectiveAudioPath != "" {
+		demuxer, err := DetectSafeAudioDemuxer(effectiveAudioPath)
+		if err != nil {
+			demuxer = "wav"
+		}
 		if audioFit == "" || audioFit == "loop" {
-			args = append(args, "-stream_loop", "-1", "-protocol_whitelist", "file", "-i", effectiveAudioPath)
+			args = append(args, "-stream_loop", "-1", "-protocol_whitelist", "file", "-f", demuxer, "-i", effectiveAudioPath)
 		} else {
-			args = append(args, "-protocol_whitelist", "file", "-i", effectiveAudioPath)
+			args = append(args, "-protocol_whitelist", "file", "-f", demuxer, "-i", effectiveAudioPath)
 		}
 		args = append(args, "-map", "0:v:0", "-map", "1:a:0")
 	}
@@ -333,7 +440,21 @@ func buildMP4PipeArgs(outPath string, fps int, durationSecs float64, effectiveAu
 		args = append(args, "-an")
 	}
 
-	return append(args, outPath)
+	return append(args, "-fs", "268435456", outPath)
+}
+
+func isSafeRasterizerDataURL(raw string) bool {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	if !strings.HasPrefix(lower, "data:") {
+		return false
+	}
+	return strings.HasPrefix(lower, "data:image/png") ||
+		strings.HasPrefix(lower, "data:image/jpeg") ||
+		strings.HasPrefix(lower, "data:image/jpg") ||
+		strings.HasPrefix(lower, "data:image/gif") ||
+		strings.HasPrefix(lower, "data:image/webp") ||
+		strings.HasPrefix(lower, "data:image/avif") ||
+		strings.HasPrefix(lower, "data:image/svg+xml")
 }
 
 // Export preserves backward compatibility for headless CLI invocations.
@@ -397,6 +518,8 @@ type fanOutDistributor struct {
 	workers     []*encoderWorker
 	ctx         context.Context
 	cancel      context.CancelFunc
+	mu          sync.Mutex
+	closed      bool
 	closeChOnce sync.Once
 }
 
@@ -446,11 +569,14 @@ func (d *fanOutDistributor) firstWorkerErr() error {
 }
 
 func (d *fanOutDistributor) closeChannels() {
+	d.mu.Lock()
+	d.closed = true
 	d.closeChOnce.Do(func() {
 		for _, w := range d.workers {
 			close(w.ch)
 		}
 	})
+	d.mu.Unlock()
 }
 
 func (d *fanOutDistributor) Write(frame []byte) (int, error) {
@@ -460,9 +586,18 @@ func (d *fanOutDistributor) Write(frame []byte) (int, error) {
 	frameCopy := make([]byte, len(frame))
 	copy(frameCopy, frame)
 
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		if err := d.firstWorkerErr(); err != nil {
+			return 0, err
+		}
+		return 0, context.Canceled
+	}
 	for _, w := range d.workers {
 		select {
 		case <-d.ctx.Done():
+			d.mu.Unlock()
 			if err := d.firstWorkerErr(); err != nil {
 				return 0, err
 			}
@@ -470,17 +605,20 @@ func (d *fanOutDistributor) Write(frame []byte) (int, error) {
 		case w.ch <- frameCopy:
 		}
 	}
+	d.mu.Unlock()
 	return len(frame), nil
 }
 
+// Abort kills stalled encoder subprocesses BEFORE waiting for worker goroutines so a worker
+// blocked inside kernel stdin.Write() on a full OS pipe always unblocks promptly (ADV-B-01).
 func (d *fanOutDistributor) Abort() {
 	d.cancel()
+	for _, w := range d.workers {
+		w.enc.abort()
+	}
 	d.closeChannels()
 	for _, w := range d.workers {
 		w.wg.Wait()
-	}
-	for _, w := range d.workers {
-		w.enc.abort()
 	}
 }
 
@@ -491,6 +629,14 @@ func (d *fanOutDistributor) Finish() error {
 	}
 	d.cancel()
 
+	// If any worker errored while draining, abort ALL encoders cleanly so no sibling stalls or leaves truncated output.
+	if firstErr := d.firstWorkerErr(); firstErr != nil {
+		for _, w := range d.workers {
+			w.enc.abort()
+		}
+		return firstErr
+	}
+
 	var wg sync.WaitGroup
 	var errMu sync.Mutex
 	var errList []error
@@ -499,13 +645,6 @@ func (d *fanOutDistributor) Finish() error {
 		wg.Add(1)
 		go func(worker *encoderWorker) {
 			defer wg.Done()
-			if wErr := worker.getErr(); wErr != nil {
-				worker.enc.abort()
-				errMu.Lock()
-				errList = append(errList, wErr)
-				errMu.Unlock()
-				return
-			}
 			if err := worker.enc.wait(); err != nil {
 				errMu.Lock()
 				errList = append(errList, fmt.Errorf("ffmpeg %s encode failed: %v\nOutput: %s", worker.enc.name, err, worker.enc.stderr.String()))
@@ -528,53 +667,79 @@ func ExportBundleContext(ctx context.Context, htmlPath, webpOutPath, apngOutPath
 	effectiveAudioPath := ""
 	if mp4OutPath != "" && audioPath != "" {
 		cleanWav := audioPath + "_norm.wav"
+		// Always clean up temporary normalized WAV even if normalizeAudioToWAV fails mid-write (ADV-B-01 / D-MED-03)
+		defer os.Remove(cleanWav)
 		if err := normalizeAudioToWAV(ctx, audioPath, cleanWav); err == nil {
 			effectiveAudioPath = cleanWav
-			defer os.Remove(cleanWav)
 		} else {
+			if _, dErr := DetectSafeAudioDemuxer(audioPath); dErr != nil {
+				return fmt.Errorf("invalid audio input: %w", dErr)
+			}
 			effectiveAudioPath = audioPath
 		}
 	}
 
+	// Shared cancellable context so cancelling the distributor immediately terminates every FFmpeg pipe (ADV-B-01).
+	pipeCtx, cancelPipes := context.WithCancel(ctx)
+	defer cancelPipes()
+
 	var encoders []*ffmpegPipeEncoder
 
 	abortAll := func() {
+		cancelPipes()
 		for _, enc := range encoders {
 			enc.abort()
 		}
 	}
+	removePartialOutputs := func() {
+		for _, p := range []string{webpOutPath, apngOutPath, mp4OutPath} {
+			if p != "" {
+				_ = os.Remove(p)
+			}
+		}
+	}
 
 	if webpOutPath != "" {
-		enc, err := startFFmpegPipe(ctx, "WebP", buildWebPPipeArgs(webpOutPath, fps, loopMode))
+		enc, err := startFFmpegPipe(pipeCtx, "WebP", buildWebPPipeArgs(webpOutPath, fps, loopMode))
 		if err != nil {
 			abortAll()
+			removePartialOutputs()
 			return err
 		}
 		encoders = append(encoders, enc)
 	}
 
 	if apngOutPath != "" {
-		enc, err := startFFmpegPipe(ctx, "APNG", buildAPNGPipeArgs(apngOutPath, fps, loopMode))
+		enc, err := startFFmpegPipe(pipeCtx, "APNG", buildAPNGPipeArgs(apngOutPath, fps, loopMode))
 		if err != nil {
 			abortAll()
+			removePartialOutputs()
 			return err
 		}
 		encoders = append(encoders, enc)
 	}
 
 	if mp4OutPath != "" {
-		enc, err := startFFmpegPipe(ctx, "MP4", buildMP4PipeArgs(mp4OutPath, fps, captureDuration, effectiveAudioPath, audioFit))
+		enc, err := startFFmpegPipe(pipeCtx, "MP4", buildMP4PipeArgs(mp4OutPath, fps, captureDuration, effectiveAudioPath, audioFit))
 		if err != nil {
 			abortAll()
+			removePartialOutputs()
 			return err
 		}
 		encoders = append(encoders, enc)
 	}
 
-	distributor := newFanOutDistributor(ctx, encoders)
+	distributor := newFanOutDistributor(pipeCtx, encoders)
+	finished := false
+	defer func() {
+		if !finished {
+			cancelPipes()
+			distributor.Abort()
+			removePartialOutputs()
+		}
+	}()
 
-	if err := streamFramesToWriter(ctx, htmlPath, distributor, captureDuration, fps, width, height, onProgress); err != nil {
-		distributor.Abort()
+	if err := streamFramesToWriter(pipeCtx, htmlPath, distributor, captureDuration, fps, width, height, onProgress); err != nil {
 		return fmt.Errorf("frame capture failed: %w", err)
 	}
 
@@ -586,6 +751,7 @@ func ExportBundleContext(ctx context.Context, htmlPath, webpOutPath, apngOutPath
 		return err
 	}
 
+	finished = true
 	return nil
 }
 
@@ -2137,8 +2303,9 @@ func streamFramesToWriter(parentCtx context.Context, htmlPath string, frameWrite
 				return
 			}
 			reqURL := ev.Request.URL
-			// Allow main document navigation to fileURL and inline data URIs; block all SSRF / external URLs
-			if appruntime.MatchesFileURL(reqURL, fileURL) || strings.HasPrefix(reqURL, "data:") {
+			// Allow main document navigation to fileURL and safe inline image data URIs; block all SSRF,
+			// external URLs, and active data:text/html or data:application/javascript URIs (ADV-A-13).
+			if appruntime.MatchesFileURL(reqURL, fileURL) || isSafeRasterizerDataURL(reqURL) {
 				_, _ = chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{
 					RequestID: ev.RequestID,
 				})

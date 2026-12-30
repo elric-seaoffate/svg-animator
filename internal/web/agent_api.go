@@ -376,13 +376,9 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			return
 		}
 
-		releaseSlot, slotErr := storage.AcquireExportSlot()
-		if slotErr != nil {
-			writeWFError(w, http.StatusTooManyRequests, "EXPORT_CAPACITY_FULL", slotErr.Error())
-			return
-		}
-		defer releaseSlot()
-
+		// D-HIGH-03: Decode request, enforce Bearer authorization, and validate destination/temp
+		// configuration BEFORE acquiring an export concurrency slot so unauthenticated or slow-body
+		// clients cannot starve legitimate exports.
 		var req agentExportRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 50*1024*1024)).Decode(&req); err != nil {
 			writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -409,7 +405,7 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 			}
 		}
 
-		// Validate named destination or temp storage availability BEFORE spending CPU rendering
+		// Validate named destination or temp storage availability BEFORE acquiring a render slot
 		if delivery == "temp" && storage.tempDir == "" {
 			writeWFError(w, http.StatusBadRequest, "TEMP_STORAGE_DISABLED", ErrTempStorageDisabled.Error())
 			return
@@ -430,6 +426,13 @@ func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflow
 				return
 			}
 		}
+
+		releaseSlot, slotErr := storage.AcquireExportSlot()
+		if slotErr != nil {
+			writeWFError(w, http.StatusTooManyRequests, "EXPORT_CAPACITY_FULL", slotErr.Error())
+			return
+		}
+		defer releaseSlot()
 
 		artBytes, artName, contentType, statusCode, errCode, errMsg := executeAgentExport(r.Context(), req, format, wfState, storage)
 		if errMsg != "" {

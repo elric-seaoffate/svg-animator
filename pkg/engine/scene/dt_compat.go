@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -152,9 +154,11 @@ type DTCompatibilityReport struct {
 
 var (
 	reDTBlockedTags    = regexp.MustCompile(`(?i)<\s*(foreignObject|iframe|object|embed|canvas|video|audio|form|input|button|set|animateColor|handler|listener)\b`)
-	reDTEventAttr      = regexp.MustCompile(`(?i)\s+on[a-z]+\s*=`)
-	reDTExternalURL    = regexp.MustCompile(`(?i)(?:href|xlink:href|src)\s*=\s*["']\s*(?:https?:|javascript:|vbscript:|data:image/svg\+xml)`)
-	reDTScriptTag      = regexp.MustCompile(`(?is)<script\b([^>]*)>.*?</script>`)
+	reDTEventAttr      = regexp.MustCompile(`(?i)[\s/]on[a-z]+\s*=`)
+	reDTExternalURL    = regexp.MustCompile(`(?i)(?:[a-z0-9_-]+:)?(?:href|src)\s*=\s*["']\s*(?:https?:|javascript:|vbscript:|file:|//|\\\\|data:image/svg\+xml)`)
+	reDTScriptTag      = regexp.MustCompile(`(?is)<script\b([^>]*)>([\s\S]*?)</script\s*>`)
+	reDTAppJSONType    = regexp.MustCompile(`(?i)(?:^|\s)type\s*=\s*["']application/json["']`)
+	reDTManifestID     = regexp.MustCompile(`(?i)(?:^|\s)id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']`)
 	reDTViewBox        = regexp.MustCompile(`(?i)<svg\b[^>]*\bviewBox\s*=\s*["'][^"']+["']`)
 	reDTDeclaredIDAttr = regexp.MustCompile(`[\s]id\s*=\s*["']([^"']+)["']`)
 )
@@ -178,6 +182,7 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 	}
 	if len(zipBytes) > DTMaxZipBytes {
 		addErr(fmt.Sprintf("ZIP size (%d bytes) exceeds DT 4 MiB limit (%d bytes)", len(zipBytes), DTMaxZipBytes))
+		return rep
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
@@ -193,18 +198,31 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 	}
 
 	var totalUncomp uint64
+	var totalCompressed uint64
 	var manifestBytes []byte
 	var svgBytes []byte
 	manifestCount := 0
+	svgCount := 0
 	seenNames := make(map[string]bool)
 
 	for _, f := range zr.File {
-		if seenNames[f.Name] {
-			addErr(fmt.Sprintf("duplicate ZIP entry %q", f.Name))
-		}
-		seenNames[f.Name] = true
-		if strings.HasPrefix(f.Name, "/") || strings.Contains(f.Name, "..") {
+		if strings.Contains(f.Name, `\`) || strings.Contains(f.Name, ":") || strings.ContainsRune(f.Name, 0) {
 			addErr(fmt.Sprintf("unsafe ZIP entry path %q", f.Name))
+			continue
+		}
+		normName := path.Clean(f.Name)
+		if seenNames[normName] {
+			addErr(fmt.Sprintf("duplicate ZIP entry %q", f.Name))
+			continue
+		}
+		seenNames[normName] = true
+		if strings.HasPrefix(f.Name, "/") || strings.HasPrefix(normName, "/") || strings.Contains(normName, "..") {
+			addErr(fmt.Sprintf("unsafe ZIP entry path %q", f.Name))
+			continue
+		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			addErr(fmt.Sprintf("symlink ZIP entry %q is not allowed", f.Name))
+			continue
 		}
 		if f.UncompressedSize64 > DTMaxEntryUncompressed {
 			addErr(fmt.Sprintf("entry %q uncompressed size (%d) exceeds 2 MiB", f.Name, f.UncompressedSize64))
@@ -214,6 +232,11 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 			addErr(fmt.Sprintf("entry %q compressed size (%d) exceeds archive size", f.Name, f.CompressedSize64))
 			continue
 		}
+		if f.CompressedSize64 > uint64(len(zipBytes))-totalCompressed {
+			addErr(fmt.Sprintf("entry %q overlapping/inflated compressed sizes exceed archive size", f.Name))
+			continue
+		}
+		totalCompressed += f.CompressedSize64
 		if f.CompressedSize64 > 0 && float64(f.UncompressedSize64)/float64(f.CompressedSize64) > DTMaxCompressionRatio {
 			addErr(fmt.Sprintf("entry %q compression ratio exceeds 50:1", f.Name))
 			continue
@@ -246,23 +269,29 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 		}
 		totalUncomp += actualSize
 
-		base := f.Name
-		if idx := strings.LastIndex(base, "/"); idx >= 0 {
-			base = base[idx+1:]
-		}
+		base := path.Base(normName)
 		if base == "widget-manifest.json" {
 			manifestCount++
 			manifestBytes = data
 		} else if strings.HasSuffix(strings.ToLower(base), ".svg") && base != "preview.svg" {
-			svgBytes = data
+			svgCount++
+			if svgCount == 1 {
+				svgBytes = data
+			}
 		}
 	}
 
 	if totalUncomp > DTMaxTotalUncompressed {
 		addErr(fmt.Sprintf("total uncompressed size (%d) exceeds DT 8 MiB limit", totalUncomp))
 	}
+	if len(zipBytes) > 0 && totalUncomp > 0 && float64(totalUncomp)/float64(len(zipBytes)) > DTMaxCompressionRatio {
+		addErr(fmt.Sprintf("aggregate archive compression ratio (%.1f:1) exceeds DT 50:1 limit", float64(totalUncomp)/float64(len(zipBytes))))
+	}
 	if manifestCount != 1 {
 		addErr(fmt.Sprintf("expected exactly 1 widget-manifest.json, found %d", manifestCount))
+	}
+	if svgCount > 1 {
+		addErr(fmt.Sprintf("expected exactly 1 primary <slug>.svg, found %d", svgCount))
 	}
 	if len(svgBytes) == 0 {
 		addErr("primary <slug>.svg not found in ZIP")
@@ -288,14 +317,16 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 		addErr(fmt.Sprintf("SVG contains blocked external URL reference %q", m))
 	}
 
-	// Check <script> tags: only 0 or 1 <script type="application/json" id="...sva-widget-manifest"> allowed
+	// Check <script> tags: only 0 or 1 <script type="application/json" id="...sva-widget-manifest"> with valid JSON allowed (D-HIGH-04)
 	jsonManifestScripts := 0
 	for _, sm := range reDTScriptTag.FindAllStringSubmatch(svgStr, -1) {
-		attrs := strings.ToLower(sm[1])
-		if strings.Contains(attrs, "application/json") && strings.Contains(attrs, "sva-widget-manifest") {
+		attrs := sm[1]
+		body := strings.TrimSpace(sm[2])
+		var parsedJSON any
+		if reDTAppJSONType.MatchString(attrs) && reDTManifestID.MatchString(attrs) && json.Unmarshal([]byte(body), &parsedJSON) == nil {
 			jsonManifestScripts++
 		} else {
-			addErr("SVG contains executable <script> tag blocked by DT safe-SVG validation")
+			addErr("SVG contains executable or malformed <script> tag blocked by DT safe-SVG validation")
 		}
 	}
 	if jsonManifestScripts > 1 {

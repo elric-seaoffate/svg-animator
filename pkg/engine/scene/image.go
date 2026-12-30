@@ -533,7 +533,7 @@ func (s *Scene) FindImageAt(xPct, yPct, canvasW, canvasH float64) *Image {
 		hw := (img.Width / 2.0)
 		hh := (img.Height / 2.0)
 		if px >= cx-hw && px <= cx+hw && py >= cy-hh && py <= cy+hh {
-			res := img
+			res := DeepCopyImage(img)
 			return &res
 		}
 	}
@@ -548,7 +548,7 @@ func (s *Scene) GetAllImages() []Image {
 	out := make([]Image, 0, len(s.imageIDs))
 	for _, id := range s.imageIDs {
 		if img, exists := s.images[id]; exists {
-			out = append(out, img)
+			out = append(out, DeepCopyImage(img))
 		}
 	}
 	return out

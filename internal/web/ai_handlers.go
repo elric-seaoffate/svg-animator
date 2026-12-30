@@ -190,6 +190,10 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 
 		aiConfigMu.RLock()
 		pcfg := appai.LoadConfig(configDir)
+		var apiKey string
+		if pcfg.Enabled && pcfg.ProviderType != appai.ProviderDisabled {
+			apiKey, _ = credStore.GetAPIKey()
+		}
 		aiConfigMu.RUnlock()
 
 		// Offline-first fallback when AI is disabled or unconfigured
@@ -200,7 +204,6 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 			return
 		}
 
-		apiKey, _ := credStore.GetAPIKey()
 		provider := &appai.OpenAICompatibleProvider{
 			Config: pcfg,
 			APIKey: apiKey,
@@ -256,6 +259,10 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 
 		aiConfigMu.RLock()
 		pcfg := appai.LoadConfig(configDir)
+		var apiKey string
+		if pcfg.Enabled && pcfg.ProviderType != appai.ProviderDisabled {
+			apiKey, _ = credStore.GetAPIKey()
+		}
 		aiConfigMu.RUnlock()
 
 		// Offline-first deterministic proposal when AI is disabled or unconfigured
@@ -266,7 +273,6 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 			return
 		}
 
-		apiKey, _ := credStore.GetAPIKey()
 		provider := &appai.OpenAICompatibleProvider{
 			Config: pcfg,
 			APIKey: apiKey,
@@ -323,6 +329,10 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 
 		aiConfigMu.RLock()
 		pcfg := appai.LoadConfig(configDir)
+		var apiKey string
+		if pcfg.Enabled && pcfg.ProviderType != appai.ProviderDisabled {
+			apiKey, _ = credStore.GetAPIKey()
+		}
 		aiConfigMu.RUnlock()
 
 		if !pcfg.Enabled || pcfg.ProviderType == appai.ProviderDisabled {
@@ -332,7 +342,6 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 			return
 		}
 
-		apiKey, _ := credStore.GetAPIKey()
 		provider := &appai.OpenAICompatibleProvider{
 			Config: pcfg,
 			APIKey: apiKey,

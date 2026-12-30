@@ -36,13 +36,22 @@ func Validate(data []byte) (*Manifest, error) {
 	}
 
 	var totalUncompressed int64
+	var totalCompressed uint64
 	var manifestFile *zip.File
+	seenNames := make(map[string]bool, len(zr.File))
 
 	for _, f := range zr.File {
+		if strings.Contains(f.Name, `\`) || strings.Contains(f.Name, ":") || strings.ContainsRune(f.Name, 0) {
+			return nil, ErrZipSlipAttempt
+		}
 		cleanName := path.Clean(f.Name)
 		if strings.HasPrefix(cleanName, "/") || strings.HasPrefix(cleanName, "\\") || strings.Contains(cleanName, "..") {
 			return nil, ErrZipSlipAttempt
 		}
+		if seenNames[cleanName] {
+			return nil, fmt.Errorf("%w: duplicate entry %q", ErrInvalidZip, cleanName)
+		}
+		seenNames[cleanName] = true
 		if f.Mode()&os.ModeSymlink != 0 {
 			return nil, ErrSymlinkNotAllowed
 		}
@@ -50,9 +59,10 @@ func Validate(data []byte) (*Manifest, error) {
 		if f.UncompressedSize64 > uint64(MaxSingleEntryBytes) {
 			return nil, ErrEntryTooLarge
 		}
-		if f.CompressedSize64 > uint64(len(data)) {
+		if f.CompressedSize64 > uint64(len(data)) || f.CompressedSize64 > uint64(len(data))-totalCompressed {
 			return nil, ErrInvalidZip
 		}
+		totalCompressed += f.CompressedSize64
 		uncompressed := int64(f.UncompressedSize64)
 		totalUncompressed += uncompressed
 		if totalUncompressed > MaxTotalUncompressedBytes {
@@ -126,6 +136,7 @@ func Validate(data []byte) (*Manifest, error) {
 		return nil, ErrEntryTooLarge
 	}
 
+	manifestBytes = bytes.TrimPrefix(manifestBytes, []byte{0xEF, 0xBB, 0xBF})
 	var manifest Manifest
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
 		return nil, fmt.Errorf("sva: decoding manifest.json: %w", err)
@@ -198,6 +209,7 @@ func Decode(data []byte) (*Project, error) {
 		return nil, ErrArchiveTooLarge
 	}
 
+	sceneBytes = bytes.TrimPrefix(sceneBytes, []byte{0xEF, 0xBB, 0xBF})
 	var sceneData SceneData
 	if err := json.Unmarshal(sceneBytes, &sceneData); err != nil {
 		return nil, fmt.Errorf("sva: decoding %s: %w", scenePath, err)

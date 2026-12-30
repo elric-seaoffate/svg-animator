@@ -358,7 +358,8 @@ func (m *OutputStorageManager) StoreTemp(filename, format, contentType string, d
 	}
 	m.items[id] = rec
 	m.usedBytes += size
-	return rec, nil
+	cp := *rec
+	return &cp, nil
 }
 
 // GetTemp returns an unexpired temporary artifact record and its on-disk bytes.
@@ -401,7 +402,7 @@ func (m *OutputStorageManager) WriteNamedDestination(destName, relPath string, d
 	if serr != nil {
 		return "", "", 0, fmt.Errorf("%w: %v", ErrUnsafeDestination, serr)
 	}
-	lowerBase := strings.ToLower(filepath.Base(target))
+	lowerBase := strings.ToLower(strings.TrimRight(filepath.Base(target), ". "))
 	if strings.HasSuffix(lowerBase, ".db") || strings.HasSuffix(lowerBase, ".db-wal") || strings.HasSuffix(lowerBase, ".db-shm") ||
 		lowerBase == "config.json" || lowerBase == "workflow_tokens.json" || lowerBase == "studio_users.json" || lowerBase == "ai_config.json" {
 		return "", "", 0, fmt.Errorf("%w: refusing to overwrite protected database or configuration filename %q", ErrUnsafeDestination, filepath.Base(target))

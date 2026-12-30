@@ -727,7 +727,7 @@ func StartServerWithContext(parentCtx context.Context, cfg ServerConfig, readyCh
 		}
 		fmt.Printf(" Data Dir    : %s\n", cfg.DataDir)
 		fmt.Printf(" SQLite DB   : %s\n", dbPath)
-		fmt.Printf(" Workspace   : %s\n", renderWorkspace)
+		fmt.Printf(" Workspace   : %s\n", getRenderWorkspace())
 		fmt.Printf(" Access      : %s (AI assistant is optional and offline by default)\n", effectivePolicy.Mode)
 		if mode == "server" && effectivePolicy.Mode == "authenticated" && !isLoopbackHost(displayAddr) && !studioAuth.users.HasUsers() {
 			fmt.Println(" FIRST-RUN   : Browser sign-in is enabled for remote access, but no Studio user is provisioned yet.")
@@ -784,7 +784,7 @@ func StartServerWithContext(parentCtx context.Context, cfg ServerConfig, readyCh
 		_ = srv.Shutdown(shutdownCtx)
 		wfState.shutdownAsyncRuns(shutdownCtx)
 		_ = db.CloseDB()
-		cleanupStaleWorkspaces(renderWorkspace)
+		cleanupStaleWorkspaces(getRenderWorkspace())
 		fmt.Println(">> Server stopped cleanly.")
 		return nil
 	}
@@ -836,14 +836,9 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cross-origin request blocked", http.StatusForbidden)
 		return
 	}
-	select {
-	case renderSemaphore <- struct{}{}:
-		defer func() { <-renderSemaphore }()
-	default:
-		http.Error(w, "Server is currently at maximum media processing capacity. Please try again shortly.", http.StatusTooManyRequests)
-		return
-	}
 
+	// D-HIGH-03: Decode and validate request body BEFORE acquiring renderSemaphore so slow-drip
+	// clients cannot starve media processing slots.
 	var req audioInspectRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeDecodeError(w, err)
@@ -866,6 +861,14 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	select {
+	case renderSemaphore <- struct{}{}:
+		defer func() { <-renderSemaphore }()
+	default:
+		http.Error(w, "Server is currently at maximum media processing capacity. Please try again shortly.", http.StatusTooManyRequests)
+		return
+	}
+
 	ws := getRenderWorkspace()
 	os.MkdirAll(ws, 0755)
 
@@ -877,7 +880,7 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 	defer os.RemoveAll(tmpDir)
 
 	inPath := filepath.Join(tmpDir, "input"+ext)
-	if err := os.WriteFile(inPath, rawAudio, 0644); err != nil {
+	if err := os.WriteFile(inPath, rawAudio, 0600); err != nil {
 		http.Error(w, "Failed to write temp audio", http.StatusInternalServerError)
 		return
 	}
@@ -887,7 +890,8 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 
 	probeRes, err := rasterizer.ProbeAudioFile(ctx, inPath)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		fmt.Fprintf(os.Stderr, "[AUDIO] ProbeAudioFile rejected/failed: %v\n", err)
+		http.Error(w, "Audio inspection failed: invalid or unsupported audio container", http.StatusBadRequest)
 		return
 	}
 
@@ -900,7 +904,14 @@ func handleAudioInspect(w http.ResponseWriter, r *http.Request) {
 	if req.FixHeader {
 		fixedPath := filepath.Join(tmpDir, "fixed"+ext)
 		if err := rasterizer.FixAudioContainer(ctx, inPath, fixedPath); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			fmt.Fprintf(os.Stderr, "[AUDIO] FixAudioContainer failed: %v\n", err)
+			http.Error(w, "Audio container repair failed", http.StatusInternalServerError)
+			return
+		}
+		// D-HIGH-02: Bound fixedPath size before reading into memory
+		const maxFixedAudioBytes = 40 * 1024 * 1024
+		if fi, statErr := os.Stat(fixedPath); statErr != nil || !fi.Mode().IsRegular() || fi.Size() > maxFixedAudioBytes {
+			http.Error(w, "Repaired audio exceeds safe size limit", http.StatusRequestEntityTooLarge)
 			return
 		}
 		fixedBytes, err := os.ReadFile(fixedPath)
@@ -1411,8 +1422,6 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 
 	b := val.(*renderedBundle)
 	b.mu.RLock()
-	defer b.mu.RUnlock()
-
 	targetPath := b.webpPath
 	contentType := "image/webp"
 	ext := ".webp"
@@ -1426,11 +1435,13 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 		ext = ".mp4"
 	}
 	if strings.TrimSpace(targetPath) == "" {
+		b.mu.RUnlock()
 		http.Error(w, fmt.Sprintf("Format %q is not included in this export bundle", format), http.StatusNotFound)
 		return
 	}
 
 	file, err := os.Open(targetPath)
+	b.mu.RUnlock()
 	if err != nil {
 		http.Error(w, "Failed to open bundle file", http.StatusNotFound)
 		return
@@ -1441,7 +1452,7 @@ func handleExportBundle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="export%s"`, ext))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
-	io.Copy(w, file)
+	_, _ = io.Copy(w, file)
 }
 
 func handleExport(w http.ResponseWriter, r *http.Request) {
@@ -1456,15 +1467,8 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Concurrency limiter: maximum 2 simultaneous headless render jobs
-	select {
-	case renderSemaphore <- struct{}{}:
-		defer func() { <-renderSemaphore }()
-	default:
-		http.Error(w, "Server is currently at maximum export capacity. Please try again shortly.", http.StatusTooManyRequests)
-		return
-	}
-
+	// D-HIGH-03: Decode and validate request body BEFORE acquiring renderSemaphore so slow-drip
+	// POST clients cannot starve export capacity.
 	var req renderStatePayload
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeDecodeError(w, err)
@@ -1513,6 +1517,15 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Concurrency limiter: maximum 2 simultaneous headless render jobs (acquired after decode & validation)
+	select {
+	case renderSemaphore <- struct{}{}:
+		defer func() { <-renderSemaphore }()
+	default:
+		http.Error(w, "Server is currently at maximum export capacity. Please try again shortly.", http.StatusTooManyRequests)
+		return
+	}
+
 	// Stage 20-M3: Verify actual runtime dependencies before creating any render job or output file
 	depDiag := appruntime.DiscoverDependencies(r.Context())
 	if canRun, reason := depDiag.CanExport(req.Format); !canRun {
@@ -1542,7 +1555,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 	if req.JobID == "" || !reValidJobID.MatchString(req.JobID) {
 		req.JobID = generateSecureID("job")
 	}
-	if oldVal, loaded := activeJobs.Load(req.JobID); loaded {
+	if oldVal, loaded := activeJobs.Swap(req.JobID, job); loaded {
 		if oldJob, ok := oldVal.(*renderJobStatus); ok {
 			oldJob.mu.Lock()
 			oldJob.Canceled = true
@@ -1552,7 +1565,6 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 			oldJob.mu.Unlock()
 		}
 	}
-	activeJobs.Store(req.JobID, job)
 	defer activeJobs.CompareAndDelete(req.JobID, job)
 
 	onProgress := func(current, total int, phase string) {
@@ -1792,11 +1804,17 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, file)
 }
 
+var reValidDraftKey = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
 func handleRecoveryDraft(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	draftKey := strings.TrimSpace(r.URL.Query().Get("key"))
 	if draftKey == "" {
 		draftKey = "default"
+	}
+	if !reValidDraftKey.MatchString(draftKey) {
+		http.Error(w, `{"error": "invalid recovery draft key"}`, http.StatusBadRequest)
+		return
 	}
 
 	switch r.Method {
@@ -1833,6 +1851,10 @@ func handleRecoveryDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.DraftKey == "" {
 			req.DraftKey = draftKey
+		}
+		if !reValidDraftKey.MatchString(req.DraftKey) {
+			http.Error(w, `{"error": "invalid recovery draft key"}`, http.StatusBadRequest)
+			return
 		}
 		schemaStr := strings.TrimSpace(string(req.SchemaJSON))
 		if len(schemaStr) >= 2 && schemaStr[0] == '"' && schemaStr[len(schemaStr)-1] == '"' {

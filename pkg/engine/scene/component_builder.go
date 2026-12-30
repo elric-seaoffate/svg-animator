@@ -403,41 +403,53 @@ func (s *Scene) instantiateParametricComponentDepth(qualifiedOrCompID, instanceN
 		authoredLiteCenterY = def.Payload.LiteEffects[0].Y
 	}
 
-	s.mu.Lock()
-	stored := s.groups[grp.ID]
-	stored.Slots = make(map[string]GroupMember, len(def.SlotOrder))
-	liteIdx := 0
-	for i, sName := range def.SlotOrder {
-		if sName != "" && i < len(stored.Members) {
-			stored.Slots[sName] = stored.Members[i]
+	var errResurrect error
+	var storedName string
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		stored, exists := s.groups[grp.ID]
+		if !exists {
+			errResurrect = fmt.Errorf("group %q was concurrently removed during instantiation", grp.ID)
+			return
 		}
-	}
-	for _, m := range stored.Members {
-		if m.Type == SelectionLite && liteIdx < len(def.Payload.LiteEffects) {
-			if le, ok := s.liteEffects[m.ID]; ok {
-				orig := def.Payload.LiteEffects[liteIdx]
-				le.X = targetCenterX + (orig.X - authoredLiteCenterX)
-				le.Y = targetCenterY + (orig.Y - authoredLiteCenterY)
-				s.liteEffects[m.ID] = le
+		storedName = stored.Name
+		stored.Slots = make(map[string]GroupMember, len(def.SlotOrder))
+		liteIdx := 0
+		for i, sName := range def.SlotOrder {
+			if sName != "" && i < len(stored.Members) {
+				stored.Slots[sName] = stored.Members[i]
 			}
-			liteIdx++
 		}
-	}
-	if len(def.LayoutAnchors) > 0 {
-		stored.LayoutAnchors = make(map[string]AssemblyAnchor, len(def.LayoutAnchors))
-		for k, a := range def.LayoutAnchors {
-			stored.LayoutAnchors[k] = a
+		for _, m := range stored.Members {
+			if m.Type == SelectionLite && liteIdx < len(def.Payload.LiteEffects) {
+				if le, ok := s.liteEffects[m.ID]; ok {
+					orig := def.Payload.LiteEffects[liteIdx]
+					le.X = targetCenterX + (orig.X - authoredLiteCenterX)
+					le.Y = targetCenterY + (orig.Y - authoredLiteCenterY)
+					s.liteEffects[m.ID] = le
+				}
+				liteIdx++
+			}
 		}
+		if len(def.LayoutAnchors) > 0 {
+			stored.LayoutAnchors = make(map[string]AssemblyAnchor, len(def.LayoutAnchors))
+			for k, a := range def.LayoutAnchors {
+				stored.LayoutAnchors[k] = a
+			}
+		}
+		stored.InstanceOverrides = deepCopyMetadata(overrides)
+		if stored.InstanceOverrides == nil {
+			stored.InstanceOverrides = map[string]any{}
+		}
+		if stored.VersionPolicy == "" {
+			stored.VersionPolicy = "follow_compatible"
+		}
+		s.groups[grp.ID] = stored
+	}()
+	if errResurrect != nil {
+		return Group{}, errResurrect
 	}
-	stored.InstanceOverrides = deepCopyMetadata(overrides)
-	if stored.InstanceOverrides == nil {
-		stored.InstanceOverrides = map[string]any{}
-	}
-	if stored.VersionPolicy == "" {
-		stored.VersionPolicy = "follow_compatible"
-	}
-	s.groups[grp.ID] = stored
-	s.mu.Unlock()
 
 	if err := s.applyParametricBindings(grp.ID, def, resolved); err != nil {
 		return Group{}, err
@@ -467,7 +479,7 @@ func (s *Scene) instantiateParametricComponentDepth(qualifiedOrCompID, instanceN
 
 			childXPct := ((targetCenterX + cc.X) / cw) * 100.0
 			childYPct := ((targetCenterY + cc.Y) / ch) * 100.0
-			childName := fmt.Sprintf("%s-%s", defaultNonEmpty(stored.Name, string(grp.ID)), cc.Slot)
+			childName := fmt.Sprintf("%s-%s", defaultNonEmpty(storedName, string(grp.ID)), cc.Slot)
 			childGrp, cErr := s.instantiateParametricComponentDepth(cc.ComponentRef, childName, childXPct, childYPct, childOv, depth+1)
 			if cErr != nil {
 				return Group{}, fmt.Errorf("instantiating nested child %q (%s): %w", cc.Slot, cc.ComponentRef, cErr)
@@ -533,26 +545,35 @@ func (s *Scene) ApplyInstanceOverrides(groupID StringID, overrides map[string]an
 		mergedOverrides = make(map[string]any)
 	}
 	for k, v := range overrides {
-		mergedOverrides[k] = v
+		mergedOverrides[k] = deepCopyAny(v)
 	}
 	resolved, err := ValidateComponentOverrides(def, mergedOverrides)
 	if err != nil {
 		return Group{}, err
 	}
 
-	s.mu.Lock()
-	st, stillExists := s.groups[groupID]
-	if !stillExists {
-		s.mu.Unlock()
-		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
-	}
-	st.InstanceOverrides = mergedOverrides
-	s.groups[groupID] = st
-	s.mu.Unlock()
-
 	if err := s.applyParametricBindings(groupID, def, resolved); err != nil {
 		return Group{}, err
 	}
+
+	var updatedGrp Group
+	var notFound bool
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		st, stillExists := s.groups[groupID]
+		if !stillExists {
+			notFound = true
+			return
+		}
+		st.InstanceOverrides = deepCopyMetadata(mergedOverrides)
+		s.groups[groupID] = st
+		updatedGrp = DeepCopyGroup(st)
+	}()
+	if notFound {
+		return Group{}, fmt.Errorf("component instance group %q not found", groupID)
+	}
+	_ = updatedGrp
 
 	// Forward updated ParamBindings and dotted child overrides to concrete nested child instances (Stage 23)
 	if len(def.ChildComponents) > 0 && len(grp.ChildGroupIDs) > 0 {
@@ -780,32 +801,32 @@ func (s *Scene) applyParametricBindings(groupID StringID, def CompositeDef, reso
 		}
 	}
 	if (targetW > 0 && def.BaseWidthPx > 0) || (targetH > 0 && def.BaseHeightPx > 0) {
-		// Use tracked current dimensions so repeated ApplyInstanceOverrides never compounds scale exponentially (A-05)
-		curW := def.BaseWidthPx
-		curH := def.BaseHeightPx
-		s.mu.RLock()
-		if curGrp, ok := s.groups[groupID]; ok && curGrp.Metadata != nil {
-			if cw, ok := anyToFloat(curGrp.Metadata["currentWidthPx"]); ok && cw > 0 {
-				curW = cw
-			}
-			if ch, ok := anyToFloat(curGrp.Metadata["currentHeightPx"]); ok && ch > 0 {
-				curH = ch
-			}
-		}
-		s.mu.RUnlock()
-
+		// ADV-B-08: Atomically read currentWidthPx/currentHeightPx and claim the new target dimensions
+		// under a single s.mu.Lock() so concurrent ApplyInstanceOverrides calls cannot both compute sx > 1 and double-scale.
 		sx, sy := 1.0, 1.0
-		if targetW > 0 && curW > 0 {
-			sx = targetW / curW
-		}
-		if targetH > 0 && curH > 0 {
-			sy = targetH / curH
-		}
-		if math.Abs(sx-1.0) > 0.001 || math.Abs(sy-1.0) > 0.001 {
-			s.scaleGroupMembers(groupID, sx, sy)
-		}
-		s.mu.Lock()
-		if curGrp, ok := s.groups[groupID]; ok {
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			curGrp, ok := s.groups[groupID]
+			if !ok {
+				return
+			}
+			curW := def.BaseWidthPx
+			curH := def.BaseHeightPx
+			if curGrp.Metadata != nil {
+				if cw, ok := anyToFloat(curGrp.Metadata["currentWidthPx"]); ok && cw > 0 {
+					curW = cw
+				}
+				if ch, ok := anyToFloat(curGrp.Metadata["currentHeightPx"]); ok && ch > 0 {
+					curH = ch
+				}
+			}
+			if targetW > 0 && curW > 0 {
+				sx = targetW / curW
+			}
+			if targetH > 0 && curH > 0 {
+				sy = targetH / curH
+			}
 			if curGrp.Metadata == nil {
 				curGrp.Metadata = make(map[string]any)
 			}
@@ -816,8 +837,10 @@ func (s *Scene) applyParametricBindings(groupID StringID, def CompositeDef, reso
 				curGrp.Metadata["currentHeightPx"] = targetH
 			}
 			s.groups[groupID] = curGrp
+		}()
+		if math.Abs(sx-1.0) > 0.001 || math.Abs(sy-1.0) > 0.001 {
+			s.scaleGroupMembers(groupID, sx, sy)
 		}
-		s.mu.Unlock()
 	}
 
 	// 2. Apply slot-level structural & visual bindings
