@@ -14,7 +14,7 @@ Built-in node animations: `none`, `pulse-border`, `float`, `breathe`, `glow`, `s
 
 ## Parametric Primitives (`primitive.create`, `primitive.update`, `primitive.bezier_edit`)
 
-Supported primitive kinds include: `rect`, `rounded-rect`, `circle`, `ellipse`, `line`, `polygon`, `polyline`, `path`, `bezier`, `arc`, `ring`, `sector`, `star`, `regular-polygon`, `chamfered-panel`, `notched-panel`, `connector`.
+Supported primitive kinds include: `rect`, `rounded-rect`, `circle`, `ellipse`, `line`, `polyline`, `path`, `bezier`, `arc`, `ring`, `sector`, `annular-sector`, `star`, `regular-polygon`, `irregular-polygon`, `chamfered-panel`, `notched-panel`, `projected-polyhedron`.
 Every primitive has a stable semantic `name`/`slot`, geometry bounds, fill, stroke, opacity, rotation, and full SVG export fidelity.
 
 ## Non-Destructive 2D Booleans (`primitive.boolean`, `primitive.boolean_update`)

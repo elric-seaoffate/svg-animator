@@ -21,7 +21,7 @@
 
 | ID | Orig ID | Files / Lines | Problem Description | Verification Evidence | Status |
 |---|---|---|---|---|---|
-| `S36-C01` | `D-01` | `internal/web/svg_sanitize.go` | Inside `<style>`, `sanitizeCSSChunk` unescaped `&lt;/style&gt;&lt;img...&gt;` / `\3c` to raw `<...>` markup when `hasDangerousCSS` triggered (Stored/Reflected XSS). | `internal/web/stage36a_security_test.go` (`TestStage36A_C01_StyleTagEntityAndCSSEscapeXSSBlocked`) — PASS under `-race` (`9a8ffe0`). | `CORRECTED / TESTED` |
+| `S36-C01` | `D-01` | `internal/web/svg_sanitize.go` | Inside `<style>`, `sanitizeCSSChunk` unescaped `&lt;/style&gt;&lt;img...&gt;` / `\3c` to raw `<...>` markup when `hasDangerousCSS` triggered (Stored/Reflected XSS). | `internal/web/stage36a_security_test.go` (`TestStage36A_D01_SanitizeStyleEntityAndCSSEscapeXSS`) — PASS under `-race` (`9a8ffe0`). | `CORRECTED / TESTED` |
 | `S36-C02` | `REV-B-01` | `internal/web/static/js/widget-export-modal.js:72-84` | Called nonexistent `EngineBridge.getGroups()` / `AppCoordinator.getGroups()` instead of `listGroups()` / `getAllGroups()`, blocking Widget Export for every group, Semantic Group Mapping, Composite, and Compiled Go Applet. | Node Scenario `134` PASS (`2ec4055`) + Live Chrome 155 Studio E2E (`wxErrVisible: false` on `cpu-server-status` applet `group-1`, visually verified screenshot). | `CORRECTED / TESTED` |
 
 ---

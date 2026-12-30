@@ -15804,12 +15804,15 @@ async function runHarness() {
     }
     const groups = window.EngineBridge.listGroups();
     assert.ok(Array.isArray(groups) && groups.length >= 1, 'S36-134b: EngineBridge.listGroups() returns created applet group');
-    // Verify WidgetExportDialog does not reject valid group-targeted parameters as orphaned
-    if (window.WidgetExportDialog && typeof window.WidgetExportDialog.validateBeforeExport === 'function') {
-      const check = window.WidgetExportDialog.validateBeforeExport();
-      const badOrphan = (check && Array.isArray(check.errors) ? check.errors : []).find((e) => /orphaned|group-/i.test(String(e)));
-      assert.ok(!badOrphan, 'S36-134c: WidgetExportDialog must recognize group-targeted applet parameters without phantom orphan errors (got: ' + badOrphan + ')');
-    }
+    // Verify WidgetExportDialog.validate() recognizes group-targeted applet parameters without phantom orphan errors (S36-C02 / M1)
+    assert.strictEqual(typeof window.WidgetExportDialog.validate, 'function', 'S36-134c: WidgetExportDialog.validate must exist');
+    const check = window.WidgetExportDialog.validate();
+    const errs = (check && Array.isArray(check.errors)) ? check.errors : [];
+    const badOrphan = errs.find((e) => {
+      const msg = (e && typeof e === 'object') ? `${e.code || ''} ${e.message || ''}` : String(e || '');
+      return /orphaned|ERR-TARGET|group-/i.test(msg);
+    });
+    assert.ok(!badOrphan, 'S36-134d: WidgetExportDialog.validate() must recognize group-targeted applet parameters without orphan errors (got: ' + JSON.stringify(badOrphan) + ')');
   }
   console.log('[HARNESS] Scenario 134 PASS.');
 
@@ -15869,10 +15872,10 @@ async function runHarness() {
     assert.ok(!isolated.includes('</script><img'), 'S36-137a: SVGWidget.isolate escapes </script> inside manifest JSON');
     assert.ok(isolated.includes('\\u003c/script\\u003e'), 'S36-137b: SVGWidget.isolate encodes angle brackets via unicode escapes');
 
-    const hostileSvg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><script type="application/json" id="inst__sva-widget-manifest">{"ok":true}</script><foreignObject><div>x</div></foreignObject><a href="javascript:alert(3)"><rect onclick="alert(4)" width="10" height="10"/></a></svg>';
+    const hostileSvg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script ><script type="application/json" id="inst__sva-widget-manifest">{"ok":true}</script><foreignObject><div>x</div></foreignObject><iframe src="https://evil.test"></iframe><desc><style><![CDATA[</style><img/src=x/onerror=alert(5)>]]></style></desc><a href=javascript:alert(3)><rect onclick="alert(4)" width="10" height="10"/></a></svg>';
     const cleaned = window.SVGWidget.sanitizeMountedSVG(hostileSvg);
-    assert.ok(!cleaned.includes('alert(1)') && !cleaned.includes('alert(2)') && !cleaned.includes('alert(3)') && !cleaned.includes('alert(4)'), 'S36-137c: sanitizeMountedSVG strips executable script, on* handlers, and javascript: href');
-    assert.ok(!/<foreignObject/i.test(cleaned), 'S36-137d: sanitizeMountedSVG removes foreignObject');
+    assert.ok(!cleaned.includes('alert(1)') && !cleaned.includes('alert(2)') && !cleaned.includes('alert(3)') && !cleaned.includes('alert(4)') && !cleaned.includes('alert(5)'), 'S36-137c: sanitizeMountedSVG strips executable script, space-before-> closing tag, CDATA mXSS, slash on* handlers, and unquoted javascript: href');
+    assert.ok(!/<foreignObject|<iframe/i.test(cleaned), 'S36-137d: sanitizeMountedSVG removes foreignObject and iframe');
     assert.ok(cleaned.includes('inst__sva-widget-manifest'), 'S36-137e: sanitizeMountedSVG preserves JSON widget manifest script');
   }
   console.log('[HARNESS] Scenario 137 PASS.');

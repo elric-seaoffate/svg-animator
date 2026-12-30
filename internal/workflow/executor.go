@@ -2014,43 +2014,101 @@ func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, s
 	case "group.create":
 		gName := pStr(p, "name", gn.TaskID)
 		var members []scene.GroupMember
-		if rawList, ok := p["memberSlots"].([]any); ok {
+		resolveMemberString := func(raw string) (scene.GroupMember, bool) {
+			ref := strings.TrimSpace(raw)
+			if ref == "" {
+				return scene.GroupMember{}, false
+			}
+			// 1. Check stage slot name first
+			if m, found := st.slots[ref]; found {
+				return m, true
+			}
+			// 2. Parse catalogue-documented "<type>:<id>" format (e.g. "node:1", "lite:2")
+			if idx := strings.IndexByte(ref, ':'); idx > 0 && idx < len(ref)-1 {
+				tStr := strings.ToLower(strings.TrimSpace(ref[:idx]))
+				idStr := strings.TrimSpace(ref[idx+1:])
+				switch scene.SelectionType(tStr) {
+				case scene.SelectionNode:
+					for _, n := range s.GetAllNodes() {
+						if string(n.ID) == idStr || strings.EqualFold(n.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionNode, ID: n.ID}, true
+						}
+					}
+				case scene.SelectionFlow:
+					for _, f := range s.GetAllFlows() {
+						if string(f.ID) == idStr || strings.EqualFold(f.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionFlow, ID: f.ID}, true
+						}
+					}
+				case scene.SelectionGlow:
+					for _, g := range s.GetAllGlows() {
+						if string(g.ID) == idStr || strings.EqualFold(g.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionGlow, ID: g.ID}, true
+						}
+					}
+				case scene.SelectionRipple:
+					for _, r := range s.GetAllRipples() {
+						if string(r.ID) == idStr || strings.EqualFold(r.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionRipple, ID: r.ID}, true
+						}
+					}
+				case scene.SelectionImage:
+					for _, im := range s.GetAllImages() {
+						if string(im.ID) == idStr || strings.EqualFold(im.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionImage, ID: im.ID}, true
+						}
+					}
+				case scene.SelectionLite:
+					for _, le := range s.GetLiteEffects() {
+						if string(le.ID) == idStr || strings.EqualFold(le.Name, idStr) {
+							return scene.GroupMember{Type: scene.SelectionLite, ID: le.ID}, true
+						}
+					}
+				}
+			}
+			return scene.GroupMember{}, false
+		}
+		if rawList, ok := p["members"].([]any); ok && len(rawList) > 0 {
 			for _, item := range rawList {
-				if slotName, ok := item.(string); ok {
-					if m, found := st.slots[strings.TrimSpace(slotName)]; found {
-						members = append(members, m)
+				if mMap, ok := item.(map[string]any); ok {
+					mType := scene.SelectionType(strings.ToLower(strings.TrimSpace(pStr(mMap, "type", "node"))))
+					mID := scene.StringID(strings.TrimSpace(pStr(mMap, "id", "")))
+					if mID == "" {
+						return out, fmt.Errorf("TARGET_NOT_FOUND: group.create %q received member object with empty id", gName)
 					}
+					members = append(members, scene.GroupMember{Type: mType, ID: mID})
+				} else if refStr, ok := item.(string); ok {
+					m, found := resolveMemberString(refStr)
+					if !found {
+						return out, fmt.Errorf("TARGET_NOT_FOUND: group.create %q member %q not found in scene or stage slots", gName, refStr)
+					}
+					members = append(members, m)
+				} else {
+					return out, fmt.Errorf("TARGET_NOT_FOUND: group.create %q invalid member reference %v", gName, item)
 				}
 			}
 		}
 		if len(members) == 0 {
-			if rawList, ok := p["members"].([]any); ok {
-				for _, item := range rawList {
-					if mMap, ok := item.(map[string]any); ok {
-						mType := scene.SelectionType(strings.TrimSpace(pStr(mMap, "type", "node")))
-						mID := scene.StringID(strings.TrimSpace(pStr(mMap, "id", "")))
-						if mID != "" {
-							members = append(members, scene.GroupMember{Type: mType, ID: mID})
-						}
-					} else if slotName, ok := item.(string); ok {
-						if m, found := st.slots[strings.TrimSpace(slotName)]; found {
-							members = append(members, m)
-						}
-					}
-				}
-			}
-		}
-		if len(members) == 0 {
-			for _, m := range st.slots {
-				members = append(members, m)
-			}
-		}
-		if len(members) == 0 {
-			return out, fmt.Errorf("group.create %q requires at least one valid member or stage slot", gName)
+			return out, fmt.Errorf("TARGET_NOT_FOUND: group.create %q requires at least 2 valid members in params.members", gName)
 		}
 		grp, gErr := s.CreateGroup(gName, members)
 		if gErr != nil {
 			return out, fmt.Errorf("group.create: %w", gErr)
+		}
+		// Apply optional opacity / speed declared in catalogue.go via group extension metadata
+		_, hasOp := p["opacity"]
+		_, hasSp := p["speed"]
+		if hasOp || hasSp {
+			meta := map[string]any{}
+			if hasOp {
+				meta["opacity"] = pFloat(p, "opacity", 1.0)
+			}
+			if hasSp {
+				meta["speed"] = pFloat(p, "speed", 1.0)
+			}
+			if _, uErr := s.SetGroupExtensionMetadata(grp.ID, nil, meta, nil); uErr != nil {
+				return out, fmt.Errorf("group.create update metadata: %w", uErr)
+			}
 		}
 		st.groupsByName[gName] = grp.ID
 

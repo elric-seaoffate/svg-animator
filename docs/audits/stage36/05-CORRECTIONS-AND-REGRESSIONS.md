@@ -18,7 +18,7 @@
 ## 2. New Automated Regression Test Suites Added in Stage 36A
 
 ### Go Regression Suites (11 New Files)
-1. [`internal/web/stage36a_security_test.go`](file:///root/projects/svg-animator/internal/web/stage36a_security_test.go) — `S36-C01` `<style>` entity/CSS-escape XSS, `S36-H09` external `url()` presentation & SMIL bypasses, `D-16` job ID & bundle cap, `D-21` `:443`/`:80` origin normalization.
+1. [`internal/web/stage36a_security_test.go`](file:///root/projects/svg-animator/internal/web/stage36a_security_test.go) — `S36-C01` `<style>` entity/CSS-escape XSS, `S36-H09` external `url()` presentation & SMIL bypasses, `D-09` UNC file URL check, `D-13` orphan scratch sweep, `D-21` `:443`/`:80` origin normalization, and `C-13` `.dtpack` sceneKey/svgFilename normalization.
 2. [`internal/rasterizer/stage36a_fanout_test.go`](file:///root/projects/svg-animator/internal/rasterizer/stage36a_fanout_test.go) — `S36-H10` fan-out concurrent failure cancellation/no-deadlock/single-reap, `S36-H11` `limitedBuffer` 64 KiB cap.
 3. [`pkg/engine/scene/stage36a_audit_test.go`](file:///root/projects/svg-animator/pkg/engine/scene/stage36a_audit_test.go) — `S36-H01..H05`, `S36-H07`, `A-08..A-17` concurrency, selection deep copy, `ApplyAIPlan` panic rollback, `UpdateLiteEffect` rejection safety, non-exponential overrides, image decompression bomb ceiling, clip/mask cycle guard, `"play"` reserved group alias.
 4. [`pkg/engine/sva/stage36a_security_test.go`](file:///root/projects/svg-animator/pkg/engine/sva/stage36a_security_test.go) — `S36-H06` `uint64`→`int64` overflow & fail-closed version checks.

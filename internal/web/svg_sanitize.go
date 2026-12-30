@@ -640,7 +640,7 @@ func sanitizeSVGMarkup(svg string) string {
 				continue
 			}
 			switch al {
-			case "filter", "fill", "stroke", "clip-path", "mask", "marker-start", "marker-mid", "marker-end", "cursor":
+			case "filter", "fill", "stroke", "clip-path", "mask", "marker", "marker-start", "marker-mid", "marker-end", "cursor":
 				if hasDangerousCSS(a.val) {
 					continue
 				}

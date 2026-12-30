@@ -146,7 +146,8 @@
 
     let instanceId = (options.instanceId && String(options.instanceId).trim()) || generateInstanceId();
     instanceId = instanceId.replace(/[^a-zA-Z0-9_-]/g, '-');
-    const prefix = (options.prefix && String(options.prefix).trim()) || `${instanceId}__`;
+    const rawPrefix = (options.prefix && String(options.prefix).trim()) || `${instanceId}__`;
+    const prefix = rawPrefix.replace(/[^a-zA-Z0-9_-]/g, '_') || `${instanceId}__`;
     const rootId = `sva-widget-${instanceId}`;
     const scopeCss = options.scopeCss !== false;
 
@@ -324,17 +325,32 @@
       }
       idMap['sva-widget-manifest'] = `${prefix}sva-widget-manifest`;
     } else if (embeddedManifestBlocks.length > 0) {
-      const restoredBlock = embeddedManifestBlocks[0].replace(
-        /\bid\s*=\s*(["'])(?:[^"']*__)?sva-widget-manifest\1/i,
-        `id="${prefix}sva-widget-manifest"`
-      );
-      const lastSvgIdx = transformed.lastIndexOf('</svg>');
-      if (lastSvgIdx !== -1) {
-        transformed = transformed.slice(0, lastSvgIdx) + '\n  ' + restoredBlock + '\n' + transformed.slice(lastSvgIdx);
-      } else {
-        transformed += '\n  ' + restoredBlock + '\n';
+      // Re-parse and unicode-escape restored manifest JSON so untrusted embedded blocks cannot break out of <script> (REV-B-06)
+      const innerMatch = embeddedManifestBlocks[0].match(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/i);
+      let safeRestoredJson = '';
+      if (innerMatch && innerMatch[1]) {
+        try {
+          const parsedBlock = JSON.parse(innerMatch[1]);
+          safeRestoredJson = JSON.stringify(parsedBlock)
+            .replace(/</g, '\\u003c')
+            .replace(/>/g, '\\u003e')
+            .replace(/&/g, '\\u0026')
+            .replace(/\u2028/g, '\\u2028')
+            .replace(/\u2029/g, '\\u2029');
+        } catch (_e) {
+          safeRestoredJson = '';
+        }
       }
-      idMap['sva-widget-manifest'] = `${prefix}sva-widget-manifest`;
+      if (safeRestoredJson) {
+        const restoredBlock = '<script type="application/json" id="' + prefix + 'sva-widget-manifest">' + safeRestoredJson + '<' + '/script>';
+        const lastSvgIdx = transformed.lastIndexOf('</svg>');
+        if (lastSvgIdx !== -1) {
+          transformed = transformed.slice(0, lastSvgIdx) + '\n  ' + restoredBlock + '\n' + transformed.slice(lastSvgIdx);
+        } else {
+          transformed += '\n  ' + restoredBlock + '\n';
+        }
+        idMap['sva-widget-manifest'] = `${prefix}sva-widget-manifest`;
+      }
     }
 
     if (options.rawDetails) {
@@ -2752,64 +2768,181 @@
     }
   }
 
-  // Sanitize SVG markup before mounting into host DOM (REV-B-06): removes executable
-  // scripts (preserving only type="application/json" widget manifest blocks), foreignObject,
-  // inline on* event handlers, and javascript:/vbscript:/data:text/html URIs.
+  // Sanitize a parsed XML SVG root element in-place (REV-B-06 / H1):
+  // - Rejects non-SVG namespaces, <foreignObject>, <iframe>, <object>, <embed>, and executable <script>
+  // - Eliminates XML->HTML5 mXSS by stripping CDATASections, neutralizing '<'/'>' inside <style>,
+  //   dropping <style>/<script> inside HTML integration points (<desc>/<title>), and re-escaping manifest JSON
+  // - Strips all on* attributes, control/whitespace-smuggled javascript:/vbscript:/unsafe data: URIs
+  //   on href/xlink:href/any-prefix:href/src/action/formaction, and dangerous SMIL attributeName targets
+  function sanitizeSVGElementInPlace(root, ownerDoc) {
+    if (!root) return null;
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const isDangerousURI = (raw) => {
+      const norm = String(raw || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      if (!norm) return false;
+      if (norm.startsWith('javascript:') || norm.startsWith('vbscript:')) return true;
+      if (norm.startsWith('data:')) {
+        return !/^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i.test(norm);
+      }
+      return false;
+    };
+    const isDangerousCSSValue = (raw) => {
+      const norm = String(raw || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      return norm.includes('javascript:') || norm.includes('vbscript:') || norm.includes('expression(') || /url\s*\(\s*["']?(?:https?:|\/\/|data:|javascript:)/i.test(String(raw || ''));
+    };
+
+    const allEls = [root].concat(Array.from(root.querySelectorAll('*')));
+    for (const el of allEls) {
+      if (!el || (el !== root && !el.parentNode)) continue;
+      const tag = (el.localName || el.nodeName || '').toLowerCase();
+      if (el.namespaceURI && el.namespaceURI !== SVG_NS) {
+        el.remove();
+        continue;
+      }
+      if (tag === 'foreignobject' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'meta' || tag === 'base' || tag === 'link') {
+        el.remove();
+        continue;
+      }
+      // Drop <style>/<script> nested inside HTML integration points (<desc>, <title>) to prevent mXSS
+      if (tag === 'style' || tag === 'script') {
+        let anc = el.parentNode;
+        let inIntegrationPoint = false;
+        while (anc && anc !== root) {
+          const ancTag = (anc.localName || anc.nodeName || '').toLowerCase();
+          if (ancTag === 'desc' || ancTag === 'title') {
+            inIntegrationPoint = true;
+            break;
+          }
+          anc = anc.parentNode;
+        }
+        if (inIntegrationPoint) {
+          el.remove();
+          continue;
+        }
+      }
+      if (tag === 'script') {
+        const typ = String(el.getAttribute('type') || '').trim().toLowerCase();
+        const idAttr = String(el.getAttribute('id') || '');
+        const isManifest = typ === 'application/json' && /(?:^|__)sva-widget-manifest$/.test(idAttr);
+        if (!isManifest) {
+          el.remove();
+          continue;
+        }
+        // Re-serialize manifest JSON cleanly as plain text (stripping CDATASections & angle brackets)
+        try {
+          const parsed = JSON.parse(el.textContent || '{}');
+          el.textContent = JSON.stringify(parsed)
+            .replace(/</g, '\\u003c')
+            .replace(/>/g, '\\u003e')
+            .replace(/&/g, '\\u0026')
+            .replace(/\u2028/g, '\\u2028')
+            .replace(/\u2029/g, '\\u2029');
+        } catch (_e) {
+          el.remove();
+          continue;
+        }
+      } else if (tag === 'style') {
+        // Flatten CDATASections and neutralize '<' / '>' so <style> can never break out in HTML5
+        const cssText = String(el.textContent || '')
+          .replace(/<\s*\/\s*style/gi, '/*blocked*/')
+          .replace(/</g, '/*lt*/')
+          .replace(/>/g, '/*gt*/');
+        el.textContent = cssText;
+      } else if (el.childNodes && el.childNodes.length > 0) {
+        // Replace any CDATASection child nodes with harmless Text nodes
+        for (const child of Array.from(el.childNodes)) {
+          if (child && child.nodeType === 4) {
+            const txt = ownerDoc && ownerDoc.createTextNode ? ownerDoc.createTextNode(child.nodeValue || '') : null;
+            if (txt) el.replaceChild(txt, child);
+            else child.remove();
+          }
+        }
+      }
+
+      // Block dangerous SMIL attribute mutations
+      if (tag === 'set' || tag === 'animate' || tag === 'animatetransform' || tag === 'animatemotion') {
+        const targetAttr = String(el.getAttribute('attributeName') || '').trim().toLowerCase();
+        if (targetAttr.startsWith('on') || targetAttr === 'href' || targetAttr === 'xlink:href' || targetAttr.endsWith(':href') || targetAttr === 'style' || targetAttr === 'src' || targetAttr === 'action' || targetAttr === 'formaction') {
+          el.remove();
+          continue;
+        }
+      }
+
+      if (el.attributes) {
+        for (const attr of Array.from(el.attributes)) {
+          const aName = String(attr.name || '').toLowerCase();
+          const localName = String(attr.localName || aName.split(':').pop() || '').toLowerCase();
+          const aVal = String(attr.value || '');
+          if (aName.startsWith('on')) {
+            el.removeAttribute(attr.name);
+          } else if (
+            localName === 'href' || localName === 'src' || localName === 'action' || localName === 'formaction' ||
+            aName === 'xlink:href' || aName.endsWith(':href')
+          ) {
+            if (isDangerousURI(aVal)) {
+              el.removeAttribute(attr.name);
+            }
+          } else if ((localName === 'style' || localName === 'from' || localName === 'to' || localName === 'values') && isDangerousCSSValue(aVal)) {
+            el.removeAttribute(attr.name);
+          }
+        }
+      }
+    }
+    return root;
+  }
+
+  function parseAndSanitizeSVGDocument(svgMarkup) {
+    if (typeof svgMarkup !== 'string' || !svgMarkup) return null;
+    if (typeof DOMParser !== 'function') return null;
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
+      const root = doc && doc.documentElement;
+      if (!root || (root.localName || root.nodeName || '').toLowerCase() !== 'svg' || root.querySelector('parsererror')) {
+        return null;
+      }
+      return sanitizeSVGElementInPlace(root, doc);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  // Sanitize SVG markup before mounting into host DOM (REV-B-06 / H1).
+  // In browser environments with DOMParser, fails CLOSED (returns '') on malformed XML
+  // rather than falling back to permissive regex sanitization.
   function sanitizeMountedSVG(svgMarkup) {
     if (typeof svgMarkup !== 'string' || !svgMarkup) return '';
     if (typeof DOMParser === 'function' && typeof XMLSerializer === 'function') {
-      try {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
-        const root = doc && doc.documentElement;
-        if (root && root.nodeName.toLowerCase() === 'svg' && !root.querySelector('parsererror')) {
-          const allEls = [root].concat(Array.from(root.querySelectorAll('*')));
-          for (const el of allEls) {
-            const tag = (el.localName || el.nodeName || '').toLowerCase();
-            if (tag === 'foreignobject' || tag === 'iframe' || tag === 'object' || tag === 'embed') {
-              el.remove();
-              continue;
-            }
-            if (tag === 'script') {
-              const typ = String(el.getAttribute('type') || '').trim().toLowerCase();
-              const idAttr = String(el.getAttribute('id') || '');
-              const isManifest = typ === 'application/json' && /(?:^|__)sva-widget-manifest$/.test(idAttr);
-              if (!isManifest) {
-                el.remove();
-                continue;
-              }
-            }
-            if (el.attributes) {
-              for (const attr of Array.from(el.attributes)) {
-                const aName = String(attr.name || '').toLowerCase();
-                const aVal = String(attr.value || '').trim();
-                if (aName.startsWith('on')) {
-                  el.removeAttribute(attr.name);
-                } else if (
-                  (aName === 'href' || aName === 'xlink:href' || aName === 'src' || aName === 'action' || aName === 'formaction') &&
-                  /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(aVal)
-                ) {
-                  el.removeAttribute(attr.name);
-                }
-              }
-            }
-          }
-          return new XMLSerializer().serializeToString(root);
-        }
-      } catch (_parseErr) {
-        // Fall through to deterministic string sanitizer
+      const safeRoot = parseAndSanitizeSVGDocument(svgMarkup);
+      if (!safeRoot) {
+        return '';
       }
+      return new XMLSerializer().serializeToString(safeRoot);
     }
+    // Headless/non-DOMParser fallback (strictly strips active tags, CDATA, slash/space on*, unquoted/quoted dangerous URIs)
     let out = svgMarkup;
-    out = out.replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '');
-    out = out.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (full, attrs) => {
+    out = out.replace(/<!\[CDATA\[[\s\S]*?\]\]>/gi, '');
+    out = out.replace(/<(?:foreignObject|iframe|object|embed|meta|base|link)\b[\s\S]*?(?:<\/(?:foreignObject|iframe|object|embed|meta|base|link)\s*>|\/>)/gi, '');
+    out = out.replace(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi, (full, attrs, css) => {
+      const safeCss = String(css || '').replace(/</g, '/*lt*/').replace(/>/g, '/*gt*/');
+      return `<style${attrs}>${safeCss}</style>`;
+    });
+    out = out.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (full, attrs, body) => {
       if (/type\s*=\s*["']application\/json["']/i.test(attrs) && /id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']/i.test(attrs)) {
-        return full;
+        try {
+          const safeJson = JSON.stringify(JSON.parse(body))
+            .replace(/</g, '\\u003c')
+            .replace(/>/g, '\\u003e')
+            .replace(/&/g, '\\u0026');
+          return `<script${attrs}>${safeJson}</script>`;
+        } catch (_e) {
+          return '';
+        }
       }
       return '';
     });
-    out = out.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-    out = out.replace(/\b(?:xlink:)?href\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"']*\1/gi, '');
+    out = out.replace(/(?:[\s/]+)on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ' ');
+    out = out.replace(/(?:[\s/]+)(?:[a-z0-9_-]+:)?(?:href|src|action|formaction)\s*=\s*(?:"[^"]*(?:javascript|vbscript|data\s*:\s*(?!image\/(?:png|jpeg|jpg|gif|webp|avif);base64,))[^"]*"|'[^']*(?:javascript|vbscript|data\s*:\s*(?!image\/(?:png|jpeg|jpg|gif|webp|avif);base64,))[^']*'|[^\s>]*(?:javascript|vbscript)[^\s>]*)/gi, ' ');
     return out;
   }
 
@@ -2831,18 +2964,16 @@
     },
 
     /**
-     * Parses an isolated SVG string into a live SVGElement.
+     * Parses an isolated SVG string into a sanitized live SVGElement.
      */
     create(rawSvg, options = {}) {
       const isolatedSvg = isolateSVGString(rawSvg, options);
       if (typeof DOMParser !== 'undefined') {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(isolatedSvg, 'image/svg+xml');
-        const err = doc.querySelector('parsererror');
-        if (err) {
-          throw new Error('SVGWidget.create XML parser error: ' + err.textContent);
+        const safeRoot = parseAndSanitizeSVGDocument(isolatedSvg);
+        if (!safeRoot) {
+          throw new Error('SVGWidget.create rejected malformed or unsafe SVG markup.');
         }
-        return doc.documentElement;
+        return safeRoot;
       }
       throw new Error('SVGWidget.create requires a browser DOM environment with DOMParser.');
     },
@@ -2908,9 +3039,17 @@
       wrapper.style.position = 'relative';
       wrapper.style.overflow = 'hidden';
 
-      // Sanitize isolated SVG before mounting into host DOM so untrusted SVGs cannot execute scripts or handlers (REV-B-06)
-      const safeSvgFragment = sanitizeMountedSVG(details.isolatedSvg);
-      wrapper.innerHTML = safeSvgFragment;
+      // Mount sanitized XML SVG directly via document.importNode when DOMParser is available
+      // (eliminating XML->HTML5 wrapper.innerHTML mXSS and failing closed on malformed XML, REV-B-06 / H1).
+      if (typeof DOMParser === 'function' && typeof document.importNode === 'function') {
+        const safeRoot = parseAndSanitizeSVGDocument(details.isolatedSvg);
+        if (!safeRoot) {
+          throw new Error('SVGWidget.mount rejected malformed or unsafe SVG markup.');
+        }
+        wrapper.appendChild(document.importNode(safeRoot, true));
+      } else {
+        wrapper.innerHTML = sanitizeMountedSVG(details.isolatedSvg);
+      }
       mountRoot.appendChild(wrapper);
 
       const svgEl = wrapper.querySelector('svg');

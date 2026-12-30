@@ -74,6 +74,6 @@ func TestStage36A_RuntimeManifestAndNoticesParity(t *testing.T) {
 		t.Fatalf("could not locate wasm_exec.js in GOROOT=%s", runtime.GOROOT())
 	}
 	if !bytes.Equal(bytes.ReplaceAll(repoWasmExec, []byte("\r\n"), []byte("\n")), bytes.ReplaceAll(gorootWasmExec, []byte("\r\n"), []byte("\n"))) {
-		t.Fatalf("internal/web/static/wasm/wasm_exec.js does not match Go toolchain %s copy", runtime.Version())
+		t.Fatalf("internal/web/static/js/wasm_exec.js does not match Go toolchain %s copy", runtime.Version())
 	}
 }

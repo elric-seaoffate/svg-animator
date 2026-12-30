@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
+	appwf "gitea.seaoffate.net/blackgrape/svg-animator/internal/workflow"
 )
 
 func TestStage36A_D01_SanitizeStyleEntityAndCSSEscapeXSS(t *testing.T) {
@@ -143,5 +144,16 @@ func TestStage36A_D09_MatchesFileURLRejectsUNCHost(t *testing.T) {
 	}
 	if !appruntime.MatchesFileURL("file:///tmp/index.html", "file:///tmp/index.html") {
 		t.Fatalf("MatchesFileURL must allow identical local file:/// URL")
+	}
+}
+
+func TestStage36A_C13_NormalizeDTPackSceneKeyAndFilename(t *testing.T) {
+	key := normalizeDTPackSceneKey("_My App (v2)+&")
+	if key == "" || key[0] < 'a' || key[0] > 'z' {
+		t.Fatalf("C-13 regression: normalizeDTPackSceneKey returned invalid leading char: %q", key)
+	}
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect id="r1" width="100" height="100" fill="#1e293b"/></svg>`
+	if _, err := appwf.BuildDTPack(key, "_My App (v2)+&", key+".svg", []byte(svg)); err != nil {
+		t.Fatalf("C-13 regression: BuildDTPack failed with normalized key=%q filename=%q: %v", key, key+".svg", err)
 	}
 }

@@ -966,7 +966,7 @@ func executeAgentExport(
 			return nil, "", "", http.StatusBadRequest, "SVG_COMPILE_FAILED", err.Error()
 		}
 		sceneKey := normalizeDTPackSceneKey(safeBase)
-		pack, err := appwf.BuildDTPack(sceneKey, projName, safeBase+".svg", []byte(svgStr))
+		pack, err := appwf.BuildDTPack(sceneKey, projName, sceneKey+".svg", []byte(svgStr))
 		if err != nil {
 			return nil, "", "", http.StatusUnprocessableEntity, "DTPACK_FAILED", err.Error()
 		}

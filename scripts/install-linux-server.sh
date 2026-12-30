@@ -178,7 +178,9 @@ if [ "${ACTION}" = "uninstall" ]; then
   fi
   if [ "${PURGE_DATA}" -eq 1 ]; then
     for d in "${DATA_DIR}" "${CACHE_DIR}" "${CONFIG_DIR}"; do
-      case "${d}" in
+      norm_d="${d%/}"
+      [ -z "${norm_d}" ] && [ -n "${d}" ] && norm_d="/"
+      case "${norm_d}" in
         ""|"/"|"/etc"|"/var"|"/var/lib"|"/var/cache"|"/usr"|"/usr/local"|"/home"|"/root"|"/tmp")
           echo "[ERROR] Refusing to purge unsafe directory path: '${d}'" >&2
           exit 1

@@ -88,7 +88,9 @@ subprojects:
             dependsOn: ["n1", "n2"]
             params:
               name: pair
-              members: ["nodeA", "nodeB"]
+              members: ["node:1", "nodeB"]
+              opacity: 0.85
+              speed: 1.5
           - id: flw
             name: Connect A to B
             skill: flow.create
@@ -163,9 +165,10 @@ func TestStage36A_C23_TokenIDIndependentAndFailClosedExpiry(t *testing.T) {
 		t.Fatalf("CreateTokenWithTTL: %v", err)
 	}
 	// TokenID must NOT be a prefix of raw secret (C-23)
-	secretHex := strings.TrimPrefix(raw, "sva_")
-	if strings.HasPrefix(secretHex, rec.TokenID) {
-		t.Fatalf("C-23 regression: TokenID %q leaks prefix of raw token secret", rec.TokenID)
+	secretHex := strings.TrimPrefix(raw, "svawf_")
+	idHex := strings.TrimPrefix(rec.TokenID, "tok_")
+	if idHex == "" || strings.HasPrefix(secretHex, idHex) {
+		t.Fatalf("C-23 regression: TokenID %q leaks prefix of raw token secret %q", rec.TokenID, raw)
 	}
 	// Verify malformed ExpiresAt fails closed
 	rec.ExpiresAt = "not-a-timestamp"
@@ -244,5 +247,52 @@ func TestStage36A_C15_AppletInvokePartialUpdateValidation(t *testing.T) {
 	vres := enginewf.ValidateMasterScript(m, nil)
 	if !vres.Valid || len(vres.Errors) != 0 {
 		t.Fatalf("C-15 regression: partial mode=update warnThreshold override should validate cleanly, got %+v", vres.Errors)
+	}
+}
+
+func TestStage36A_C01_GroupCreateRejectsUnknownMember(t *testing.T) {
+	wsDir := t.TempDir()
+	ws, err := InitWorkspace(wsDir)
+	if err != nil {
+		t.Fatalf("InitWorkspace: %v", err)
+	}
+	defer ws.Close()
+
+	masterYAML := `
+schemaVersion: "1.0.0"
+project:
+  id: s36a-bad-grp
+  name: Bad Group Ref
+  version: "1.0.0"
+subprojects:
+  - id: main
+    name: Main
+    stages:
+      - id: build
+        name: Build
+        tasks:
+          - id: n1
+            name: Node A
+            skill: node.create
+            params:
+              name: nodeA
+          - id: n2
+            name: Node B
+            skill: node.create
+            params:
+              name: nodeB
+          - id: grp
+            name: Group With Typo
+            skill: group.create
+            dependsOn: ["n1", "n2"]
+            params:
+              name: pair
+              members: ["nodeA", "does-not-exist"]
+`
+	if err := os.WriteFile(filepath.Join(wsDir, "master.yaml"), []byte(masterYAML), 0o600); err != nil {
+		t.Fatalf("write master.yaml: %v", err)
+	}
+	if _, err := ExecuteWorkspace(context.Background(), ws, ExecuteOptions{Scope: "full", Approved: true}); err == nil || !strings.Contains(err.Error(), "TARGET_NOT_FOUND") {
+		t.Fatalf("C-01 regression: expected TARGET_NOT_FOUND on unresolved group.create member, got %v", err)
 	}
 }
