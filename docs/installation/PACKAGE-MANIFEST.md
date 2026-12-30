@@ -2,7 +2,7 @@
 
 This manifest lists every distribution file produced by SVG Animator Studio's reproducible build scripts (`scripts/build-release.sh`, `scripts/build-windows-installer.ps1`, and `.github/workflows/build-distributions.yml`), its exact contents, and how to verify integrity before installation.
 
-Current general-availability release version: **`1.4.0`** (replacing `<version>` in the templates below with `1.4.0`, e.g. `svg-animator_1.4.0_linux_amd64.tar.gz`, `svg-animator_1.4.0_linux_desktop_amd64.tar.gz`, `svg-animator_1.4.0_amd64.deb`, `SVG-Animator-Studio-1.4.0-setup-x64.exe`, `svg-animator_1.4.0_windows_amd64.zip`, and `svg-animator-skill-1.4.0.zip`). Official `v1.4.0` release downloads cover **Linux `amd64`** and **Windows `amd64`** only; Linux `arm64` remains an unofficial development CI cross-build and macOS is not supported.
+Current general-availability release version: **`1.4.1`** (replacing `<version>` in the templates below with `1.4.1`, e.g. `svg-animator_1.4.1_linux_amd64.tar.gz`, `svg-animator_1.4.1_linux_desktop_amd64.tar.gz`, `svg-animator_1.4.1_amd64.deb`, `SVG-Animator-Studio-1.4.1-setup-x64.exe`, `svg-animator_1.4.1_windows_amd64.zip`, and `svg-animator-skill-1.4.1.zip`). Official `v1.4.1` release downloads cover **Linux `amd64`** and **Windows `amd64`** only; Linux `arm64` remains an unofficial development CI cross-build and macOS is not supported. *(Note: `v1.4.0` was an immutable GitHub release attempt containing zero downloadable binary assets; users should download `v1.4.1`.)*
 
 ---
 

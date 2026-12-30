@@ -4,7 +4,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$SCRIPT_DIR"
 
-VERSION="${1:-1.4.0}"
+VERSION="${1:-1.4.1}"
 OUT_DIR="${OUT_DIR:-release/v${VERSION}}"
 ARCHS="${ARCHS:-amd64 arm64}"
 BUILD_WINDOWS="${BUILD_WINDOWS:-1}"

@@ -7,10 +7,10 @@
   is installed), BUILD-METADATA.json, and SHA256SUMS.txt.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version 1.4.0
+  powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version 1.4.1
 #>
 param(
-  [string]$Version = "1.4.0",
+  [string]$Version = "1.4.1",
   [string]$OutDir = ""
 )
 

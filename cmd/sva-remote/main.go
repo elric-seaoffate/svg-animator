@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	ClientVersion = "1.4.0"
+	ClientVersion = "1.4.1"
 	GitCommit     = "dev"
 )
 

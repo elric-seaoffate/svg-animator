@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "name": "svg-animator",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Portable Agent Skill for driving a remote or local SVG Animator Studio service via discovery, REST, HTTP MCP, and streaming export.",
   "compatibleEngineVersions": ">=1.4.0-rc2 <2.0.0",
   "apiVersions": {

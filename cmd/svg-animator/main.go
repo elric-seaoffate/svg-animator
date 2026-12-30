@@ -22,7 +22,7 @@ import (
 
 var (
 	// Version is the application release version (overridden via -ldflags).
-	Version = "1.4.0"
+	Version = "1.4.1"
 	// GitCommit is populated at build time via -ldflags "-X main.GitCommit=...".
 	GitCommit = "dev"
 	// BuildDate is populated at build time via -ldflags "-X main.BuildDate=...".

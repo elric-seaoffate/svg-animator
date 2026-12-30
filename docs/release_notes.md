@@ -1,6 +1,8 @@
 # SVG Animator Studio — Release Notes
 
-## Release v1.4.0 (General Availability — Linux AMD64 & Windows AMD64)
+## Release v1.4.1 (First Complete Public General Availability — Linux AMD64 & Windows AMD64)
+
+> **Release Notice:** **`v1.4.1`** is the first complete public release of SVG Animator Studio with downloadable Linux AMD64 and Windows AMD64 binary packages. The earlier **`v1.4.0`** GitHub release was locked as an immutable empty release with zero attached binary assets during publication and was preserved unmodified; please use **`v1.4.1`** for all downloads and installations.
 
 ### What SVG Animator Studio Is
 
@@ -13,16 +15,16 @@
 - **Visual Applet Studio & Compiled Go Applets:** Schema-driven graphical Applet Browser/Editor with isolated non-mutating Go previews and three built-in engineering applets (`cpu-server-status`, `network-link-status`, `server-rack-status`).
 - **Native Cross-Platform Workflows & Slideshows:** Declarative hierarchical YAML/JSON macro workflows (`43` built-in skills including native `slideshow.build`), durable checkpoints, versioned task history, selective regeneration, and impact analysis.
 - **Exports & Interchange:** Standalone SVG, Standalone HTML, Interactive Presentation HTML, `.sva` self-contained project archives, Stage 16C Widget Packages, Digital Twin `0.5.0-rc1` `.dtpack` archives where supported, and optional headless Chromium/FFmpeg raster/video exports (PNG, JPEG, Animated WebP, APNG, MP4 with exact small-viewport/odd-dimension support).
-- **External AI, REST & MCP Interfaces:** Self-describing discovery (`/api/agent/v1/discovery`), OpenAPI 3.1, embedded portable Agent Skill bundle (`svg-animator-skill-1.4.0.zip`), authenticated HTTP & stdio MCP (`22` tools), standalone `sva-remote` CLI client, and optional in-app AI Assistant (local Ollama or OpenAI-compatible providers, strictly disabled and offline by default).
+- **External AI, REST & MCP Interfaces:** Self-describing discovery (`/api/agent/v1/discovery`), OpenAPI 3.1, embedded portable Agent Skill bundle (`svg-animator-skill-1.4.1.zip`), authenticated HTTP & stdio MCP (`22` tools), standalone `sva-remote` CLI client, and optional in-app AI Assistant (local Ollama or OpenAI-compatible providers, strictly disabled and offline by default).
 
-### How to Install `v1.4.0`
+### How to Install `v1.4.1`
 
-See the complete 12-document [Installation Manual](installation/README.md) (bundled in every distribution package):
+See the complete 12-document [Installation Manual](installation/README.md) (bundled in every distribution package and available as `svg-animator-1.4.1-installation-manual.zip`):
 
-- **Linux AMD64 Server (`systemd`):** `svg-animator_1.4.0_linux_amd64.tar.gz` (with `install-linux-server.sh` and automatic unprivileged-container compatibility) or `svg-animator_1.4.0_amd64.deb`.
-- **Linux AMD64 Desktop (Non-Root XDG):** `svg-animator_1.4.0_linux_desktop_amd64.tar.gz` (with `install-linux-desktop.sh`, desktop launcher, and `.sva` MIME association).
-- **Windows 10/11 AMD64 Installer (Recommended):** `SVG-Animator-Studio-1.4.0-setup-x64.exe` (per-user Inno Setup 6 installer with Start Menu/Desktop shortcuts, `.sva` association, and independent opt-in FFmpeg/browser consent pages).
-- **Windows 10/11 AMD64 Portable:** `svg-animator_1.4.0_windows_amd64.zip` (`svg-animator.exe`, `svg-animator-console.exe`, `bin\sva-remote.exe`, docs, and Agent Skill bundle).
+- **Linux AMD64 Server (`systemd`):** `svg-animator_1.4.1_linux_amd64.tar.gz` (with `install-linux-server.sh` and automatic unprivileged-container compatibility) or `svg-animator_1.4.1_amd64.deb` (`Version: 1.4.1`, sorting cleanly above `1.4.0~rc3` and `1.4.0`).
+- **Linux AMD64 Desktop (Non-Root XDG):** `svg-animator_1.4.1_linux_desktop_amd64.tar.gz` (with `install-linux-desktop.sh`, desktop launcher, and `.sva` MIME association).
+- **Windows 10/11 AMD64 Installer (Recommended):** `SVG-Animator-Studio-1.4.1-setup-x64.exe` (per-user Inno Setup 6 installer with Start Menu/Desktop shortcuts, `.sva` association, and independent opt-in FFmpeg/browser consent pages).
+- **Windows 10/11 AMD64 Portable:** `svg-animator_1.4.1_windows_amd64.zip` (`svg-animator.exe`, `svg-animator-console.exe`, `bin\sva-remote.exe`, docs, and Agent Skill bundle).
 
 ### Security & Operational Defaults
 
@@ -32,11 +34,17 @@ See the complete 12-document [Installation Manual](installation/README.md) (bund
 
 ### Known Limitations
 
-- **Unsigned Windows binaries:** `SVG-Animator-Studio-1.4.0-setup-x64.exe` and Windows executables are unsigned (`Authenticode: NotSigned`). Windows Defender SmartScreen may display a warning on first launch; verify SHA-256 checksums against `SHA256SUMS.txt` before running, and do not disable Windows Defender globally.
-- **Officially supported platforms:** Official `v1.4.0` release packages are verified for **Linux AMD64** and **Windows AMD64** only.
+- **Unsigned Windows binaries:** `SVG-Animator-Studio-1.4.1-setup-x64.exe` and Windows executables are unsigned (`Authenticode: NotSigned`). Windows Defender SmartScreen may display a warning on first launch; verify SHA-256 checksums against `SHA256SUMS.txt` before running, and do not disable Windows Defender globally.
+- **Officially supported platforms:** Official `v1.4.1` release packages are verified for **Linux AMD64** and **Windows AMD64** only.
 - **macOS:** Not supported and not tested.
-- **Linux ARM64:** Not officially verified or included in the official `v1.4.0` release downloads (development CI cross-build only).
+- **Linux ARM64:** Not officially verified or included in the official `v1.4.1` release downloads (development CI cross-build only).
 - **Optional external media dependencies:** Neither FFmpeg nor Chromium/Chrome/Edge binaries are bundled; both remain independent third-party dependencies required only for server-side raster/video exports (see `THIRD_PARTY_NOTICES.md`).
+
+---
+
+## v1.4.0 (Superseded — Immutable Empty Publication Attempt, 2026-12-30)
+
+- Tag `v1.4.0` (`34809bf`) was created and verified in CI (Runs `52678678210` & `52678678095`), but the initial GitHub release (`id=503426563`) was published directly with Immutable Releases enabled before assets could be attached (`0` downloadable assets). In accordance with release-immutability policy, `v1.4.0` was left untouched and superseded immediately by **`v1.4.1`** using the draft-first immutable-release publication workflow.
 
 ---
 
