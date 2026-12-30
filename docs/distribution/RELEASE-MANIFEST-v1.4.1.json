@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.0.0",
+  "product": "SVG Animator Studio",
+  "version": "1.4.1",
+  "release_tag": "v1.4.1",
+  "commit": "2d95af9d46c0c1847b60e4fef2822280be6ceb76",
+  "release_date_utc": "2026-12-30",
+  "supported_platforms": [
+    "linux/amd64",
+    "windows/amd64"
+  ],
+  "ci_runs": {
+    "build_distributions": "https://github.com/elric-seaoffate/svg-animator/actions/runs/52693209323",
+    "build_windows_installer": "https://github.com/elric-seaoffate/svg-animator/actions/runs/52693209386"
+  },
+  "reproducibility": {
+    "runners_verified": [
+      "linux-debian-local",
+      "github-ubuntu-latest",
+      "github-windows-latest"
+    ],
+    "engine_wasm_sha256": "1252093630ec526b084185b3a6dd4629d39dbd53d8cd4ef6656af3203b78bf39",
+    "skill_bundle_zip_sha256": "e0be0b490b0fb602b250f54bfb7989bd4ccae8e69226ea0ec235248ca875ccc7",
+    "dirty_build_detected": false
+  },
+  "windows_code_signing": {
+    "signed": false,
+    "authenticode_status": "NotSigned",
+    "note": "Unsigned Windows executables; verify SHA-256 against SHA256SUMS.txt before running."
+  },
+  "supersedes_v1_4_0_note": "GitHub v1.4.0 release was locked immutable before assets were attached; v1.4.1 is the first complete public release with all Linux AMD64, Windows AMD64, documentation, PDF, and Agent Skill assets.",
+  "assets": [
+    {
+      "filename": "svg-animator_1.4.1_linux_amd64.tar.gz",
+      "platform": "linux/amd64",
+      "description": "Linux Server archive (binary, sva-remote, systemd installer, offline manual, Agent Skill)",
+      "size_bytes": 13406152,
+      "sha256": "eac00560d06575d42b97d438fac9ce313706e9800385174fcceb196c1a1e5365",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator_1.4.1_linux_amd64.tar.gz"
+    },
+    {
+      "filename": "svg-animator_1.4.1_linux_desktop_amd64.tar.gz",
+      "platform": "linux/amd64",
+      "description": "Linux Desktop non-root XDG archive (binary, desktop installer, launcher, offline manual)",
+      "size_bytes": 13375377,
+      "sha256": "82b35585ed7d17008f6dc06e551e96fd008866bfe5d9e822ddc8b840d3039d0a",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator_1.4.1_linux_desktop_amd64.tar.gz"
+    },
+    {
+      "filename": "svg-animator_1.4.1_amd64.deb",
+      "platform": "linux/amd64",
+      "description": "Debian / Ubuntu AMD64 package (Version: 1.4.1)",
+      "size_bytes": 10441804,
+      "sha256": "98e0d1dc0b0ae925685f65d0968c1b2268dccc80f30e22eb75388619fddd8f79",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator_1.4.1_amd64.deb"
+    },
+    {
+      "filename": "SVG-Animator-Studio-1.4.1-setup-x64.exe",
+      "platform": "windows/amd64",
+      "description": "Windows 10/11 per-user Inno Setup 6 installer (unsigned)",
+      "size_bytes": 10228527,
+      "sha256": "b85fc56b442e6741da94f844f252c5c73e25d05a6ebb5993a3d1e509823db3a4",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/SVG-Animator-Studio-1.4.1-setup-x64.exe"
+    },
+    {
+      "filename": "svg-animator_1.4.1_windows_amd64.zip",
+      "platform": "windows/amd64",
+      "description": "Windows 10/11 portable ZIP archive (unsigned)",
+      "size_bytes": 24135225,
+      "sha256": "b93725d2c14c925fe676b8b601384f93354ac2cfdc941d5d6d366608ee8503b5",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator_1.4.1_windows_amd64.zip"
+    },
+    {
+      "filename": "sva-remote.exe",
+      "platform": "windows/amd64",
+      "description": "Windows AMD64 standalone remote CLI client (unsigned)",
+      "size_bytes": 6589440,
+      "sha256": "d5056f7a5d07b9478946898e86a1efa35626e88bbb7e008b71a7ea3e18e29360",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/sva-remote.exe"
+    },
+    {
+      "filename": "svg-animator-skill-1.4.1.zip",
+      "platform": "cross-platform",
+      "description": "Portable AI Agent Skill & OpenAPI/macro schemas",
+      "size_bytes": 25663,
+      "sha256": "e0be0b490b0fb602b250f54bfb7989bd4ccae8e69226ea0ec235248ca875ccc7",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator-skill-1.4.1.zip"
+    },
+    {
+      "filename": "svg-animator-1.4.1-installation-manual.zip",
+      "platform": "documentation",
+      "description": "Standalone 12-document Markdown Installation Manual & deployment guides",
+      "size_bytes": 51012,
+      "sha256": "e9c5f5b1e296ae9b9d6b3073441c028443c841049c301c242be62a96488825e5",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/svg-animator-1.4.1-installation-manual.zip"
+    },
+    {
+      "filename": "SVG-Animator-Studio-v1.4.1-User-Guide.pdf",
+      "platform": "documentation",
+      "description": "Complete User Guide PDF (93 pages, 11 chapters, 32 sections, embedded screenshots)",
+      "size_bytes": 4357028,
+      "sha256": "d447b5b4929051ebc0b5d968c7e342399369aae1518ab96467abb788c2000f9b",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/SVG-Animator-Studio-v1.4.1-User-Guide.pdf"
+    },
+    {
+      "filename": "SVG-Animator-Studio-v1.4.1-Installation-and-Administration.pdf",
+      "platform": "documentation",
+      "description": "Standalone Installation & Administration PDF (33 pages, 3 chapters, 7 sections)",
+      "size_bytes": 1148474,
+      "sha256": "d263c4c957741e91643084e5a4729da05515142d07707aa63ec2e5e08bbe42d6",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/SVG-Animator-Studio-v1.4.1-Installation-and-Administration.pdf"
+    },
+    {
+      "filename": "BUILD-METADATA-v1.4.1.json",
+      "platform": "metadata",
+      "description": "Build provenance, CI run IDs, and 3-runner reproducibility hashes",
+      "size_bytes": 1559,
+      "sha256": "ff1a631b2cf20bb95ef85338c5b802219a6fe72effb1c0e1dadedea202f11a95",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/BUILD-METADATA-v1.4.1.json"
+    },
+    {
+      "filename": "RELEASE_NOTES.md",
+      "platform": "documentation",
+      "description": "Public v1.4.1 release notes and download verification guide",
+      "size_bytes": 4642,
+      "sha256": "566ddb26e6839b7cfd6e51311b85e523b5fdadb552c984197bfc7b2c70762408",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/RELEASE_NOTES.md"
+    },
+    {
+      "filename": "LICENSE",
+      "platform": "legal",
+      "description": "Project licence",
+      "size_bytes": 1089,
+      "sha256": "ff478eade91ea7137255cadfa573964fbf29f32cabe243f4c21df299b58a2607",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/LICENSE"
+    },
+    {
+      "filename": "THIRD_PARTY_NOTICES.md",
+      "platform": "legal",
+      "description": "Third-party licences and optional Chromium/FFmpeg notices",
+      "size_bytes": 5841,
+      "sha256": "8fd20723a615761b918e44383fdd17b61dc104b1c15315a4444706e3dbaebca1",
+      "github_download_url": "https://github.com/elric-seaoffate/svg-animator/releases/download/v1.4.1/THIRD_PARTY_NOTICES.md"
+    }
+  ],
+  "companion_release_files": [
+    "RELEASE-MANIFEST-v1.4.1.md",
+    "RELEASE-MANIFEST-v1.4.1.json",
+    "SHA256SUMS.txt"
+  ]
+}
