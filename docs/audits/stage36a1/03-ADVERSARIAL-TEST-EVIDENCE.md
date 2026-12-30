@@ -1,7 +1,7 @@
 # Stage 36A.1 — Adversarial Test Evidence
 
 **Audit Date:** `2026-12-30` (UTC)  
-**Verified Commit (Code Complete):** `e406aad` on `stage36a1-security-assurance`  
+**Verified Commit (Code Complete):** `4685e88` on `stage36a1-security-assurance`  
 **Execution Principle:** All shell gates executed with `set -euo pipefail` (zero masked exit codes).
 
 ---
@@ -24,10 +24,10 @@
 
 ---
 
-## 2. Full Automated Verification Gate Summary (`e406aad`)
+## 2. Full Automated Verification Gate Summary (`4685e88`)
 
-- **Rebuilt WASM:** `internal/web/static/wasm/engine.wasm` SHA-256 `55bcb825e88c186e6c1f093a9cc91cc0684e1249d96f6ecb46643d5c42d2caf1`
-- **Widget Runtime Manifest:** `internal/web/static/widget-runtime-manifest.json` regenerated (`runtimeVersion: "1.2.1"`, `runtimeSha256: "b456eaf452054f5f29f1433185ab6386a78a56ec04d5b667dd6fb250a3587a85"`)
+- **Rebuilt WASM:** `internal/web/static/wasm/engine.wasm` SHA-256 `827e54a654ab169123dc5ca45b67bced6a7b43c041251e90f6cae992c5d27c93`
+- **Widget Runtime Manifest:** `internal/web/static/widget-runtime-manifest.json` regenerated (`runtimeVersion: "1.2.1"`, `runtimeSha256: "cd40731b34ec358873be3f2d50de34081841dc139bed553a852711730a25428b"`)
 - **Full Go Test Suite (`-count=1`):** **21/21 packages PASS** (`cmd/sva-remote`, `cmd/svg-animator`, `internal/{ai,db,effects,generator,rasterizer,recoverycheck,runtime,web,workflow}`, `pkg/animlab`, `pkg/engine/{ai,applets,geometry,protocol,scene,sva,timeline,workflow}`, `skills`)
 - **Full Go Race Detector (`-race -count=1`):** **21/21 packages PASS** (0 data races)
 - **Cross-OS Static Analysis (`go vet`):** `linux/amd64` PASS, `windows/amd64` PASS, `darwin/arm64` PASS (0 warnings)
