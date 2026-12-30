@@ -1,6 +1,6 @@
 # SVG Animator Studio — Integrated `main` Release-Candidate Manifest (`v1.4.0-rc3`)
 
-> **Status:** **INTEGRATED ON `main` — READY FOR OWNER DEPLOYMENT & PUBLIC RELEASE DECISION** (Merged via `--no-ff` into `main`, rebuilt from merged `main`, installed, end-to-end tested, and verified across Linux & Windows CI; **NOT YET DEPLOYED to existing production/test hosts and NOT YET TAGGED or PUBLICLY PUBLISHED as `v1.4.0`**).
+> **Status:** **INTEGRATED ON `main` & DEPLOYED TO MANAGED LINUX/WINDOWS HOSTS (STAGE 35E TECHNICAL VERIFICATION PASSED) — AWAITING OWNER GRAPHICAL ACCEPTANCE & PUBLIC RELEASE DECISION** (Merged via `--no-ff` into `main`, rebuilt from merged `main`, verified across Linux & Windows CI and live dual-platform deployments; **NOT YET TAGGED or PUBLICLY PUBLISHED as `v1.4.0`**).
 
 ---
 
@@ -30,7 +30,7 @@
 
 | Filename | OS / Arch | Size (Bytes) | SHA-256 Checksum | Verification Status |
 |---|---|---:|---|---|
-| `svg-animator_1.4.0-rc3_linux_amd64.tar.gz` | Linux `amd64` | `13,405,320` | `9c43a37dacc7d0ebbb56dfe09bf6f9f47c282183e4bcede5d40f5d0fc42372d` | **PASS** (Built, `verify-distribution.sh` 0 failures, live `systemd` install/restart/upgrade/SIGTERM/uninstall tested) |
+| `svg-animator_1.4.0-rc3_linux_amd64.tar.gz` | Linux `amd64` | `13,405,320` | `9c43a37dacc7d0ebbb56dfe09bf6f9f47c282183e4bcede5d40f5d0fc42372d4` | **PASS** (Built, `verify-distribution.sh` 0 failures, live `systemd` install/restart/upgrade/SIGTERM/uninstall & Stage 35E live Linux server upgrade verified) |
 | `svg-animator_1.4.0-rc3_linux_desktop_amd64.tar.gz` | Linux `amd64` | `13,374,951` | `1576aaa51e24b2616bdfcd5811b94625e39a7f94e439d4008fd2f066add27dfd` | **PASS** (Built, verified, non-root XDG + reuse + upgrade + uninstall + Chrome 155 tested) |
 | `svg-animator_1.4.0-rc3_amd64.deb` | Debian/Ubuntu `amd64` | `10,441,370` | `c739ab82f865e6652aabd4d2a7565fdebbd3004f748e7927edeb13959af14650` | **PASS** (`DEBIAN/control` `Version: 1.4.0~rc3 < 1.4.0`, `postinst` `0640` config mode, isolated `dpkg --unpack`, `-smoke-test` PASS) |
 | `svg-animator_1.4.0-rc3_linux_arm64.tar.gz` | Linux `arm64` | `12,499,825` | `f468fe98e3ac4d04cf448e374b7ae11c3d8f3dc595083991d722718a3f51bae2` | **CROSS-BUILT & HYGIENE-VERIFIED** (Native ARM64 runtime **NOT TESTED**) |
@@ -84,5 +84,5 @@
 
 ## 6. Remaining Owner Approvals Required
 
-1. **Controlled Deployment Approval (Separate Decision):** Existing managed installations remain on Stage 34A until explicit owner deployment approval (with database/config backup).
+1. **Owner Graphical Acceptance (Stage 35E):** Controlled upgrades of the managed Linux server and persistent Windows 11 desktop installation to `v1.4.0-rc3` (`167c42f`) completed on `2026-12-29` with all automated and live browser checks passing; final owner graphical inspection is pending.
 2. **Formal Public `v1.4.0` Release Publication Approval (Separate Decision):** Tagging `v1.4.0` on `main`, rebuilding GA `1.4.0` packages from the tag, and publishing a public GitHub Release remain gated on explicit owner approval.

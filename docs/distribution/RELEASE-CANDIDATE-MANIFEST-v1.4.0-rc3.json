@@ -2,9 +2,10 @@
   "productName": "SVG Animator Studio",
   "candidateVersion": "1.4.0-rc3",
   "debianControlVersion": "1.4.0~rc3",
-  "status": "INTEGRATED_ON_MAIN_READY_FOR_OWNER_DEPLOYMENT_AND_RELEASE_DECISION",
+  "status": "DEPLOYED_TO_MANAGED_HOSTS_AWAITING_OWNER_ACCEPTANCE_AND_PUBLIC_RELEASE",
   "mergedToMain": true,
-  "deployedToProduction": false,
+  "deployedToProduction": true,
+  "ownerGraphicalAcceptancePending": true,
   "published": false,
   "branch": "main",
   "nonFastForwardMergeCommit": "7a17cd80ae5ca1e7938c092cedd182e5e055cc50",
@@ -64,7 +65,7 @@
       "arch": "amd64",
       "format": "tar.gz",
       "sizeBytes": 13405320,
-      "sha256": "9c43a37dacc7d0ebbb56dfe09bf6f9f47c282183e4bcede5d40f5d0fc42372d",
+      "sha256": "9c43a37dacc7d0ebbb56dfe09bf6f9f47c282183e4bcede5d40f5d0fc42372d4",
       "status": "PASS"
     },
     {
