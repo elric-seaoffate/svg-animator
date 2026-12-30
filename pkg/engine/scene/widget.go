@@ -55,6 +55,8 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 	prefix := strings.TrimSpace(opts.Prefix)
 	if prefix == "" {
 		prefix = instanceID + "__"
+	} else {
+		prefix = regInvalid.ReplaceAllString(prefix, "-")
 	}
 
 	rootWidgetID := "sva-widget-" + instanceID
@@ -64,16 +66,21 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 	rawSVG = reEditorOnly.ReplaceAllString(rawSVG, "")
 
 	// 0b. Strip executable <script> blocks (e.g. standalone file:// burst/text-lite helper scripts) so exported
-	// widget SVGs satisfy strict safe-SVG validation; preserve only <script type="application/json"> manifest blocks.
-	var savedManifestBlocks []string
-	reAnyScript := regexp.MustCompile(`(?is)<script\b([^>]*)>.*?</script>`)
+	// widget SVGs satisfy strict safe-SVG validation; preserve ONLY valid <script type="application/json" id="...sva-widget-manifest"> JSON bodies (ADV-A-03).
+	var savedManifestJSONs []string
+	reAnyScript := regexp.MustCompile(`(?is)<script\b([^>]*)>([\s\S]*?)</script\s*>`)
+	reAppJSONType := regexp.MustCompile(`(?i)(?:^|\s)type\s*=\s*["']application/json["']`)
+	reManifestID := regexp.MustCompile(`(?i)(?:^|\s)id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']`)
 	rawSVG = reAnyScript.ReplaceAllStringFunc(rawSVG, func(block string) string {
 		sub := reAnyScript.FindStringSubmatch(block)
-		if len(sub) >= 2 && strings.Contains(strings.ToLower(sub[1]), "application/json") && strings.Contains(sub[1], "sva-widget-manifest") {
-			savedManifestBlocks = append(savedManifestBlocks, block)
+		if len(sub) >= 3 && reAppJSONType.MatchString(sub[1]) && reManifestID.MatchString(sub[1]) {
+			savedManifestJSONs = append(savedManifestJSONs, strings.TrimSpace(sub[2]))
 		}
 		return ""
 	})
+	// Strip any stray unclosed/dangling <script> or </script> tags left behind by malformed markup
+	reStrayScriptTag := regexp.MustCompile(`(?is)</?script\b[^>]*>`)
+	rawSVG = reStrayScriptTag.ReplaceAllString(rawSVG, "")
 
 	// 0c. Optimise embedded raster images (deduplicate xlink:href data URIs and optionally downsample oversized rasters)
 	if !strings.EqualFold(strings.TrimSpace(opts.RasterPolicy), "none") {
@@ -332,11 +339,17 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 		return "<" + tagName + tagAttrs + ">"
 	})
 
-	// Inject manifest if provided, or restore stripped embedded manifest block
+	// Inject manifest if provided, or restore stripped embedded manifest block safely via JSON re-serialization (ADV-A-03)
+	escapeScriptJSON := func(b []byte) string {
+		s := string(b)
+		s = strings.ReplaceAll(s, "\u2028", `\u2028`)
+		s = strings.ReplaceAll(s, "\u2029", `\u2029`)
+		return s
+	}
 	if opts.Manifest != nil && len(opts.Manifest.Parameters) > 0 {
 		manifestBytes, err := json.Marshal(opts.Manifest)
 		if err == nil {
-			manifestTag := fmt.Sprintf("\n  <script type=\"application/json\" id=\"%ssva-widget-manifest\">%s</script>\n", prefix, string(manifestBytes))
+			manifestTag := fmt.Sprintf("\n  <script type=\"application/json\" id=\"%ssva-widget-manifest\">%s</script>\n", prefix, escapeScriptJSON(manifestBytes))
 			if idx := strings.LastIndex(transformed, "</svg>"); idx != -1 {
 				transformed = transformed[:idx] + manifestTag + transformed[idx:]
 			} else {
@@ -344,15 +357,19 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 			}
 			idMap["sva-widget-manifest"] = prefix + "sva-widget-manifest"
 		}
-	} else if len(savedManifestBlocks) > 0 {
-		reManifestIDAttr := regexp.MustCompile(`(?i)\bid\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']`)
-		restored := reManifestIDAttr.ReplaceAllString(savedManifestBlocks[0], `id="`+prefix+`sva-widget-manifest"`)
-		if idx := strings.LastIndex(transformed, "</svg>"); idx != -1 {
-			transformed = transformed[:idx] + "\n  " + restored + "\n" + transformed[idx:]
-		} else {
-			transformed += "\n  " + restored + "\n"
+	} else if len(savedManifestJSONs) > 0 {
+		var parsed any
+		if err := json.Unmarshal([]byte(savedManifestJSONs[0]), &parsed); err == nil {
+			if cleanBytes, mErr := json.Marshal(parsed); mErr == nil {
+				restored := fmt.Sprintf(`<script type="application/json" id="%ssva-widget-manifest">%s</script>`, prefix, escapeScriptJSON(cleanBytes))
+				if idx := strings.LastIndex(transformed, "</svg>"); idx != -1 {
+					transformed = transformed[:idx] + "\n  " + restored + "\n" + transformed[idx:]
+				} else {
+					transformed += "\n  " + restored + "\n"
+				}
+				idMap["sva-widget-manifest"] = prefix + "sva-widget-manifest"
+			}
 		}
-		idMap["sva-widget-manifest"] = prefix + "sva-widget-manifest"
 	}
 
 	return transformed, idMap, nil

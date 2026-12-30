@@ -975,6 +975,7 @@ window.LiteEffects = {
     const hasCyclePause = M > 1 && mode !== 'once' && (startDelay + endDelay) > 0;
     const pauseSec = hasCyclePause ? (startDelay + endDelay) : 0;
 
+    const safeFlowColor = this.escapeXML(color);
     const uses = [];
     for (let k = 0; k < M; k++) {
       const phaseDelay = -(k / M) * totalDur;
@@ -982,11 +983,11 @@ window.LiteEffects = {
         ? ` data-burst-cycles="1" data-pause-seconds="${pauseSec.toFixed(3)}" data-pause-visibility="hide" data-flow-start-delay="${startDelay.toFixed(3)}" data-flow-end-delay="${endDelay.toFixed(3)}"`
         : '';
       const styleStr = `animation-name:${kfName};animation-duration:${totalDur.toFixed(4)}s;animation-timing-function:linear;animation-delay:${phaseDelay.toFixed(4)}s;animation-iteration-count:${iterCss};animation-direction:${dirCss};animation-fill-mode:${fillCss};--sva-base-dur:${totalDur.toFixed(4)}s;--sva-phase-ratio:${(k / M).toFixed(6)};`;
-      uses.push(`<use href="#${trackId}" class="lite-payload lite-flow-seg" data-semantic-role="payload" data-seg-index="${k}" data-seg-count="${M}"${burstAttrs} fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="${linecap}" stroke-dasharray="${dashLen.toFixed(2)} ${clearGap.toFixed(2)}" shape-rendering="geometricPrecision" style="${styleStr}" pointer-events="none" />`);
+      uses.push(`<use href="#${trackId}" class="lite-payload lite-flow-seg" data-semantic-role="payload" data-seg-index="${k}" data-seg-count="${M}"${burstAttrs} fill="none" stroke="${safeFlowColor}" stroke-width="${sw.toFixed(2)}" stroke-linecap="${linecap}" stroke-dasharray="${dashLen.toFixed(2)} ${clearGap.toFixed(2)}" shape-rendering="geometricPrecision" style="${styleStr}" pointer-events="none" />`);
     }
 
-    const guideAttrs = `class="lite-guide-track" fill="none" stroke="${color}" stroke-width="${Math.max(1, sw * 0.45).toFixed(2)}" stroke-opacity="0.20" shape-rendering="geometricPrecision" pointer-events="none"`;
-    const editorGuideAttrs = `fill="none" stroke="${color}" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="4 4" pointer-events="none"`;
+    const guideAttrs = `class="lite-guide-track" fill="none" stroke="${safeFlowColor}" stroke-width="${Math.max(1, sw * 0.45).toFixed(2)}" stroke-opacity="0.20" shape-rendering="geometricPrecision" pointer-events="none"`;
+    const editorGuideAttrs = `fill="none" stroke="${safeFlowColor}" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="4 4" pointer-events="none"`;
     const guideMarkup = le.showGuide !== false
       ? `<path d="${baseGeom.pathD}" ${guideAttrs} />`
       : `<g class="lite-editor-marker" data-editor-only="true"><path d="${baseGeom.pathD}" ${editorGuideAttrs} /></g>`;

@@ -911,7 +911,10 @@ func executeAgentExport(
 		if err != nil {
 			return "", err
 		}
-		return compiled, nil
+		if req.WidgetIsolated {
+			return sanitizeWidgetSVGMarkup(compiled), nil
+		}
+		return sanitizeSVGMarkup(compiled), nil
 	}
 
 	switch format {

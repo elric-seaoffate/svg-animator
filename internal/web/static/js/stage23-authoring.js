@@ -51,7 +51,9 @@
         return { error: 'EngineBridge unavailable' };
       }
       const res = global.EngineBridge.dispatch(cmd, payload || {});
-      this._sync();
+      if (!res || !res.error) {
+        this._sync();
+      }
       return res;
     },
 

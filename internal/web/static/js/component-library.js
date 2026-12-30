@@ -168,21 +168,12 @@ window.ComponentLibrary = {
       const thumb = document.createElement('div');
       thumb.style.cssText = 'width:40px;height:40px;flex-shrink:0;background:#161b22;border:1px solid #21262d;border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center;';
       let mountedSafeThumb = false;
-      if (comp.thumbnailSvg && comp.thumbnailSvg.includes('<svg') && typeof DOMParser !== 'undefined') {
+      if (comp.thumbnailSvg && comp.thumbnailSvg.includes('<svg') && window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function' && typeof document.importNode === 'function') {
         try {
-          const parsed = new DOMParser().parseFromString(comp.thumbnailSvg, 'image/svg+xml');
-          const root = parsed && parsed.documentElement;
-          if (root && String(root.localName || root.tagName || '').toLowerCase() === 'svg' && !parsed.querySelector('parsererror, script, foreignObject, iframe, object, embed')) {
-            parsed.querySelectorAll('*').forEach((node) => {
-              Array.from(node.attributes || []).forEach((attr) => {
-                const an = String(attr.name || '').toLowerCase();
-                const av = String(attr.value || '').trim().toLowerCase();
-                if (an.startsWith('on') || av.startsWith('javascript:') || av.startsWith('vbscript:') || av.startsWith('data:text/')) {
-                  node.removeAttribute(attr.name);
-                }
-              });
-            });
-            const svgNode = document.importNode(root, true);
+          // ADV-A-07 / REV-E-04: Delegate to the single authoritative SVGWidget DOM sanitizer
+          const safeRoot = window.SVGWidget.parseAndSanitizeSVGDocument(comp.thumbnailSvg);
+          if (safeRoot) {
+            const svgNode = document.importNode(safeRoot, true);
             svgNode.style.width = '100%';
             svgNode.style.height = '100%';
             thumb.replaceChildren(svgNode);
@@ -334,23 +325,12 @@ window.ComponentLibrary = {
       previewBox.innerHTML = '';
       const svgMarkup = this._buildPreviewSVG();
       let mounted = false;
-      if (svgMarkup && typeof DOMParser === 'function') {
+      if (svgMarkup && window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function' && typeof document.importNode === 'function') {
         try {
-          const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-          const svgEl = doc && doc.documentElement;
-          if (svgEl && svgEl.nodeName.toLowerCase() === 'svg' && !svgEl.querySelector('parsererror')) {
-            svgEl.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((bad) => bad.remove());
-            [svgEl].concat(Array.from(svgEl.querySelectorAll('*'))).forEach((el) => {
-              if (!el.attributes) return;
-              Array.from(el.attributes).forEach((attr) => {
-                const n = String(attr.name || '').toLowerCase();
-                const v = String(attr.value || '').trim();
-                if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href' || n === 'src') && /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(v))) {
-                  el.removeAttribute(attr.name);
-                }
-              });
-            });
-            const imported = document.importNode(svgEl, true);
+          // ADV-A-07 / REV-E-04: Delegate to the single authoritative SVGWidget DOM sanitizer
+          const safeRoot = window.SVGWidget.parseAndSanitizeSVGDocument(svgMarkup);
+          if (safeRoot) {
+            const imported = document.importNode(safeRoot, true);
             imported.style.maxWidth = '100%';
             imported.style.maxHeight = '120px';
             previewBox.appendChild(imported);

@@ -24,9 +24,51 @@ type SVGCompileOptions struct {
 }
 
 var (
-	reSlugID     = regexp.MustCompile(`[^a-zA-Z0-9._:-]+`)
-	reInlineURLF = regexp.MustCompile(`url\(\s*["']?#([^)"'\s]+)["']?\s*\)`)
+	reSlugID             = regexp.MustCompile(`[^a-zA-Z0-9._:-]+`)
+	reInlineURLF         = regexp.MustCompile(`url\(\s*["']?#([^)"'\s]+)["']?\s*\)`)
+	reSafeCompileColor   = regexp.MustCompile(`(?i)^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgba?|hsla?)\([0-9.,%\s/+-]+\)|url\(#?[a-zA-Z0-9_.:-]+\)|[a-zA-Z]{2,32})$`)
+	reSafeRasterDataHref = regexp.MustCompile(`(?i)^data:image/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$`)
 )
+
+func sanitizeCompileColor(raw, fallback string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return fallback
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "url(") && !strings.HasPrefix(lower, "url(#") {
+		return fallback
+	}
+	if !reSafeCompileColor.MatchString(s) {
+		return fallback
+	}
+	return s
+}
+
+func isSafeCompiledImageHref(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] <= 0x20 || s[i] == 0x7f {
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	norm := strings.ToLower(b.String())
+	normSlash := strings.ReplaceAll(norm, "\\", "/")
+	if strings.HasPrefix(normSlash, "javascript:") || strings.HasPrefix(normSlash, "vbscript:") ||
+		strings.HasPrefix(normSlash, "file:") || strings.HasPrefix(normSlash, "http:") ||
+		strings.HasPrefix(normSlash, "https:") || strings.HasPrefix(normSlash, "//") {
+		return false
+	}
+	if strings.HasPrefix(norm, "data:") {
+		return reSafeRasterDataHref.MatchString(s)
+	}
+	return true
+}
 
 func sanitizeDOMID(raw, fallback string) string {
 	s := strings.TrimSpace(raw)
@@ -431,10 +473,7 @@ html[data-reduced-motion="true"] * { animation: none; transition: none; }
 	// Background rect (respects transparent canvas settings cleanly)
 	bgTransparent := snap.Canvas.Transparent || snap.Canvas.BgTransparent
 	if !bgTransparent && opts.IncludeBgRect {
-		bgColor := snap.Canvas.BgColor
-		if strings.TrimSpace(bgColor) == "" {
-			bgColor = "#0f172a"
-		}
+		bgColor := sanitizeCompileColor(snap.Canvas.BgColor, "#0f172a")
 		bodyBuf.WriteString(fmt.Sprintf(`  <rect id="%s" x="0" y="0" width="%s" height="%s" fill="%s"/>`+"\n",
 			allocID("canvas-bg"), fmtSVGNum(cw), fmtSVGNum(ch), html.EscapeString(bgColor)))
 	}
@@ -686,13 +725,13 @@ func renderNodeShapeElements(n Node, fill, stroke string, strokeW float64) strin
 func renderCompiledNode(n Node, cw, ch float64, allocID func(string) string, clipDefs, maskDefs map[string]string, styleBuf *strings.Builder, indent string) string {
 	cx := (n.X / 100.0) * cw
 	cy := (n.Y / 100.0) * ch
-	fill := defaultNonEmpty(n.Fill, defaultNonEmpty(n.FillColor, "#1e293b"))
-	stroke := defaultNonEmpty(n.Stroke, defaultNonEmpty(n.StrokeColor, "#38bdf8"))
+	fill := sanitizeCompileColor(defaultNonEmpty(n.Fill, n.FillColor), "#1e293b")
+	stroke := sanitizeCompileColor(defaultNonEmpty(n.Stroke, n.StrokeColor), "#38bdf8")
 	strokeW := n.StrokeWidth
 	if strokeW <= 0 {
 		strokeW = 2
 	}
-	txtColor := defaultNonEmpty(n.TextColor, "#f8fafc")
+	txtColor := sanitizeCompileColor(n.TextColor, "#f8fafc")
 	fontSize := n.FontSize
 	if fontSize <= 0 {
 		fontSize = 15
@@ -812,7 +851,7 @@ func renderCompiledFlow(f Flow, nodes map[StringID]Node, cw, ch float64, allocID
 			d.WriteString(fmt.Sprintf(" L %s %s", fmtSVGNum(px), fmtSVGNum(py)))
 		}
 	}
-	color := defaultNonEmpty(f.Color, "#38bdf8")
+	color := sanitizeCompileColor(f.Color, "#38bdf8")
 	lw := f.LineWidth
 	if lw <= 0 {
 		lw = 3
@@ -835,7 +874,7 @@ func renderCompiledFlow(f Flow, nodes map[StringID]Node, cw, ch float64, allocID
 func renderCompiledGlow(g Glow, cw, ch float64, allocID func(string) string, defsBuf, styleBuf *strings.Builder, indent string) string {
 	cx, cy := (g.X/100.0)*cw, (g.Y/100.0)*ch
 	r := defaultPos(g.Size, 48)
-	color := defaultNonEmpty(g.Color, "#38bdf8")
+	color := sanitizeCompileColor(g.Color, "#38bdf8")
 	gradID := allocID("glow-grad-" + string(g.ID))
 	defsBuf.WriteString(fmt.Sprintf(`<radialGradient id="%s"><stop offset="0%%" stop-color="%s" stop-opacity="0.75"/><stop offset="100%%" stop-color="%s" stop-opacity="0"/></radialGradient>`,
 		gradID, html.EscapeString(color), html.EscapeString(color)))
@@ -866,7 +905,7 @@ func renderCompiledRipple(r Ripple, cw, ch float64, allocID func(string) string,
 		styleBuf.WriteString(fmt.Sprintf(".%s { transform-box: fill-box; transform-origin: center; animation: sva-radar-ping %ss ease-out infinite; }\n", c, fmtSVGNum(defaultPos(r.Duration, 2.5))))
 		cls = fmt.Sprintf(` class="%s"`, c)
 	}
-	strokeColor := defaultNonEmpty(r.Color, "#38bdf8")
+	strokeColor := sanitizeCompileColor(r.Color, "#38bdf8")
 	strokeWidth := defaultPos(r.Thick, 2.0)
 	return fmt.Sprintf(`%s<circle id="%s"%s cx="%s" cy="%s" r="%s" fill="none" stroke="%s" stroke-width="%s" opacity="%s" data-semantic-target="ripple-%s" data-semantic-name="%s"/>`+"\n",
 		indent, domID, cls, fmtSVGNum(cx), fmtSVGNum(cy), fmtSVGNum(rad), html.EscapeString(strokeColor), fmtSVGNum(strokeWidth), fmtSVGNum(defaultPos(r.Opacity, 0.75)), html.EscapeString(string(r.ID)), html.EscapeString(r.Name))
@@ -895,8 +934,8 @@ func renderCompiledImage(im Image, cw, ch float64, allocID func(string) string, 
 	}
 	href := defaultNonEmpty(im.AssetRef, defaultNonEmpty(im.Src, im.Data))
 	lowerHref := strings.ToLower(strings.TrimSpace(href))
-	if dtSafe && (strings.HasPrefix(lowerHref, "data:") || strings.HasPrefix(lowerHref, "http:") || strings.HasPrefix(lowerHref, "https:")) {
-		// In DT-safe mode, never emit data: or external http(s): <image> links; emit a clean labelled placeholder rect
+	if !isSafeCompiledImageHref(href) || (dtSafe && (strings.HasPrefix(lowerHref, "data:") || strings.HasPrefix(lowerHref, "http:") || strings.HasPrefix(lowerHref, "https:"))) {
+		// Reject unsafe schemes/external URLs (ADV-A-09) and in DT-safe mode never emit data:/external <image> links
 		return fmt.Sprintf(`%s<rect id="%s" x="%s" y="%s" width="%s" height="%s" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" opacity="%s" data-semantic-target="image-%s"/>`+"\n",
 			indent, domID, fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(defaultPos(im.Opacity, 1.0)), html.EscapeString(string(im.ID)))
 	}
@@ -915,7 +954,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 	}
 	w := defaultPos(le.Width, 160)
 	h := defaultPos(le.Height, 120)
-	color := defaultNonEmpty(le.Color, "#38bdf8")
+	color := sanitizeCompileColor(le.Color, "#38bdf8")
 	opacity := defaultPos(le.Opacity, 1.0)
 	semName := defaultNonEmpty(le.Name, "lite-"+string(le.ID))
 	domID := allocID(semName)
@@ -1058,9 +1097,9 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 				}
 			} else {
 				if le.CritThreshold != nil && val >= *le.CritThreshold {
-					activeColor = defaultNonEmpty(le.CritColor, "#ef4444")
+					activeColor = sanitizeCompileColor(le.CritColor, "#ef4444")
 				} else if le.WarnThreshold != nil && val >= *le.WarnThreshold {
-					activeColor = defaultNonEmpty(le.WarnColor, "#f59e0b")
+					activeColor = sanitizeCompileColor(le.WarnColor, "#f59e0b")
 				}
 			}
 		}
@@ -1068,7 +1107,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 		if style == "" {
 			style = "ring"
 		}
-		trackBg := defaultNonEmpty(le.BgColor, "#1e293b")
+		trackBg := sanitizeCompileColor(le.BgColor, "#1e293b")
 		unit := le.Unit
 		valText := fmt.Sprintf("%s%s", fmtSVGNum(val), unit)
 		cleanLabel := strings.TrimSpace(le.LabelText)
@@ -1372,7 +1411,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 
 	case "oscilloscope-lite":
 		x0, y0 := cx-w/2, cy-h/2
-		oscBg := defaultNonEmpty(le.BgColor, "#0b1220")
+		oscBg := sanitizeCompileColor(le.BgColor, "#0b1220")
 		oscSw := defaultPos(le.StrokeWidth, 2.2)
 		inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-osc-screen" x="%s" y="%s" width="%s" height="%s" rx="6" fill="%s" stroke="#334155" stroke-width="1.5"/>`,
 			allocID(semName+"-bg"), fmtSVGNum(x0), fmtSVGNum(y0), fmtSVGNum(w), fmtSVGNum(h), html.EscapeString(oscBg)))

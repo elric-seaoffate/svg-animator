@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"strconv"
@@ -49,8 +50,10 @@ var (
 	reLeadingXMLDecl  = regexp.MustCompile(`(?i)^\s*<\?xml(?:\s|\?>)`)
 	reValidXMLName    = regexp.MustCompile(`^[A-Za-z_:][A-Za-z0-9_.:-]*$`)
 	reDangerousAtImp  = regexp.MustCompile(`(?is)@import\s*(?:url\s*\([^)]*\)|"[^"]*"|'[^']*'|[^;{}]*);?`)
-	reDangerousCSS    = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b|-moz-binding\s*:|behavior\s*:)`)
+	reDangerousCSS    = regexp.MustCompile(`(?i)(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b|-moz-binding\s*:|behavior\s*:|image-set\s*\()`)
+	reCSSImageSet     = regexp.MustCompile(`(?is)image-set\s*\([^)]*\)`)
 	reCSSComment      = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	reCSSInlineComm   = regexp.MustCompile(`(?s)/\*[^"'{};]*?\*/`)
 	reCSSLineCont     = regexp.MustCompile(`\\(?:\r\n|[\r\n\f])`)
 	reCSSHexEscape    = regexp.MustCompile(`\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?`)
 	reCSSURL          = regexp.MustCompile(`(?is)url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)`)
@@ -99,13 +102,16 @@ func isDangerousCSSURLTarget(raw string) bool {
 func hasDangerousCSS(raw string) bool {
 	// Decode HTML entities first (critical for inline style="...&#x6a;avascript:...")
 	decoded := unescapeHTMLTwice(raw)
+	// ADV-A-05: Always inspect raw escape-decoded CSS WITHOUT stripping comments first so
+	// CSS string-wrapped `"/*"` ... `"*/"` cannot hide real CSS rules from comment stripping.
+	rawUnescaped := decodeCSSBackslashEscapes(decoded)
 	// Decode CSS backslash escapes BEFORE stripping comments so `java\73/**/cript:`
 	// decodes `\73` -> `s` before `/**/` is removed (never merging `\73` + `c` -> `\73c`).
-	unEscBeforeComment := reCSSComment.ReplaceAllString(decodeCSSBackslashEscapes(decoded), "")
+	unEscBeforeComment := reCSSComment.ReplaceAllString(rawUnescaped, "")
 	// Also check comment-stripped-to-space then escape-decoded in case comments split an escape prefix.
 	commentSpaced := decodeCSSBackslashEscapes(reCSSComment.ReplaceAllString(decoded, " "))
 
-	for _, candidate := range []string{unEscBeforeComment, commentSpaced} {
+	for _, candidate := range []string{rawUnescaped, unEscBeforeComment, commentSpaced} {
 		if reDangerousCSS.MatchString(candidate) || reStyleEndBreak.MatchString(candidate) {
 			return true
 		}
@@ -127,16 +133,24 @@ func hasDangerousCSS(raw string) bool {
 
 func neutralizeStyleMarkup(s string) string {
 	s = reStyleEndBreak.ReplaceAllString(s, "/*sanitized*/")
+	// ADV-A-11: Neutralize '<', HTML comment closers '-->', and CDATA closers ']]>'
+	// without breaking legitimate CSS child combinators ('>').
+	s = strings.ReplaceAll(s, "]]>", "/*endcdata*/")
+	s = strings.ReplaceAll(s, "-->", "/*endcomment*/")
 	s = strings.ReplaceAll(s, "<", "/*lt*/")
-	s = strings.ReplaceAll(s, ">", "/*gt*/")
 	return s
 }
 
 func sanitizeCSSChunk(chunk string) string {
 	if hasDangerousCSS(chunk) {
-		// Decode CSS escapes BEFORE removing comments so `@/**/import "..."` and `java\73/**/cript:` collapse cleanly.
-		cleaned := reCSSComment.ReplaceAllString(decodeCSSBackslashEscapes(unescapeHTMLTwice(chunk)), "")
+		// Decode CSS escapes, collapse inline token-splitting comments (`@/**/import`, `java/*x*/script:`),
+		// and strip any leftover string-wrapped `/*`/`*/` markers without erasing rules between them (ADV-A-05).
+		cleaned := decodeCSSBackslashEscapes(unescapeHTMLTwice(chunk))
+		cleaned = reCSSInlineComm.ReplaceAllString(cleaned, "")
+		cleaned = strings.ReplaceAll(cleaned, "/*", "")
+		cleaned = strings.ReplaceAll(cleaned, "*/", "")
 		cleaned = reDangerousAtImp.ReplaceAllString(cleaned, "/*sanitized*/")
+		cleaned = reCSSImageSet.ReplaceAllString(cleaned, "none")
 		cleaned = reDangerousCSS.ReplaceAllString(cleaned, "/*sanitized*/")
 		cleaned = reCSSURL.ReplaceAllStringFunc(cleaned, func(full string) string {
 			m := reCSSURL.FindStringSubmatch(full)
@@ -200,11 +214,12 @@ func isDangerousSVGURI(raw string) bool {
 		return true
 	}
 	if strings.HasPrefix(norm, "data:") {
-		if strings.HasPrefix(norm, "data:image/png") ||
-			strings.HasPrefix(norm, "data:image/jpeg") ||
-			strings.HasPrefix(norm, "data:image/jpg") ||
-			strings.HasPrefix(norm, "data:image/webp") ||
-			strings.HasPrefix(norm, "data:image/gif") {
+		if strings.HasPrefix(norm, "data:image/png;base64,") ||
+			strings.HasPrefix(norm, "data:image/jpeg;base64,") ||
+			strings.HasPrefix(norm, "data:image/jpg;base64,") ||
+			strings.HasPrefix(norm, "data:image/webp;base64,") ||
+			strings.HasPrefix(norm, "data:image/gif;base64,") ||
+			strings.HasPrefix(norm, "data:image/avif;base64,") {
 			return false
 		}
 		return true
@@ -214,13 +229,14 @@ func isDangerousSVGURI(raw string) bool {
 
 // isDangerousExternalOrActiveURI restricts resource-loading attributes (href, xlink:href, src,
 // action, formaction, CSS url()) to local #fragment references, relative asset paths, or safe
-// raster data:image/* URIs — blocking javascript:, vbscript:, file:, http:, https:, and // beacons.
+// raster data:image/* URIs — blocking javascript:, vbscript:, file:, http:, https:, //, \\, /\, \/ beacons.
 func isDangerousExternalOrActiveURI(raw string) bool {
 	if isDangerousSVGURI(raw) {
 		return true
 	}
 	norm := normalizeURIForSchemeCheck(raw)
-	if strings.HasPrefix(norm, "http:") || strings.HasPrefix(norm, "https:") || strings.HasPrefix(norm, "//") {
+	normSlash := strings.ReplaceAll(norm, "\\", "/")
+	if strings.HasPrefix(normSlash, "http:") || strings.HasPrefix(normSlash, "https:") || strings.HasPrefix(normSlash, "//") {
 		return true
 	}
 	return false
@@ -375,7 +391,7 @@ func sanitizeSVGMarkup(svg string) string {
 	svgDepth := 0
 	openTags := []string{}
 	skipStack := []string{}
-	inStyle := false
+	styleDepth := 0
 	inTextOnlyDepth := 0
 
 	for i < n {
@@ -383,7 +399,7 @@ func sanitizeSVGMarkup(svg string) string {
 		if lt < 0 {
 			chunk := svg[i:]
 			if svgDepth > 0 && len(skipStack) == 0 {
-				if inStyle {
+				if styleDepth > 0 {
 					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
@@ -393,7 +409,7 @@ func sanitizeSVGMarkup(svg string) string {
 		if lt > 0 {
 			chunk := svg[i : i+lt]
 			if svgDepth > 0 && len(skipStack) == 0 {
-				if inStyle {
+				if styleDepth > 0 {
 					chunk = sanitizeCSSChunk(chunk)
 				}
 				out.WriteString(chunk)
@@ -405,7 +421,7 @@ func sanitizeSVGMarkup(svg string) string {
 		// Outside <svg>, strip comments completely; inside <svg>, sanitize comment body characters
 		// ('<', '>', '-') so comments can never desync HTML5 vs XML parsers while preserving safe padding/notes.
 		if strings.HasPrefix(svg[i:], "<!--") {
-			if inStyle {
+			if styleDepth > 0 {
 				if svgDepth > 0 && len(skipStack) == 0 {
 					out.WriteString("/*")
 				}
@@ -456,7 +472,7 @@ func sanitizeSVGMarkup(svg string) string {
 			}
 			if svgDepth > 0 && len(skipStack) == 0 {
 				inner := svg[i+9 : i+9+end]
-				if inStyle {
+				if styleDepth > 0 {
 					inner = sanitizeCSSChunk(inner)
 					out.WriteString(inner)
 				} else {
@@ -509,13 +525,8 @@ func sanitizeSVGMarkup(svg string) string {
 			if inTextOnlyDepth > 0 && !textOnlySVGTags[local] {
 				continue
 			}
-			if textOnlySVGTags[local] && inTextOnlyDepth > 0 {
-				inTextOnlyDepth--
-			}
-			if local == "style" {
-				inStyle = false
-			}
-			// Match against openTags stack to guarantee balanced XML output
+			// ADV-A-04: Inside <style>, ignore any closing tag other than </style> or an ancestor closer.
+			// Match against openTags stack to guarantee balanced XML output and update depth counters accurately.
 			matchIdx := -1
 			for k := len(openTags) - 1; k >= 0; k-- {
 				if svgLocalName(openTags[k]) == local {
@@ -528,11 +539,18 @@ func sanitizeSVGMarkup(svg string) string {
 			}
 			for k := len(openTags) - 1; k >= matchIdx; k-- {
 				closingTag := openTags[k]
+				closingLocal := svgLocalName(closingTag)
 				out.WriteString("</")
 				out.WriteString(closingTag)
 				out.WriteByte('>')
-				if svgLocalName(closingTag) == "svg" && svgDepth > 0 {
+				if closingLocal == "svg" && svgDepth > 0 {
 					svgDepth--
+				}
+				if closingLocal == "style" && styleDepth > 0 {
+					styleDepth--
+				}
+				if textOnlySVGTags[closingLocal] && inTextOnlyDepth > 0 {
+					inTextOnlyDepth--
 				}
 			}
 			openTags = openTags[:matchIdx]
@@ -562,7 +580,8 @@ func sanitizeSVGMarkup(svg string) string {
 			continue
 		}
 
-		if inTextOnlyDepth > 0 {
+		// ADV-A-04: Never allow nested child tags (including nested <style>) inside <style> or text-only tags (<desc>/<title>).
+		if styleDepth > 0 || inTextOnlyDepth > 0 {
 			if !selfClosing {
 				skipStack = append(skipStack, local)
 			}
@@ -574,20 +593,20 @@ func sanitizeSVGMarkup(svg string) string {
 			continue
 		}
 
-		// Block SMIL <set>/<animate> targeting href, xlink:href, src, style, or on* event attributes,
-		// or supplying dangerous URIs / external CSS url(...) in to/from/values.
-		if local == "set" || local == "animate" {
+		// Block SMIL <set>/<animate>/<animateColor> targeting href, xlink:href, src, action, formaction, style, or on* event attributes,
+		// or supplying dangerous URIs / external CSS url(...) in to/from/by/values (ADV-A-12).
+		if local == "set" || local == "animate" || local == "animatecolor" {
 			dangerousSMIL := false
 			for _, a := range attrs {
 				al := svgLocalName(a.name)
 				if al == "attributename" {
 					tgt := svgLocalName(unescapeHTMLTwice(a.val))
-					if tgt == "href" || tgt == "src" || tgt == "style" || strings.HasPrefix(tgt, "on") {
+					if tgt == "href" || tgt == "src" || tgt == "action" || tgt == "formaction" || tgt == "style" || strings.HasPrefix(tgt, "on") {
 						dangerousSMIL = true
 						break
 					}
 				}
-				if (al == "to" || al == "from") && (isDangerousExternalOrActiveURI(a.val) || hasDangerousCSS(a.val)) {
+				if (al == "to" || al == "from" || al == "by") && (isDangerousExternalOrActiveURI(a.val) || hasDangerousCSS(a.val)) {
 					dangerousSMIL = true
 					break
 				}
@@ -611,7 +630,7 @@ func sanitizeSVGMarkup(svg string) string {
 			inTextOnlyDepth++
 		}
 		if local == "style" && !selfClosing {
-			inStyle = true
+			styleDepth++
 		}
 
 		// Always serialize allowed tags canonically with validated attribute names and escaped double-quoted values
@@ -671,4 +690,41 @@ func sanitizeSVGMarkup(svg string) string {
 	}
 
 	return out.String()
+}
+
+var (
+	reWidgetManifestScriptBlock = regexp.MustCompile(`(?is)<script\b([^>]*)>([\s\S]*?)</script\s*>`)
+	reWidgetManifestTypeAttr    = regexp.MustCompile(`(?i)(?:^|\s)type\s*=\s*["']application/json["']`)
+	reWidgetManifestIDAttr      = regexp.MustCompile(`(?i)(?:^|\s)id\s*=\s*["']([a-zA-Z0-9_-]*sva-widget-manifest)["']`)
+)
+
+// sanitizeWidgetSVGMarkup sanitizes widget SVG markup via sanitizeSVGMarkup while safely
+// preserving ONLY a valid, re-serialized <script type="application/json" id="...sva-widget-manifest"> block.
+func sanitizeWidgetSVGMarkup(svg string) string {
+	var manifestID string
+	var manifestJSON string
+	for _, m := range reWidgetManifestScriptBlock.FindAllStringSubmatch(svg, -1) {
+		if len(m) >= 3 && reWidgetManifestTypeAttr.MatchString(m[1]) {
+			if idSub := reWidgetManifestIDAttr.FindStringSubmatch(m[1]); len(idSub) >= 2 {
+				var parsed any
+				if err := json.Unmarshal([]byte(strings.TrimSpace(m[2])), &parsed); err == nil {
+					if cleanBytes, mErr := json.Marshal(parsed); mErr == nil {
+						s := strings.ReplaceAll(string(cleanBytes), "\u2028", `\u2028`)
+						s = strings.ReplaceAll(s, "\u2029", `\u2029`)
+						manifestID = idSub[1]
+						manifestJSON = s
+						break
+					}
+				}
+			}
+		}
+	}
+	cleaned := sanitizeSVGMarkup(svg)
+	if manifestID != "" && manifestJSON != "" {
+		tag := "\n  <script type=\"application/json\" id=\"" + manifestID + "\">" + manifestJSON + "</script>\n"
+		if idx := strings.LastIndex(cleaned, "</svg>"); idx >= 0 {
+			cleaned = cleaned[:idx] + tag + cleaned[idx:]
+		}
+	}
+	return cleaned
 }

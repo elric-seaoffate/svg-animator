@@ -682,7 +682,12 @@
         ? window.serializeSVGForExport(rawSvg)
         : rawSvg;
       const deckPayload = this.buildResolvedDeckPayload();
-      const safeDeckJSON = JSON.stringify(deckPayload).replace(/<\/script/gi, '<\\/script');
+      const safeDeckJSON = JSON.stringify(deckPayload)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
       const title = escapeHTML(deckPayload.title || (window.ProjectManager ? window.ProjectManager.currentProjectName : 'SVG Presentation'));
 
       return `<!DOCTYPE html>

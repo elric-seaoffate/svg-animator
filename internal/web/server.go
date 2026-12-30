@@ -1204,7 +1204,7 @@ func handleExportWidgetPackage(w http.ResponseWriter, r *http.Request) {
 			WidgetIsolated: true,
 			IncludeBgRect:  true,
 		}); cErr == nil && strings.TrimSpace(compiled) != "" {
-			rawSVG = compiled
+			rawSVG = sanitizeWidgetSVGMarkup(compiled)
 		}
 	}
 

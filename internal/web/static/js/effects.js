@@ -20,6 +20,7 @@ window.Effects = {
       (crop.sourceHeight || crop.height) > 0
     );
 
+    const safeImgSrc = String(imgSrc || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (hasCrop) {
       const sx = Math.max(0, crop.sourceX !== undefined ? crop.sourceX : (crop.x || 0));
       const sy = Math.max(0, crop.sourceY !== undefined ? crop.sourceY : (crop.y || 0));
@@ -35,14 +36,14 @@ window.Effects = {
         par = 'xMidYMid meet';
       }
 
-      return `<svg x="0" y="0" width="${w}" height="${h}" viewBox="${sx} ${sy} ${sw} ${sh}" preserveAspectRatio="${par}" ${extraAttrs} overflow="hidden"><image href="${imgSrc}" xlink:href="${imgSrc}" x="0" y="0" width="${natW}" height="${natH}" /></svg>`;
+      return `<svg x="0" y="0" width="${w}" height="${h}" viewBox="${sx} ${sy} ${sw} ${sh}" preserveAspectRatio="${par}" ${extraAttrs} overflow="hidden"><image href="${safeImgSrc}" xlink:href="${safeImgSrc}" x="0" y="0" width="${natW}" height="${natH}" /></svg>`;
     }
 
     if (fitMode === 'contain') {
-      return `<image href="${imgSrc}" xlink:href="${imgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" ${extraAttrs} />`;
+      return `<image href="${safeImgSrc}" xlink:href="${safeImgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" ${extraAttrs} />`;
     }
     if (fitMode === 'stretch') {
-      return `<image href="${imgSrc}" xlink:href="${imgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" ${extraAttrs} />`;
+      return `<image href="${safeImgSrc}" xlink:href="${safeImgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" ${extraAttrs} />`;
     }
     if (fitMode === 'cover') {
       const cropZoom = Math.max(1.0, (imgInfo.cropZoom || 100) / 100);
@@ -57,10 +58,10 @@ window.Effects = {
       const offsetX = -(overflowX * (cropX / 100));
       const offsetY = -(overflowY * (cropY / 100));
 
-      return `<image href="${imgSrc}" xlink:href="${imgSrc}" x="${offsetX.toFixed(2)}" y="${offsetY.toFixed(2)}" width="${renderW.toFixed(2)}" height="${renderH.toFixed(2)}" preserveAspectRatio="none" ${extraAttrs} />`;
+      return `<image href="${safeImgSrc}" xlink:href="${safeImgSrc}" x="${offsetX.toFixed(2)}" y="${offsetY.toFixed(2)}" width="${renderW.toFixed(2)}" height="${renderH.toFixed(2)}" preserveAspectRatio="none" ${extraAttrs} />`;
     }
 
-    return `<image href="${imgSrc}" xlink:href="${imgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" ${extraAttrs} />`;
+    return `<image href="${safeImgSrc}" xlink:href="${safeImgSrc}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" ${extraAttrs} />`;
   },
 
   buildMiteredFrame(prefix, stopsBright1, stopsBright2, stopsDark1, stopsDark2, filletBrightCols, filletDarkCols, w, h, d, opts = {}) {

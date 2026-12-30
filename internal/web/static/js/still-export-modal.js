@@ -212,7 +212,17 @@ window.StillExportStudio = {
     const sandbox = document.createElement('div');
     sandbox.style.cssText =
       'position:fixed; left:-9999px; top:-9999px; width:' + this.baseWidth + 'px; height:' + this.baseHeight + 'px; visibility:hidden; pointer-events:none;';
-    sandbox.innerHTML = rawSvg;
+    // ADV-A-10: Mount rawSvg into the offscreen bake sandbox through SVGWidget's XML sanitizer
+    if (window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function' && typeof document.importNode === 'function') {
+      const safeRoot = window.SVGWidget.parseAndSanitizeSVGDocument(rawSvg);
+      if (safeRoot) {
+        sandbox.appendChild(document.importNode(safeRoot, true));
+      }
+    } else {
+      sandbox.innerHTML = (window.SVGWidget && typeof window.SVGWidget.sanitizeMountedSVG === 'function')
+        ? window.SVGWidget.sanitizeMountedSVG(rawSvg)
+        : rawSvg;
+    }
     document.body.appendChild(sandbox);
 
     try {

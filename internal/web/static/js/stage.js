@@ -1831,25 +1831,29 @@ window.Stage = {
       };
     });
 
-    // Compute smooth Catmull-Rom / Hermite trajectory curve matching EffectsEngine.computeMultiStopTangents
-    const xs = resolvedStops.map((s) => s.xPx);
-    const ys = resolvedStops.map((s) => s.yPx);
-    const holds = resolvedStops.map((s) => s.holdDur);
-    const travels = resolvedStops.map((s) => s.travelDur);
+    // Compute smooth Catmull-Rom / Hermite trajectory curve matching Effects.computeMultiStopTangents (REV-E-10)
+    const fxModTangents = window.Effects || window.EffectsEngine;
+    const stopPts = resolvedStops.map((s) => ({ x: s.xPx, y: s.yPx, holdDur: s.holdDur, travelDur: s.travelDur }));
 
     let mx = [];
     let my = [];
-    if (window.EffectsEngine && typeof window.EffectsEngine.computeMultiStopTangents === 'function') {
-      mx = window.EffectsEngine.computeMultiStopTangents(xs, holds, travels);
-      my = window.EffectsEngine.computeMultiStopTangents(ys, holds, travels);
+    if (fxModTangents && typeof fxModTangents.computeMultiStopTangents === 'function') {
+      const tangents = fxModTangents.computeMultiStopTangents(stopPts);
+      if (tangents && Array.isArray(tangents.tx) && Array.isArray(tangents.ty)) {
+        mx = tangents.tx;
+        my = tangents.ty;
+      } else {
+        mx = stopPts.map(() => 0);
+        my = stopPts.map(() => 0);
+      }
     } else {
-      mx = xs.map(() => 0);
-      my = ys.map(() => 0);
+      mx = stopPts.map(() => 0);
+      my = stopPts.map(() => 0);
     }
 
-    const evalH = (p0, p1, m0, m1, dt, u) => {
-      if (window.EffectsEngine && typeof window.EffectsEngine.evalHermite1D === 'function') {
-        return window.EffectsEngine.evalHermite1D(p0, p1, m0, m1, dt, u);
+    const evalH = (p0, p1, m0, m1, u) => {
+      if (fxModTangents && typeof fxModTangents.evalHermite1D === 'function') {
+        return fxModTangents.evalHermite1D(p0, p1, m0, m1, u);
       }
       return p0 + (p1 - p0) * u;
     };
@@ -1858,13 +1862,12 @@ window.Stage = {
     for (let i = 0; i < resolvedStops.length - 1; i++) {
       const s0 = resolvedStops[i];
       const s1 = resolvedStops[i + 1];
-      const dt = Math.max(0.05, s1.travelDur);
       const samples = 16;
       for (let s = 0; s <= samples; s++) {
         if (i > 0 && s === 0) continue;
         const u = s / samples;
-        const px = evalH(s0.xPx, s1.xPx, mx[i], mx[i + 1], dt, u);
-        const py = evalH(s0.yPx, s1.yPx, my[i], my[i + 1], dt, u);
+        const px = evalH(s0.xPx, s1.xPx, mx[i], mx[i + 1], u);
+        const py = evalH(s0.yPx, s1.yPx, my[i], my[i + 1], u);
         pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
       }
     }

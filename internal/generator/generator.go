@@ -101,7 +101,7 @@ func BuildStandaloneSVG(width, height int, mimeType, b64Data string, opts Option
 		FrameStyle:         opts.FrameStyle,
 		FrameDepth:         opts.FrameDepth,
 		FrameShadow:        opts.FrameShadow,
-		FrameMouldingData:  opts.FrameMouldingData,
+		FrameMouldingData:  sanitizeFrameMouldingDataURI(opts.FrameMouldingData),
 		FrameMouldingWidth: opts.FrameMouldingWidth,
 	}
 
@@ -183,6 +183,16 @@ func sanitizeCSSDuration(raw string) string {
 	return "7.0s"
 }
 
+var reSafeFrameMouldingDataURI = regexp.MustCompile(`^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$`)
+
+func sanitizeFrameMouldingDataURI(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed != "" && reSafeFrameMouldingDataURI.MatchString(trimmed) {
+		return trimmed
+	}
+	return ""
+}
+
 func sanitizeXMLCommentText(raw string) string {
 	var b strings.Builder
 	for i := 0; i < len(raw); i++ {
@@ -191,7 +201,11 @@ func sanitizeXMLCommentText(raw string) string {
 			b.WriteByte(c)
 		}
 	}
-	return strings.ReplaceAll(strings.TrimSpace(b.String()), "--", "-")
+	out := strings.TrimSpace(b.String())
+	for strings.Contains(out, "--") {
+		out = strings.ReplaceAll(out, "--", "-")
+	}
+	return out
 }
 
 func sanitizeBase64Payload(raw string) string {

@@ -16,6 +16,7 @@ window.HistoryManager = {
   isRestoring: false,
   debounceTimer: null,
   _initialized: false,
+  _lastGoUndoCount: 0,
 
   trackedControlIds: [
     'canvasPatternSelect',
@@ -392,6 +393,9 @@ window.HistoryManager = {
       undoCount: overrideState && typeof overrideState.undoCount === 'number' ? overrideState.undoCount : this.undoStack.length,
       redoCount: overrideState && typeof overrideState.redoCount === 'number' ? overrideState.redoCount : this.redoStack.length
     };
+    if (overrideState && typeof overrideState.undoCount === 'number') {
+      this._lastGoUndoCount = overrideState.undoCount;
+    }
     if (window.AppCoordinator && typeof window.AppCoordinator.emit === 'function') {
       window.AppCoordinator.emit('history:changed', payload);
     }
@@ -683,17 +687,23 @@ window.HistoryManager = {
 
   recordExternalGoMutation(historyState) {
     if (this.isRestoring) return;
-    const sidecar = this._captureUISidecar();
-    this.undoStack.push(sidecar);
-    if (this.undoStack.length > this.maxDepth) {
-      this.undoStack.shift();
-    }
-    this.redoStack = [];
-    if (historyState) {
+    // REV-E-01: Only push a UI sidecar and clear redoStack when Go's authoritative undoCount
+    // actually increased (preventing phantom sidecars on non-history or failed Go commands).
+    if (historyState && typeof historyState.undoCount === 'number') {
+      const goUndoCount = historyState.undoCount;
+      const goGrew = goUndoCount > this._lastGoUndoCount || goUndoCount > this.undoStack.length;
+      if (goGrew) {
+        const sidecar = this._captureUISidecar();
+        this.undoStack.push(sidecar);
+        if (this.undoStack.length > this.maxDepth) {
+          this.undoStack.shift();
+        }
+        this.redoStack = [];
+      }
       this.notifyStackChange(historyState);
-    } else {
-      this.updateButtonsUI();
+      return;
     }
+    this.updateButtonsUI();
   },
 
   undo() {

@@ -7616,7 +7616,19 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const svgContainer = document.getElementById('svgContainer');
       if (svgContainer) {
-        svgContainer.innerHTML = window.buildFullSVG(state, { omitEmbeddedBurstScript: true });
+        const rawSvg = window.buildFullSVG(state, { omitEmbeddedBurstScript: true });
+        // ADV-A-10: Mount built SVG via sanitized XML importNode in real browsers (preventing stored XSS via .sva fields)
+        if (window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function' && typeof document.importNode === 'function') {
+          const safeRoot = window.SVGWidget.parseAndSanitizeSVGDocument(rawSvg);
+          svgContainer.textContent = '';
+          if (safeRoot) {
+            svgContainer.appendChild(document.importNode(safeRoot, true));
+          }
+        } else {
+          svgContainer.innerHTML = (window.SVGWidget && typeof window.SVGWidget.sanitizeMountedSVG === 'function')
+            ? window.SVGWidget.sanitizeMountedSVG(rawSvg)
+            : rawSvg;
+        }
         if (window.LiteEffects && typeof window.LiteEffects.bindBurstSchedulers === 'function') {
           window.LiteEffects.bindBurstSchedulers(svgContainer);
         }
@@ -7644,7 +7656,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!container || !window.currentRenderState) return;
       container.innerHTML = '';
       setTimeout(() => {
-        container.innerHTML = window.buildFullSVG(window.currentRenderState);
+        const rawSvg = window.buildFullSVG(window.currentRenderState, { omitEmbeddedBurstScript: true });
+        if (window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function' && typeof document.importNode === 'function') {
+          const safeRoot = window.SVGWidget.parseAndSanitizeSVGDocument(rawSvg);
+          container.textContent = '';
+          if (safeRoot) container.appendChild(document.importNode(safeRoot, true));
+        } else {
+          container.innerHTML = (window.SVGWidget && typeof window.SVGWidget.sanitizeMountedSVG === 'function')
+            ? window.SVGWidget.sanitizeMountedSVG(rawSvg)
+            : rawSvg;
+        }
       }, 10);
     }
   });

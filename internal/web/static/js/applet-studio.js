@@ -804,24 +804,14 @@
         stage.innerHTML = '';
         if (prev && prev.svg) {
           try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(prev.svg, 'image/svg+xml');
-            const svgEl = doc && doc.documentElement;
-            if (svgEl && svgEl.nodeName.toLowerCase() === 'svg' && !svgEl.querySelector('parsererror')) {
-              svgEl.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((bad) => bad.remove());
-              [svgEl].concat(Array.from(svgEl.querySelectorAll('*'))).forEach((el) => {
-                if (!el.attributes) return;
-                Array.from(el.attributes).forEach((attr) => {
-                  const n = String(attr.name || '').toLowerCase();
-                  const v = String(attr.value || '').trim();
-                  if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href' || n === 'src') && /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(v))) {
-                    el.removeAttribute(attr.name);
-                  }
-                });
-              });
-              stage.appendChild(document.importNode(svgEl, true));
+            // ADV-A-07 / REV-E-04: Delegate SVG preview sanitization to the single authoritative SVGWidget DOM sanitizer
+            const safeRoot = (window.SVGWidget && typeof window.SVGWidget.parseAndSanitizeSVGDocument === 'function')
+              ? window.SVGWidget.parseAndSanitizeSVGDocument(prev.svg)
+              : null;
+            if (safeRoot && typeof document.importNode === 'function') {
+              stage.appendChild(document.importNode(safeRoot, true));
             } else {
-              stage.innerHTML = '<div class="applet-empty-state">Preview SVG could not be parsed.</div>';
+              stage.innerHTML = '<div class="applet-empty-state">Preview SVG could not be parsed safely.</div>';
             }
           } catch (_) {
             stage.innerHTML = '<div class="applet-empty-state">Preview SVG parse error.</div>';
@@ -833,7 +823,8 @@
 
       const outputs = (prev && prev.result && prev.result.outputs) || {};
       const statusLabel = outputs.statusLabel || 'READY';
-      const activeColor = outputs.activeColor || '#38bdf8';
+      const rawColor = String(outputs.activeColor || '').trim();
+      const activeColor = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(rawColor) ? rawColor : '#38bdf8';
 
       const pill = document.getElementById('appletPreviewStatusPill');
       if (pill) {

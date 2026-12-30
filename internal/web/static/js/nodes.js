@@ -325,23 +325,24 @@ window.DiagramNodes = {
     const totalTextHeight = lines.length * lineHeight + (hasSub ? subSize * 1.4 : 0);
     const startY = -(totalTextHeight / 2) + (fSize * 0.82);
 
+    const safeTextColor = this.escapeXML(eff.textColor);
     let textSVG = '';
     if (n.shape === 'axes') {
       if (lines.length > 0) {
-        textSVG += '<text x="' + (-hw) + '" y="' + (-hh - 10) + '" fill="' + eff.textColor + '" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif" font-size="' + fSize + '" font-weight="600" text-anchor="start">' + this.escapeXML(lines.join(' ')) + '</text>';
+        textSVG += '<text x="' + (-hw) + '" y="' + (-hh - 10) + '" fill="' + safeTextColor + '" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif" font-size="' + fSize + '" font-weight="600" text-anchor="start">' + this.escapeXML(lines.join(' ')) + '</text>';
       }
       if (hasSub) {
-        textSVG += '<text x="' + hw + '" y="' + (hh + subSize + 8) + '" fill="' + eff.textColor + '" fill-opacity="0.75" font-family="monospace" font-size="' + subSize + '" text-anchor="end">' + this.escapeXML(n.subtext) + '</text>';
+        textSVG += '<text x="' + hw + '" y="' + (hh + subSize + 8) + '" fill="' + safeTextColor + '" fill-opacity="0.75" font-family="monospace" font-size="' + subSize + '" text-anchor="end">' + this.escapeXML(n.subtext) + '</text>';
       }
     } else {
       lines.forEach((line, idx) => {
         const ly = startY + idx * lineHeight;
-        textSVG += '<text x="0" y="' + ly.toFixed(1) + '" fill="' + eff.textColor + '" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif" font-size="' + fSize + '" font-weight="600" text-anchor="middle">' + this.escapeXML(line) + '</text>';
+        textSVG += '<text x="0" y="' + ly.toFixed(1) + '" fill="' + safeTextColor + '" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif" font-size="' + fSize + '" font-weight="600" text-anchor="middle">' + this.escapeXML(line) + '</text>';
       });
 
       if (hasSub) {
         const subY = startY + lines.length * lineHeight + (subSize * 0.2);
-        textSVG += '<text x="0" y="' + subY.toFixed(1) + '" fill="' + eff.textColor + '" fill-opacity="0.75" font-family="monospace" font-size="' + subSize + '" text-anchor="middle">' + this.escapeXML(n.subtext) + '</text>';
+        textSVG += '<text x="0" y="' + subY.toFixed(1) + '" fill="' + safeTextColor + '" fill-opacity="0.75" font-family="monospace" font-size="' + subSize + '" text-anchor="middle">' + this.escapeXML(n.subtext) + '</text>';
       }
     }
 

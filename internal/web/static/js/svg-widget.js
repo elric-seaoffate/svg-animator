@@ -387,12 +387,59 @@
     return null;
   }
 
+  // ADV-A-01: Explicit allowlist of permitted widget parameter property names.
+  // Never allow arbitrary DOM attribute/event/URI injection via untrusted manifests.
+  const ALLOWED_WIDGET_PROPERTIES = new Set([
+    'stroke', 'color', 'fill', 'visibility', 'play', 'opacity', 'text', 'textContent',
+    'playbackRate', 'speed', 'state', 'operatingState', 'trigger', 'scale', 'duration',
+    'strokeWidth', 'bgColor', 'borderColor', 'scrollSpeed', 'typeSpeed', 'value',
+    'minValue', 'maxValue', 'dashLength', 'gapLength', 'dotSize', 'segments',
+    'lineGapRatio', 'direction', 'startOffset', 'playbackMode', 'showGuide', 'period',
+    'intensity', 'samples', 'repeat', 'repeatInterval', 'burstCycles', 'pauseSeconds',
+    'pauseVisibility', 'armThickness', 'bgOpacity', 'fontSize', 'letterSpacing',
+    'padding', 'linesPerSec', 'lineSpacing', 'holdDelay', 'clearDuration', 'typeMode',
+    'typeRepeat', 'textAnim', 'minScale', 'rings', 'curvature', 'delay', 'endDelay',
+    'startMode', 'endMode', 'segmentStyle', 'src', 'labelText', 'unit',
+    // Strictly safe SVG geometry / presentation fallback attributes (e.g., fluidLevel height)
+    'x', 'y', 'width', 'height', 'r', 'rx', 'ry', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2',
+    'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'fill-opacity', 'stroke-opacity',
+    'font-size', 'letter-spacing'
+  ]);
+
+  const SAFE_FALLBACK_SVG_ATTRS = new Set([
+    'x', 'y', 'width', 'height', 'r', 'rx', 'ry', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2',
+    'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'fill-opacity', 'stroke-opacity',
+    'font-size', 'letter-spacing'
+  ]);
+
+  function isPermittedWidgetProperty(prop) {
+    const p = String(prop || '').trim();
+    if (!p) return false;
+    const lower = p.toLowerCase();
+    if (lower.startsWith('on') || lower === 'href' || lower === 'xlink:href' || lower.endsWith(':href') ||
+        lower === 'style' || lower === 'action' || lower === 'formaction' || lower === 'attributename' ||
+        lower === 'from' || lower === 'to' || lower === 'values' || lower === 'by' ||
+        lower === 'begin' || lower === 'end' || lower === 'class' || lower === 'id') {
+      return false;
+    }
+    return ALLOWED_WIDGET_PROPERTIES.has(p);
+  }
+
   /**
    * Validates a candidate value against a parameter definition.
    */
   function validateParameterValue(paramDef, value) {
     if (value === undefined || value === null) {
       return { valid: false, error: `Value for parameter '${paramDef.name}' cannot be null or undefined.` };
+    }
+    // ADV-A-01: Reject any manifest parameter targeting a disallowed or unknown DOM attribute
+    // (unless it is a multi-target/lifecycle-only parameter with no direct property).
+    const hasMultiTargets = Array.isArray(paramDef.targets) && paramDef.targets.length > 0;
+    if (paramDef.property && !isPermittedWidgetProperty(paramDef.property)) {
+      return { valid: false, error: `Disallowed or unsupported widget property '${paramDef.property}' for parameter '${paramDef.name}'.` };
+    }
+    if (!paramDef.property && !hasMultiTargets) {
+      return { valid: false, error: `Missing widget property for parameter '${paramDef.name}'.` };
     }
     switch (paramDef.type) {
       case 'color': {
@@ -439,8 +486,10 @@
             return { valid: true, value: '' };
           }
           const lower = s.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-          if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('file:') ||
-              /[<>"'`]/.test(s) || (lower.startsWith('data:') && !/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|avif|svg\+xml)[;,]/.test(lower))) {
+          const lowerSlash = lower.replace(/\\/g, '/');
+          if (lowerSlash.startsWith('javascript:') || lowerSlash.startsWith('vbscript:') || lowerSlash.startsWith('file:') ||
+              lowerSlash.startsWith('http:') || lowerSlash.startsWith('https:') || lowerSlash.startsWith('//') ||
+              /[<>"'`]/.test(s) || (lower.startsWith('data:') && !/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|avif);base64,/.test(lower))) {
             return { valid: false, error: `Unsafe or unsupported image source '${value}' for parameter '${paramDef.name}'.` };
           }
           return { valid: true, value: s };
@@ -526,18 +575,16 @@
     }
 
     // 6. Direct or isolated ID query (exact match or endsWith __targetName)
-    try {
-      el = svgEl.querySelector(`#${targetName}`);
-      if (el) return el;
-      el = svgEl.querySelector(`[id$="__${targetName}"], [id$="-${targetName}"]`);
-      if (el) return el;
-    } catch (e) {}
-
-    // 7. CSS selector fallback
-    try {
-      el = svgEl.querySelector(targetName);
-      if (el) return el;
-    } catch (e) {}
+    // ADV-A-01: Never fall back to arbitrary CSS selectors from untrusted manifests.
+    const safeTargetId = String(targetName).trim();
+    if (/^[a-zA-Z0-9_.:-]+$/.test(safeTargetId)) {
+      try {
+        el = svgEl.querySelector(`#${safeTargetId}`);
+        if (el) return el;
+        el = svgEl.querySelector(`[id$="__${safeTargetId}"], [id$="-${safeTargetId}"]`);
+        if (el) return el;
+      } catch (e) {}
+    }
 
     return null;
   }
@@ -1285,6 +1332,10 @@
         }
       }
       return { valid: true, value: candidateVal };
+    }
+    // ADV-A-01: Enforce permitted widget property allowlist on multi-target bindings as well
+    if (!isPermittedWidgetProperty(propName)) {
+      return { valid: false, error: `Disallowed or unsupported widget property '${propName}' on target '${targetName}' for parameter '${paramName}'.` };
     }
     const constraint = TARGET_PROPERTY_CONSTRAINTS[propName];
     if (!constraint) {
@@ -2753,14 +2804,17 @@
         break;
       }
       default:
-        if (el) {
-          try { el.setAttribute(property, String(value)); } catch (e) {}
-          try { el.style[property] = String(value); } catch (e) {}
-          if (el.tagName && el.tagName.toLowerCase() === 'g') {
-            const primary = el.querySelector('rect, circle, path, polygon, ellipse');
-            if (primary) {
-              try { primary.setAttribute(property, String(value)); } catch (e) {}
-              try { primary.style[property] = String(value); } catch (e) {}
+        // ADV-A-01: Only strictly allowlisted benign SVG geometry/presentation attributes may be
+        // updated via the fallback branch (never arbitrary event handlers, href, src, or style).
+        if (el && SAFE_FALLBACK_SVG_ATTRS.has(property)) {
+          const valStr = String(value).trim();
+          if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:%|px|em|rem)?(?:\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:%|px|em|rem)?)*$/.test(valStr)) {
+            try { el.setAttribute(property, valStr); } catch (e) {}
+            if (el.tagName && el.tagName.toLowerCase() === 'g') {
+              const primary = el.querySelector('rect, circle, path, polygon, ellipse');
+              if (primary) {
+                try { primary.setAttribute(property, valStr); } catch (e) {}
+              }
             }
           }
         }
@@ -2768,38 +2822,119 @@
     }
   }
 
-  // Sanitize a parsed XML SVG root element in-place (REV-B-06 / H1):
-  // - Rejects non-SVG namespaces, <foreignObject>, <iframe>, <object>, <embed>, and executable <script>
-  // - Eliminates XML->HTML5 mXSS by stripping CDATASections, neutralizing '<'/'>' inside <style>,
+  // Decode HTML entities and CSS backslash escapes for adversarial CSS/URI inspection (ADV-A-05/06)
+  function decodeEntitiesBasic(raw) {
+    return String(raw || '')
+      .replace(/&#x([0-9a-fA-F]{1,6});?/gi, (_, h) => {
+        const cp = parseInt(h, 16);
+        return (cp > 0 && cp <= 0x10ffff) ? String.fromCodePoint(cp) : '';
+      })
+      .replace(/&#([0-9]{1,7});?/g, (_, d) => {
+        const cp = parseInt(d, 10);
+        return (cp > 0 && cp <= 0x10ffff) ? String.fromCodePoint(cp) : '';
+      })
+      .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&apos;/gi, "'");
+  }
+
+  function decodeCSSBackslashEscapesJS(raw) {
+    let s = String(raw || '').replace(/\\(?:\r\n|[\r\n\f])/g, '');
+    s = s.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?/g, (_, h) => {
+      const cp = parseInt(h, 16);
+      return (cp > 0 && cp <= 0x10ffff) ? String.fromCodePoint(cp) : '';
+    });
+    return s.replace(/\\([^\n\r\f])/g, '$1');
+  }
+
+  function isDangerousWidgetURI(raw) {
+    const decoded = decodeEntitiesBasic(raw);
+    const norm = decoded.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
+    if (!norm) return false;
+    const normSlash = norm.replace(/\\/g, '/');
+    if (normSlash.startsWith('javascript:') || normSlash.startsWith('vbscript:') ||
+        normSlash.startsWith('file:') || normSlash.startsWith('http:') ||
+        normSlash.startsWith('https:') || normSlash.startsWith('//')) {
+      return true;
+    }
+    if (norm.startsWith('data:')) {
+      return !/^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i.test(norm);
+    }
+    return false;
+  }
+
+  function isDangerousWidgetCSS(raw) {
+    const decoded = decodeEntitiesBasic(raw);
+    const rawUnesc = decodeCSSBackslashEscapesJS(decoded);
+    const noComments = rawUnesc.replace(/\/\*[\s\S]*?\*\//g, '');
+    const spacedComments = decodeCSSBackslashEscapesJS(decoded.replace(/\/\*[\s\S]*?\*\//g, ' '));
+    const reDanger = /(?:expression\s*\(|javascript\s*:|vbscript\s*:|@import\b|-moz-binding\s*:|behavior\s*:|image-set\s*\(|<\s*\/?\s*(?:style|script)\b)/i;
+    const reUrl = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
+    for (const cand of [rawUnesc, noComments, spacedComments]) {
+      if (reDanger.test(cand)) return true;
+      reUrl.lastIndex = 0;
+      let m;
+      while ((m = reUrl.exec(cand)) !== null) {
+        const u = (m[1] || m[2] || m[3] || '').trim();
+        if (u && !u.startsWith('#') && isDangerousWidgetURI(u)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function sanitizeWidgetCSSChunk(css) {
+    let out = String(css || '');
+    if (isDangerousWidgetCSS(out)) {
+      out = decodeCSSBackslashEscapesJS(decodeEntitiesBasic(out));
+      out = out.replace(/\/\*[^"'{};]*?\*\//g, '');
+      out = out.replace(/\/\*/g, '').replace(/\*\//g, '');
+      out = out.replace(/@import\s*(?:url\s*\([^)]*\)|"[^"]*"|'[^']*'|[^;{}]*);?/gi, '/*sanitized*/');
+      out = out.replace(/image-set\s*\([^)]*\)/gi, 'none');
+      out = out.replace(/(?:expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding\s*:|behavior\s*:)/gi, '/*sanitized*/');
+      out = out.replace(/url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, g1, g2, g3) => {
+        const u = (g1 || g2 || g3 || '').trim();
+        if (u && !u.startsWith('#') && isDangerousWidgetURI(u)) return 'none';
+        return full;
+      });
+    }
+    // ADV-A-11: Neutralize '<', '-->', and ']]>' without breaking CSS '>' child combinators
+    return out
+      .replace(/<\s*\/?\s*(?:style|script)\b/gi, '/*sanitized*/')
+      .replace(/\]\]>/g, '/*endcdata*/')
+      .replace(/-->/g, '/*endcomment*/')
+      .replace(/</g, '/*lt*/');
+  }
+
+  // Sanitize a parsed XML SVG root element in-place (REV-B-06 / ADV-A-06 / ADV-A-11 / ADV-A-12):
+  // - Fails closed if root is not in the SVG namespace; drops all non-SVG/null-namespace descendants
+  // - Rejects <foreignObject>, <iframe>, <object>, <embed>, <meta>, <base>, <link>, and executable <script>
+  // - Eliminates XML->HTML5 mXSS by stripping CDATASections, sanitizing <style> CSS without breaking '>',
   //   dropping <style>/<script> inside HTML integration points (<desc>/<title>), and re-escaping manifest JSON
-  // - Strips all on* attributes, control/whitespace-smuggled javascript:/vbscript:/unsafe data: URIs
-  //   on href/xlink:href/any-prefix:href/src/action/formaction, and dangerous SMIL attributeName targets
+  // - Strips all on* attributes, control/whitespace/backslash-smuggled dangerous URIs on resource attributes,
+  //   dangerous presentation/style CSS values, and dangerous SMIL targets/values (including animateColor & by)
   function sanitizeSVGElementInPlace(root, ownerDoc) {
     if (!root) return null;
     const SVG_NS = 'http://www.w3.org/2000/svg';
-    const isDangerousURI = (raw) => {
-      const norm = String(raw || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-      if (!norm) return false;
-      if (norm.startsWith('javascript:') || norm.startsWith('vbscript:')) return true;
-      if (norm.startsWith('data:')) {
-        return !/^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i.test(norm);
-      }
-      return false;
-    };
-    const isDangerousCSSValue = (raw) => {
-      const norm = String(raw || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-      return norm.includes('javascript:') || norm.includes('vbscript:') || norm.includes('expression(') || /url\s*\(\s*["']?(?:https?:|\/\/|data:|javascript:)/i.test(String(raw || ''));
-    };
+    const rootTag = (root.localName || root.nodeName || '').toLowerCase();
+    // ADV-A-06: Fail closed if root is not an <svg> element in the SVG namespace
+    if (rootTag !== 'svg' || root.namespaceURI !== SVG_NS) {
+      return null;
+    }
+
+    const PRESENTATION_URL_ATTRS = new Set([
+      'filter', 'fill', 'stroke', 'clip-path', 'mask', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'cursor'
+    ]);
 
     const allEls = [root].concat(Array.from(root.querySelectorAll('*')));
     for (const el of allEls) {
       if (!el || (el !== root && !el.parentNode)) continue;
       const tag = (el.localName || el.nodeName || '').toLowerCase();
-      if (el.namespaceURI && el.namespaceURI !== SVG_NS) {
+      // ADV-A-06: Require explicit SVG_NS on every descendant (rejects null-namespace and XHTML/MathML)
+      if (el !== root && el.namespaceURI !== SVG_NS) {
         el.remove();
         continue;
       }
-      if (tag === 'foreignobject' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'meta' || tag === 'base' || tag === 'link') {
+      if (tag === 'foreignobject' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'meta' || tag === 'base' || tag === 'link' || tag === 'handler' || tag === 'listener' || tag === 'math' || tag === 'template') {
         el.remove();
         continue;
       }
@@ -2828,6 +2963,16 @@
           el.remove();
           continue;
         }
+        // Strip every attribute other than type and id on manifest <script>
+        if (el.attributes) {
+          for (const attr of Array.from(el.attributes)) {
+            const an = String(attr.name || '').toLowerCase();
+            if (an !== 'type' && an !== 'id') {
+              try { el.removeAttributeNS(attr.namespaceURI, attr.localName); } catch (_e) {}
+              el.removeAttribute(attr.name);
+            }
+          }
+        }
         // Re-serialize manifest JSON cleanly as plain text (stripping CDATASections & angle brackets)
         try {
           const parsed = JSON.parse(el.textContent || '{}');
@@ -2842,12 +2987,8 @@
           continue;
         }
       } else if (tag === 'style') {
-        // Flatten CDATASections and neutralize '<' / '>' so <style> can never break out in HTML5
-        const cssText = String(el.textContent || '')
-          .replace(/<\s*\/\s*style/gi, '/*blocked*/')
-          .replace(/</g, '/*lt*/')
-          .replace(/>/g, '/*gt*/');
-        el.textContent = cssText;
+        // Flatten CDATASections and sanitize CSS rules + neutralize '<', '-->', ']]>' (preserving CSS '>')
+        el.textContent = sanitizeWidgetCSSChunk(el.textContent || '');
       } else if (el.childNodes && el.childNodes.length > 0) {
         // Replace any CDATASection child nodes with harmless Text nodes
         for (const child of Array.from(el.childNodes)) {
@@ -2859,10 +3000,18 @@
         }
       }
 
-      // Block dangerous SMIL attribute mutations
-      if (tag === 'set' || tag === 'animate' || tag === 'animatetransform' || tag === 'animatemotion') {
-        const targetAttr = String(el.getAttribute('attributeName') || '').trim().toLowerCase();
-        if (targetAttr.startsWith('on') || targetAttr === 'href' || targetAttr === 'xlink:href' || targetAttr.endsWith(':href') || targetAttr === 'style' || targetAttr === 'src' || targetAttr === 'action' || targetAttr === 'formaction') {
+      // Block dangerous SMIL attribute mutations (ADV-A-12: includes animateColor & by)
+      if (tag === 'set' || tag === 'animate' || tag === 'animatecolor' || tag === 'animatetransform' || tag === 'animatemotion') {
+        const targetAttr = decodeEntitiesBasic(el.getAttribute('attributeName') || '').trim().toLowerCase();
+        const targetLocal = targetAttr.includes(':') ? targetAttr.split(':').pop() : targetAttr;
+        const smilDangerAttr = targetLocal.startsWith('on') || targetLocal === 'href' || targetLocal === 'style' || targetLocal === 'src' || targetLocal === 'action' || targetLocal === 'formaction';
+        const smilFrom = el.getAttribute('from') || '';
+        const smilTo = el.getAttribute('to') || '';
+        const smilBy = el.getAttribute('by') || '';
+        const smilVals = el.getAttribute('values') || '';
+        const smilDangerVal = [smilFrom, smilTo, smilBy].some((v) => isDangerousWidgetURI(v) || isDangerousWidgetCSS(v)) ||
+          smilVals.split(';').some((part) => isDangerousWidgetURI(part) || isDangerousWidgetCSS(part));
+        if (smilDangerAttr || smilDangerVal) {
           el.remove();
           continue;
         }
@@ -2873,17 +3022,23 @@
           const aName = String(attr.name || '').toLowerCase();
           const localName = String(attr.localName || aName.split(':').pop() || '').toLowerCase();
           const aVal = String(attr.value || '');
-          if (aName.startsWith('on')) {
+          const removeAttr = () => {
+            try { if (el.removeAttributeNS && attr.namespaceURI) el.removeAttributeNS(attr.namespaceURI, attr.localName); } catch (_e) {}
             el.removeAttribute(attr.name);
+          };
+          if (aName.startsWith('on') || localName.startsWith('on')) {
+            removeAttr();
           } else if (
             localName === 'href' || localName === 'src' || localName === 'action' || localName === 'formaction' ||
             aName === 'xlink:href' || aName.endsWith(':href')
           ) {
-            if (isDangerousURI(aVal)) {
-              el.removeAttribute(attr.name);
+            if (isDangerousWidgetURI(aVal)) {
+              removeAttr();
             }
-          } else if ((localName === 'style' || localName === 'from' || localName === 'to' || localName === 'values') && isDangerousCSSValue(aVal)) {
-            el.removeAttribute(attr.name);
+          } else if (localName === 'style' || PRESENTATION_URL_ATTRS.has(localName) || localName === 'from' || localName === 'to' || localName === 'by' || localName === 'values') {
+            if (isDangerousWidgetCSS(aVal)) {
+              removeAttr();
+            }
           }
         }
       }
@@ -2907,7 +3062,7 @@
     }
   }
 
-  // Sanitize SVG markup before mounting into host DOM (REV-B-06 / H1).
+  // Sanitize SVG markup before mounting into host DOM (REV-B-06 / ADV-A-06 / ADV-A-11).
   // In browser environments with DOMParser, fails CLOSED (returns '') on malformed XML
   // rather than falling back to permissive regex sanitization.
   function sanitizeMountedSVG(svgMarkup) {
@@ -2919,30 +3074,50 @@
       }
       return new XMLSerializer().serializeToString(safeRoot);
     }
-    // Headless/non-DOMParser fallback (strictly strips active tags, CDATA, slash/space on*, unquoted/quoted dangerous URIs)
+    // Headless/non-DOMParser fallback (strictly strips active tags, CDATA, SMIL dangerous targets,
+    // quote/slash/space-adjacent on*, entity-smuggled dangerous URIs, dangerous <style> CSS, and unsafe manifest attrs)
     let out = svgMarkup;
     out = out.replace(/<!\[CDATA\[[\s\S]*?\]\]>/gi, '');
-    out = out.replace(/<(?:foreignObject|iframe|object|embed|meta|base|link)\b[\s\S]*?(?:<\/(?:foreignObject|iframe|object|embed|meta|base|link)\s*>|\/>)/gi, '');
-    out = out.replace(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi, (full, attrs, css) => {
-      const safeCss = String(css || '').replace(/</g, '/*lt*/').replace(/>/g, '/*gt*/');
-      return `<style${attrs}>${safeCss}</style>`;
+    out = out.replace(/<(?:foreignObject|iframe|object|embed|meta|base|link|handler|listener|math|template)\b[\s\S]*?(?:<\/(?:foreignObject|iframe|object|embed|meta|base|link|handler|listener|math|template)\s*>|\/>)/gi, '');
+    out = out.replace(/<(?:set|animate|animateColor|animateTransform|animateMotion)\b([^>]*)(?:\/>|>[\s\S]*?<\/(?:set|animate|animateColor|animateTransform|animateMotion)\s*>)/gi, (full, attrs) => {
+      const decodedAttrs = decodeEntitiesBasic(attrs);
+      if (/\battributeName\s*=\s*["']?\s*(?:on[a-z0-9_-]*|(?:[a-z0-9_-]+:)?href|style|src|action|formaction)\b/i.test(decodedAttrs) || isDangerousWidgetCSS(decodedAttrs) || /(?:javascript|vbscript|file):/i.test(decodedAttrs.replace(/[\u0000-\u0020]+/g, ''))) {
+        return '';
+      }
+      return full;
+    });
+    out = out.replace(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi, (full, _attrs, css) => {
+      return `<style>${sanitizeWidgetCSSChunk(css)}</style>`;
     });
     out = out.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (full, attrs, body) => {
-      if (/type\s*=\s*["']application\/json["']/i.test(attrs) && /id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']/i.test(attrs)) {
+      const idMatch = attrs.match(/(?:^|\s)id\s*=\s*["']([a-zA-Z0-9_-]*sva-widget-manifest)["']/i);
+      if (/(?:^|\s)type\s*=\s*["']application\/json["']/i.test(attrs) && idMatch) {
         try {
           const safeJson = JSON.stringify(JSON.parse(body))
             .replace(/</g, '\\u003c')
             .replace(/>/g, '\\u003e')
-            .replace(/&/g, '\\u0026');
-          return `<script${attrs}>${safeJson}</script>`;
+            .replace(/&/g, '\\u0026')
+            .replace(/\u2028/g, '\\u2028')
+            .replace(/\u2029/g, '\\u2029');
+          return `<script type="application/json" id="${idMatch[1]}">${safeJson}</script>`;
         } catch (_e) {
           return '';
         }
       }
       return '';
     });
-    out = out.replace(/(?:[\s/]+)on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ' ');
-    out = out.replace(/(?:[\s/]+)(?:[a-z0-9_-]+:)?(?:href|src|action|formaction)\s*=\s*(?:"[^"]*(?:javascript|vbscript|data\s*:\s*(?!image\/(?:png|jpeg|jpg|gif|webp|avif);base64,))[^"]*"|'[^']*(?:javascript|vbscript|data\s*:\s*(?!image\/(?:png|jpeg|jpg|gif|webp|avif);base64,))[^']*'|[^\s>]*(?:javascript|vbscript)[^\s>]*)/gi, ' ');
+    // Strip quote-adjacent, slash-adjacent, and whitespace-preceded on* event attributes
+    out = out.replace(/(?:[\s/]+|(?<=["']))on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ' ');
+    // Strip resource-loading attributes whose entity-decoded values are dangerous URIs
+    out = out.replace(/(\s(?:[a-z0-9_-]+:)?(?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (full, _prefix, q1, q2, q3) => {
+      const val = q1 !== undefined ? q1 : (q2 !== undefined ? q2 : (q3 || ''));
+      return isDangerousWidgetURI(val) ? ' ' : full;
+    });
+    // Strip dangerous inline style / presentation URL attributes
+    out = out.replace(/(\s(?:style|filter|fill|stroke|clip-path|mask|marker|marker-start|marker-mid|marker-end|cursor)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (full, _prefix, q1, q2) => {
+      const val = q1 !== undefined ? q1 : (q2 || '');
+      return isDangerousWidgetCSS(val) ? ' ' : full;
+    });
     return out;
   }
 
@@ -2954,6 +3129,7 @@
     applyPropertyToElement,
     applyLifecycleAction,
     sanitizeMountedSVG,
+    parseAndSanitizeSVGDocument,
 
     /**
      * Isolates an SVG string so all IDs, references, CSS, and animations

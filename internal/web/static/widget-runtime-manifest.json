@@ -2,8 +2,8 @@
   "contractVersion": 1,
   "runtimeName": "svg-widget.js",
   "runtimeVersion": "1.2.1",
-  "sourceCommit": "1c29bac423ea00c9849d6959601a7e5fea79be35",
-  "runtimeSha256": "1aab36eba2f2634216fabdd7e15f7898e00c5b975c14ec6b84c018b5c27adfef",
+  "sourceCommit": "6f444f3045600f2ae01a1b216970eaf1b912c585",
+  "runtimeSha256": "b456eaf452054f5f29f1433185ab6386a78a56ec04d5b667dd6fb250a3587a85",
   "supportedManifestSchemas": [
     1
   ],
