@@ -1,0 +1,1950 @@
+{
+  "generated_utc": "2026-12-30",
+  "baseline_branch": "stage36a-maintainability-audit",
+  "baseline_commit": "c80dee4c87b7a62767335b5fd6fd4cf3ba0736af",
+  "release_tag_v1_4_1": "2d95af9d46c0c1847b60e4fef2822280be6ceb76",
+  "tools_available": {
+    "go": "/usr/local/go/bin/go",
+    "gofmt": "/usr/local/go/bin/gofmt",
+    "node": "/usr/bin/node",
+    "python3": "/usr/bin/python3",
+    "shellcheck": "/usr/bin/shellcheck",
+    "staticcheck": null,
+    "govulncheck": null,
+    "golangci-lint": "/root/go/bin/golangci-lint",
+    "dpkg-deb": "/usr/bin/dpkg-deb",
+    "ffmpeg": "/usr/bin/ffmpeg"
+  },
+  "summary_by_extension": {
+    ".go": {
+      "files": 271,
+      "lines": 127167,
+      "bytes": 4559693
+    },
+    ".json": {
+      "files": 83,
+      "lines": 83205,
+      "bytes": 2678096
+    },
+    ".js": {
+      "files": 46,
+      "lines": 75165,
+      "bytes": 3493921
+    },
+    ".svg": {
+      "files": 1278,
+      "lines": 44752,
+      "bytes": 3953656
+    },
+    ".html": {
+      "files": 51,
+      "lines": 28139,
+      "bytes": 2107374
+    },
+    ".md": {
+      "files": 292,
+      "lines": 24557,
+      "bytes": 2441463
+    },
+    ".txt": {
+      "files": 8,
+      "lines": 15879,
+      "bytes": 943413
+    },
+    ".yaml": {
+      "files": 121,
+      "lines": 11345,
+      "bytes": 303770
+    },
+    ".css": {
+      "files": 4,
+      "lines": 4992,
+      "bytes": 108983
+    },
+    ".sh": {
+      "files": 12,
+      "lines": 2805,
+      "bytes": 120678
+    },
+    ".iss": {
+      "files": 1,
+      "lines": 747,
+      "bytes": 29596
+    },
+    ".ps1": {
+      "files": 3,
+      "lines": 538,
+      "bytes": 28053
+    },
+    ".yml": {
+      "files": 2,
+      "lines": 355,
+      "bytes": 17310
+    },
+    ".service": {
+      "files": 2,
+      "lines": 106,
+      "bytes": 2812
+    },
+    ".desktop": {
+      "files": 2,
+      "lines": 24,
+      "bytes": 883
+    },
+    ".xml": {
+      "files": 1,
+      "lines": 8,
+      "bytes": 323
+    },
+    "(none)": {
+      "files": 6,
+      "lines": 0,
+      "bytes": 78080263
+    },
+    ".bat": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 1358
+    },
+    ".mod": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 718
+    },
+    ".sum": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 4991
+    },
+    ".db": {
+      "files": 2,
+      "lines": 0,
+      "bytes": 450560
+    },
+    ".db-shm": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 32768
+    },
+    ".db-wal": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 28872
+    },
+    ".exe": {
+      "files": 2,
+      "lines": 0,
+      "bytes": 53504000
+    },
+    ".jpg": {
+      "files": 2,
+      "lines": 0,
+      "bytes": 40026
+    },
+    ".dtpack": {
+      "files": 7,
+      "lines": 0,
+      "bytes": 19408
+    },
+    ".png": {
+      "files": 234,
+      "lines": 0,
+      "bytes": 9701272
+    },
+    ".zip": {
+      "files": 6,
+      "lines": 0,
+      "bytes": 169159
+    },
+    ".log": {
+      "files": 25,
+      "lines": 0,
+      "bytes": 277364
+    },
+    ".csv": {
+      "files": 7,
+      "lines": 0,
+      "bytes": 142753
+    },
+    ".gz": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 36584
+    },
+    ".wav": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 352844
+    },
+    ".wasm": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 10378921
+    },
+    ".ico": {
+      "files": 1,
+      "lines": 0,
+      "bytes": 5678
+    },
+    ".py": {
+      "files": 10,
+      "lines": 0,
+      "bytes": 63060
+    },
+    ".sva": {
+      "files": 4,
+      "lines": 0,
+      "bytes": 25469
+    },
+    ".snapshot": {
+      "files": 7,
+      "lines": 0,
+      "bytes": 36048
+    }
+  },
+  "go_packages": {
+    "cmd/ai-endurance-lab": {
+      "prod_files": 1,
+      "prod_lines": 941,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "cmd/ai-endurance-lab/main.go",
+          "lines": 941
+        }
+      ]
+    },
+    "cmd/anim-test-lab": {
+      "prod_files": 1,
+      "prod_lines": 202,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "cmd/anim-test-lab/main.go",
+          "lines": 202
+        }
+      ]
+    },
+    "cmd/stage22-e2e-verify": {
+      "prod_files": 1,
+      "prod_lines": 637,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "cmd/stage22-e2e-verify/main.go",
+          "lines": 637
+        }
+      ]
+    },
+    "cmd/sva-remote": {
+      "prod_files": 1,
+      "prod_lines": 1074,
+      "test_files": 1,
+      "test_lines": 121,
+      "largest_files": [
+        {
+          "file": "cmd/sva-remote/main.go",
+          "lines": 1074
+        },
+        {
+          "file": "cmd/sva-remote/main_test.go",
+          "lines": 121
+        }
+      ]
+    },
+    "cmd/svg-animator": {
+      "prod_files": 5,
+      "prod_lines": 1883,
+      "test_files": 4,
+      "test_lines": 483,
+      "largest_files": [
+        {
+          "file": "cmd/svg-animator/main.go",
+          "lines": 784
+        },
+        {
+          "file": "cmd/svg-animator/workflow_cli.go",
+          "lines": 524
+        },
+        {
+          "file": "cmd/svg-animator/smoke_test_cli.go",
+          "lines": 386
+        },
+        {
+          "file": "cmd/svg-animator/distribution_cli_test.go",
+          "lines": 189
+        },
+        {
+          "file": "cmd/svg-animator/config_service_test.go",
+          "lines": 185
+        }
+      ]
+    },
+    "cmd/wasm": {
+      "prod_files": 1,
+      "prod_lines": 154,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "cmd/wasm/main.go",
+          "lines": 154
+        }
+      ]
+    },
+    "internal/ai": {
+      "prod_files": 7,
+      "prod_lines": 1567,
+      "test_files": 1,
+      "test_lines": 245,
+      "largest_files": [
+        {
+          "file": "internal/ai/propose.go",
+          "lines": 581
+        },
+        {
+          "file": "internal/ai/presentation_propose.go",
+          "lines": 274
+        },
+        {
+          "file": "internal/ai/provider.go",
+          "lines": 246
+        },
+        {
+          "file": "internal/ai/ai_test.go",
+          "lines": 245
+        },
+        {
+          "file": "internal/ai/config.go",
+          "lines": 229
+        }
+      ]
+    },
+    "internal/db": {
+      "prod_files": 2,
+      "prod_lines": 808,
+      "test_files": 5,
+      "test_lines": 449,
+      "largest_files": [
+        {
+          "file": "internal/db/components.go",
+          "lines": 410
+        },
+        {
+          "file": "internal/db/sqlite.go",
+          "lines": 398
+        },
+        {
+          "file": "internal/db/sqlite_test.go",
+          "lines": 162
+        },
+        {
+          "file": "internal/db/components_test.go",
+          "lines": 92
+        },
+        {
+          "file": "internal/db/recovery_draft_test.go",
+          "lines": 81
+        }
+      ]
+    },
+    "internal/effects": {
+      "prod_files": 15,
+      "prod_lines": 1516,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "internal/effects/frame.go",
+          "lines": 381
+        },
+        {
+          "file": "internal/effects/master.go",
+          "lines": 261
+        },
+        {
+          "file": "internal/effects/effect.go",
+          "lines": 106
+        },
+        {
+          "file": "internal/effects/exposure.go",
+          "lines": 94
+        },
+        {
+          "file": "internal/effects/liquid.go",
+          "lines": 86
+        }
+      ]
+    },
+    "internal/generator": {
+      "prod_files": 3,
+      "prod_lines": 562,
+      "test_files": 1,
+      "test_lines": 38,
+      "largest_files": [
+        {
+          "file": "internal/generator/generator.go",
+          "lines": 373
+        },
+        {
+          "file": "internal/generator/templates.go",
+          "lines": 136
+        },
+        {
+          "file": "internal/generator/options.go",
+          "lines": 53
+        },
+        {
+          "file": "internal/generator/generator_test.go",
+          "lines": 38
+        }
+      ]
+    },
+    "internal/rasterizer": {
+      "prod_files": 1,
+      "prod_lines": 2191,
+      "test_files": 2,
+      "test_lines": 366,
+      "largest_files": [
+        {
+          "file": "internal/rasterizer/rasterizer.go",
+          "lines": 2191
+        },
+        {
+          "file": "internal/rasterizer/rasterizer_small_viewport_test.go",
+          "lines": 196
+        },
+        {
+          "file": "internal/rasterizer/rasterizer_test.go",
+          "lines": 170
+        }
+      ]
+    },
+    "internal/recoverycheck": {
+      "prod_files": 0,
+      "prod_lines": 0,
+      "test_files": 2,
+      "test_lines": 526,
+      "largest_files": [
+        {
+          "file": "internal/recoverycheck/validator_test.go",
+          "lines": 315
+        },
+        {
+          "file": "internal/recoverycheck/installation_docs_test.go",
+          "lines": 211
+        }
+      ]
+    },
+    "internal/runtime": {
+      "prod_files": 7,
+      "prod_lines": 1127,
+      "test_files": 1,
+      "test_lines": 328,
+      "largest_files": [
+        {
+          "file": "internal/runtime/deps.go",
+          "lines": 528
+        },
+        {
+          "file": "internal/runtime/runtime_test.go",
+          "lines": 328
+        },
+        {
+          "file": "internal/runtime/paths.go",
+          "lines": 229
+        },
+        {
+          "file": "internal/runtime/instance.go",
+          "lines": 178
+        },
+        {
+          "file": "internal/runtime/browser_windows.go",
+          "lines": 69
+        }
+      ]
+    },
+    "internal/web": {
+      "prod_files": 11,
+      "prod_lines": 8671,
+      "test_files": 13,
+      "test_lines": 4136,
+      "largest_files": [
+        {
+          "file": "internal/web/server.go",
+          "lines": 1839
+        },
+        {
+          "file": "internal/web/workflow_handlers.go",
+          "lines": 1746
+        },
+        {
+          "file": "internal/web/agent_api.go",
+          "lines": 1219
+        },
+        {
+          "file": "internal/web/studio_auth.go",
+          "lines": 925
+        },
+        {
+          "file": "internal/web/stage32_reverse_proxy_test.go",
+          "lines": 811
+        }
+      ]
+    },
+    "internal/workflow": {
+      "prod_files": 14,
+      "prod_lines": 8369,
+      "test_files": 15,
+      "test_lines": 3950,
+      "largest_files": [
+        {
+          "file": "internal/workflow/executor.go",
+          "lines": 2288
+        },
+        {
+          "file": "internal/workflow/slideshow.go",
+          "lines": 1164
+        },
+        {
+          "file": "internal/workflow/mcp.go",
+          "lines": 1012
+        },
+        {
+          "file": "internal/workflow/workspace.go",
+          "lines": 821
+        },
+        {
+          "file": "internal/workflow/store.go",
+          "lines": 796
+        }
+      ]
+    },
+    "pkg/animlab": {
+      "prod_files": 12,
+      "prod_lines": 6178,
+      "test_files": 2,
+      "test_lines": 690,
+      "largest_files": [
+        {
+          "file": "pkg/animlab/workload.go",
+          "lines": 997
+        },
+        {
+          "file": "pkg/animlab/correctness.go",
+          "lines": 821
+        },
+        {
+          "file": "pkg/animlab/config.go",
+          "lines": 663
+        },
+        {
+          "file": "pkg/animlab/runner.go",
+          "lines": 653
+        },
+        {
+          "file": "pkg/animlab/report.go",
+          "lines": 625
+        }
+      ]
+    },
+    "pkg/engine/ai": {
+      "prod_files": 1,
+      "prod_lines": 655,
+      "test_files": 1,
+      "test_lines": 226,
+      "largest_files": [
+        {
+          "file": "pkg/engine/ai/schema.go",
+          "lines": 655
+        },
+        {
+          "file": "pkg/engine/ai/schema_test.go",
+          "lines": 226
+        }
+      ]
+    },
+    "pkg/engine/applets": {
+      "prod_files": 6,
+      "prod_lines": 4039,
+      "test_files": 2,
+      "test_lines": 743,
+      "largest_files": [
+        {
+          "file": "pkg/engine/applets/network_link_status.go",
+          "lines": 1064
+        },
+        {
+          "file": "pkg/engine/applets/server_rack_status.go",
+          "lines": 1041
+        },
+        {
+          "file": "pkg/engine/applets/cpu_server_status.go",
+          "lines": 1025
+        },
+        {
+          "file": "pkg/engine/applets/applets_test.go",
+          "lines": 505
+        },
+        {
+          "file": "pkg/engine/applets/types.go",
+          "lines": 425
+        }
+      ]
+    },
+    "pkg/engine/geometry": {
+      "prod_files": 7,
+      "prod_lines": 3016,
+      "test_files": 5,
+      "test_lines": 477,
+      "largest_files": [
+        {
+          "file": "pkg/engine/geometry/primitives.go",
+          "lines": 872
+        },
+        {
+          "file": "pkg/engine/geometry/shapes.go",
+          "lines": 638
+        },
+        {
+          "file": "pkg/engine/geometry/flow_geom.go",
+          "lines": 424
+        },
+        {
+          "file": "pkg/engine/geometry/flowpath.go",
+          "lines": 423
+        },
+        {
+          "file": "pkg/engine/geometry/boolean.go",
+          "lines": 370
+        }
+      ]
+    },
+    "pkg/engine/protocol": {
+      "prod_files": 1,
+      "prod_lines": 5385,
+      "test_files": 2,
+      "test_lines": 3793,
+      "largest_files": [
+        {
+          "file": "pkg/engine/protocol/commands.go",
+          "lines": 5385
+        },
+        {
+          "file": "pkg/engine/protocol/commands_test.go",
+          "lines": 3605
+        },
+        {
+          "file": "pkg/engine/protocol/applet_commands_test.go",
+          "lines": 188
+        }
+      ]
+    },
+    "pkg/engine/scene": {
+      "prod_files": 31,
+      "prod_lines": 25379,
+      "test_files": 29,
+      "test_lines": 9448,
+      "largest_files": [
+        {
+          "file": "pkg/engine/scene/scene.go",
+          "lines": 1944
+        },
+        {
+          "file": "pkg/engine/scene/widget.go",
+          "lines": 1909
+        },
+        {
+          "file": "pkg/engine/scene/lite_effect.go",
+          "lines": 1631
+        },
+        {
+          "file": "pkg/engine/scene/group_test.go",
+          "lines": 1527
+        },
+        {
+          "file": "pkg/engine/scene/svg_compile.go",
+          "lines": 1492
+        }
+      ]
+    },
+    "pkg/engine/sva": {
+      "prod_files": 4,
+      "prod_lines": 1559,
+      "test_files": 5,
+      "test_lines": 1781,
+      "largest_files": [
+        {
+          "file": "pkg/engine/sva/sva_test.go",
+          "lines": 1287
+        },
+        {
+          "file": "pkg/engine/sva/encoder.go",
+          "lines": 797
+        },
+        {
+          "file": "pkg/engine/sva/decoder.go",
+          "lines": 543
+        },
+        {
+          "file": "pkg/engine/sva/security_test.go",
+          "lines": 166
+        },
+        {
+          "file": "pkg/engine/sva/model.go",
+          "lines": 161
+        }
+      ]
+    },
+    "pkg/engine/timeline": {
+      "prod_files": 3,
+      "prod_lines": 653,
+      "test_files": 1,
+      "test_lines": 258,
+      "largest_files": [
+        {
+          "file": "pkg/engine/timeline/evaluator.go",
+          "lines": 517
+        },
+        {
+          "file": "pkg/engine/timeline/timeline_test.go",
+          "lines": 258
+        },
+        {
+          "file": "pkg/engine/timeline/timeline.go",
+          "lines": 91
+        },
+        {
+          "file": "pkg/engine/timeline/bezier.go",
+          "lines": 45
+        }
+      ]
+    },
+    "pkg/engine/workflow": {
+      "prod_files": 6,
+      "prod_lines": 3293,
+      "test_files": 2,
+      "test_lines": 396,
+      "largest_files": [
+        {
+          "file": "pkg/engine/workflow/catalogue.go",
+          "lines": 1160
+        },
+        {
+          "file": "pkg/engine/workflow/validate.go",
+          "lines": 1086
+        },
+        {
+          "file": "pkg/engine/workflow/jsonschema.go",
+          "lines": 361
+        },
+        {
+          "file": "pkg/engine/workflow/graph.go",
+          "lines": 327
+        },
+        {
+          "file": "pkg/engine/workflow/workflow_test.go",
+          "lines": 318
+        }
+      ]
+    },
+    "scripts/cmd/benchmark-stage16d": {
+      "prod_files": 1,
+      "prod_lines": 286,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/benchmark-stage16d/main.go",
+          "lines": 286
+        }
+      ]
+    },
+    "scripts/cmd/gen-runtime-manifest": {
+      "prod_files": 1,
+      "prod_lines": 49,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/gen-runtime-manifest/main.go",
+          "lines": 49
+        }
+      ]
+    },
+    "scripts/cmd/gen-stage16c-packages": {
+      "prod_files": 1,
+      "prod_lines": 289,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/gen-stage16c-packages/main.go",
+          "lines": 289
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m1": {
+      "prod_files": 1,
+      "prod_lines": 603,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m1/main.go",
+          "lines": 603
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m2": {
+      "prod_files": 1,
+      "prod_lines": 313,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m2/main.go",
+          "lines": 313
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m3": {
+      "prod_files": 1,
+      "prod_lines": 351,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m3/main.go",
+          "lines": 351
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m4": {
+      "prod_files": 1,
+      "prod_lines": 394,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m4/main.go",
+          "lines": 394
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m5": {
+      "prod_files": 1,
+      "prod_lines": 276,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m5/main.go",
+          "lines": 276
+        }
+      ]
+    },
+    "scripts/cmd/verify-animlab-m6": {
+      "prod_files": 1,
+      "prod_lines": 135,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-animlab-m6/main.go",
+          "lines": 135
+        }
+      ]
+    },
+    "scripts/cmd/verify-birdscroll": {
+      "prod_files": 1,
+      "prod_lines": 747,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-birdscroll/main.go",
+          "lines": 747
+        }
+      ]
+    },
+    "scripts/cmd/verify-components": {
+      "prod_files": 1,
+      "prod_lines": 431,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-components/main.go",
+          "lines": 431
+        }
+      ]
+    },
+    "scripts/cmd/verify-export-layout": {
+      "prod_files": 1,
+      "prod_lines": 272,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-export-layout/main.go",
+          "lines": 272
+        }
+      ]
+    },
+    "scripts/cmd/verify-final-contract": {
+      "prod_files": 1,
+      "prod_lines": 611,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-final-contract/main.go",
+          "lines": 611
+        }
+      ]
+    },
+    "scripts/cmd/verify-flow-lite-feasibility": {
+      "prod_files": 1,
+      "prod_lines": 561,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-flow-lite-feasibility/main.go",
+          "lines": 561
+        }
+      ]
+    },
+    "scripts/cmd/verify-mail-kiwiberry": {
+      "prod_files": 1,
+      "prod_lines": 676,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-mail-kiwiberry/main.go",
+          "lines": 676
+        }
+      ]
+    },
+    "scripts/cmd/verify-node-target-resolution": {
+      "prod_files": 1,
+      "prod_lines": 601,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-node-target-resolution/main.go",
+          "lines": 601
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16c-consumer": {
+      "prod_files": 1,
+      "prod_lines": 295,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16c-consumer/main.go",
+          "lines": 295
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-a": {
+      "prod_files": 1,
+      "prod_lines": 826,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-a/main.go",
+          "lines": 826
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-a-motion": {
+      "prod_files": 1,
+      "prod_lines": 459,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-a-motion/main.go",
+          "lines": 459
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-b-m1": {
+      "prod_files": 1,
+      "prod_lines": 720,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-b-m1/main.go",
+          "lines": 720
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-b-m2": {
+      "prod_files": 1,
+      "prod_lines": 832,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-b-m2/main.go",
+          "lines": 832
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-b-m3": {
+      "prod_files": 1,
+      "prod_lines": 887,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-b-m3/main.go",
+          "lines": 887
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-b-m4": {
+      "prod_files": 1,
+      "prod_lines": 916,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-b-m4/main.go",
+          "lines": 916
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16d-c": {
+      "prod_files": 1,
+      "prod_lines": 787,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16d-c/main.go",
+          "lines": 787
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16e": {
+      "prod_files": 1,
+      "prod_lines": 806,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16e/main.go",
+          "lines": 806
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage16f": {
+      "prod_files": 1,
+      "prod_lines": 508,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage16f/main.go",
+          "lines": 508
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage17-m1": {
+      "prod_files": 1,
+      "prod_lines": 653,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage17-m1/main.go",
+          "lines": 653
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage17-m2": {
+      "prod_files": 1,
+      "prod_lines": 429,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage17-m2/main.go",
+          "lines": 429
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage17-m3": {
+      "prod_files": 1,
+      "prod_lines": 828,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage17-m3/main.go",
+          "lines": 828
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage18-m1": {
+      "prod_files": 1,
+      "prod_lines": 912,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage18-m1/main.go",
+          "lines": 912
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage18-m2": {
+      "prod_files": 1,
+      "prod_lines": 743,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage18-m2/main.go",
+          "lines": 743
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage19-m1": {
+      "prod_files": 1,
+      "prod_lines": 518,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage19-m1/main.go",
+          "lines": 518
+        }
+      ]
+    },
+    "scripts/cmd/verify-stage19-m2": {
+      "prod_files": 1,
+      "prod_lines": 488,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-stage19-m2/main.go",
+          "lines": 488
+        }
+      ]
+    },
+    "scripts/cmd/verify-unique-binding": {
+      "prod_files": 1,
+      "prod_lines": 385,
+      "test_files": 0,
+      "test_lines": 0,
+      "largest_files": [
+        {
+          "file": "scripts/cmd/verify-unique-binding/main.go",
+          "lines": 385
+        }
+      ]
+    },
+    "skills": {
+      "prod_files": 1,
+      "prod_lines": 147,
+      "test_files": 1,
+      "test_lines": 120,
+      "largest_files": [
+        {
+          "file": "skills/embed.go",
+          "lines": 147
+        },
+        {
+          "file": "skills/skill_test.go",
+          "lines": 120
+        }
+      ]
+    }
+  },
+  "top_go_function_hotspots": [
+    {
+      "file": "pkg/engine/protocol/commands.go",
+      "func": "func Dispatch(command string, payloadJSON []byte) (out []byte, retErr error)",
+      "start_line": 1594,
+      "lines": 3792
+    },
+    {
+      "file": "internal/web/workflow_handlers.go",
+      "func": "func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *workflowAPIState)",
+      "start_line": 234,
+      "lines": 1495
+    },
+    {
+      "file": "internal/rasterizer/rasterizer.go",
+      "func": "func normalizeParams(durationSecs float64, fps int, loopMode string, dims ...int) (int, int, int, float64, int)",
+      "start_line": 468,
+      "lines": 1481
+    },
+    {
+      "file": "internal/workflow/executor.go",
+      "func": "func executeSkill(ctx context.Context, ws *Workspace, loaded *LoadedWorkspace, st *stageRuntimeState, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool, libraryRoot string) (skillExecOutput, error)",
+      "start_line": 825,
+      "lines": 1080
+    },
+    {
+      "file": "pkg/engine/workflow/catalogue.go",
+      "func": "func buildSkillCatalogue() map[string]SkillSpec",
+      "start_line": 58,
+      "lines": 1005
+    },
+    {
+      "file": "pkg/engine/protocol/commands.go",
+      "func": "func (f *FrameUpdateRequest) UnmarshalJSON(b []byte) error",
+      "start_line": 660,
+      "lines": 934
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-b-m4/main.go",
+      "func": "func run() int",
+      "start_line": 47,
+      "lines": 870
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-b-m3/main.go",
+      "func": "func run() int",
+      "start_line": 46,
+      "lines": 842
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-b-m2/main.go",
+      "func": "func run() int",
+      "start_line": 46,
+      "lines": 787
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-a/main.go",
+      "func": "func run() int",
+      "start_line": 59,
+      "lines": 768
+    },
+    {
+      "file": "scripts/cmd/verify-stage16e/main.go",
+      "func": "func run() int",
+      "start_line": 45,
+      "lines": 762
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-c/main.go",
+      "func": "func run() int",
+      "start_line": 45,
+      "lines": 743
+    },
+    {
+      "file": "internal/web/agent_api.go",
+      "func": "func registerAgentRoutes(mux *http.ServeMux, cfg ServerConfig, wfState *workflowAPIState, storage *OutputStorageManager)",
+      "start_line": 58,
+      "lines": 719
+    },
+    {
+      "file": "scripts/cmd/verify-birdscroll/main.go",
+      "func": "func run() int",
+      "start_line": 34,
+      "lines": 714
+    },
+    {
+      "file": "pkg/engine/applets/network_link_status.go",
+      "func": "func (a *NetworkLinkStatusApplet) Apply(sc *scene.Scene, req InvokeRequest) (*InvokeResult, error)",
+      "start_line": 386,
+      "lines": 679
+    },
+    {
+      "file": "scripts/cmd/verify-stage16d-b-m1/main.go",
+      "func": "func run() int",
+      "start_line": 46,
+      "lines": 675
+    },
+    {
+      "file": "scripts/cmd/verify-stage18-m1/main.go",
+      "func": "func main()",
+      "start_line": 248,
+      "lines": 665
+    },
+    {
+      "file": "scripts/cmd/verify-mail-kiwiberry/main.go",
+      "func": "func run() int",
+      "start_line": 34,
+      "lines": 643
+    },
+    {
+      "file": "pkg/engine/applets/cpu_server_status.go",
+      "func": "func (a *CPUServerStatusApplet) Apply(sc *scene.Scene, req InvokeRequest) (*InvokeResult, error)",
+      "start_line": 410,
+      "lines": 616
+    },
+    {
+      "file": "pkg/engine/applets/server_rack_status.go",
+      "func": "func (a *ServerRackStatusApplet) Apply(sc *scene.Scene, req InvokeRequest) (*InvokeResult, error)",
+      "start_line": 438,
+      "lines": 604
+    },
+    {
+      "file": "pkg/engine/scene/clipboard.go",
+      "func": "func (s *Scene) PastePayload(payload ClipboardPayload, offsetX float64, offsetY float64) ([]SelectionItem, StringID, error)",
+      "start_line": 253,
+      "lines": 591
+    },
+    {
+      "file": "pkg/engine/scene/lite_effect.go",
+      "func": "func applyLiteEffectDefaults(l *LiteEffect)",
+      "start_line": 452,
+      "lines": 585
+    },
+    {
+      "file": "scripts/cmd/verify-animlab-m1/main.go",
+      "func": "func run() int",
+      "start_line": 29,
+      "lines": 575
+    },
+    {
+      "file": "scripts/cmd/verify-final-contract/main.go",
+      "func": "func run() int",
+      "start_line": 41,
+      "lines": 571
+    },
+    {
+      "file": "scripts/cmd/verify-node-target-resolution/main.go",
+      "func": "func run() int",
+      "start_line": 41,
+      "lines": 561
+    },
+    {
+      "file": "internal/workflow/executor.go",
+      "func": "func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOptions) (*ExecuteResult, error)",
+      "start_line": 155,
+      "lines": 553
+    },
+    {
+      "file": "pkg/engine/scene/svg_compile.go",
+      "func": "func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) string, styleBuf *strings.Builder, indent string) string",
+      "start_line": 907,
+      "lines": 548
+    },
+    {
+      "file": "internal/workflow/slideshow.go",
+      "func": "func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.GraphNode, p map[string]any, version int, writeOutputs bool) (skillExecOutput, error)",
+      "start_line": 590,
+      "lines": 545
+    },
+    {
+      "file": "pkg/engine/scene/lite_effect.go",
+      "func": "func (s *Scene) UpdateLiteEffect(id StringID, patch map[string]any) (LiteEffect, error)",
+      "start_line": 1064,
+      "lines": 514
+    },
+    {
+      "file": "pkg/engine/scene/optics.go",
+      "func": "func EvaluateOpticalStateAtTime(opt OpticalConfig, timeSec, camDur float64, camLoop string, canvasW, canvasH float64, easeFn func(p float64) float64) OpticalFrameState",
+      "start_line": 500,
+      "lines": 505
+    }
+  ],
+  "frontend_js_modules": [
+    {
+      "file": "internal/web/static/js/app.js",
+      "lines": 8322,
+      "bytes": 377011
+    },
+    {
+      "file": "internal/web/static/js/engine-bridge.js",
+      "lines": 5673,
+      "bytes": 235002
+    },
+    {
+      "file": "internal/web/static/js/svg-widget.js",
+      "lines": 4070,
+      "bytes": 185179
+    },
+    {
+      "file": "internal/web/static/js/lite-effects.js",
+      "lines": 3445,
+      "bytes": 189622
+    },
+    {
+      "file": "internal/web/static/js/stage.js",
+      "lines": 3059,
+      "bytes": 128187
+    },
+    {
+      "file": "internal/web/static/js/context-editor.js",
+      "lines": 2813,
+      "bytes": 138822
+    },
+    {
+      "file": "internal/web/static/js/effects.js",
+      "lines": 2314,
+      "bytes": 121268
+    },
+    {
+      "file": "internal/web/static/js/coordinator.js",
+      "lines": 1944,
+      "bytes": 87441
+    },
+    {
+      "file": "internal/web/static/js/component-builder.js",
+      "lines": 1435,
+      "bytes": 63436
+    },
+    {
+      "file": "internal/web/static/js/projects.js",
+      "lines": 1421,
+      "bytes": 56928
+    },
+    {
+      "file": "internal/web/static/js/nodes.js",
+      "lines": 1393,
+      "bytes": 63182
+    },
+    {
+      "file": "internal/web/static/js/scene-state.js",
+      "lines": 1390,
+      "bytes": 56466
+    },
+    {
+      "file": "internal/web/static/js/export-modal.js",
+      "lines": 1261,
+      "bytes": 51332
+    },
+    {
+      "file": "internal/web/static/js/presentation.js",
+      "lines": 1182,
+      "bytes": 54904
+    },
+    {
+      "file": "internal/web/static/js/layers-ui.js",
+      "lines": 1129,
+      "bytes": 49386
+    },
+    {
+      "file": "internal/web/static/js/still-export-modal.js",
+      "lines": 1114,
+      "bytes": 47138
+    },
+    {
+      "file": "internal/web/static/js/flows.js",
+      "lines": 1110,
+      "bytes": 51096
+    },
+    {
+      "file": "internal/web/static/js/timeline.js",
+      "lines": 1033,
+      "bytes": 44407
+    },
+    {
+      "file": "internal/web/static/js/applet-studio.js",
+      "lines": 1002,
+      "bytes": 41082
+    },
+    {
+      "file": "internal/web/static/js/ai-assistant.js",
+      "lines": 929,
+      "bytes": 41903
+    },
+    {
+      "file": "internal/web/static/js/history.js",
+      "lines": 862,
+      "bytes": 29282
+    },
+    {
+      "file": "internal/web/static/js/glows.js",
+      "lines": 820,
+      "bytes": 37669
+    },
+    {
+      "file": "internal/web/static/js/ripples.js",
+      "lines": 725,
+      "bytes": 31692
+    },
+    {
+      "file": "internal/web/static/js/workspace.js",
+      "lines": 664,
+      "bytes": 26631
+    },
+    {
+      "file": "internal/web/static/js/component-library.js",
+      "lines": 585,
+      "bytes": 26026
+    },
+    {
+      "file": "internal/web/static/js/color-picker.js",
+      "lines": 581,
+      "bytes": 20589
+    },
+    {
+      "file": "internal/web/static/js/wasm_exec.js",
+      "lines": 575,
+      "bytes": 16992
+    },
+    {
+      "file": "internal/web/static/js/widget-export-modal.js",
+      "lines": 485,
+      "bytes": 19061
+    },
+    {
+      "file": "internal/web/static/js/stage23-authoring.js",
+      "lines": 457,
+      "bytes": 18575
+    },
+    {
+      "file": "internal/web/static/js/workflow-studio.js",
+      "lines": 352,
+      "bytes": 14314
+    },
+    {
+      "file": "internal/web/static/js/stage24-orchestration.js",
+      "lines": 336,
+      "bytes": 14031
+    },
+    {
+      "file": "internal/web/static/js/presets.js",
+      "lines": 306,
+      "bytes": 10571
+    },
+    {
+      "file": "internal/web/static/js/studio-auth.js",
+      "lines": 271,
+      "bytes": 8893
+    },
+    {
+      "file": "internal/web/static/js/shape-registry.js",
+      "lines": 255,
+      "bytes": 11122
+    },
+    {
+      "file": "internal/web/static/js/export-adapter.js",
+      "lines": 153,
+      "bytes": 6464
+    },
+    {
+      "file": "internal/web/static/js/shape-dropdown.js",
+      "lines": 97,
+      "bytes": 3472
+    },
+    {
+      "file": "internal/web/static/js/notifications.js",
+      "lines": 94,
+      "bytes": 3147
+    }
+  ],
+  "frontend_css_files": [
+    {
+      "file": "internal/web/static/css/export-modal.css",
+      "lines": 116,
+      "bytes": 5122
+    },
+    {
+      "file": "internal/web/static/css/style.css",
+      "lines": 3742,
+      "bytes": 82245
+    }
+  ],
+  "frontend_html_files": [
+    {
+      "file": "internal/web/static/component-builder-demo.html",
+      "lines": 1037,
+      "bytes": 55006
+    },
+    {
+      "file": "internal/web/static/composite-widget-demo.html",
+      "lines": 955,
+      "bytes": 45500
+    },
+    {
+      "file": "internal/web/static/demo-widgets.html",
+      "lines": 1020,
+      "bytes": 38688
+    },
+    {
+      "file": "internal/web/static/flow-lite-demo.html",
+      "lines": 244,
+      "bytes": 10359
+    },
+    {
+      "file": "internal/web/static/gauge-lite-demo.html",
+      "lines": 403,
+      "bytes": 23898
+    },
+    {
+      "file": "internal/web/static/index.html",
+      "lines": 6602,
+      "bytes": 494728
+    },
+    {
+      "file": "internal/web/static/oscilloscope-lite-demo.html",
+      "lines": 426,
+      "bytes": 22274
+    },
+    {
+      "file": "internal/web/static/radar-lite-demo.html",
+      "lines": 284,
+      "bytes": 19960
+    },
+    {
+      "file": "internal/web/static/small-widgets-demo.html",
+      "lines": 376,
+      "bytes": 43539
+    },
+    {
+      "file": "internal/web/static/text-lite-demo.html",
+      "lines": 509,
+      "bytes": 41637
+    }
+  ],
+  "scripts": [
+    {
+      "file": "scripts/build-release.sh",
+      "lines": 385,
+      "bytes": 17282
+    },
+    {
+      "file": "scripts/build-stage16b-demo-package.py",
+      "lines": 0,
+      "bytes": 3960
+    },
+    {
+      "file": "scripts/build-wasm.sh",
+      "lines": 25,
+      "bytes": 759
+    },
+    {
+      "file": "scripts/build-windows-installer.ps1",
+      "lines": 157,
+      "bytes": 7422
+    },
+    {
+      "file": "scripts/export-layout-1024x768.png",
+      "lines": 0,
+      "bytes": 110615
+    },
+    {
+      "file": "scripts/export-layout-1366x768.png",
+      "lines": 0,
+      "bytes": 116196
+    },
+    {
+      "file": "scripts/export-layout-1920x1080.png",
+      "lines": 0,
+      "bytes": 159222
+    },
+    {
+      "file": "scripts/install-linux-desktop.sh",
+      "lines": 158,
+      "bytes": 5300
+    },
+    {
+      "file": "scripts/install-linux-server.sh",
+      "lines": 432,
+      "bytes": 15925
+    },
+    {
+      "file": "scripts/publish-animation-architecture-review-bookstack.py",
+      "lines": 0,
+      "bytes": 3046
+    },
+    {
+      "file": "scripts/publish-stage16b-bookstack.py",
+      "lines": 0,
+      "bytes": 7220
+    },
+    {
+      "file": "scripts/publish-stage16b-completion-bookstack.py",
+      "lines": 0,
+      "bytes": 2654
+    },
+    {
+      "file": "scripts/publish-stage16b-final-contract-bookstack.py",
+      "lines": 0,
+      "bytes": 8298
+    },
+    {
+      "file": "scripts/publish-stage16b-node-target-resolution-bookstack.py",
+      "lines": 0,
+      "bytes": 8120
+    },
+    {
+      "file": "scripts/publish-stage16b-properties-guide-bookstack.py",
+      "lines": 0,
+      "bytes": 16339
+    },
+    {
+      "file": "scripts/publish-stage16b-unique-binding-bookstack.py",
+      "lines": 0,
+      "bytes": 8097
+    },
+    {
+      "file": "scripts/publish-stage16c-bookstack.py",
+      "lines": 0,
+      "bytes": 2652
+    },
+    {
+      "file": "scripts/publish-stage16d-a-bookstack.py",
+      "lines": 0,
+      "bytes": 2674
+    },
+    {
+      "file": "scripts/regression-harness.js",
+      "lines": 15800,
+      "bytes": 888273
+    },
+    {
+      "file": "scripts/uninstall-linux-desktop.sh",
+      "lines": 72,
+      "bytes": 2447
+    },
+    {
+      "file": "scripts/verification-review.txt",
+      "lines": 271,
+      "bytes": 15038
+    },
+    {
+      "file": "scripts/verify-architecture.sh",
+      "lines": 702,
+      "bytes": 32919
+    },
+    {
+      "file": "scripts/verify-distribution.sh",
+      "lines": 210,
+      "bytes": 7903
+    },
+    {
+      "file": "scripts/verify-phase1.sh",
+      "lines": 101,
+      "bytes": 3986
+    },
+    {
+      "file": "scripts/verify-regression.sh",
+      "lines": 148,
+      "bytes": 8418
+    },
+    {
+      "file": "scripts/verify-runtime.sh",
+      "lines": 420,
+      "bytes": 20399
+    },
+    {
+      "file": "scripts/verify-stage21-m4-windows.ps1",
+      "lines": 285,
+      "bytes": 15126
+    },
+    {
+      "file": "scripts/verify-stage22-dt-compat.sh",
+      "lines": 112,
+      "bytes": 4151
+    },
+    {
+      "file": "scripts/verify-studio-widget-authoring.js",
+      "lines": 479,
+      "bytes": 17425
+    },
+    {
+      "file": "scripts/verify-windows-m2.ps1",
+      "lines": 96,
+      "bytes": 5505
+    }
+  ],
+  "packaging": [
+    {
+      "file": "packaging/linux/config.lan-example.json",
+      "lines": 24,
+      "bytes": 541
+    },
+    {
+      "file": "packaging/linux/config.server.example.json",
+      "lines": 16,
+      "bytes": 369
+    },
+    {
+      "file": "packaging/linux/svg-animator-desktop.desktop",
+      "lines": 12,
+      "bytes": 439
+    },
+    {
+      "file": "packaging/linux/svg-animator.desktop",
+      "lines": 12,
+      "bytes": 444
+    },
+    {
+      "file": "packaging/linux/svg-animator.service",
+      "lines": 53,
+      "bytes": 1395
+    },
+    {
+      "file": "packaging/linux/svg-animator.svg",
+      "lines": 17,
+      "bytes": 857
+    },
+    {
+      "file": "packaging/linux/svg-animator.xml",
+      "lines": 8,
+      "bytes": 323
+    },
+    {
+      "file": "packaging/linux/svg-animator@.service",
+      "lines": 53,
+      "bytes": 1417
+    },
+    {
+      "file": "packaging/windows/README-FFMPEG.txt",
+      "lines": 19,
+      "bytes": 806
+    },
+    {
+      "file": "packaging/windows/svg-animator.ico",
+      "lines": 0,
+      "bytes": 5678
+    },
+    {
+      "file": "packaging/windows/svg-animator.iss",
+      "lines": 747,
+      "bytes": 29596
+    }
+  ],
+  "ci_workflows": [
+    {
+      "file": ".github/workflows/build-distributions.yml",
+      "lines": 237,
+      "bytes": 12216
+    },
+    {
+      "file": ".github/workflows/build-windows-installer.yml",
+      "lines": 118,
+      "bytes": 5094
+    }
+  ],
+  "skill_files": [
+    {
+      "file": "skills/svg-animator/SKILL.md",
+      "lines": 110,
+      "bytes": 6688
+    },
+    {
+      "file": "skills/svg-animator/manifest.json",
+      "lines": 51,
+      "bytes": 1742
+    },
+    {
+      "file": "skills/svg-animator/examples/animated-gauge/master.yaml",
+      "lines": 23,
+      "bytes": 579
+    },
+    {
+      "file": "skills/svg-animator/examples/animated-gauge/scripts/animated-gauge.yaml",
+      "lines": 73,
+      "bytes": 1737
+    },
+    {
+      "file": "skills/svg-animator/examples/cpu-server-status-applet/master.yaml",
+      "lines": 21,
+      "bytes": 585
+    },
+    {
+      "file": "skills/svg-animator/examples/cpu-server-status-applet/scripts/cpu-status.yaml",
+      "lines": 39,
+      "bytes": 1066
+    },
+    {
+      "file": "skills/svg-animator/examples/fleet-button/master.yaml",
+      "lines": 23,
+      "bytes": 594
+    },
+    {
+      "file": "skills/svg-animator/examples/fleet-button/scripts/fleet-button.yaml",
+      "lines": 56,
+      "bytes": 1390
+    },
+    {
+      "file": "skills/svg-animator/examples/network-diagram/master.yaml",
+      "lines": 25,
+      "bytes": 658
+    },
+    {
+      "file": "skills/svg-animator/examples/network-diagram/scripts/network-diagram.yaml",
+      "lines": 108,
+      "bytes": 2738
+    },
+    {
+      "file": "skills/svg-animator/examples/slideshow/master.yaml",
+      "lines": 15,
+      "bytes": 442
+    },
+    {
+      "file": "skills/svg-animator/examples/slideshow/scripts/slideshow.yaml",
+      "lines": 24,
+      "bytes": 668
+    },
+    {
+      "file": "skills/svg-animator/references/animations.md",
+      "lines": 27,
+      "bytes": 1911
+    },
+    {
+      "file": "skills/svg-animator/references/api.md",
+      "lines": 96,
+      "bytes": 8919
+    },
+    {
+      "file": "skills/svg-animator/references/components.md",
+      "lines": 24,
+      "bytes": 2017
+    },
+    {
+      "file": "skills/svg-animator/references/digital-twin.md",
+      "lines": 10,
+      "bytes": 931
+    },
+    {
+      "file": "skills/svg-animator/references/getting-started.md",
+      "lines": 51,
+      "bytes": 2315
+    },
+    {
+      "file": "skills/svg-animator/references/graphics.md",
+      "lines": 31,
+      "bytes": 2107
+    },
+    {
+      "file": "skills/svg-animator/references/rendering-and-export.md",
+      "lines": 46,
+      "bytes": 2744
+    },
+    {
+      "file": "skills/svg-animator/references/slideshows.md",
+      "lines": 15,
+      "bytes": 1431
+    },
+    {
+      "file": "skills/svg-animator/references/troubleshooting.md",
+      "lines": 32,
+      "bytes": 2513
+    },
+    {
+      "file": "skills/svg-animator/references/workflows.md",
+      "lines": 42,
+      "bytes": 2145
+    },
+    {
+      "file": "skills/svg-animator/scripts/README.md",
+      "lines": 35,
+      "bytes": 1113
+    }
+  ]
+}
