@@ -364,7 +364,7 @@ func (s *Scene) DuplicatePresentationSlide(id string) (PresentationSlide, error)
 	s.presentation.Slides = slides
 	s.presentation.ActiveSlideID = dup.ID
 	s.revision++
-	return dup, nil
+	return deepCopyPresentationSlide(dup), nil
 }
 
 func (s *Scene) ReorderPresentationSlides(orderedIDs []string) ([]PresentationSlide, error) {

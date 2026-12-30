@@ -209,7 +209,10 @@ func ResumeRun(ctx context.Context, ws *Workspace, runID string, opts ExecuteOpt
 	if strings.TrimSpace(runID) == "" {
 		return nil, fmt.Errorf("resume requires a non-empty runId")
 	}
-	unlock := lockCanonicalDir(ws.RootDir)
+	unlock, err := LockCanonicalDirContext(ctx, ws.RootDir)
+	if err != nil {
+		return nil, err
+	}
 	defer unlock()
 
 	origRun, err := ws.Store.GetRun(runID)

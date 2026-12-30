@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -801,12 +802,34 @@ func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("refusing non-regular file or symlink %q", fullPath)
 	}
-	// D-HIGH-05: Bound regular file reads to 256 MiB ceiling to prevent unbounded RAM exhaustion.
+	// D-HIGH-05 / D-ASSURE-LOW-04: Open the handle, verify regular file via f.Stat(), and bound read via io.LimitReader.
 	const maxSafeRegularReadBytes int64 = 256 * 1024 * 1024
 	if fi.Size() > maxSafeRegularReadBytes {
 		return nil, fmt.Errorf("file %q (%d bytes) exceeds maximum safe read limit (%d bytes)", filepath.Base(absTarget), fi.Size(), maxSafeRegularReadBytes)
 	}
-	return os.ReadFile(absTarget)
+	f, err := os.Open(absTarget)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	ffi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !ffi.Mode().IsRegular() {
+		return nil, fmt.Errorf("refusing non-regular file %q", fullPath)
+	}
+	if ffi.Size() > maxSafeRegularReadBytes {
+		return nil, fmt.Errorf("file %q (%d bytes) exceeds maximum safe read limit (%d bytes)", filepath.Base(absTarget), ffi.Size(), maxSafeRegularReadBytes)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxSafeRegularReadBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxSafeRegularReadBytes {
+		return nil, fmt.Errorf("file %q exceeds maximum safe read limit (%d bytes)", filepath.Base(absTarget), maxSafeRegularReadBytes)
+	}
+	return data, nil
 }
 
 func (w *Workspace) extractWidgetMetadata(a enginewf.TaskExecutionRecord, compByName map[string]scene.CompositeDef) *WidgetContractMetadata {

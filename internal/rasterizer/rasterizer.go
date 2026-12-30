@@ -448,13 +448,23 @@ func isSafeRasterizerDataURL(raw string) bool {
 	if !strings.HasPrefix(lower, "data:") {
 		return false
 	}
-	return strings.HasPrefix(lower, "data:image/png") ||
-		strings.HasPrefix(lower, "data:image/jpeg") ||
-		strings.HasPrefix(lower, "data:image/jpg") ||
-		strings.HasPrefix(lower, "data:image/gif") ||
-		strings.HasPrefix(lower, "data:image/webp") ||
-		strings.HasPrefix(lower, "data:image/avif") ||
-		strings.HasPrefix(lower, "data:image/svg+xml")
+	for _, prefix := range []string{
+		"data:image/png",
+		"data:image/jpeg",
+		"data:image/jpg",
+		"data:image/gif",
+		"data:image/webp",
+		"data:image/avif",
+		"data:image/svg+xml",
+	} {
+		if strings.HasPrefix(lower, prefix) && len(lower) > len(prefix) {
+			next := lower[len(prefix)]
+			if next == ';' || next == ',' {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Export preserves backward compatibility for headless CLI invocations.

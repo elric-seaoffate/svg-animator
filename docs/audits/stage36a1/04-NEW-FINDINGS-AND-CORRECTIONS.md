@@ -24,7 +24,7 @@
 
 ---
 
-## 2. HIGH Findings Discovered & Remediated (26)
+## 2. HIGH Findings Discovered & Remediated (25 Deduplicated / 27 Raw Round-1 IDs)
 
 | ID | Domain | Location | Defect Description & Correction | Commit | Status |
 |---|---|---|---|---|---|

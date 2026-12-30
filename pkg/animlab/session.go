@@ -296,7 +296,7 @@ exit 1
 func (s *BrowserSession) stopManagedRemote() {
 	if s.tunnelCmd != nil && s.tunnelCmd.Process != nil {
 		_ = s.tunnelCmd.Process.Kill()
-		_, _ = s.tunnelCmd.Process.Wait()
+		_ = s.tunnelCmd.Wait()
 		s.tunnelCmd = nil
 	}
 	if s.remoteHost == "" || s.remotePID <= 0 {

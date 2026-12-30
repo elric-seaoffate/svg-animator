@@ -77,7 +77,26 @@ func TestStage36A1_D_HIGH04_DTCompatRejectsArchiveAbuseAndDisguisedScripts(t *te
 		t.Fatalf("expected backslash ZIP entry path to fail DT validation")
 	}
 
-	// 6. Positive test: clean minimal DT package passes
+	// 6. D-ASSURE-MED-02: Self-closing <script href="data:text/javascript,..."/> and <svg:script> must fail DT validation
+	for _, tc := range []struct {
+		name string
+		svg  string
+	}{
+		{"self_closing_script_href", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script href="data:text/javascript,alert(1)"/></svg>`},
+		{"namespaced_svg_script", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:script>alert(1)</svg:script></svg>`},
+		{"namespaced_foreign_object", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:foreignObject width="10" height="10"/></svg>`},
+	} {
+		z := makeZip(map[string][]byte{
+			"widget-manifest.json": validManifest,
+			"demo.svg":             []byte(tc.svg),
+		})
+		r := ValidateWidgetPackageDTCompatibility(z)
+		if r.Compatible {
+			t.Fatalf("D-ASSURE-MED-02 regression: %s passed DT widget validation", tc.name)
+		}
+	}
+
+	// 7. Positive test: clean minimal DT package passes
 	goodZip := makeZip(map[string][]byte{
 		"widget-manifest.json": validManifest,
 		"demo.svg":             []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect id="r1" width="50" height="50" fill="#22c55e"/></svg>`),

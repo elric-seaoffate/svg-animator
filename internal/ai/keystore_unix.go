@@ -87,16 +87,14 @@ func (s *unixCredentialStore) DeleteAPIKey() error {
 	if s.hasSecretTool {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		// C-SEC-06: Only succeed if secret-tool clear succeeds OR confirms no entry existed;
-		// fail closed on D-Bus timeout/locked keyring so SEC-001 never saves a new endpoint with a stale key.
+		// C-SEC-06 / C-REV-02: Fail closed on any secret-tool clear error (e.g. locked keyring,
+		// D-Bus failure, or timeout) so SEC-001 never saves a new endpoint with a stale key left
+		// behind. In GNOME libsecret, `secret-tool clear` exits 0 when no matching item exists.
 		if err := exec.CommandContext(ctx, "secret-tool", "clear", "service", credentialTargetName, "account", "default").Run(); err != nil {
-			checkCtx, checkCancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer checkCancel()
-			out, lookupErr := exec.CommandContext(checkCtx, "secret-tool", "lookup", "service", credentialTargetName, "account", "default").Output()
-			if lookupErr == nil && strings.TrimSpace(string(out)) != "" {
-				keyringErr = fmt.Errorf("failed to clear existing API key from secret-tool keyring: %w", err)
-			} else if ctx.Err() != nil {
+			if ctx.Err() != nil {
 				keyringErr = fmt.Errorf("secret-tool keyring clear timed out: %w", ctx.Err())
+			} else {
+				keyringErr = fmt.Errorf("failed to clear API key from secret-tool keyring: %w", err)
 			}
 		}
 	}

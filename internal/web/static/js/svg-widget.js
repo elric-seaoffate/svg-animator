@@ -441,6 +441,35 @@
     if (!paramDef.property && !hasMultiTargets) {
       return { valid: false, error: `Missing widget property for parameter '${paramDef.name}'.` };
     }
+    // ADV-A-01 / Post-Review A #4: Enforce property-specific security constraints
+    // unconditionally regardless of the attacker-supplied paramDef.type.
+    const propName = paramDef.property ? String(paramDef.property) : '';
+    const COLOR_PROPERTIES = new Set([
+      'color', 'fill', 'stroke', 'bgColor', 'borderColor', 'textColor',
+      'warnColor', 'critColor', 'accentColor', 'trackColor'
+    ]);
+    const isSafeWidgetImageSrc = (raw) => {
+      const s = String(raw).trim();
+      if (!s) return true; // Empty string preserves/restores authored <image href>
+      const lower = s.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      const lowerSlash = lower.replace(/\\/g, '/');
+      if (lowerSlash.startsWith('javascript:') || lowerSlash.startsWith('vbscript:') || lowerSlash.startsWith('file:') ||
+          lowerSlash.startsWith('http:') || lowerSlash.startsWith('https:') || lowerSlash.startsWith('//') ||
+          /[<>"'`]/.test(s) || (lower.startsWith('data:') && !/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|avif);base64,/.test(lower))) {
+        return false;
+      }
+      return true;
+    };
+    if (propName === 'src' && !isSafeWidgetImageSrc(value)) {
+      return { valid: false, error: `Unsafe or unsupported image source '${value}' for parameter '${paramDef.name}'.` };
+    }
+    if (COLOR_PROPERTIES.has(propName)) {
+      const cStr = String(value).trim();
+      if (!COLOR_REGEX.test(cStr)) {
+        return { valid: false, error: `Invalid color value '${value}' for parameter '${paramDef.name}'. Must be a valid hex, rgb, hsl, or named color.` };
+      }
+    }
+
     switch (paramDef.type) {
       case 'color': {
         const str = String(value).trim();
@@ -478,23 +507,12 @@
         }
         return { valid: true, value: strVal };
       }
-      case 'text': {
-        if (paramDef.property === 'src') {
-          const s = String(value).trim();
-          if (!s) {
-            // Empty string means preserve/restore the authored <image href> in the SVG template
-            return { valid: true, value: '' };
-          }
-          const lower = s.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-          const lowerSlash = lower.replace(/\\/g, '/');
-          if (lowerSlash.startsWith('javascript:') || lowerSlash.startsWith('vbscript:') || lowerSlash.startsWith('file:') ||
-              lowerSlash.startsWith('http:') || lowerSlash.startsWith('https:') || lowerSlash.startsWith('//') ||
-              /[<>"'`]/.test(s) || (lower.startsWith('data:') && !/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|avif);base64,/.test(lower))) {
-            return { valid: false, error: `Unsafe or unsupported image source '${value}' for parameter '${paramDef.name}'.` };
-          }
-          return { valid: true, value: s };
+      case 'text':
+      case 'string': {
+        if (propName === 'src') {
+          return { valid: true, value: String(value).trim() };
         }
-        if (paramDef.property === 'samples') {
+        if (propName === 'samples') {
           let tokens = [];
           if (Array.isArray(value)) {
             tokens = value.map(String);
@@ -524,7 +542,8 @@
         return { valid: true, value: String(value) };
       }
       default:
-        return { valid: true, value };
+        // Fail closed on unrecognized manifest parameter types (Post-Review A #4)
+        return { valid: false, error: `Unsupported parameter type '${paramDef.type}' for parameter '${paramDef.name}'.` };
     }
   }
 
@@ -537,13 +556,14 @@
     if (!targetName || targetName === 'root' || targetName === 'svg' || targetName === 'global') {
       return svgEl;
     }
+    const safeAttrTarget = String(targetName).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
     // 1. Exact data-semantic-target match (e.g. data-semantic-target="flow-1")
-    let el = svgEl.querySelector(`[data-semantic-target="${targetName}"]`);
+    let el = svgEl.querySelector(`[data-semantic-target="${safeAttrTarget}"]`);
     if (el) return el;
 
     // 2. Exact data-semantic-name match (e.g. data-semantic-name="mail-flow")
-    el = svgEl.querySelector(`[data-semantic-name="${targetName}"]`);
+    el = svgEl.querySelector(`[data-semantic-name="${safeAttrTarget}"]`);
     if (el) return el;
 
     // 3. idMap direct lookup (authored ID -> isolated ID)
@@ -564,13 +584,14 @@
     }
 
     // 5. Stable entity data attributes (data-node-id, data-flow-id, data-image-id, data-glow-id, data-ripple-id, data-lite-id, data-group-id)
-    el = svgEl.querySelector(`[data-node-id="${targetName}"], [data-flow-id="${targetName}"], [data-image-id="${targetName}"], [data-glow-id="${targetName}"], [data-ripple-id="${targetName}"], [data-lite-id="${targetName}"], [data-group-id="${targetName}"], [data-semantic-target="image-${targetName}"]`);
+    el = svgEl.querySelector(`[data-node-id="${safeAttrTarget}"], [data-flow-id="${safeAttrTarget}"], [data-image-id="${safeAttrTarget}"], [data-glow-id="${safeAttrTarget}"], [data-ripple-id="${safeAttrTarget}"], [data-lite-id="${safeAttrTarget}"], [data-group-id="${safeAttrTarget}"], [data-semantic-target="image-${safeAttrTarget}"]`);
     if (el) return el;
 
     // Stripped prefix fallback (e.g. "node-1" -> "1", "group-1" -> "1", "image-image-1" -> "image-1")
     const strippedId = String(targetName).replace(/^(node|flow|glow|ripple|image|lite|group)-/, '');
     if (strippedId !== targetName) {
-      el = svgEl.querySelector(`[data-node-id="${strippedId}"], [data-flow-id="${strippedId}"], [data-image-id="${strippedId}"], [data-glow-id="${strippedId}"], [data-ripple-id="${strippedId}"], [data-lite-id="${strippedId}"], [data-group-id="${strippedId}"], [data-group-id="group-${strippedId}"], [data-image-id$="__${strippedId}"], [data-lite-id$="__${strippedId}"]`);
+      const safeStripped = strippedId.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      el = svgEl.querySelector(`[data-node-id="${safeStripped}"], [data-flow-id="${safeStripped}"], [data-image-id="${safeStripped}"], [data-glow-id="${safeStripped}"], [data-ripple-id="${safeStripped}"], [data-lite-id="${safeStripped}"], [data-group-id="${safeStripped}"], [data-group-id="group-${safeStripped}"], [data-image-id$="__${safeStripped}"], [data-lite-id$="__${safeStripped}"]`);
       if (el) return el;
     }
 
@@ -1592,6 +1613,7 @@
       case 'color':
       case 'fill': {
         if (!el) break;
+        if (!COLOR_REGEX.test(String(value === undefined || value === null ? '' : value).trim())) break;
 
         if (isFlow) {
           // Flow: color changes the moving payload only.
@@ -2049,6 +2071,7 @@
         break;
       }
       case 'bgColor': {
+        if (!COLOR_REGEX.test(String(value === undefined || value === null ? '' : value).trim())) break;
         if (el && el.getAttribute('data-lite-kind') === 'gauge-lite') {
           el.setAttribute('data-gauge-bg-color', value);
           updateGaugeLiteDOM(el);
@@ -2070,6 +2093,7 @@
         break;
       }
       case 'borderColor': {
+        if (!COLOR_REGEX.test(String(value === undefined || value === null ? '' : value).trim())) break;
         if (el && el.getAttribute('data-lite-kind') === 'text-lite') {
           el.setAttribute('data-text-border-color', value);
           const sw = parseFloat(el.getAttribute('data-text-border-width') || '1.5');
@@ -2740,6 +2764,15 @@
       case 'src': {
         if (el) {
           const srcStr = String(value || '').trim();
+          if (srcStr) {
+            const lower = srcStr.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+            const lowerSlash = lower.replace(/\\/g, '/');
+            if (lowerSlash.startsWith('javascript:') || lowerSlash.startsWith('vbscript:') || lowerSlash.startsWith('file:') ||
+                lowerSlash.startsWith('http:') || lowerSlash.startsWith('https:') || lowerSlash.startsWith('//') ||
+                /[<>"'`]/.test(srcStr) || (lower.startsWith('data:') && !/^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|avif);base64,/.test(lower))) {
+              break;
+            }
+          }
           const imgNodes = (el.tagName && el.tagName.toLowerCase() === 'image')
             ? [el]
             : Array.from(typeof el.querySelectorAll === 'function' ? el.querySelectorAll('image') : []);

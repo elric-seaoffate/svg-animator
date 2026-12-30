@@ -713,7 +713,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -730,7 +730,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -798,7 +798,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}

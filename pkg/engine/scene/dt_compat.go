@@ -307,40 +307,120 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 	if !reDTViewBox.MatchString(svgStr) {
 		rep.Warnings = append(rep.Warnings, "root <svg> does not declare a viewBox attribute")
 	}
-	if m := reDTBlockedTags.FindString(svgStr); m != "" {
-		addErr(fmt.Sprintf("SVG contains blocked element %q", m))
-	}
-	if m := reDTEventAttr.FindString(svgStr); m != "" {
-		addErr(fmt.Sprintf("SVG contains blocked inline event handler %q", strings.TrimSpace(m)))
-	}
-	if m := reDTExternalURL.FindString(svgStr); m != "" {
-		addErr(fmt.Sprintf("SVG contains blocked external URL reference %q", m))
-	}
 
-	// Check <script> tags: only 0 or 1 <script type="application/json" id="...sva-widget-manifest"> with valid JSON allowed (D-HIGH-04)
-	jsonManifestScripts := 0
-	for _, sm := range reDTScriptTag.FindAllStringSubmatch(svgStr, -1) {
-		attrs := sm[1]
-		body := strings.TrimSpace(sm[2])
-		var parsedJSON any
-		if reDTAppJSONType.MatchString(attrs) && reDTManifestID.MatchString(attrs) && json.Unmarshal([]byte(body), &parsedJSON) == nil {
-			jsonManifestScripts++
-		} else {
-			addErr("SVG contains executable or malformed <script> tag blocked by DT safe-SVG validation")
+	// D-ASSURE-MED-02: Validate the primary widget SVG via strict xml.NewDecoder token inspection
+	// (matching t.Name.Local) so self-closing <script href="data:text/javascript,..."/>, namespace-prefixed
+	// <svg:script>/<svg:foreignObject>, and non-image data: URIs can never bypass regex checks.
+	if bytes.IndexByte(svgBytes, 0) >= 0 || !utf8.Valid(svgBytes) {
+		addErr("SVG contains invalid UTF-8 or NUL bytes")
+	} else {
+		dec := xml.NewDecoder(bytes.NewReader(svgBytes))
+		dec.Strict = true
+		seenRoot := false
+		depth := 0
+		jsonManifestScripts := 0
+		inManifestScript := false
+		var manifestBody strings.Builder
+		idCounts := make(map[string]int)
+		blockedWidgetTags := map[string]bool{
+			"foreignobject": true, "iframe": true, "object": true, "embed": true,
+			"applet": true, "audio": true, "video": true, "canvas": true, "form": true, "input": true,
 		}
-	}
-	if jsonManifestScripts > 1 {
-		addErr(fmt.Sprintf("SVG contains %d embedded manifest scripts (max 1)", jsonManifestScripts))
-	}
-
-	// Check for duplicate id attributes inside flattened SVG
-	idCounts := make(map[string]int)
-	for _, im := range reDTDeclaredIDAttr.FindAllStringSubmatch(svgStr, -1) {
-		idCounts[im[1]]++
-	}
-	for id, cnt := range idCounts {
-		if cnt > 1 {
-			rep.DuplicateIDs = append(rep.DuplicateIDs, id)
+		for {
+			tok, derr := dec.Token()
+			if errors.Is(derr, io.EOF) {
+				break
+			}
+			if derr != nil {
+				addErr(fmt.Sprintf("SVG XML parse error: %v", derr))
+				break
+			}
+			switch t := tok.(type) {
+			case xml.Directive:
+				addErr("XML directives (DOCTYPE/ENTITY) are not permitted in DT widget SVG")
+			case xml.ProcInst:
+				if depth != 0 || seenRoot || !strings.EqualFold(t.Target, "xml") {
+					addErr(fmt.Sprintf("XML processing instruction <?%s?> is not permitted", t.Target))
+				}
+			case xml.CharData:
+				if inManifestScript {
+					manifestBody.Write(t)
+				}
+			case xml.StartElement:
+				elemLower := strings.ToLower(strings.TrimSpace(t.Name.Local))
+				if depth == 0 {
+					if seenRoot || elemLower != "svg" {
+						addErr(fmt.Sprintf("root element must be <svg>, got <%s>", t.Name.Local))
+					}
+					seenRoot = true
+				}
+				depth++
+				if blockedWidgetTags[elemLower] {
+					addErr(fmt.Sprintf("SVG contains blocked element <%s>", t.Name.Local))
+				}
+				var attrType, attrID string
+				hasHrefOrSrc := false
+				for _, attr := range t.Attr {
+					space := strings.ToLower(strings.TrimSpace(attr.Name.Space))
+					local := strings.ToLower(strings.TrimSpace(attr.Name.Local))
+					val := strings.TrimSpace(attr.Value)
+					if space != "xmlns" && (strings.HasPrefix(local, "on") || strings.HasPrefix(space, "on")) {
+						addErr(fmt.Sprintf("SVG contains blocked inline event handler %q on <%s>", attr.Name.Local, t.Name.Local))
+					}
+					if local == "id" && val != "" {
+						idCounts[val]++
+						attrID = val
+					}
+					if local == "type" {
+						attrType = val
+					}
+					if local == "href" || local == "src" {
+						hasHrefOrSrc = true
+						lowerVal := strings.ToLower(val)
+						if strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") ||
+							strings.HasPrefix(lowerVal, "//") || strings.HasPrefix(lowerVal, "javascript:") ||
+							strings.HasPrefix(lowerVal, "vbscript:") ||
+							(strings.HasPrefix(lowerVal, "data:") && !strings.HasPrefix(lowerVal, "data:image/png") &&
+								!strings.HasPrefix(lowerVal, "data:image/jpeg") && !strings.HasPrefix(lowerVal, "data:image/jpg") &&
+								!strings.HasPrefix(lowerVal, "data:image/webp") && !strings.HasPrefix(lowerVal, "data:image/gif")) {
+							addErr(fmt.Sprintf("SVG contains blocked external or unsafe URI %q on <%s>", val, t.Name.Local))
+						}
+					} else if reDTExternalURL.MatchString(val) {
+						addErr(fmt.Sprintf("SVG contains blocked external URL reference %q", val))
+					}
+				}
+				if elemLower == "script" {
+					if !hasHrefOrSrc && strings.EqualFold(attrType, "application/json") &&
+						(attrID == "sva-widget-manifest" || strings.HasSuffix(attrID, "__sva-widget-manifest")) {
+						inManifestScript = true
+						manifestBody.Reset()
+					} else {
+						addErr("SVG contains executable or malformed <script> tag blocked by DT safe-SVG validation")
+					}
+				}
+			case xml.EndElement:
+				elemLower := strings.ToLower(strings.TrimSpace(t.Name.Local))
+				if elemLower == "script" && inManifestScript {
+					inManifestScript = false
+					var parsedJSON any
+					if strings.TrimSpace(manifestBody.String()) == "" || json.Unmarshal([]byte(strings.TrimSpace(manifestBody.String())), &parsedJSON) != nil {
+						addErr("SVG contains executable or malformed <script> tag blocked by DT safe-SVG validation")
+					} else {
+						jsonManifestScripts++
+					}
+				}
+				if depth > 0 {
+					depth--
+				}
+			}
+		}
+		if jsonManifestScripts > 1 {
+			addErr(fmt.Sprintf("SVG contains %d embedded manifest scripts (max 1)", jsonManifestScripts))
+		}
+		for id, cnt := range idCounts {
+			if cnt > 1 {
+				rep.DuplicateIDs = append(rep.DuplicateIDs, id)
+			}
 		}
 	}
 	sort.Strings(rep.DuplicateIDs)

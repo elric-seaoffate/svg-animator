@@ -350,13 +350,15 @@ func ValidateSafePathSegment(seg string) error {
 			return fmt.Errorf("control character rejected in path segment %q", seg)
 		}
 	}
-	if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
-		return fmt.Errorf("trailing dot or space rejected in path segment %q", seg)
+	if strings.HasPrefix(seg, " ") || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		return fmt.Errorf("leading/trailing space or trailing dot rejected in path segment %q", seg)
 	}
 	stem := strings.ToUpper(seg)
 	if dot := strings.IndexByte(stem, '.'); dot >= 0 {
 		stem = stem[:dot]
 	}
+	// D-ASSURE-MED-01: Win32 RtlIsDosDeviceName_U strips spaces/dots before the first extension dot (e.g. "CON .svg").
+	stem = strings.TrimRight(stem, " .")
 	switch stem {
 	case "CON", "PRN", "AUX", "NUL",
 		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",

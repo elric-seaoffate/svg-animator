@@ -165,7 +165,11 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 			defer sess.Close()
 			tabCtx, cancelTab := sess.NewTab()
 			defer cancelTab()
-			if _, err := chromedp.Run(tabCtx, chromedp.Navigate("http://192.168.100.40:8088/text-lite-demo.html")); err != nil {
+			demoURL := strings.TrimSpace(os.Getenv("SVA_ANIMLAB_DEMO_URL"))
+			if demoURL == "" {
+				demoURL = "http://" + bindIP + ":8088/text-lite-demo.html"
+			}
+			if _, err := chromedp.Run(tabCtx, chromedp.Navigate(demoURL)); err != nil {
 				t.Fatalf("rep %d navigate failed: %v", i, err)
 			}
 		}()

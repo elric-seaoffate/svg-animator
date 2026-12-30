@@ -95,8 +95,31 @@ var (
 	}
 )
 
+// isSafeWorkflowID ensures workflow project/subproject/stage/task IDs match validIDRe
+// and cannot collide with Windows reserved device names or trailing-dot path tricks (D-ASSURE-MED-01).
+func isSafeWorkflowID(id string) bool {
+	if !validIDRe.MatchString(id) {
+		return false
+	}
+	if strings.HasSuffix(id, ".") || strings.HasSuffix(id, " ") || strings.HasPrefix(id, " ") {
+		return false
+	}
+	stem := strings.ToUpper(id)
+	if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+		stem = stem[:dot]
+	}
+	stem = strings.TrimRight(stem, " .")
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return false
+	}
+	return true
+}
+
 // IsSafeRelativePath ensures paths stay strictly inside the workspace with no traversal,
-// absolute roots, Windows ADS/drive letters, trailing dot/space tricks, or reserved device names (D-HIGH-01).
+// absolute roots, Windows ADS/drive letters, trailing dot/space tricks, or reserved device names (D-HIGH-01 / D-ASSURE-MED-01).
 func IsSafeRelativePath(p string) bool {
 	if p == "" || p != strings.TrimSpace(p) {
 		return false
@@ -110,6 +133,7 @@ func IsSafeRelativePath(p string) bool {
 		}
 	}
 	norm := strings.ReplaceAll(p, "\\", "/")
+	realSegs := 0
 	for _, seg := range strings.Split(norm, "/") {
 		if seg == "" || seg == "." {
 			continue
@@ -117,21 +141,23 @@ func IsSafeRelativePath(p string) bool {
 		if seg == ".." {
 			return false
 		}
-		if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		if strings.HasPrefix(seg, " ") || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
 			return false
 		}
 		stem := strings.ToUpper(seg)
 		if dot := strings.IndexByte(stem, '.'); dot >= 0 {
 			stem = stem[:dot]
 		}
+		stem = strings.TrimRight(stem, " .")
 		switch stem {
 		case "CON", "PRN", "AUX", "NUL",
 			"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
 			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
 			return false
 		}
+		realSegs++
 	}
-	return true
+	return realSegs > 0
 }
 
 // ValidateMasterScript validates a MasterScript together with any resolved ChildScripts (keyed by scriptRef)
@@ -163,7 +189,7 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 			Suggestion: fmt.Sprintf("Set schemaVersion to %q.", SchemaVersion),
 		})
 	}
-	if !validIDRe.MatchString(ms.Project.ID) {
+	if !isSafeWorkflowID(ms.Project.ID) {
 		errs = append(errs, ValidationError{
 			ScriptPath: masterPath, Field: "project.id", Category: "schema", Code: "INVALID_ID",
 			Message:    fmt.Sprintf("invalid project.id %q", ms.Project.ID),
@@ -197,7 +223,7 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 	assetMap := make(map[string]AssetRef, len(ms.Assets))
 	for i, a := range ms.Assets {
 		fPrefix := fmt.Sprintf("assets[%d]", i)
-		if !validIDRe.MatchString(a.ID) {
+		if !isSafeWorkflowID(a.ID) {
 			errs = append(errs, ValidationError{
 				ScriptPath: masterPath, Field: fPrefix + ".id", Category: "asset", Code: "INVALID_ID",
 				Message: fmt.Sprintf("invalid asset id %q", a.ID), Expected: validIDRe.String(),
@@ -238,7 +264,7 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 	totalTasks := 0
 
 	for _, sub := range ms.Subprojects {
-		if !validIDRe.MatchString(sub.ID) {
+		if !isSafeWorkflowID(sub.ID) {
 			errs = append(errs, ValidationError{
 				ScriptPath: masterPath, SubprojectID: sub.ID, Field: "subproject.id", Category: "schema", Code: "INVALID_ID",
 				Message: fmt.Sprintf("invalid subproject id %q", sub.ID), Expected: validIDRe.String(),
@@ -275,7 +301,7 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 		subTheme := ResolveTheme(ms.Theme, sub.ThemeOverride)
 		seenStage := map[string]bool{}
 		for _, stg := range sub.Stages {
-			if !validIDRe.MatchString(stg.ID) {
+			if !isSafeWorkflowID(stg.ID) {
 				errs = append(errs, ValidationError{
 					ScriptPath: masterPath, SubprojectID: sub.ID, StageID: stg.ID, Field: "stage.id", Category: "schema", Code: "INVALID_ID",
 					Message: fmt.Sprintf("invalid stage id %q", stg.ID), Expected: validIDRe.String(),
@@ -355,7 +381,7 @@ func ValidateMasterScriptWithExtraSkills(ms *MasterScript, children map[string]*
 					})
 					break
 				}
-				if !validIDRe.MatchString(tsk.ID) {
+				if !isSafeWorkflowID(tsk.ID) {
 					errs = append(errs, ValidationError{
 						ScriptPath: st.scriptPath, SubprojectID: sub.ID, StageID: stg.ID, TaskID: tsk.ID, Field: "task.id", Category: "schema", Code: "INVALID_ID",
 						Message: fmt.Sprintf("invalid task id %q", tsk.ID), Expected: validIDRe.String(),
@@ -414,7 +440,7 @@ func ValidateChildScript(cs *ChildScript, scriptPath, subID, stgID string) Valid
 			Message: fmt.Sprintf("child script schemaVersion must be %q, got %q", SchemaVersion, cs.SchemaVersion), Expected: SchemaVersion,
 		})
 	}
-	if !validIDRe.MatchString(cs.ID) {
+	if !isSafeWorkflowID(cs.ID) {
 		errs = append(errs, ValidationError{
 			ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, Field: "id", Category: "schema", Code: "INVALID_ID",
 			Message: fmt.Sprintf("invalid child script id %q", cs.ID), Expected: validIDRe.String(),
@@ -622,11 +648,18 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 				}
 				// In update mode, a partial override of only warnThreshold OR critThreshold merges against
 				// the existing instance at execution time rather than the default sibling threshold (C-15),
-				// while still validating the single supplied threshold's type and [0..100] range (C-SEC-09).
+				// while still validating the single supplied threshold against the target applet's manifest spec (C-SEC-09 / C-REV-04).
 				modeStr, _ := resolved["mode"].(string)
 				warnVal, hasWarn := concreteParams["warnThreshold"]
 				critVal, hasCrit := concreteParams["critThreshold"]
 				if hasTemplatedThreshold || (strings.EqualFold(strings.TrimSpace(modeStr), "update") && (hasWarn != hasCrit)) {
+					manifest, hasManifest := applets.DefaultRegistry().Manifest(trimmedAppletID)
+					paramSpecs := make(map[string]applets.ParameterSpec)
+					if hasManifest {
+						for _, ps := range manifest.Parameters {
+							paramSpecs[ps.Name] = ps
+						}
+					}
 					for _, pair := range []struct {
 						name string
 						val  any
@@ -635,12 +668,29 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 						if !pair.ok {
 							continue
 						}
-						num, isNum := toFloat64(pair.val)
-						if !isNum || math.IsNaN(num) || math.IsInf(num, 0) || num < 0 || num > 100 {
+						pSpec, knownParam := paramSpecs[pair.name]
+						if hasManifest && !knownParam {
 							*errs = append(*errs, ValidationError{
 								ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
 								Field: "params.params." + pair.name, Parameter: pair.name, Category: "parameter", Code: "INVALID_APPLET_PARAMS",
-								Message:    fmt.Sprintf("applet parameter %q must be a number in [0, 100]", pair.name),
+								Message:    fmt.Sprintf("applet %q does not support parameter %q", trimmedAppletID, pair.name),
+								Suggestion: fmt.Sprintf("Inspect GET /api/agent/v1/applets/%s for valid parameters.", trimmedAppletID),
+							})
+							continue
+						}
+						minV, maxV := 0.0, 100.0
+						if knownParam && pSpec.Min != nil {
+							minV = *pSpec.Min
+						}
+						if knownParam && pSpec.Max != nil {
+							maxV = *pSpec.Max
+						}
+						num, isNum := toFloat64(pair.val)
+						if !isNum || math.IsNaN(num) || math.IsInf(num, 0) || num < minV || num > maxV {
+							*errs = append(*errs, ValidationError{
+								ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
+								Field: "params.params." + pair.name, Parameter: pair.name, Category: "parameter", Code: "INVALID_APPLET_PARAMS",
+								Message:    fmt.Sprintf("applet parameter %q must be a finite number in [%v, %v]", pair.name, minV, maxV),
 								Suggestion: fmt.Sprintf("Inspect GET /api/agent/v1/applets/%s for typed parameter constraints.", trimmedAppletID),
 							})
 						}

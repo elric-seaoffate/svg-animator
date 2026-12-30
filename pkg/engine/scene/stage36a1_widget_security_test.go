@@ -106,3 +106,59 @@ func TestStage36A1_ADV_A09_CompileSVGRejectsUnsafeImageHrefAndExternalColorURL(t
 		t.Fatalf("CompileSVG unexpectedly stripped valid raster PNG data URI")
 	}
 }
+
+func TestStage36A1_PostReviewA2_A5_IsolateScriptReconstructionAndLiteColors(t *testing.T) {
+	// A #2: Split <scr<script>ipt> reconstruction and <svg:script> namespace-prefixed tags
+	malformed := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"><scr<script>ipt>marker1()</scr<script>ipt><svg:script>marker2()</svg:script><rect width="10" height="10"/></svg>`
+	iso, _, _ := IsolateSVGWidget(malformed, WidgetIsolationOptions{InstanceID: "test"})
+	low := strings.ToLower(iso)
+	if strings.Contains(low, "<script") || strings.Contains(low, ":script") || strings.Contains(low, "marker1") || strings.Contains(low, "marker2") {
+		t.Fatalf("Post-Review A #2 regression: executable script survived IsolateSVGWidget:\n%s", iso)
+	}
+
+	// A #5: text-lite BgColor/BorderColor and gauge-lite Thresholds/WarnColor/CritColor sanitized in CompileSVG
+	s := NewScene()
+	bgOp := 1.0
+	val := 80.0
+	warn := 50.0
+	crit := 75.0
+	_ = s.CreateLiteEffect(LiteEffect{
+		Kind:        "text-lite",
+		Name:        "T1",
+		Variant:     "rect",
+		LabelText:   "Hi",
+		X:           100,
+		Y:           50,
+		Width:       100,
+		Height:      40,
+		Color:       "#ffffff",
+		BgColor:     "url(https://evil.example/bg.svg#p)",
+		BgOpacity:   &bgOp,
+		BorderColor: "url(https://evil.example/bd.svg#p)",
+		StrokeWidth: 2,
+	})
+	_ = s.CreateLiteEffect(LiteEffect{
+		Kind:          "gauge-lite",
+		Name:          "G1",
+		Variant:       "ring",
+		X:             100,
+		Y:             100,
+		Width:         80,
+		Height:        80,
+		Color:         "#22c55e",
+		UseThresholds: true,
+		Value:         &val,
+		WarnThreshold: &warn,
+		WarnColor:     "url(https://evil.example/w.svg#p)",
+		CritThreshold: &crit,
+		CritColor:     "url(https://evil.example/c.svg#p)",
+		Thresholds:    []GaugeThresholdBand{{Enabled: true, Value: 50, Color: "url(https://evil.example/t1.svg#p)"}},
+	})
+	compiled, err := s.CompileSVG(SVGCompileOptions{DTSafeMode: false, IncludeBgRect: true})
+	if err != nil {
+		t.Fatalf("CompileSVG failed: %v", err)
+	}
+	if strings.Contains(compiled, "evil.example") {
+		t.Fatalf("Post-Review A #5 regression: CompileSVG leaked external url() in lite colors:\n%s", compiled)
+	}
+}

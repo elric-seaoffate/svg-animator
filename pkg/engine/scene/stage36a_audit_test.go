@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"hash/crc32"
+	"image"
 	"image/png"
 	"math"
 	"sync"
@@ -220,6 +221,19 @@ func TestStage36A_A07_DownsampleDataURIRejectsImageDecompressionBomb(t *testing.
 	got, usedPx, changed := downsampleDataURIWithBudget(uri, 100, 100, 64_000_000)
 	if changed || got != uri || usedPx != 0 {
 		t.Fatalf("expected decompression bomb PNG to be rejected BEFORE decode (changed=%v, usedPx=%d)", changed, usedPx)
+	}
+
+	// POST-E-02: Verify cumulative multi-image pixel budget enforcement (1x1 image consumes budget, exhausted budget skips decode)
+	smallImg := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	var smallBuf bytes.Buffer
+	if err := png.Encode(&smallBuf, smallImg); err != nil {
+		t.Fatalf("png.Encode small: %v", err)
+	}
+	smallURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(smallBuf.Bytes())
+	// With remaining budget of 200 pixels (< 16*16=256), downsampleDataURIWithBudget must refuse decode
+	gotExhausted, usedExhausted, changedExhausted := downsampleDataURIWithBudget(smallURI, 8, 8, 200)
+	if changedExhausted || usedExhausted != 0 || gotExhausted != smallURI {
+		t.Fatalf("expected exhausted cumulative pixel budget (200 < 256) to skip decode (changed=%v, usedPx=%d)", changedExhausted, usedExhausted)
 	}
 }
 

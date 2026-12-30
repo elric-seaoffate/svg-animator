@@ -27,6 +27,7 @@ import (
 	"unicode"
 
 	"gitea.seaoffate.net/blackgrape/svg-animator/internal/generator"
+	"gitea.seaoffate.net/blackgrape/svg-animator/internal/rasterizer"
 	appruntime "gitea.seaoffate.net/blackgrape/svg-animator/internal/runtime"
 	enginewf "gitea.seaoffate.net/blackgrape/svg-animator/pkg/engine/workflow"
 )
@@ -406,7 +407,15 @@ const (
 	maxSlideshowSlideCount     = 250
 )
 
+const maxSlideshowMP4OutputBytes = 256 * 1024 * 1024 // 256 MiB output ceiling (D-ASSURE-HIGH-01)
+
 func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (float64, error) {
+	// D-ASSURE-HIGH-01: Strictly detect audio container via magic bytes and pin -f <demuxer>
+	// before invoking ffprobe/ffmpeg so disguised HLS/concat playlists can never trigger LFI.
+	demuxer, err := rasterizer.DetectSafeAudioDemuxer(mediaPath)
+	if err != nil {
+		return 0, fmt.Errorf("unsafe or unsupported audio container %q: %w", filepath.Base(mediaPath), err)
+	}
 	pCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
@@ -414,6 +423,7 @@ func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (f
 	if ffprobe := findFFprobeForFFmpeg(ffmpegPath); ffprobe != "" {
 		cmd := exec.CommandContext(pCtx, ffprobe,
 			"-protocol_whitelist", "file",
+			"-f", demuxer,
 			"-v", "error",
 			"-show_entries", "format=duration",
 			"-of", "default=noprint_wrappers=1:nokey=1",
@@ -428,7 +438,7 @@ func probeMediaDurationSec(ctx context.Context, ffmpegPath, mediaPath string) (f
 	}
 
 	// Fallback: parse Duration header from ffmpeg -i (always explicit arg array, no shell)
-	cmd := exec.CommandContext(pCtx, ffmpegPath, "-protocol_whitelist", "file", "-hide_banner", "-i", mediaURI)
+	cmd := exec.CommandContext(pCtx, ffmpegPath, "-protocol_whitelist", "file", "-f", demuxer, "-hide_banner", "-i", mediaURI)
 	appruntime.ConfigureSubprocess(cmd)
 	outBytes, _ := cmd.CombinedOutput()
 	if m := reFFmpegDuration.FindStringSubmatch(string(outBytes)); len(m) == 4 {
@@ -744,7 +754,13 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 
 	// Probe optional audio duration (pure-Go WAV duration reader works without FFmpeg; FFmpeg/ffprobe handles MP3/AAC/etc.)
 	audioDurSec := 0.0
+	audioDemuxer := ""
 	if absAudioPath != "" {
+		var derr error
+		audioDemuxer, derr = rasterizer.DetectSafeAudioDemuxer(absAudioPath)
+		if derr != nil {
+			return out, fmt.Errorf("INVALID_AUDIO: audioFile %q rejected: %w", audioRel, derr)
+		}
 		if d, wavOK := probeWAVDurationPureGo(absAudioPath); wavOK {
 			audioDurSec = d
 		} else if ffmpegPath != "" {
@@ -974,17 +990,18 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 					"-filter_complex", fc,
 					"-map", "[v]",
 					"-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+					"-fs", strconv.Itoa(maxSlideshowMP4OutputBytes),
 					clipOut,
 				)
 				cCtx, cCancel := context.WithTimeout(workCtx, 5*time.Minute)
 				cmd := exec.CommandContext(cCtx, ffmpegPath, args...)
 				appruntime.ConfigureSubprocess(cmd)
-				comb, cerr := cmd.CombinedOutput()
+				_, cerr := cmd.CombinedOutput()
 				cCancel()
 				if cerr != nil {
 					errMu.Lock()
 					if firstErr == nil {
-						firstErr = fmt.Errorf("MEDIA_RENDER_FAILED: slide %d (%s): %v (%s)", idx+1, item.name, cerr, strings.TrimSpace(string(comb)))
+						firstErr = fmt.Errorf("MEDIA_RENDER_FAILED: slide %d (%s): ffmpeg clip encode failed (%v)", idx+1, item.name, cerr)
 						workCancel()
 					}
 					errMu.Unlock()
@@ -1047,7 +1064,7 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 				if streamLoop < 0 {
 					streamLoop = 0
 				}
-				fa = append(fa, "-protocol_whitelist", "file", "-stream_loop", strconv.Itoa(streamLoop), "-i", "file:"+absAudioPath)
+				fa = append(fa, "-protocol_whitelist", "file", "-f", audioDemuxer, "-stream_loop", strconv.Itoa(streamLoop), "-i", "file:"+absAudioPath)
 			}
 			fa = append(fa, filterFlag, filterVal, "-map", "[vout]")
 			if absAudioPath != "" {
@@ -1059,6 +1076,7 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 			fa = append(fa,
 				"-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
 				"-movflags", "+faststart",
+				"-fs", strconv.Itoa(maxSlideshowMP4OutputBytes),
 				finalMP4Tmp,
 			)
 			return fa
@@ -1084,11 +1102,28 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 			}
 		}
 		if aErr != nil {
-			return out, fmt.Errorf("MEDIA_RENDER_FAILED: assembling final MP4: %v (%s)", aErr, strings.TrimSpace(string(aOut)))
+			return out, fmt.Errorf("MEDIA_RENDER_FAILED: assembling final MP4 failed (%v)", aErr)
 		}
-		mp4Bytes, rerr := os.ReadFile(finalMP4Tmp)
+		mp4File, oerr := os.Open(finalMP4Tmp)
+		if oerr != nil {
+			return out, fmt.Errorf("MEDIA_RENDER_FAILED: reading compiled MP4: %w", oerr)
+		}
+		mp4Info, serr := mp4File.Stat()
+		if serr != nil {
+			_ = mp4File.Close()
+			return out, fmt.Errorf("MEDIA_RENDER_FAILED: stating compiled MP4: %w", serr)
+		}
+		if mp4Info.Size() > maxSlideshowMP4OutputBytes {
+			_ = mp4File.Close()
+			return out, fmt.Errorf("MEDIA_RENDER_FAILED: compiled MP4 exceeds %d-byte safety limit", maxSlideshowMP4OutputBytes)
+		}
+		mp4Bytes, rerr := io.ReadAll(io.LimitReader(mp4File, maxSlideshowMP4OutputBytes+1))
+		_ = mp4File.Close()
 		if rerr != nil {
 			return out, fmt.Errorf("MEDIA_RENDER_FAILED: reading compiled MP4: %w", rerr)
+		}
+		if len(mp4Bytes) > maxSlideshowMP4OutputBytes {
+			return out, fmt.Errorf("MEDIA_RENDER_FAILED: compiled MP4 exceeds %d-byte safety limit", maxSlideshowMP4OutputBytes)
 		}
 		mp4Art, werr := ws.WriteVersionedArtifact(gn.SubprojectID, gn.StageID, gn.TaskID, version, mp4Filename, mp4Bytes, "video/mp4")
 		if werr != nil {

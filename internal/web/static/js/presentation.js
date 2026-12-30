@@ -663,7 +663,12 @@
 
     injectDeckIntoSVG(svgString) {
       if (!svgString || !this.hasDeck()) return svgString;
-      const deckJSON = JSON.stringify(this.buildResolvedDeckPayload()).replace(/<\/script/gi, '<\\/script');
+      const deckJSON = JSON.stringify(this.buildResolvedDeckPayload())
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
       const scriptTag = `<script id="sva-presentation-deck" type="application/json">${deckJSON}</script>`;
       const closeIdx = svgString.lastIndexOf('</svg>');
       if (closeIdx === -1) return svgString + scriptTag;

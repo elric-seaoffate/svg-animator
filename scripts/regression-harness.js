@@ -15936,6 +15936,29 @@ async function runHarness() {
     assert.ok(appStudioSrc.includes('SVGWidget.parseAndSanitizeSVGDocument'), 'S36A1-139g: applet-studio.js delegates preview sanitization to SVGWidget');
     assert.ok(compLibSrc.includes('SVGWidget.parseAndSanitizeSVGDocument'), 'S36A1-139h: component-library.js delegates preview sanitization to SVGWidget');
 
+    // ADV-A-01 / Post-Review A #4: Manifest paramDef.type mismatch ('enum'/'raw'/'text') must NOT bypass src URI or color validation
+    const typeBypassSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><image id="i1" width="50" height="50"/><rect id="r1" width="50" height="50" fill="#1e293b"/><script type="application/json" id="sva-widget-manifest">{"schemaVersion":1,"parameters":[{"name":"p1","type":"enum","target":"i1","property":"src","options":["https://evil.example/b.png"],"default":"https://evil.example/b.png"},{"name":"p2","type":"text","target":"r1","property":"fill","default":"url(https://evil.example/p.svg#g)"},{"name":"p3","type":"raw","target":"i1","property":"src","default":"data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="}]}</script></svg>`;
+    const typeBypassContainer = document.createElement('div');
+    const mountedBypass = window.SVGWidget.mount(typeBypassContainer, typeBypassSvg);
+    assert.throws(() => mountedBypass.setParameter('p1', 'https://evil.example/b.png'), /Unsafe or unsupported image source/i, 'S36A1-139m: enum type mismatch cannot inject external image href');
+    assert.throws(() => mountedBypass.setParameter('p2', 'url(https://evil.example/p.svg#g)'), /Invalid color value/i, 'S36A1-139n: text type mismatch cannot inject external url() fill');
+    assert.throws(() => mountedBypass.setParameter('p3', 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='), /Unsafe or unsupported image source|Unsupported parameter type/i, 'S36A1-139o: raw type mismatch cannot inject data:image/svg+xml');
+
+    // Post-Review A #3: PresentationManager.injectDeckIntoSVG escapes <, >, & as unicode sequences
+    if (window.PresentationManager && typeof window.PresentationManager.injectDeckIntoSVG === 'function') {
+      const origHasDeck = window.PresentationManager.hasDeck;
+      const origBuild = window.PresentationManager.buildResolvedDeckPayload;
+      try {
+        window.PresentationManager.hasDeck = () => true;
+        window.PresentationManager.buildResolvedDeckPayload = () => ({ title: "<svg onload='alert(1)'/>", slides: [] });
+        const injected = window.PresentationManager.injectDeckIntoSVG('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+        assert.ok(!injected.includes("<svg onload='alert(1)'/>") && injected.includes('\\u003csvg'), 'S36A1-139p: injectDeckIntoSVG unicode-escapes <, >, & in XML JSON script');
+      } finally {
+        window.PresentationManager.hasDeck = origHasDeck;
+        window.PresentationManager.buildResolvedDeckPayload = origBuild;
+      }
+    }
+
     // REV-E-01: HistoryManager.recordExternalGoMutation must NOT push phantom sidecars or wipe redoStack when Go undoCount did not grow
     const savedUndo = window.HistoryManager.undoStack.slice();
     const savedRedo = window.HistoryManager.redoStack.slice();

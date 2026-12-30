@@ -55,6 +55,18 @@ func TestStage36A1_WorkflowREST_NoSideEffectReadAndProtectedDTExport(t *testing.
 		t.Fatalf("C-SEC-05 regression: read-only GET /skills created workspace directory for nonexistent ghost-proj")
 	}
 
+	// 1b. C-REV-01: GET /api/workflow/v1/components?projectId=ghost-comp-proj must return 404 and NOT create a directory.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8088/api/workflow/v1/components?projectId=ghost-comp-proj", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("C-REV-01 regression: GET /components for nonexistent project expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if _, statErr := os.Stat(filepath.Join(tmp, "workflows", "ghost-comp-proj")); !os.IsNotExist(statErr) {
+		t.Fatalf("C-REV-01 regression: read-only GET /components created workspace directory for nonexistent ghost-comp-proj")
+	}
+
 	// 2. C-SEC-05: GET /api/workflow/v1/projects/ghost-proj/history must NOT create workflows/ghost-proj.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8088/api/workflow/v1/projects/ghost-proj/history", nil)
@@ -99,16 +111,18 @@ func TestStage36A1_WorkflowREST_NoSideEffectReadAndProtectedDTExport(t *testing.
 
 func TestStage36A1_DHIGH02_AudioInspectRejectsHLSDisguisedAsOGG(t *testing.T) {
 	hlsPlaylist := "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:1.0,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n"
+	// D-ASSURE-LOW-01: Use exact audioInspectRequest JSON keys ("audioName", "audioB64") so
+	// handleAudioInspect decodes the payload and reaches ProbeAudioFile / DetectSafeAudioDemuxer!
 	payload, _ := json.Marshal(map[string]any{
-		"filename":   "evil.ogg",
-		"dataBase64": base64.StdEncoding.EncodeToString([]byte(hlsPlaylist)),
+		"audioName": "evil.ogg",
+		"audioB64":  base64.StdEncoding.EncodeToString([]byte(hlsPlaylist)),
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8088/api/export/audio/inspect", bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	handleAudioInspect(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("D-HIGH-02 regression: expected HTTP 400 for disguised HLS playlist, got %d (%s)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("D-HIGH-02 regression: expected HTTP 400/422 for disguised HLS playlist, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	body := strings.ToLower(rec.Body.String())
 	if strings.Contains(body, "/etc/passwd") || strings.Contains(body, "ffmpeg") {

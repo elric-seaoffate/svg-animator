@@ -691,7 +691,8 @@ window.HistoryManager = {
     // actually increased (preventing phantom sidecars on non-history or failed Go commands).
     if (historyState && typeof historyState.undoCount === 'number') {
       const goUndoCount = historyState.undoCount;
-      const goGrew = goUndoCount > this._lastGoUndoCount || goUndoCount > this.undoStack.length;
+      const goRedoCount = typeof historyState.redoCount === 'number' ? historyState.redoCount : 0;
+      const goGrew = goRedoCount === 0 && (goUndoCount > this._lastGoUndoCount || goUndoCount > this.undoStack.length);
       if (goGrew) {
         const sidecar = this._captureUISidecar();
         this.undoStack.push(sidecar);

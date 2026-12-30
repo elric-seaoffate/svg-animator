@@ -420,8 +420,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
 			return
 		}
-		ws, err := appwf.InitWorkspace(wsDir)
+		ws, err := appwf.OpenExistingWorkspace(wsDir)
 		if err != nil {
+			if os.IsNotExist(err) {
+				writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+				return
+			}
 			writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 			return
 		}
@@ -723,6 +727,10 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				}
 			}
 			for rel, body := range req.Assets {
+				if _, err := appwf.ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel); err != nil {
+					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+					return
+				}
 				assetRel := filepath.ToSlash(filepath.Join("assets", rel))
 				if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), ws.RootDir, assetRel, []byte(body), 0o644); err != nil {
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
@@ -964,7 +972,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					defer st.asyncWG.Done()
 					defer func() { <-st.asyncSem }()
 					defer cancelRun()
-					ws, err := appwf.InitWorkspace(wsDir)
+					ws, err := appwf.OpenExistingWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
 						trk.Err = err.Error()
@@ -1304,7 +1312,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					defer st.asyncWG.Done()
 					defer func() { <-st.asyncSem }()
 					defer cancelRun()
-					ws, err := appwf.InitWorkspace(wsDir)
+					ws, err := appwf.OpenExistingWorkspace(wsDir)
 					if err != nil {
 						trk.mu.Lock()
 						trk.Err = err.Error()
@@ -1703,8 +1711,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
 					return
 				}
-				ws, err := appwf.InitWorkspace(wsDir)
+				ws, err := appwf.OpenExistingWorkspace(wsDir)
 				if err != nil {
+					if os.IsNotExist(err) {
+						writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", req.ProjectID))
+						return
+					}
 					writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 					return
 				}
@@ -1763,8 +1775,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 					writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
 					return
 				}
-				ws, err := appwf.InitWorkspace(wsDir)
+				ws, err := appwf.OpenExistingWorkspace(wsDir)
 				if err != nil {
+					if os.IsNotExist(err) {
+						writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", req.ProjectID))
+						return
+					}
 					writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 					return
 				}

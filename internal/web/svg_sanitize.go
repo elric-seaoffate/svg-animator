@@ -392,6 +392,7 @@ func sanitizeSVGMarkup(svg string) string {
 	openTags := []string{}
 	skipStack := []string{}
 	styleDepth := 0
+	var styleBuf strings.Builder
 	inTextOnlyDepth := 0
 
 	for i < n {
@@ -400,9 +401,10 @@ func sanitizeSVGMarkup(svg string) string {
 			chunk := svg[i:]
 			if svgDepth > 0 && len(skipStack) == 0 {
 				if styleDepth > 0 {
-					chunk = sanitizeCSSChunk(chunk)
+					styleBuf.WriteString(chunk)
+				} else {
+					out.WriteString(chunk)
 				}
-				out.WriteString(chunk)
 			}
 			break
 		}
@@ -410,9 +412,10 @@ func sanitizeSVGMarkup(svg string) string {
 			chunk := svg[i : i+lt]
 			if svgDepth > 0 && len(skipStack) == 0 {
 				if styleDepth > 0 {
-					chunk = sanitizeCSSChunk(chunk)
+					styleBuf.WriteString(chunk)
+				} else {
+					out.WriteString(chunk)
 				}
-				out.WriteString(chunk)
 			}
 			i += lt
 		}
@@ -423,7 +426,7 @@ func sanitizeSVGMarkup(svg string) string {
 		if strings.HasPrefix(svg[i:], "<!--") {
 			if styleDepth > 0 {
 				if svgDepth > 0 && len(skipStack) == 0 {
-					out.WriteString("/*")
+					styleBuf.WriteString("/*")
 				}
 				i += 4
 				continue
@@ -473,8 +476,7 @@ func sanitizeSVGMarkup(svg string) string {
 			if svgDepth > 0 && len(skipStack) == 0 {
 				inner := svg[i+9 : i+9+end]
 				if styleDepth > 0 {
-					inner = sanitizeCSSChunk(inner)
-					out.WriteString(inner)
+					styleBuf.WriteString(inner)
 				} else {
 					out.WriteString(html.EscapeString(inner))
 				}
@@ -540,14 +542,18 @@ func sanitizeSVGMarkup(svg string) string {
 			for k := len(openTags) - 1; k >= matchIdx; k-- {
 				closingTag := openTags[k]
 				closingLocal := svgLocalName(closingTag)
+				if closingLocal == "style" && styleDepth > 0 {
+					styleDepth--
+					if styleDepth == 0 && styleBuf.Len() > 0 {
+						out.WriteString(sanitizeCSSChunk(styleBuf.String()))
+						styleBuf.Reset()
+					}
+				}
 				out.WriteString("</")
 				out.WriteString(closingTag)
 				out.WriteByte('>')
 				if closingLocal == "svg" && svgDepth > 0 {
 					svgDepth--
-				}
-				if closingLocal == "style" && styleDepth > 0 {
-					styleDepth--
 				}
 				if textOnlySVGTags[closingLocal] && inTextOnlyDepth > 0 {
 					inTextOnlyDepth--
@@ -684,6 +690,14 @@ func sanitizeSVGMarkup(svg string) string {
 	}
 
 	for k := len(openTags) - 1; k >= 0; k-- {
+		closingLocal := svgLocalName(openTags[k])
+		if closingLocal == "style" && styleDepth > 0 {
+			styleDepth--
+			if styleDepth == 0 && styleBuf.Len() > 0 {
+				out.WriteString(sanitizeCSSChunk(styleBuf.String()))
+				styleBuf.Reset()
+			}
+		}
 		out.WriteString("</")
 		out.WriteString(openTags[k])
 		out.WriteByte('>')

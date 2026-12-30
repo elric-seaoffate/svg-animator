@@ -116,3 +116,38 @@ func TestStage36A1_H08_AgentExportHTMLSanitizesSVG(t *testing.T) {
 		t.Fatalf("executeAgentExport(html) emitted unsanitized SVG markup: %s", resp)
 	}
 }
+
+func TestStage36A1_PostReviewA1_StyleChunkSplittingBypassBlocked(t *testing.T) {
+	payloads := []struct {
+		name      string
+		svg       string
+		forbidden []string
+	}{
+		{
+			name:      "cdata_split_import",
+			svg:       `<svg xmlns="http://www.w3.org/2000/svg"><style>@imp<![CDATA[ort "https://evil.example/a.css";]]></style></svg>`,
+			forbidden: []string{"@import", "evil.example"},
+		},
+		{
+			name:      "pi_split_url",
+			svg:       `<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:u<?x?>rl("https://evil.example/track.svg#g")}</style></svg>`,
+			forbidden: []string{"evil.example"},
+		},
+		{
+			name:      "nested_tag_split_image_set",
+			svg:       `<svg xmlns="http://www.w3.org/2000/svg"><style>rect{background-image:image-s<b/>et("https://evil.example/beacon.png" 1x)}</style></svg>`,
+			forbidden: []string{"image-set", "evil.example"},
+		},
+	}
+	for _, tc := range payloads {
+		t.Run(tc.name, func(t *testing.T) {
+			got := sanitizeSVGMarkup(tc.svg)
+			low := strings.ToLower(got)
+			for _, f := range tc.forbidden {
+				if strings.Contains(low, strings.ToLower(f)) {
+					t.Fatalf("Post-Review A #1 chunk-splitting bypass survived (%q): %s", f, got)
+				}
+			}
+		})
+	}
+}

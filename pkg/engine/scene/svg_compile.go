@@ -1092,7 +1092,7 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 				})
 				for _, th := range enabledBands {
 					if val >= th.Value {
-						activeColor = th.Color
+						activeColor = sanitizeCompileColor(th.Color, activeColor)
 					}
 				}
 			} else {
@@ -1133,17 +1133,17 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			html.EscapeString(unit), html.EscapeString(cleanLabel), dirAttr, segCount,
 		))
 		if le.WarnThreshold != nil {
-			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-warn-threshold="%s" data-gauge-warn-color="%s"`, fmtSVGNum(*le.WarnThreshold), html.EscapeString(defaultNonEmpty(le.WarnColor, "#f59e0b"))))
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-warn-threshold="%s" data-gauge-warn-color="%s"`, fmtSVGNum(*le.WarnThreshold), html.EscapeString(sanitizeCompileColor(le.WarnColor, "#f59e0b"))))
 		}
 		if le.CritThreshold != nil {
-			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-crit-threshold="%s" data-gauge-crit-color="%s"`, fmtSVGNum(*le.CritThreshold), html.EscapeString(defaultNonEmpty(le.CritColor, "#ef4444"))))
+			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-crit-threshold="%s" data-gauge-crit-color="%s"`, fmtSVGNum(*le.CritThreshold), html.EscapeString(sanitizeCompileColor(le.CritColor, "#ef4444"))))
 		}
 		for idx, th := range le.Thresholds {
 			if idx >= 4 {
 				break
 			}
 			extraAttrs.WriteString(fmt.Sprintf(` data-gauge-t%d-enabled="%t" data-gauge-t%d-value="%s" data-gauge-t%d-color="%s"`,
-				idx+1, th.Enabled, idx+1, fmtSVGNum(th.Value), idx+1, html.EscapeString(defaultNonEmpty(th.Color, color))))
+				idx+1, th.Enabled, idx+1, fmtSVGNum(th.Value), idx+1, html.EscapeString(sanitizeCompileColor(th.Color, color))))
 		}
 
 		x0, y0 := cx-w/2, cy-h/2
@@ -1341,12 +1341,12 @@ func renderCompiledLite(le LiteEffect, cw, ch float64, allocID func(string) stri
 			fillVal := "none"
 			fillOpAttr := ""
 			if hasBg {
-				fillVal = html.EscapeString(le.BgColor)
+				fillVal = html.EscapeString(sanitizeCompileColor(le.BgColor, "#0f172a"))
 				fillOpAttr = fmt.Sprintf(` fill-opacity="%s"`, fmtSVGNum(bgOp))
 			}
 			strokeAttr := ""
 			if hasBorder {
-				strokeAttr = fmt.Sprintf(` stroke="%s" stroke-width="%s"`, html.EscapeString(strings.TrimSpace(le.BorderColor)), fmtSVGNum(le.StrokeWidth))
+				strokeAttr = fmt.Sprintf(` stroke="%s" stroke-width="%s"`, html.EscapeString(sanitizeCompileColor(le.BorderColor, "#38bdf8")), fmtSVGNum(le.StrokeWidth))
 			}
 			inner.WriteString(fmt.Sprintf(`<rect id="%s" class="lite-text-box" x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"%s%s/>`,
 				allocID(semName+"-bg"), fmtSVGNum(cx-w/2), fmtSVGNum(cy-h/2), fmtSVGNum(w), fmtSVGNum(h), fmtSVGNum(rx), fillVal, fillOpAttr, strokeAttr))

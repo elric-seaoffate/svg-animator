@@ -394,11 +394,10 @@ func (m *OutputStorageManager) WriteNamedDestination(destName, relPath string, d
 	if !ok {
 		return "", "", 0, fmt.Errorf("%w: %q", ErrInvalidDestination, key)
 	}
-	rel := strings.TrimSpace(relPath)
-	if rel == "" {
+	if relPath == "" {
 		return "", "", 0, fmt.Errorf("%w: relativePath is required", ErrUnsafeDestination)
 	}
-	target, serr := appwf.ResolveSandboxedSubpath(baseDir, rel)
+	target, serr := appwf.ResolveSandboxedSubpath(baseDir, relPath)
 	if serr != nil {
 		return "", "", 0, fmt.Errorf("%w: %v", ErrUnsafeDestination, serr)
 	}

@@ -236,4 +236,42 @@ func TestStage36A1_ADV_B04_LockCanonicalDirContextRespectsCancellation(t *testin
 	if _, err := LockCanonicalDirContext(ctx, dir); err == nil {
 		t.Fatalf("expected LockCanonicalDirContext to abort when context times out")
 	}
+
+	// MED-B-01: ExecuteWorkspace must also abort promptly when workspace is locked and ctx is cancelled.
+	ws, werr := InitWorkspace(dir)
+	if werr != nil {
+		t.Fatal(werr)
+	}
+	defer ws.Close()
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 60*time.Millisecond)
+	defer cancel2()
+	if _, err := ExecuteWorkspace(ctx2, ws, ExecuteOptions{}); err == nil {
+		t.Fatalf("MED-B-01 regression: ExecuteWorkspace did not abort when ctx cancelled while locked")
+	}
+}
+
+func TestStage36A1_PostReview_DAssureHigh01_Med01_SlideshowAndWin32SpaceBeforeDot(t *testing.T) {
+	// D-ASSURE-MED-01: Space-before-dot reserved Windows device names ("CON .svg"), interior leading space, and "."
+	wsDir := t.TempDir()
+	for _, bad := range []string{"CON .svg", "sub/NUL .json", "COM1 .txt", "outputs/ pwn.svg", "."} {
+		if _, err := ResolveSandboxedSubpath(wsDir, bad); err == nil {
+			t.Fatalf("D-ASSURE-MED-01 regression: ResolveSandboxedSubpath accepted %q", bad)
+		}
+		if enginewf.IsSafeRelativePath(bad) {
+			t.Fatalf("D-ASSURE-MED-01 regression: IsSafeRelativePath accepted %q", bad)
+		}
+	}
+
+	// D-ASSURE-HIGH-01: slideshow.build rejects HLS playlist disguised as assets/evil.ogg
+	ws, err := InitWorkspace(wsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	if err := os.WriteFile(filepath.Join(wsDir, "assets", "evil.ogg"), []byte("#EXTM3U\n#EXTINF:1,\nfile:///etc/passwd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probeMediaDurationSec(context.Background(), "ffmpeg", filepath.Join(wsDir, "assets", "evil.ogg")); err == nil {
+		t.Fatalf("D-ASSURE-HIGH-01 regression: probeMediaDurationSec accepted disguised HLS playlist")
+	}
 }

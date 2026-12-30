@@ -147,7 +147,10 @@ func ExecuteWorkspace(ctx context.Context, ws *Workspace, opts ExecuteOptions) (
 	if ws == nil {
 		return nil, fmt.Errorf("workspace is nil")
 	}
-	unlock := lockCanonicalDir(ws.RootDir)
+	unlock, err := LockCanonicalDirContext(ctx, ws.RootDir)
+	if err != nil {
+		return nil, err
+	}
 	defer unlock()
 	return executeWorkspaceLocked(ctx, ws, opts)
 }

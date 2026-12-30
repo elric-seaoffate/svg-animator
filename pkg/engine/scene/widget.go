@@ -65,22 +65,28 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 	reEditorOnly := regexp.MustCompile(`(?s)<g\b[^>]*\bdata-editor-only\s*=\s*["']true["'][^>]*>.*?</g>`)
 	rawSVG = reEditorOnly.ReplaceAllString(rawSVG, "")
 
-	// 0b. Strip executable <script> blocks (e.g. standalone file:// burst/text-lite helper scripts) so exported
-	// widget SVGs satisfy strict safe-SVG validation; preserve ONLY valid <script type="application/json" id="...sva-widget-manifest"> JSON bodies (ADV-A-03).
+	// 0b. Strip executable <script> blocks (including namespace-prefixed <svg:script> and nested/split
+	// <scr<script>ipt> reconstruction payloads) so exported widget SVGs satisfy strict safe-SVG validation;
+	// preserve ONLY valid <script type="application/json" id="...sva-widget-manifest"> JSON bodies (ADV-A-03).
 	var savedManifestJSONs []string
-	reAnyScript := regexp.MustCompile(`(?is)<script\b([^>]*)>([\s\S]*?)</script\s*>`)
+	reAnyScript := regexp.MustCompile(`(?is)<(?:[a-zA-Z_][a-zA-Z0-9._-]*:)?script\b([^>]*)>([\s\S]*?)</(?:[a-zA-Z_][a-zA-Z0-9._-]*:)?script\s*>`)
+	reStrayScriptTag := regexp.MustCompile(`(?is)</?(?:[a-zA-Z_][a-zA-Z0-9._-]*:)?script\b[^>]*>`)
 	reAppJSONType := regexp.MustCompile(`(?i)(?:^|\s)type\s*=\s*["']application/json["']`)
 	reManifestID := regexp.MustCompile(`(?i)(?:^|\s)id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']`)
-	rawSVG = reAnyScript.ReplaceAllStringFunc(rawSVG, func(block string) string {
-		sub := reAnyScript.FindStringSubmatch(block)
-		if len(sub) >= 3 && reAppJSONType.MatchString(sub[1]) && reManifestID.MatchString(sub[1]) {
-			savedManifestJSONs = append(savedManifestJSONs, strings.TrimSpace(sub[2]))
+	for pass := 0; pass < 8; pass++ {
+		before := rawSVG
+		rawSVG = reAnyScript.ReplaceAllStringFunc(rawSVG, func(block string) string {
+			sub := reAnyScript.FindStringSubmatch(block)
+			if pass == 0 && len(sub) >= 3 && reAppJSONType.MatchString(sub[1]) && reManifestID.MatchString(sub[1]) && !strings.Contains(strings.ToLower(sub[1]), "href") && !strings.Contains(strings.ToLower(sub[1]), "src") {
+				savedManifestJSONs = append(savedManifestJSONs, strings.TrimSpace(sub[2]))
+			}
+			return ""
+		})
+		rawSVG = reStrayScriptTag.ReplaceAllString(rawSVG, "")
+		if rawSVG == before {
+			break
 		}
-		return ""
-	})
-	// Strip any stray unclosed/dangling <script> or </script> tags left behind by malformed markup
-	reStrayScriptTag := regexp.MustCompile(`(?is)</?script\b[^>]*>`)
-	rawSVG = reStrayScriptTag.ReplaceAllString(rawSVG, "")
+	}
 
 	// 0c. Optimise embedded raster images (deduplicate xlink:href data URIs and optionally downsample oversized rasters)
 	if !strings.EqualFold(strings.TrimSpace(opts.RasterPolicy), "none") {

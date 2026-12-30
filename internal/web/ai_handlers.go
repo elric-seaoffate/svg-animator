@@ -41,8 +41,8 @@ func registerAIRoutesWithLimiter(mux *http.ServeMux, cfg ServerConfig, rl *APIRa
 		case http.MethodGet:
 			aiConfigMu.RLock()
 			pcfg := appai.LoadConfig(configDir)
-			aiConfigMu.RUnlock()
 			key, _ := credStore.GetAPIKey()
+			aiConfigMu.RUnlock()
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"enabled":              pcfg.Enabled,

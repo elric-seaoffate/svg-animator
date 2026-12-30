@@ -593,7 +593,7 @@ func GenerateWidgetDemoHTML(widgetName, svgFilename string, manifest *WidgetMani
 	sb.WriteString("  </main>\n\n")
 
 	sb.WriteString("  <div class=\"footer-section\">\n")
-	sb.WriteString(fmt.Sprintf("    <span>Asset: <code>%s</code> (Universal Stage 16B Runtime)</span>\n", svgFilename))
+	sb.WriteString(fmt.Sprintf("    <span>Asset: <code>%s</code> (Universal Stage 16B Runtime)</span>\n", escapeHTML(svgFilename)))
 	sb.WriteString("    <span>SVG Animator Studio v1.2.0 • Standalone No-Code Package</span>\n")
 	sb.WriteString("  </div>\n\n")
 
@@ -607,9 +607,21 @@ func GenerateWidgetDemoHTML(widgetName, svgFilename string, manifest *WidgetMani
 		sb.WriteString(fmt.Sprintf("  <script id=\"embedded-widget-svg\" type=\"application/base64\">%s</script>\n\n", b64Payload))
 	}
 
-	// Embedded runtime wiring script
+	// Embedded runtime wiring script (escape single-quoted JS string safely against XSS/script breakout)
+	safeSVGFileJS := strings.NewReplacer(
+		`\`, `\\`,
+		`'`, `\x27`,
+		`"`, `\x22`,
+		`<`, `\u003c`,
+		`>`, `\u003e`,
+		`&`, `\u0026`,
+		"\n", `\n`,
+		"\r", `\r`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+	).Replace(svgFilename)
 	sb.WriteString("  <script>\n")
-	sb.WriteString(fmt.Sprintf("    const SVG_FILE = '%s';\n", svgFilename))
+	sb.WriteString(fmt.Sprintf("    const SVG_FILE = '%s';\n", safeSVGFileJS))
 	sb.WriteString(fmt.Sprintf("    const MANIFEST = %s;\n\n", manifestJson))
 	sb.WriteString("    const instances = {};\n")
 	sb.WriteString("    window.instances = instances;\n\n")
