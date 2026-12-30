@@ -1,7 +1,7 @@
 # SVG Animator Studio — Technical Debt & Deferred Refactoring Register
 
-**Last Updated:** `2026-12-30` (Stage 36A Maintainability Audit)  
-**Scope:** Architectural, structural, testing, and operational debt intentionally deferred from Stage 36A into Stage 36B+ (zero unresolved Critical or High security/correctness defects remain).
+**Last Updated:** `2026-12-30` (Stage 36A.1 Adversarial Security Assurance Update — all 14 Stage 36A debt items preserved intact)  
+**Scope:** Architectural, structural, testing, and operational debt intentionally deferred from Stage 36A / Stage 36A.1 into Stage 36B+ (zero unresolved Critical or High security/correctness defects remain). Based on Stage 36A.1 adversarial findings (`docs/audits/stage36a1/07-RESIDUAL-RISK-AND-RELEASE-READINESS.md`), security-bearing splits (`DEBT-05`, `DEBT-04`, `DEBT-06`, `DEBT-07`) are recommended first when Stage 36B is authorised.
 
 ---
 
@@ -110,7 +110,7 @@
 - **Severity:** Medium
 - **Impact:** Stage 36A added DOM-based SVG sanitization independently in `svg-widget.js`, `applet-studio.js`, and `component-library.js`; keeping three copies risks future drift.
 - **Evidence / Location:** [`svg-widget.js`](file:///root/projects/svg-animator/internal/web/static/js/svg-widget.js), [`applet-studio.js`](file:///root/projects/svg-animator/internal/web/static/js/applet-studio.js), [`component-library.js`](file:///root/projects/svg-animator/internal/web/static/js/component-library.js).
-- **Current Risk:** Low — all three currently sanitize uniformly, but should share one authoritative helper (while keeping `svg-widget.js` self-contained for external embedding).
+- **Current Risk:** Low — Stage 36A.1 (`3a846f0`) partially mitigated `DEBT-06` by delegating `applet-studio.js` and `component-library.js` preview sanitization to `window.SVGWidget.parseAndSanitizeSVGDocument`; extracting a dedicated standalone `js/svg-sanitize.js` remains tracked here for Stage 36B.
 - **Remediation Summary:** Expose `window.SVGWidget.sanitizeMountedSVG` (or a dedicated `js/svg-sanitize.js` helper loaded before previews) and reuse it in `applet-studio.js` and `component-library.js`.
 - **Effort Estimate:** Small (`0.5` day)
 - **Dependencies:** `REV-B-07` (completed in Stage 36A)
