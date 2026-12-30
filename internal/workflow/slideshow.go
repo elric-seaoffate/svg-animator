@@ -12,6 +12,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -256,8 +257,21 @@ func naturalCompare(a, b string) bool {
 }
 
 func decodeImageDimensionsAndMime(data []byte, filename string) (int, int, string, error) {
+	const (
+		maxSlideshowImgDim    = 16384
+		maxSlideshowImgPixels = 64_000_000
+	)
+	checkDims := func(w, h int) error {
+		if w <= 0 || h <= 0 || w > maxSlideshowImgDim || h > maxSlideshowImgDim || int64(w)*int64(h) > maxSlideshowImgPixels {
+			return fmt.Errorf("image %q dimensions (%dx%d) exceed safe slideshow ceiling (16384px / 64M pixels)", filename, w, h)
+		}
+		return nil
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		if derr := checkDims(cfg.Width, cfg.Height); derr != nil {
+			return 0, 0, "", derr
+		}
 		mime := "image/png"
 		switch strings.ToLower(format) {
 		case "jpeg", "jpg":
@@ -268,6 +282,9 @@ func decodeImageDimensionsAndMime(data []byte, filename string) (int, int, strin
 		return cfg.Width, cfg.Height, mime, nil
 	}
 	if w, h, ok := parseWebPDimensions(data); ok {
+		if derr := checkDims(w, h); derr != nil {
+			return 0, 0, "", derr
+		}
 		return w, h, "image/webp", nil
 	}
 	return 0, 0, "", fmt.Errorf("unsupported or unreadable image %q: %v", filename, err)
@@ -1136,32 +1153,63 @@ func executeSlideshowBuild(ctx context.Context, ws *Workspace, gn *enginewf.Grap
 	return out, nil
 }
 
-// probeWAVDurationPureGo parses standard RIFF/WAVE headers in pure Go so WAV audio
-// works even in zero-FFmpeg SVG-planning mode without spawning any external process.
+// probeWAVDurationPureGo parses standard RIFF/WAVE headers via bounded streaming reads
+// using int64 offsets (preventing unbounded RAM reads and 32-bit chunkSize wraparound, D-HIGH-05).
 func probeWAVDurationPureGo(path string) (float64, bool) {
 	if !strings.EqualFold(filepath.Ext(path), ".wav") {
 		return 0, false
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil || len(raw) < 44 || string(raw[0:4]) != "RIFF" || string(raw[8:12]) != "WAVE" {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() < 44 {
+		return 0, false
+	}
+	fileSize := fi.Size()
+	var riffHdr [12]byte
+	if _, err := io.ReadFull(f, riffHdr[:]); err != nil {
+		return 0, false
+	}
+	if string(riffHdr[0:4]) != "RIFF" || string(riffHdr[8:12]) != "WAVE" {
 		return 0, false
 	}
 	var byteRate uint32
 	var dataSize uint32
-	off := 12
-	for off+8 <= len(raw) {
-		chunkID := string(raw[off : off+4])
-		chunkSize := binary.LittleEndian.Uint32(raw[off+4 : off+8])
+	var off int64 = 12
+	for chunks := 0; chunks < 4096 && off+8 <= fileSize; chunks++ {
+		if _, err := f.Seek(off, io.SeekStart); err != nil {
+			break
+		}
+		var ch [8]byte
+		if _, err := io.ReadFull(f, ch[:]); err != nil {
+			break
+		}
+		chunkID := string(ch[0:4])
+		chunkSize := int64(binary.LittleEndian.Uint32(ch[4:8]))
 		off += 8
-		if chunkID == "fmt " && chunkSize >= 16 && off+16 <= len(raw) {
-			byteRate = binary.LittleEndian.Uint32(raw[off+8 : off+12])
+		if chunkSize < 0 || off+chunkSize > fileSize {
+			break
+		}
+		if chunkID == "fmt " && chunkSize >= 16 {
+			var fmtBuf [16]byte
+			if _, err := io.ReadFull(f, fmtBuf[:]); err != nil {
+				break
+			}
+			byteRate = binary.LittleEndian.Uint32(fmtBuf[8:12])
 		} else if chunkID == "data" {
-			dataSize = chunkSize
+			dataSize = uint32(chunkSize)
 		}
-		off += int(chunkSize)
-		if chunkSize%2 == 1 {
-			off++
+		step := chunkSize
+		if step%2 == 1 {
+			step++
 		}
+		if step < 0 {
+			break
+		}
+		off += step
 	}
 	if byteRate > 0 && dataSize > 0 {
 		return float64(dataSize) / float64(byteRate), true

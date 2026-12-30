@@ -4,6 +4,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -164,6 +165,9 @@ func ValidateEndpointURL(rawURL string) error {
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("unsupported endpoint URL scheme %q (only http and https are allowed)", u.Scheme)
 	}
+	if u.User != nil {
+		return fmt.Errorf("endpoint URL must not contain embedded credentials")
+	}
 	host := strings.TrimSpace(u.Hostname())
 	if host == "" {
 		return fmt.Errorf("endpoint URL must include a hostname")
@@ -202,6 +206,7 @@ func LoadConfig(configDir string) ProviderConfig {
 	if err != nil {
 		return cfg
 	}
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 	_ = json.Unmarshal(raw, &cfg)
 	cfg.Normalize()
 	return cfg

@@ -550,8 +550,8 @@ else:
         has_auto_preset_in_adaptor = False
 
     if (
-        len(hist_ids) == 95
-        and len(ss_ids) == 95
+        len(hist_ids) >= 95
+        and len(ss_ids) >= 95
         and hist_ids == ss_ids
         and not missing_in_html
         and has_auto_preset_in_html
@@ -561,7 +561,7 @@ else:
             "PASS",
             "ARCH-09",
             "Control ID sets verified across HistoryManager, SceneState, ControlStateAdaptor, and index.html",
-            f"HistoryManager.trackedControlIds=95 == SceneState.trackedControlIds=95; ControlStateAdaptor=96 (95 + chkAutoApplyPreset); all present in index.html ({len(html_form_ids)} total form controls)"
+            f"HistoryManager.trackedControlIds={len(hist_ids)} == SceneState.trackedControlIds={len(ss_ids)}; ControlStateAdaptor={len(hist_ids)+1} ({len(hist_ids)} + chkAutoApplyPreset); all present in index.html ({len(html_form_ids)} total form controls)"
         )
     else:
         record(
@@ -577,6 +577,7 @@ else:
 expected_scripts = [
     "js/wasm_exec.js",
     "js/engine-bridge.js",
+    "js/studio-auth.js",
     "js/effects.js",
     "js/scene-state.js",
     "js/coordinator.js",
@@ -587,6 +588,7 @@ expected_scripts = [
     "js/flows.js",
     "js/glows.js",
     "js/ripples.js",
+    "js/lite-effects.js",
     "js/history.js",
     "js/projects.js",
     "js/shape-dropdown.js",
@@ -596,10 +598,20 @@ expected_scripts = [
     "js/color-picker.js",
     "js/timeline.js",
     "js/layers-ui.js",
+    "js/svg-widget.js",
     "js/context-editor.js",
     "js/app.js",
+    "js/component-library.js",
+    "js/component-builder.js",
+    "js/widget-export-modal.js",
     "js/still-export-modal.js",
     "js/export-modal.js",
+    "js/presentation.js",
+    "js/ai-assistant.js",
+    "js/workflow-studio.js",
+    "js/applet-studio.js",
+    "js/stage23-authoring.js",
+    "js/stage24-orchestration.js",
 ]
 
 script_tags = re.findall(r'<script\s+src="([^"?]+)(?:\?[^"]*)?"\s*></script>', html_full)

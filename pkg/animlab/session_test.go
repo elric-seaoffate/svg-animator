@@ -60,6 +60,10 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 	}()
 
 	// 2. Check 1 & 8: Normal test completion + Test Lab BrowserOwnership & process-tree CPU accounting
+	bindIP := strings.TrimSpace(os.Getenv("SVA_ANIMLAB_BIND_IP"))
+	if bindIP == "" {
+		bindIP = "127.0.0.1"
+	}
 	cfg := &Config{
 		Version: 1,
 		Test:    TestMeta{Name: "lifecycle-verify", Description: "Focused lifecycle & CPU ownership check"},
@@ -67,7 +71,7 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 			Engine:            "chromium",
 			Headless:          true,
 			CDPEndpoint:       "http://127.0.0.1:9222",
-			HostBindIP:        "192.168.100.47",
+			HostBindIP:        bindIP,
 			ProcessCPUHost:    host,
 			ViewportWidth:     800,
 			ViewportHeight:    600,

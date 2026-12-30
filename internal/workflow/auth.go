@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -74,6 +75,7 @@ func (tm *TokenManager) reloadIfChangedLocked() {
 	if err != nil || len(raw) == 0 {
 		return
 	}
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 	var tf tokenStoreFile
 	if uerr := json.Unmarshal(raw, &tf); uerr == nil {
 		tm.records = tf.Tokens
@@ -139,11 +141,15 @@ func (tm *TokenManager) CreateTokenWithTTL(label string, scopes []enginewf.Permi
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	tm.reloadIfChangedLocked()
+	prevLen := len(tm.records)
 	tm.records = append(tm.records, rec)
 	if err := tm.saveLocked(); err != nil {
+		tm.records = tm.records[:prevLen]
 		return "", WorkflowTokenRecord{}, err
 	}
-	return plaintext, rec, nil
+	cp := rec
+	cp.Scopes = append([]enginewf.PermissionScope(nil), rec.Scopes...)
+	return plaintext, cp, nil
 }
 
 // RotateToken atomically revokes an existing active token and mints a replacement with identical scopes and label (Stage 25).
@@ -191,12 +197,18 @@ func (tm *TokenManager) RotateToken(tokenID string, ttl time.Duration) (string, 
 	if ttl > 0 {
 		newRec.ExpiresAt = now.Add(ttl).Format(time.RFC3339)
 	}
+	prevRevoked := tm.records[idx].RevokedAt
+	prevLen := len(tm.records)
 	tm.records[idx].RevokedAt = now.Format(time.RFC3339)
 	tm.records = append(tm.records, newRec)
 	if err := tm.saveLocked(); err != nil {
+		tm.records = tm.records[:prevLen]
+		tm.records[idx].RevokedAt = prevRevoked
 		return "", WorkflowTokenRecord{}, err
 	}
-	return plaintext, newRec, nil
+	cp := newRec
+	cp.Scopes = append([]enginewf.PermissionScope(nil), newRec.Scopes...)
+	return plaintext, cp, nil
 }
 
 // Verify checks a plaintext Bearer token in constant time and confirms it is active, non-expired, and holds requiredScope.
@@ -228,11 +240,13 @@ func (tm *TokenManager) Verify(plaintext string, requiredScope enginewf.Permissi
 			}
 			if requiredScope == "" {
 				cp := rec
+				cp.Scopes = append([]enginewf.PermissionScope(nil), rec.Scopes...)
 				return &cp, nil
 			}
 			for _, sc := range rec.Scopes {
 				if sc == requiredScope {
 					cp := rec
+					cp.Scopes = append([]enginewf.PermissionScope(nil), rec.Scopes...)
 					return &cp, nil
 				}
 			}
@@ -249,8 +263,13 @@ func (tm *TokenManager) Revoke(tokenID string) error {
 	tm.reloadIfChangedLocked()
 	for i := range tm.records {
 		if tm.records[i].TokenID == tokenID {
+			prevRevoked := tm.records[i].RevokedAt
 			tm.records[i].RevokedAt = time.Now().UTC().Format(time.RFC3339)
-			return tm.saveLocked()
+			if err := tm.saveLocked(); err != nil {
+				tm.records[i].RevokedAt = prevRevoked
+				return err
+			}
+			return nil
 		}
 	}
 	return fmt.Errorf("token %q not found", tokenID)
@@ -262,7 +281,11 @@ func (tm *TokenManager) List() []WorkflowTokenRecord {
 	defer tm.mu.Unlock()
 	tm.reloadIfChangedLocked()
 	out := make([]WorkflowTokenRecord, len(tm.records))
-	copy(out, tm.records)
+	for i, rec := range tm.records {
+		cp := rec
+		cp.Scopes = append([]enginewf.PermissionScope(nil), rec.Scopes...)
+		out[i] = cp
+	}
 	return out
 }
 
@@ -312,11 +335,47 @@ func sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// ValidateSafePathSegment rejects Windows reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9),
+// trailing dots or spaces (which Win32 strips silently, bypassing protected-path checks), colons/ADS,
+// and ASCII control characters on every path segment (D-HIGH-01).
+func ValidateSafePathSegment(seg string) error {
+	if seg == "" || seg == "." || seg == ".." {
+		return fmt.Errorf("unsafe path segment %q", seg)
+	}
+	if strings.Contains(seg, ":") {
+		return fmt.Errorf("colon/ADS rejected in path segment %q", seg)
+	}
+	for i := 0; i < len(seg); i++ {
+		if seg[i] < 0x20 || seg[i] == 0x7f {
+			return fmt.Errorf("control character rejected in path segment %q", seg)
+		}
+	}
+	if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		return fmt.Errorf("trailing dot or space rejected in path segment %q", seg)
+	}
+	stem := strings.ToUpper(seg)
+	if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+		stem = stem[:dot]
+	}
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return fmt.Errorf("reserved Windows device name rejected in path segment %q", seg)
+	}
+	return nil
+}
+
 // ValidateProjectSlug validates a safe single-segment project directory ID.
 func ValidateProjectSlug(id string) error {
-	clean := strings.TrimSpace(id)
-	if !safeProjectIDRe.MatchString(clean) {
+	if id == "" || id != strings.TrimSpace(id) {
+		return fmt.Errorf("invalid project id %q (leading/trailing whitespace rejected)", id)
+	}
+	if !safeProjectIDRe.MatchString(id) {
 		return fmt.Errorf("invalid project id %q (must match %s)", id, safeProjectIDRe.String())
+	}
+	if err := ValidateSafePathSegment(id); err != nil {
+		return fmt.Errorf("invalid project id %q: %w", id, err)
 	}
 	return nil
 }
@@ -360,9 +419,22 @@ func ResolveSandboxedSubpath(workspaceDir, relPath string) (string, error) {
 	if strings.ContainsRune(relPath, '\x00') {
 		return "", fmt.Errorf("unsafe NUL byte in path")
 	}
-	cleanSlash := strings.TrimSpace(strings.ReplaceAll(relPath, "\\", "/"))
+	if relPath == "" || relPath != strings.TrimSpace(relPath) {
+		return "", fmt.Errorf("unsafe relative path %q (empty or leading/trailing whitespace)", relPath)
+	}
+	cleanSlash := strings.ReplaceAll(relPath, "\\", "/")
 	if cleanSlash == "" || strings.HasPrefix(cleanSlash, "/") || strings.Contains(cleanSlash, ":") {
 		return "", fmt.Errorf("unsafe relative path %q", relPath)
+	}
+	// D-HIGH-01: Validate every raw segment BEFORE cleaning so trailing dots/spaces (e.g. "outputs./x")
+	// and Windows reserved device names (CON.svg, NUL.json) are rejected uniformly on Linux and Windows.
+	for _, rawSeg := range strings.Split(cleanSlash, "/") {
+		if rawSeg == "" || rawSeg == "." {
+			continue
+		}
+		if err := ValidateSafePathSegment(rawSeg); err != nil {
+			return "", fmt.Errorf("unsafe relative path %q: %w", relPath, err)
+		}
 	}
 	cleanRel := filepath.Clean(filepath.FromSlash(cleanSlash))
 	if cleanRel == "." || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(os.PathSeparator)) {

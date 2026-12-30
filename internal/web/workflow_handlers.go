@@ -341,8 +341,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_PROJECT_ID", err.Error())
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -707,32 +711,21 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			defer ws.Close()
 			if req.MasterScript != "" {
-				if err := os.WriteFile(filepath.Join(ws.RootDir, "master.yaml"), []byte(req.MasterScript), 0o644); err != nil {
-					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+				if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), ws.RootDir, "master.yaml", []byte(req.MasterScript), 0o644); err != nil {
+					writeWFError(w, http.StatusBadRequest, "WRITE_FAILED", err.Error())
 					return
 				}
 			}
 			for rel, body := range req.ChildScripts {
-				target, _, err := appwf.ValidateWritableWorkspacePath(ws.RootDir, rel)
-				if err != nil {
+				if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), ws.RootDir, rel, []byte(body), 0o644); err != nil {
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
-					return
-				}
-				_ = os.MkdirAll(filepath.Dir(target), 0o755)
-				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
-					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
 					return
 				}
 			}
 			for rel, body := range req.Assets {
-				target, err := appwf.ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel)
-				if err != nil {
+				assetRel := filepath.ToSlash(filepath.Join("assets", rel))
+				if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), ws.RootDir, assetRel, []byte(body), 0o644); err != nil {
 					writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
-					return
-				}
-				_ = os.MkdirAll(filepath.Dir(target), 0o755)
-				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
-					writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
 					return
 				}
 			}
@@ -770,8 +763,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeDiscover) {
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -832,14 +829,8 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 				return
 			}
-			target, _, err := appwf.ValidateWritableWorkspacePath(wsDir, req.Path)
-			if err != nil {
+			if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), wsDir, req.Path, []byte(req.Content), 0o644); err != nil {
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
-				return
-			}
-			_ = os.MkdirAll(filepath.Dir(target), 0o755)
-			if err := os.WriteFile(target, []byte(req.Content), 0o644); err != nil {
-				writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
 				return
 			}
 			writeWFJSON(w, http.StatusOK, map[string]any{"path": req.Path, "sha256": enginewf.ContentSHA256([]byte(req.Content))})
@@ -860,14 +851,13 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 				return
 			}
-			target, err := appwf.ResolveSandboxedSubpath(filepath.Join(wsDir, "assets"), req.Path)
-			if err != nil {
+			if _, err := appwf.ResolveSandboxedSubpath(filepath.Join(wsDir, "assets"), req.Path); err != nil {
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
 				return
 			}
-			_ = os.MkdirAll(filepath.Dir(target), 0o755)
-			if err := os.WriteFile(target, []byte(req.Content), 0o644); err != nil {
-				writeWFError(w, http.StatusInternalServerError, "WRITE_FAILED", err.Error())
+			assetRel := filepath.ToSlash(filepath.Join("assets", req.Path))
+			if _, err := appwf.AtomicWriteWorkspaceFile(r.Context(), wsDir, assetRel, []byte(req.Content), 0o644); err != nil {
+				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
 				return
 			}
 			writeWFJSON(w, http.StatusOK, map[string]any{"path": req.Path, "sha256": enginewf.ContentSHA256([]byte(req.Content))})
@@ -880,8 +870,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeValidate) {
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -997,8 +991,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				return
 			}
 
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1027,8 +1025,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeArtifact) {
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1075,8 +1077,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			}
 			vA, _ := strconv.Atoi(rawA)
 			vB, _ := strconv.Atoi(rawB)
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1109,8 +1115,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1144,8 +1154,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			} else {
 				req.Scope = strings.TrimSpace(r.URL.Query().Get("scope"))
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1165,8 +1179,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeExecute) {
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1190,8 +1208,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 			if !st.authorize(w, r, enginewf.ScopeDiscover) {
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1303,8 +1325,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFJSON(w, http.StatusAccepted, map[string]any{"runId": req.RunID, "projectId": projID, "status": "resuming"})
 				return
 			}
-			ws, err := appwf.InitWorkspace(wsDir)
+			ws, err := appwf.OpenExistingWorkspace(wsDir)
 			if err != nil {
+				if os.IsNotExist(err) {
+					writeWFError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", fmt.Sprintf("Project %q does not exist", projID))
+					return
+				}
 				writeWFError(w, http.StatusInternalServerError, "WORKSPACE_ERROR", err.Error())
 				return
 			}
@@ -1436,9 +1462,17 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 				return
 			}
+			if appwf.IsProtectedWorkflowDBPath(req.SVGArtifactPath) {
+				writeWFError(w, http.StatusForbidden, "PROTECTED_PATH", "Direct access to internal workflow database files is prohibited")
+				return
+			}
 			fullSVG, err := appwf.ResolveSandboxedSubpath(wsDir, req.SVGArtifactPath)
 			if err != nil {
 				writeWFError(w, http.StatusBadRequest, "UNSAFE_PATH", err.Error())
+				return
+			}
+			if relAfter, rErr := filepath.Rel(wsDir, fullSVG); rErr == nil && appwf.IsProtectedWorkflowDBPath(relAfter) {
+				writeWFError(w, http.StatusForbidden, "PROTECTED_PATH", "Direct access to internal workflow database files is prohibited")
 				return
 			}
 			svgBytes, err := appwf.ReadRegularFileSafe(wsDir, fullSVG)
@@ -1451,8 +1485,12 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 				writeWFError(w, http.StatusUnprocessableEntity, "DTPACK_FAILED", err.Error())
 				return
 			}
+			safeSceneKey := sanitizeHeaderFilename(strings.TrimSpace(req.SceneKey))
+			if safeSceneKey == "" {
+				safeSceneKey = "scene"
+			}
 			w.Header().Set("Content-Type", "application/vnd.dt-pack+zip")
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.dtpack"`, req.SceneKey))
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.dtpack"`, safeSceneKey))
 			_, _ = w.Write(pack)
 
 		default:
@@ -1505,7 +1543,7 @@ func registerWorkflowRoutesWithState(mux *http.ServeMux, cfg ServerConfig, st *w
 						if !fileExists(filepath.Join(wsDir, "workflow.db")) {
 							continue
 						}
-						ws, wErr := appwf.InitWorkspace(wsDir)
+						ws, wErr := appwf.OpenExistingWorkspace(wsDir)
 						if wErr != nil {
 							continue
 						}

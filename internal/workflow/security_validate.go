@@ -3,7 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 
@@ -12,13 +12,17 @@ import (
 
 // IsProtectedWorkflowDBPath returns true if relPath targets the internal workspace
 // SQLite database (workflow.db, workflow.db-wal, workflow.db-shm, or workflow.db.*).
+// Normalizes backslashes to forward slashes BEFORE cleaning so Windows-style paths
+// such as ".\workflow.db" cannot bypass the check on Linux (C-SEC-01).
 func IsProtectedWorkflowDBPath(relPath string) bool {
-	cleaned := strings.ToLower(filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath))))
+	norm := strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/")
+	cleaned := strings.ToLower(path.Clean(norm))
 	if cleaned == "" || cleaned == "." {
 		return false
 	}
 	for _, seg := range strings.Split(cleaned, "/") {
-		if seg == "workflow.db" || strings.HasPrefix(seg, "workflow.db-") || strings.HasPrefix(seg, "workflow.db.") {
+		trimmedSeg := strings.TrimRight(seg, ". ")
+		if trimmedSeg == "workflow.db" || strings.HasPrefix(trimmedSeg, "workflow.db-") || strings.HasPrefix(trimmedSeg, "workflow.db.") {
 			return true
 		}
 	}

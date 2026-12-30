@@ -178,11 +178,18 @@ if [ "${ACTION}" = "uninstall" ]; then
   fi
   if [ "${PURGE_DATA}" -eq 1 ]; then
     for d in "${DATA_DIR}" "${CACHE_DIR}" "${CONFIG_DIR}"; do
-      norm_d="${d%/}"
-      [ -z "${norm_d}" ] && [ -n "${d}" ] && norm_d="/"
+      # REV-E-07: Canonicalize path (collapsing //, ., .., and symlinks) and block all critical system directories
+      if command -v realpath >/dev/null 2>&1; then
+        norm_d="$(realpath -m -- "${d}" 2>/dev/null || printf '%s' "${d}")"
+      else
+        norm_d="${d}"
+        while [ "${norm_d}" != "/" ] && [ "${norm_d%/}" != "${norm_d}" ]; do
+          norm_d="${norm_d%/}"
+        done
+      fi
       case "${norm_d}" in
-        ""|"/"|"/etc"|"/var"|"/var/lib"|"/var/cache"|"/usr"|"/usr/local"|"/home"|"/root"|"/tmp")
-          echo "[ERROR] Refusing to purge unsafe directory path: '${d}'" >&2
+        ""|"."|".."|"/"|"/bin"|"/sbin"|"/lib"|"/lib64"|"/boot"|"/dev"|"/proc"|"/sys"|"/run"|"/etc"|"/var"|"/var/lib"|"/var/cache"|"/usr"|"/usr/local"|"/opt"|"/srv"|"/home"|"/root"|"/tmp")
+          echo "[ERROR] Refusing to purge unsafe directory path: '${d}' (resolved: '${norm_d}')" >&2
           exit 1
           ;;
       esac

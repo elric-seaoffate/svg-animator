@@ -4,6 +4,7 @@
 package workflow
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -21,13 +22,10 @@ import (
 
 var (
 	workspaceLocksMu sync.Mutex
-	workspaceLocks   = make(map[string]*sync.Mutex)
+	workspaceLocks   = make(map[string]chan struct{})
 )
 
-// lockCanonicalDir acquires a process-wide mutex keyed by canonical directory path
-// so concurrent ExecuteWorkspace / ResumeRun / RestoreTaskVersion / ApplyAtomicScriptBatch
-// / SharedLibraryStore operations against the same workspace or library are serialized safely.
-func lockCanonicalDir(dir string) func() {
+func getWorkspaceSem(dir string) chan struct{} {
 	key := strings.TrimSpace(dir)
 	if abs, err := filepath.Abs(key); err == nil {
 		key = abs
@@ -38,15 +36,57 @@ func lockCanonicalDir(dir string) func() {
 	key = filepath.Clean(key)
 
 	workspaceLocksMu.Lock()
-	m, ok := workspaceLocks[key]
+	sem, ok := workspaceLocks[key]
 	if !ok {
-		m = &sync.Mutex{}
-		workspaceLocks[key] = m
+		sem = make(chan struct{}, 1)
+		workspaceLocks[key] = sem
 	}
 	workspaceLocksMu.Unlock()
+	return sem
+}
 
-	m.Lock()
-	return func() { m.Unlock() }
+// lockCanonicalDir acquires a process-wide lock keyed by canonical directory path.
+func lockCanonicalDir(dir string) func() {
+	sem := getWorkspaceSem(dir)
+	sem <- struct{}{}
+	return func() { <-sem }
+}
+
+// LockCanonicalDirContext acquires the per-workspace lock while respecting ctx.Done()
+// so paused/stalled runs cannot wedge waiting HTTP callers or async slots indefinitely (ADV-B-04).
+func LockCanonicalDirContext(ctx context.Context, dir string) (func(), error) {
+	if ctx == nil {
+		return lockCanonicalDir(dir), nil
+	}
+	sem := getWorkspaceSem(dir)
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// AtomicWriteWorkspaceFile acquires the workspace lock, validates that relPath is a safe
+// non-protected workspace path, and writes data atomically via temp+rename (ADV-B-04 / C-SEC-08 / D-MED-01).
+func AtomicWriteWorkspaceFile(ctx context.Context, wsDir, relPath string, data []byte, perm os.FileMode) (string, error) {
+	target, slashRel, err := ValidateWritableWorkspacePath(wsDir, relPath)
+	if err != nil {
+		return "", err
+	}
+	unlock, err := LockCanonicalDirContext(ctx, wsDir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	// Re-check symlink safety under lock before writing
+	if _, _, err := ValidateWritableWorkspacePath(wsDir, relPath); err != nil {
+		return "", err
+	}
+	if err := atomicWriteFileSafe(target, data, perm); err != nil {
+		return "", err
+	}
+	return slashRel, nil
 }
 
 func atomicWriteFileSafe(target string, data []byte, perm os.FileMode) error {
@@ -152,6 +192,38 @@ func InitWorkspace(rootDir string) (*Workspace, error) {
 		}
 	}
 	dbPath := filepath.Join(absRoot, "workflow.db")
+	store, err := OpenStore(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return &Workspace{RootDir: absRoot, Store: store}, nil
+}
+
+// OpenExistingWorkspace opens an existing Stage 22 workspace directory WITHOUT creating
+// any directories or SQLite files on disk (C-SEC-05 / D-MED-04: read-only scopes cannot
+// create phantom projects by probing nonexistent projectIds).
+func OpenExistingWorkspace(rootDir string) (*Workspace, error) {
+	absRoot, err := filepath.Abs(strings.TrimSpace(rootDir))
+	if err != nil {
+		return nil, fmt.Errorf("resolving workspace path: %w", err)
+	}
+	fi, err := os.Lstat(absRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, os.ErrNotExist
+		}
+		return nil, err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return nil, fmt.Errorf("workspace %q is not a valid directory", absRoot)
+	}
+	dbPath := filepath.Join(absRoot, "workflow.db")
+	if _, serr := os.Stat(dbPath); serr != nil {
+		if os.IsNotExist(serr) {
+			return nil, os.ErrNotExist
+		}
+		return nil, serr
+	}
 	store, err := OpenStore(dbPath)
 	if err != nil {
 		return nil, err
@@ -728,6 +800,11 @@ func ReadRegularFileSafe(baseDir, fullPath string) ([]byte, error) {
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("refusing non-regular file or symlink %q", fullPath)
+	}
+	// D-HIGH-05: Bound regular file reads to 256 MiB ceiling to prevent unbounded RAM exhaustion.
+	const maxSafeRegularReadBytes int64 = 256 * 1024 * 1024
+	if fi.Size() > maxSafeRegularReadBytes {
+		return nil, fmt.Errorf("file %q (%d bytes) exceeds maximum safe read limit (%d bytes)", filepath.Base(absTarget), fi.Size(), maxSafeRegularReadBytes)
 	}
 	return os.ReadFile(absTarget)
 }

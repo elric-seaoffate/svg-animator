@@ -85,11 +85,15 @@ func (p *OpenAICompatibleProvider) AskGuidance(ctx context.Context, req Guidance
 		if isRemote && (!p.Config.RemoteConsentGranted || !req.ExplicitRemoteConsent) {
 			return GuidanceResponse{}, ErrRemoteConsentRequired
 		}
-		contextSummary = strings.TrimSpace(req.SceneContextSummary)
-		if len(contextSummary) > MaxContextSummaryLen {
-			contextSummary = contextSummary[:MaxContextSummaryLen]
+		// C-SEC-02: Enforce AllowContextSharing server-side so scene context is never
+		// transmitted when persisted policy disables context sharing.
+		if p.Config.AllowContextSharing {
+			contextSummary = strings.TrimSpace(req.SceneContextSummary)
+			if len(contextSummary) > MaxContextSummaryLen {
+				contextSummary = contextSummary[:MaxContextSummaryLen]
+			}
+			contextSent = true
 		}
-		contextSent = true
 	}
 
 	userMsg := q

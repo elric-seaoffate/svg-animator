@@ -477,9 +477,9 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 			if err != nil {
 				return nil, err
 			}
-			ws, err := InitWorkspace(wsDir)
+			ws, err := OpenExistingWorkspace(wsDir)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("PROJECT_NOT_FOUND: project %q does not exist", projID)
 			}
 			defer ws.Close()
 			skills := ws.ListEffectiveSkills()
@@ -543,21 +543,14 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		}
 		defer ws.Close()
 		if master := pStr(args, "masterScript", ""); master != "" {
-			if err := os.WriteFile(filepath.Join(ws.RootDir, "master.yaml"), []byte(master), 0o644); err != nil {
+			if _, err := AtomicWriteWorkspaceFile(ctx, ws.RootDir, "master.yaml", []byte(master), 0o644); err != nil {
 				return nil, err
 			}
 		}
 		if children, ok := args["childScripts"].(map[string]any); ok {
 			for rel, contentAny := range children {
 				content, _ := contentAny.(string)
-				target, _, err := ValidateWritableWorkspacePath(ws.RootDir, rel)
-				if err != nil {
-					return nil, err
-				}
-				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-					return nil, err
-				}
-				if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+				if _, err := AtomicWriteWorkspaceFile(ctx, ws.RootDir, rel, []byte(content), 0o644); err != nil {
 					return nil, err
 				}
 			}
@@ -565,14 +558,11 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if assets, ok := args["assets"].(map[string]any); ok {
 			for rel, contentAny := range assets {
 				content, _ := contentAny.(string)
-				target, err := ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel)
-				if err != nil {
+				if _, err := ResolveSandboxedSubpath(filepath.Join(ws.RootDir, "assets"), rel); err != nil {
 					return nil, err
 				}
-				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-					return nil, err
-				}
-				if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+				assetRel := filepath.ToSlash(filepath.Join("assets", rel))
+				if _, err := AtomicWriteWorkspaceFile(ctx, ws.RootDir, assetRel, []byte(content), 0o644); err != nil {
 					return nil, err
 				}
 			}
@@ -588,7 +578,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -614,7 +604,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -638,7 +628,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -668,7 +658,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -685,7 +675,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}
@@ -706,7 +696,7 @@ func (s *MCPServer) dispatchTool(ctx context.Context, name string, args map[stri
 		if err != nil {
 			return nil, err
 		}
-		ws, err := InitWorkspace(wsDir)
+		ws, err := OpenExistingWorkspace(wsDir)
 		if err != nil {
 			return nil, err
 		}

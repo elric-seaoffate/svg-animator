@@ -100,11 +100,12 @@ func TestOpenAICompatibleLocalProviderAndMockServer(t *testing.T) {
 
 	p := &OpenAICompatibleProvider{
 		Config: ProviderConfig{
-			Enabled:        true,
-			ProviderType:   ProviderLocalOllama,
-			EndpointURL:    srv.URL + "/v1",
-			Model:          "local-test-model",
-			TimeoutSeconds: 10,
+			Enabled:             true,
+			ProviderType:        ProviderLocalOllama,
+			EndpointURL:         srv.URL + "/v1",
+			Model:               "local-test-model",
+			AllowContextSharing: true,
+			TimeoutSeconds:      10,
 		},
 		APIKey: "test-secret-key",
 		Client: srv.Client(),

@@ -60,13 +60,18 @@ jobs:
       - name: Run Windows Go unit tests
         shell: pwsh
         run: |
-          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
-          go test -v ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          $PSNativeCommandUseErrorActionPreference = $true
+          go vet ./pkg/engine/... ./pkg/animlab ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          if ($LASTEXITCODE -ne 0) { throw "go vet failed ($LASTEXITCODE)" }
+          go test -v ./pkg/engine/... ./pkg/animlab ./internal/ai/... ./internal/effects/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          if ($LASTEXITCODE -ne 0) { throw "go test failed ($LASTEXITCODE)" }
 
       - name: Build Windows portable ZIP and Inno Setup installer
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version $env:RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "build-windows-installer.ps1 failed ($LASTEXITCODE)" }
           $outDir = "release\v$($env:RELEASE_VERSION)"
           $setupExe = Join-Path $outDir "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe"
           $zipFile = Join-Path $outDir "svg-animator_$($env:RELEASE_VERSION)_windows_amd64.zip"
@@ -88,6 +93,7 @@ jobs:
           $exePath = Get-ChildItem -Path $testDir -Recurse -Filter "svg-animator.exe" | Select-Object -First 1 -ExpandProperty FullName
           if (-not $exePath) { throw "svg-animator.exe not found inside portable ZIP" }
           powershell -ExecutionPolicy Bypass -File scripts\verify-windows-m2.ps1 -ExePath $exePath
+          if ($LASTEXITCODE -ne 0) { throw "verify-windows-m2.ps1 failed ($LASTEXITCODE)" }
 
       - name: Upload Windows release artefacts
         uses: actions/upload-artifact@v4

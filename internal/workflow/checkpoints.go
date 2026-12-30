@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -28,18 +29,32 @@ func safeCheckpointFilename(key string) string {
 	return r.Replace(strings.TrimSpace(key)) + ".scene.json"
 }
 
+var reSafeCheckpointRunID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
 // SaveStageCheckpoint atomically persists the authoritative Go Scene Snapshot and stage slot/group maps
 // for durable mid-run crash recovery (write temp -> rename).
 func SaveStageCheckpoint(ws *Workspace, runID, stageKey, lastTaskKey string, st *stageRuntimeState) (string, error) {
 	if ws == nil || st == nil || st.scene == nil {
 		return "", nil
 	}
-	cpDir := filepath.Join(ws.RootDir, "checkpoints", runID)
+	cleanRunID := strings.TrimSpace(runID)
+	// C-SEC-07: Validate runID slug and workspace containment BEFORE creating any directories on disk.
+	if !reSafeCheckpointRunID.MatchString(cleanRunID) || strings.Contains(cleanRunID, "..") {
+		return "", fmt.Errorf("invalid checkpoint runID %q", runID)
+	}
+	if err := ValidateSafePathSegment(cleanRunID); err != nil {
+		return "", fmt.Errorf("unsafe checkpoint runID %q: %w", runID, err)
+	}
+	cpRoot := filepath.Join(ws.RootDir, "checkpoints")
+	cpDir := filepath.Join(cpRoot, cleanRunID)
+	if !isWithinDir(cpRoot, cpDir) {
+		return "", fmt.Errorf("checkpoint directory escapes workspace sandbox")
+	}
 	if err := os.MkdirAll(cpDir, 0o755); err != nil {
 		return "", err
 	}
 	payload := stageCheckpointFile{
-		RunID:        runID,
+		RunID:        cleanRunID,
 		StageKey:     stageKey,
 		LastTaskKey:  lastTaskKey,
 		SavedAt:      time.Now().UTC().Format(time.RFC3339),
@@ -56,7 +71,7 @@ func SaveStageCheckpoint(ws *Workspace, runID, stageKey, lastTaskKey string, st 
 	if strings.TrimSpace(lastTaskKey) != "" {
 		cpKey = stageKey + "__" + lastTaskKey
 	}
-	relPath := filepath.ToSlash(filepath.Join("checkpoints", runID, safeCheckpointFilename(cpKey)))
+	relPath := filepath.ToSlash(filepath.Join("checkpoints", cleanRunID, safeCheckpointFilename(cpKey)))
 	absPath := filepath.Join(ws.RootDir, filepath.FromSlash(relPath))
 	if !isWithinDir(ws.RootDir, absPath) {
 		return "", fmt.Errorf("checkpoint path escapes workspace sandbox")
@@ -144,18 +159,26 @@ func (ws *Workspace) recoverAndReconcileRunsLocked(projectID string) (*RecoveryR
 						continue
 					}
 				}
-				// Verify stage scene checkpoint exists if recorded
-				if cp.SceneCheckpointPath != "" {
-					absScene := filepath.Join(ws.RootDir, filepath.FromSlash(cp.SceneCheckpointPath))
-					if _, statErr := ReadRegularFileSafe(ws.RootDir, absScene); statErr != nil {
-						cp.Status = "needs_retry"
-						cp.ErrorDetails = "scene checkpoint missing during recovery; marked for retry"
-						if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
-							return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
-						}
-						report.ReconciledForRetry++
-						continue
+				// C-SEC-04: A completed checkpoint with a missing/empty scene checkpoint path cannot
+				// safely restore stage state on resume and must be reconciled to needs_retry.
+				if strings.TrimSpace(cp.SceneCheckpointPath) == "" {
+					cp.Status = "needs_retry"
+					cp.ErrorDetails = "scene checkpoint path missing during recovery; marked for retry"
+					if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+						return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
 					}
+					report.ReconciledForRetry++
+					continue
+				}
+				absScene := filepath.Join(ws.RootDir, filepath.FromSlash(cp.SceneCheckpointPath))
+				if _, statErr := ReadRegularFileSafe(ws.RootDir, absScene); statErr != nil {
+					cp.Status = "needs_retry"
+					cp.ErrorDetails = "scene checkpoint missing during recovery; marked for retry"
+					if uErr := ws.Store.UpsertCheckpoint(cp); uErr != nil {
+						return report, fmt.Errorf("persisting reconciled checkpoint %s: %w", cp.TaskKey, uErr)
+					}
+					report.ReconciledForRetry++
+					continue
 				}
 				report.VerifiedCheckpoints++
 

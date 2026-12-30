@@ -15893,6 +15893,71 @@ async function runHarness() {
   }
   console.log('[HARNESS] Scenario 138 PASS.');
 
+  console.log('[HARNESS] Testing Scenario 139: Stage 36A.1 Adversarial SVG/Widget Security (ADV-A-01/06/07/11) & History Sync Guard (REV-E-01)...');
+  {
+    // ADV-A-01: Embedded manifest cannot inject on* / href / style via applyPropertyToElement or mount()
+    const fakeEl = {
+      tagName: 'rect',
+      attrs: {},
+      style: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k]; },
+      querySelector() { return null; }
+    };
+    window.SVGWidget.applyPropertyToElement(fakeEl, 'onanimationstart', 'marker()', { name: 'p1', type: 'text', property: 'onanimationstart' }, null, false);
+    window.SVGWidget.applyPropertyToElement(fakeEl, 'href', 'javascript:marker()', { name: 'p2', type: 'text', property: 'href' }, null, false);
+    assert.strictEqual(fakeEl.attrs.onanimationstart, undefined, 'S36A1-139a: applyPropertyToElement blocks onanimationstart injection');
+    assert.strictEqual(fakeEl.attrs.href, undefined, 'S36A1-139b: applyPropertyToElement blocks href injection');
+    // Benign SVG geometry fallback attribute (height) still works with numeric value
+    window.SVGWidget.applyPropertyToElement(fakeEl, 'height', 120, { name: 'fillLevel', type: 'number', property: 'height' }, null, false);
+    assert.strictEqual(fakeEl.attrs.height, '120', 'S36A1-139c: applyPropertyToElement preserves benign numeric height attribute');
+
+    // ADV-A-01 via mount(): hostile manifest parameter property is rejected by Phase 1 validation
+    const hostileManifestSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect id="r1" width="10" height="10"/><script type="application/json" id="sva-widget-manifest">{"schemaVersion":1,"parameters":[{"name":"p1","type":"text","target":"r1","property":"onanimationstart","default":"marker()"}]}</script></svg>';
+    const hostContainer = document.createElement('div');
+    const mountedBad = window.SVGWidget.mount(hostContainer, hostileManifestSvg, { instanceId: 'adv01' });
+    let threwOnBadProp = false;
+    try {
+      mountedBad.setParameter('p1', 'marker2()');
+    } catch (err) {
+      threwOnBadProp = /Disallowed or unsupported widget property/i.test(String(err && err.message));
+    }
+    assert.ok(threwOnBadProp, 'S36A1-139d: setParameter rejects disallowed manifest property onanimationstart');
+
+    // ADV-A-06 & ADV-A-11: Headless sanitizer blocks quote-adjacent on*, entity javascript:, SMIL, @import, manifest src= while preserving CSS '>'
+    const advSvg = '<svg xmlns="http://www.w3.org/2000/svg"><style>.a > .b { fill: #22c55e; } @import url("https://evil.example/x.css");</style><rect id="x"onload="marker1()" width="10" height="10"/><a href="&#x6a;avascript:marker2()"><set attributeName="href" to="javascript:marker3()"/></a><script type="application/json" id="m__sva-widget-manifest" src="https://evil.example/x.js">{"ok":true}</script></svg>';
+    const cleanAdv = window.SVGWidget.sanitizeMountedSVG(advSvg);
+    assert.ok(!cleanAdv.includes('marker1') && !cleanAdv.includes('marker2') && !cleanAdv.includes('marker3') && !cleanAdv.includes('evil.example'), 'S36A1-139e: sanitizeMountedSVG blocks quote-adjacent on*, entity javascript:, SMIL, @import, and manifest src=');
+    assert.ok(cleanAdv.includes('.a > .b') && !cleanAdv.includes('/*gt*/'), 'S36A1-139f: sanitizeMountedSVG preserves legitimate CSS child combinator >');
+
+    // ADV-A-07: applet-studio.js and component-library.js delegate to SVGWidget.parseAndSanitizeSVGDocument
+    const appStudioSrc = fs.readFileSync(path.join(path.dirname(INDEX_HTML_PATH), 'js/applet-studio.js'), 'utf8');
+    const compLibSrc = fs.readFileSync(path.join(path.dirname(INDEX_HTML_PATH), 'js/component-library.js'), 'utf8');
+    assert.ok(appStudioSrc.includes('SVGWidget.parseAndSanitizeSVGDocument'), 'S36A1-139g: applet-studio.js delegates preview sanitization to SVGWidget');
+    assert.ok(compLibSrc.includes('SVGWidget.parseAndSanitizeSVGDocument'), 'S36A1-139h: component-library.js delegates preview sanitization to SVGWidget');
+
+    // REV-E-01: HistoryManager.recordExternalGoMutation must NOT push phantom sidecars or wipe redoStack when Go undoCount did not grow
+    const savedUndo = window.HistoryManager.undoStack.slice();
+    const savedRedo = window.HistoryManager.redoStack.slice();
+    const savedLast = window.HistoryManager._lastGoUndoCount;
+    try {
+      window.HistoryManager.undoStack = ['s1', 's2'];
+      window.HistoryManager.redoStack = ['r1'];
+      window.HistoryManager._lastGoUndoCount = 2;
+      window.HistoryManager.recordExternalGoMutation({ undoCount: 2, redoCount: 1, canUndo: true, canRedo: true });
+      assert.strictEqual(window.HistoryManager.undoStack.length, 2, 'S36A1-139i: unchanged Go undoCount does not push phantom sidecar');
+      assert.strictEqual(window.HistoryManager.redoStack.length, 1, 'S36A1-139j: unchanged Go undoCount preserves redoStack');
+      window.HistoryManager.recordExternalGoMutation({ undoCount: 3, redoCount: 0, canUndo: true, canRedo: false });
+      assert.strictEqual(window.HistoryManager.undoStack.length, 3, 'S36A1-139k: increased Go undoCount pushes exactly 1 UI sidecar');
+      assert.strictEqual(window.HistoryManager.redoStack.length, 0, 'S36A1-139l: increased Go undoCount clears redoStack');
+    } finally {
+      window.HistoryManager.undoStack = savedUndo;
+      window.HistoryManager.redoStack = savedRedo;
+      window.HistoryManager._lastGoUndoCount = savedLast;
+    }
+  }
+  console.log('[HARNESS] Scenario 139 PASS.');
+
   console.log('[HARNESS] REG-03 PASS: Stage 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 & 17-M1 non-destructive cropping, background extraction, image baking, dedicated crop clip & snip workspace, object-local clipping, unified layer management, independent image objects, persistent groups, duplication, copy/paste with flow remapping, multi-selection, alignment, distribution, colour tools, selection retention, notifications, naming sync, history(50), schema 1.2.0, .sva packaging, background photo restoration, SVG compilation, export payload builders, collision-free widgets, external runtime parameters, deterministic animation export scrubbing, and Go WASM engines verified.');
 }
 

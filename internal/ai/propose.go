@@ -98,7 +98,9 @@ func (p *OpenAICompatibleProvider) ProposePlan(ctx context.Context, req Proposal
 	}
 
 	isRemote := IsRemoteEndpoint(p.Config.EndpointURL)
-	hasContext := (req.IncludeSceneContext && strings.TrimSpace(req.SceneContextSummary) != "") || len(req.SelectedObjects) > 0
+	hasSceneSummary := req.IncludeSceneContext && strings.TrimSpace(req.SceneContextSummary) != ""
+	hasSelection := len(req.SelectedObjects) > 0
+	hasContext := hasSceneSummary || hasSelection
 	contextSent := false
 
 	var userParts []string
@@ -106,18 +108,27 @@ func (p *OpenAICompatibleProvider) ProposePlan(ctx context.Context, req Proposal
 		if isRemote && (!p.Config.RemoteConsentGranted || !req.ExplicitRemoteConsent) {
 			return ProposalResponse{}, ErrRemoteConsentRequired
 		}
-		if req.IncludeSceneContext && strings.TrimSpace(req.SceneContextSummary) != "" {
-			ctxStr := strings.TrimSpace(req.SceneContextSummary)
-			if len(ctxStr) > MaxContextSummaryLen {
-				ctxStr = ctxStr[:MaxContextSummaryLen]
+		// C-SEC-02: Enforce AllowContextSharing server-side and cap marshaled SelectedObjects
+		// to MaxContextSummaryLen so scene/selection metadata is never leaked or unbounded.
+		if p.Config.AllowContextSharing {
+			if hasSceneSummary {
+				ctxStr := strings.TrimSpace(req.SceneContextSummary)
+				if len(ctxStr) > MaxContextSummaryLen {
+					ctxStr = ctxStr[:MaxContextSummaryLen]
+				}
+				userParts = append(userParts, "Current scene summary:\n"+ctxStr)
+				contextSent = true
 			}
-			userParts = append(userParts, "Current scene summary:\n"+ctxStr)
+			if hasSelection {
+				selBytes, _ := json.Marshal(req.SelectedObjects)
+				selStr := string(selBytes)
+				if len(selStr) > MaxContextSummaryLen {
+					selStr = selStr[:MaxContextSummaryLen]
+				}
+				userParts = append(userParts, "Currently selected objects:\n"+selStr)
+				contextSent = true
+			}
 		}
-		if len(req.SelectedObjects) > 0 {
-			selBytes, _ := json.Marshal(req.SelectedObjects)
-			userParts = append(userParts, "Currently selected objects:\n"+string(selBytes))
-		}
-		contextSent = true
 	}
 	userParts = append(userParts, "User request:\n"+prompt)
 

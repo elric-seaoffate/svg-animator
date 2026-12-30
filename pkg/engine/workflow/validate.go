@@ -95,24 +95,39 @@ var (
 	}
 )
 
-// IsSafeRelativePath ensures paths stay strictly inside the workspace with no traversal or absolute roots.
+// IsSafeRelativePath ensures paths stay strictly inside the workspace with no traversal,
+// absolute roots, Windows ADS/drive letters, trailing dot/space tricks, or reserved device names (D-HIGH-01).
 func IsSafeRelativePath(p string) bool {
-	p = strings.TrimSpace(p)
-	if p == "" {
+	if p == "" || p != strings.TrimSpace(p) {
 		return false
 	}
-	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "\\") {
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "\\") || strings.Contains(p, ":") {
 		return false
 	}
-	if len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
-		return false
-	}
-	if strings.ContainsRune(p, '\x00') {
-		return false
+	for i := 0; i < len(p); i++ {
+		if p[i] < 0x20 || p[i] == 0x7f {
+			return false
+		}
 	}
 	norm := strings.ReplaceAll(p, "\\", "/")
 	for _, seg := range strings.Split(norm, "/") {
+		if seg == "" || seg == "." {
+			continue
+		}
 		if seg == ".." {
+			return false
+		}
+		if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+			return false
+		}
+		stem := strings.ToUpper(seg)
+		if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+			stem = stem[:dot]
+		}
+		switch stem {
+		case "CON", "PRN", "AUX", "NUL",
+			"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
 			return false
 		}
 	}
@@ -606,11 +621,30 @@ func validateSkillParameters(spec SkillSpec, resolved map[string]any, assets map
 					concreteParams[pk] = pv
 				}
 				// In update mode, a partial override of only warnThreshold OR critThreshold merges against
-				// the existing instance at execution time rather than the default sibling threshold (C-15).
+				// the existing instance at execution time rather than the default sibling threshold (C-15),
+				// while still validating the single supplied threshold's type and [0..100] range (C-SEC-09).
 				modeStr, _ := resolved["mode"].(string)
-				_, hasWarn := concreteParams["warnThreshold"]
-				_, hasCrit := concreteParams["critThreshold"]
+				warnVal, hasWarn := concreteParams["warnThreshold"]
+				critVal, hasCrit := concreteParams["critThreshold"]
 				if hasTemplatedThreshold || (strings.EqualFold(strings.TrimSpace(modeStr), "update") && (hasWarn != hasCrit)) {
+					for _, pair := range []struct {
+						name string
+						val  any
+						ok   bool
+					}{{"warnThreshold", warnVal, hasWarn}, {"critThreshold", critVal, hasCrit}} {
+						if !pair.ok {
+							continue
+						}
+						num, isNum := toFloat64(pair.val)
+						if !isNum || math.IsNaN(num) || math.IsInf(num, 0) || num < 0 || num > 100 {
+							*errs = append(*errs, ValidationError{
+								ScriptPath: scriptPath, SubprojectID: subID, StageID: stgID, TaskID: tskID, SkillID: spec.ID,
+								Field: "params.params." + pair.name, Parameter: pair.name, Category: "parameter", Code: "INVALID_APPLET_PARAMS",
+								Message:    fmt.Sprintf("applet parameter %q must be a number in [0, 100]", pair.name),
+								Suggestion: fmt.Sprintf("Inspect GET /api/agent/v1/applets/%s for typed parameter constraints.", trimmedAppletID),
+							})
+						}
+					}
 					delete(concreteParams, "warnThreshold")
 					delete(concreteParams, "critThreshold")
 				}

@@ -5,6 +5,7 @@ package ai
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,17 +83,28 @@ func (s *unixCredentialStore) SetAPIKey(key string) error {
 }
 
 func (s *unixCredentialStore) DeleteAPIKey() error {
+	var keyringErr error
 	if s.hasSecretTool {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		_ = exec.CommandContext(ctx, "secret-tool", "clear", "service", credentialTargetName, "account", "default").Run()
+		// C-SEC-06: Only succeed if secret-tool clear succeeds OR confirms no entry existed;
+		// fail closed on D-Bus timeout/locked keyring so SEC-001 never saves a new endpoint with a stale key.
+		if err := exec.CommandContext(ctx, "secret-tool", "clear", "service", credentialTargetName, "account", "default").Run(); err != nil {
+			checkCtx, checkCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer checkCancel()
+			out, lookupErr := exec.CommandContext(checkCtx, "secret-tool", "lookup", "service", credentialTargetName, "account", "default").Output()
+			if lookupErr == nil && strings.TrimSpace(string(out)) != "" {
+				keyringErr = fmt.Errorf("failed to clear existing API key from secret-tool keyring: %w", err)
+			} else if ctx.Err() != nil {
+				keyringErr = fmt.Errorf("secret-tool keyring clear timed out: %w", ctx.Err())
+			}
+		}
 	}
-	if strings.TrimSpace(s.configDir) == "" {
-		return nil
+	if strings.TrimSpace(s.configDir) != "" {
+		err := os.Remove(s.fallbackPath())
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	err := os.Remove(s.fallbackPath())
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
+	return keyringErr
 }

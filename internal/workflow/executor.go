@@ -254,14 +254,13 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 				continue
 			}
 			cp, ok := cpByTask[taskKey]
-			if !ok || cp.Status != "completed" {
+			// C-SEC-04: Never skip a task on resume unless its scene checkpoint file was actually saved.
+			if !ok || cp.Status != "completed" || strings.TrimSpace(cp.SceneCheckpointPath) == "" {
 				stagePrefixBroken[stageKey] = true
 				continue
 			}
 			verifiedSkipSet[taskKey] = cp
-			if cp.SceneCheckpointPath != "" {
-				stageLastCP[stageKey] = cp.SceneCheckpointPath
-			}
+			stageLastCP[stageKey] = cp.SceneCheckpointPath
 		}
 		for stageKey, cpPath := range stageLastCP {
 			if restored, rErr := LoadStageCheckpoint(ws, cpPath); rErr == nil && restored != nil {
@@ -450,34 +449,39 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 		if isTarget {
 			attempts = 1 + maxRetries
 		}
-		// Snapshot stage runtime state before retryable execution so failed attempts never leak partial mutations into retries (C-04)
-		var retrySnap scene.Snapshot
-		var retrySlots map[string]scene.GroupMember
-		var retryGroups map[string]scene.StringID
-		if isTarget && attempts > 1 {
-			retrySnap = st.scene.GetSnapshot()
-			retrySlots = make(map[string]scene.GroupMember, len(st.slots))
+		// C-SEC-03 / C-04: Snapshot stage runtime state before EVERY target task execution
+		// (regardless of maxRetries) so failed attempts—including final failures under continue/skip_dependents—
+		// never leak partial scene/slot/group mutations or unvalidated artifacts.
+		var preTaskSnap scene.Snapshot
+		var preTaskSlots map[string]scene.GroupMember
+		var preTaskGroups map[string]scene.StringID
+		if isTarget {
+			preTaskSnap = st.scene.GetSnapshot()
+			preTaskSlots = make(map[string]scene.GroupMember, len(st.slots))
 			for k, v := range st.slots {
-				retrySlots[k] = v
+				preTaskSlots[k] = v
 			}
-			retryGroups = make(map[string]scene.StringID, len(st.groupsByName))
+			preTaskGroups = make(map[string]scene.StringID, len(st.groupsByName))
 			for k, v := range st.groupsByName {
-				retryGroups[k] = v
+				preTaskGroups[k] = v
+			}
+		}
+		restorePreTaskState := func() {
+			st.scene.SetFromSnapshot(preTaskSnap)
+			st.slots = make(map[string]scene.GroupMember, len(preTaskSlots))
+			for k, v := range preTaskSlots {
+				st.slots[k] = v
+			}
+			st.groupsByName = make(map[string]scene.StringID, len(preTaskGroups))
+			for k, v := range preTaskGroups {
+				st.groupsByName[k] = v
 			}
 		}
 		lastAttempt := 1
 	retryLoop:
 		for attempt := 1; attempt <= attempts; attempt++ {
 			if attempt > 1 {
-				st.scene.SetFromSnapshot(retrySnap)
-				st.slots = make(map[string]scene.GroupMember, len(retrySlots))
-				for k, v := range retrySlots {
-					st.slots[k] = v
-				}
-				st.groupsByName = make(map[string]scene.StringID, len(retryGroups))
-				for k, v := range retryGroups {
-					st.groupsByName[k] = v
-				}
+				restorePreTaskState()
 			}
 			lastAttempt = attempt
 			if isTarget {
@@ -510,10 +514,10 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 			if execErr == nil {
 				break
 			}
+			// Always clean uncommitted partial outputs on failure (retries AND final failure, C-SEC-03)
+			partialVerDir := filepath.Join(ws.RootDir, "outputs", gn.SubprojectID, gn.StageID, gn.TaskID, fmt.Sprintf("v%d", nextVer))
+			_ = os.RemoveAll(partialVerDir)
 			if attempt < attempts {
-				// Clean any partial unvalidated files written to the uncommitted v<nextVer> directory before retrying
-				partialVerDir := filepath.Join(ws.RootDir, "outputs", gn.SubprojectID, gn.StageID, gn.TaskID, fmt.Sprintf("v%d", nextVer))
-				_ = os.RemoveAll(partialVerDir)
 				res.Logs = append(res.Logs, fmt.Sprintf("[RETRY] %s attempt %d/%d failed: %s", gn.Key, attempt, attempts, execErr.Error()))
 				if ctx.Err() != nil {
 					execErr = ctx.Err()
@@ -529,6 +533,12 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 				}
 				execErr = nil
 			}
+		}
+		// C-SEC-03: On final task failure, restore stage scene/slots/groups cleanly and clear failed artifacts
+		// so downstream continue/skip_dependents tasks never observe dirty partial state.
+		if isTarget && execErr != nil {
+			restorePreTaskState()
+			execOut.artifacts = nil
 		}
 
 		// If setup-only replay for an upstream task inside the same stage, don't write new DB version records
@@ -620,21 +630,28 @@ func executeWorkspaceLocked(ctx context.Context, ws *Workspace, opts ExecuteOpti
 				artSHA = execOut.artifacts[0].SHA256
 			}
 			sceneCPPath, cpSaveErr := SaveStageCheckpoint(ws, runID, stageKey, gn.Key, st)
+			cpStatus := "completed"
+			cpErrDetails := ""
 			if cpSaveErr != nil {
-				res.Logs = append(res.Logs, fmt.Sprintf("[WARN] %s checkpoint save failed: %v", gn.Key, cpSaveErr))
+				// C-SEC-04 / REV-E-02: Never record a task checkpoint as "completed" with an empty scene path;
+				// mark it "needs_retry" so ResumeRun replays the task instead of restoring stale scene state.
+				cpStatus = "needs_retry"
+				cpErrDetails = "checkpoint save failed: " + cpSaveErr.Error()
 				sceneCPPath = ""
+				res.Logs = append(res.Logs, fmt.Sprintf("[WARN] %s checkpoint save failed (marked needs_retry): %v", gn.Key, cpSaveErr))
 			}
 			if cpDBErr := ws.Store.UpsertCheckpoint(TaskCheckpointRecord{
 				RunID:               runID,
 				ProjectID:           loaded.Master.Project.ID,
 				TaskKey:             gn.Key,
 				StageKey:            stageKey,
-				Status:              "completed",
+				Status:              cpStatus,
 				Attempt:             lastAttempt,
 				Version:             rec.Version,
 				ArtifactPath:        artPath,
 				ArtifactSHA256:      artSHA,
 				SceneCheckpointPath: sceneCPPath,
+				ErrorDetails:        cpErrDetails,
 				DurationMs:          durationMs,
 			}); cpDBErr != nil {
 				res.Logs = append(res.Logs, fmt.Sprintf("[WARN] %s checkpoint DB upsert failed: %v", gn.Key, cpDBErr))

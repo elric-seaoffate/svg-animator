@@ -136,8 +136,9 @@ build_arch() {
 
     local installed_kb deb_version
     installed_kb="$(du -sk "${deb_root}" | awk '{print $1}')"
-    # Debian dpkg sorts tilde (~) pre-release versions strictly lower than final GA (e.g. 1.4.0~rc3 < 1.4.0)
-    deb_version="${VERSION//-/\~}"
+    # Debian dpkg requires Version to start with a digit and sorts tilde (~) pre-release versions lower than GA (e.g. 1.4.0~rc3 < 1.4.0)
+    deb_version="${VERSION#v}"
+    deb_version="${deb_version//-/\~}"
 
     cat > "${deb_root}/DEBIAN/control" <<EOF
 Package: svg-animator
@@ -221,6 +222,7 @@ EOF
 set -e
 if [ "$1" = "remove" ] && command -v systemctl >/dev/null 2>&1; then
   systemctl stop svg-animator.service >/dev/null 2>&1 || true
+  systemctl stop 'svg-animator@*.service' >/dev/null 2>&1 || true
 fi
 exit 0
 EOF
@@ -230,6 +232,10 @@ EOF
 set -e
 # Never delete user project data (~/.local/share/svg-animator, ~/.config/svg-animator, /var/lib/svg-animator, or /etc/svg-animator).
 if [ "$1" = "purge" ]; then
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable svg-animator.service >/dev/null 2>&1 || true
+  fi
+  rm -rf /var/cache/svg-animator || true
   rm -f /etc/systemd/system/svg-animator.service.d/container-compat.conf /etc/systemd/system/svg-animator@.service.d/container-compat.conf || true
   rmdir /etc/systemd/system/svg-animator.service.d /etc/systemd/system/svg-animator@.service.d 2>/dev/null || true
 fi

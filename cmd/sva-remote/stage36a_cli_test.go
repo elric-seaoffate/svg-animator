@@ -8,7 +8,18 @@ import (
 )
 
 func TestStage36A_C26_MCPCallReturnsNonZeroOnError(t *testing.T) {
+	var seenMethod string
+	var seenTool string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seenMethod = body.Method
+		if name, ok := body.Params["name"].(string); ok {
+			seenTool = name
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"jsonrpc": "2.0",
@@ -18,9 +29,13 @@ func TestStage36A_C26_MCPCallReturnsNonZeroOnError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	code := run([]string{"--url", srv.URL, "mcp", "call", "--tool", "workflow_list_skills"})
+	// REV-E-08: Pass flags directly after "mcp" so stdlib FlagSet genuinely parses --tool and exercises tools/call
+	code := run([]string{"--url", srv.URL, "mcp", "--tool", "workflow_list_skills"})
 	if code == 0 {
-		t.Fatalf("C-26 regression: mcp call returned 0 when MCP result had isError:true")
+		t.Fatalf("C-26 regression: mcp --tool returned 0 when MCP result had isError:true")
+	}
+	if seenMethod != "tools/call" || seenTool != "workflow_list_skills" {
+		t.Fatalf("expected tools/call for workflow_list_skills, got method=%q tool=%q", seenMethod, seenTool)
 	}
 
 	srvRPC := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,8 +48,8 @@ func TestStage36A_C26_MCPCallReturnsNonZeroOnError(t *testing.T) {
 	}))
 	defer srvRPC.Close()
 
-	if code2 := run([]string{"--url", srvRPC.URL, "mcp", "call", "--tool", "workflow_list_skills"}); code2 == 0 {
-		t.Fatalf("C-26 regression: mcp call returned 0 when MCP response had JSON-RPC error")
+	if code2 := run([]string{"--url", srvRPC.URL, "mcp", "--tool", "workflow_list_skills"}); code2 == 0 {
+		t.Fatalf("C-26 regression: mcp --tool returned 0 when MCP response had JSON-RPC error")
 	}
 }
 

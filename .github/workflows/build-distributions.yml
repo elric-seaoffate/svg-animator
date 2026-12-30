@@ -42,9 +42,14 @@ jobs:
   linux-amd64:
     runs-on: ubuntu-latest
     env:
-      RELEASE_VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && replace(github.ref_name, 'v', '')) || '1.4.1' }}
+      # REV-E-06: Strip leading 'v' only (never replace() all 'v' chars in -dev/-preview tags)
+      RELEASE_VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && format('{0}', github.ref_name)) || '1.4.1' }}
 
     steps:
+      - name: Normalize release version (strip leading v only)
+        run: |
+          NORM_VER="${RELEASE_VERSION#v}"
+          echo "RELEASE_VERSION=${NORM_VER}" >> "$GITHUB_ENV"
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -108,9 +113,15 @@ jobs:
   windows-amd64:
     runs-on: windows-latest
     env:
-      RELEASE_VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && replace(github.ref_name, 'v', '')) || '1.4.1' }}
+      # REV-E-06: Strip leading 'v' only (never replace() all 'v' chars in -dev/-preview tags)
+      RELEASE_VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && format('{0}', github.ref_name)) || '1.4.1' }}
 
     steps:
+      - name: Normalize release version (strip leading v only)
+        shell: pwsh
+        run: |
+          $norm = $env:RELEASE_VERSION -replace '^v', ''
+          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_VERSION=$norm"
       - name: Disable Git autocrlf for deterministic cross-OS asset hashes
         shell: pwsh
         run: git config --global core.autocrlf false
@@ -153,14 +164,19 @@ jobs:
       - name: Run Windows Go vet and unit tests
         shell: pwsh
         run: |
-          go vet ./pkg/engine/... ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
-          go test ./pkg/engine/... ./internal/ai/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          $PSNativeCommandUseErrorActionPreference = $true
+          go vet ./pkg/engine/... ./pkg/animlab ./internal/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          if ($LASTEXITCODE -ne 0) { throw "go vet failed ($LASTEXITCODE)" }
+          go test ./pkg/engine/... ./pkg/animlab ./internal/ai/... ./internal/effects/... ./internal/runtime/... ./internal/db/... ./internal/generator/... ./internal/web/... ./internal/workflow/... ./internal/rasterizer/... ./internal/recoverycheck/... ./cmd/svg-animator/... ./cmd/sva-remote/... ./skills/...
+          if ($LASTEXITCODE -ne 0) { throw "go test failed ($LASTEXITCODE)" }
 
       - name: Build Windows portable ZIP and Inno Setup 6 installer
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           git status --short
           powershell -ExecutionPolicy Bypass -File scripts\build-windows-installer.ps1 -Version $env:RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "build-windows-installer.ps1 failed ($LASTEXITCODE)" }
           $outDir = "release\v$($env:RELEASE_VERSION)"
           $required = @(
             "SVG-Animator-Studio-$($env:RELEASE_VERSION)-setup-x64.exe",
@@ -212,6 +228,7 @@ jobs:
           & $consoleExe -smoke-test
           if ($LASTEXITCODE -ne 0) { throw "svg-animator-console.exe -smoke-test failed ($LASTEXITCODE)" }
           powershell -ExecutionPolicy Bypass -File scripts\verify-windows-m2.ps1 -ExePath $guiExe
+          if ($LASTEXITCODE -ne 0) { throw "verify-windows-m2.ps1 failed ($LASTEXITCODE)" }
 
           # Silent per-user Inno Setup install & uninstall verification (no third-party downloads)
           $installDir = Join-Path $env:RUNNER_TEMP "sva-inno-clean"
