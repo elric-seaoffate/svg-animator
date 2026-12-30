@@ -20,7 +20,13 @@
 - **Real Cross-Platform Isolated E2E Verification:**
   - Linux AMD64 + Chrome 155 + FFmpeg (isolated `:18096`): **10/10 `-smoke-test` PASS**, exact `120×25` PNG & `240×64` MP4 exports, live Chrome 155 Studio E2E (**`S36-C02` & `REV-B-02/03/07` verified visually with 0 JS exceptions**).
   - Windows 11 Pro AMD64 (isolated `C:\Temp\sva-s36a-test`, stripped `PATH`): **10/10 `-smoke-test` PASS**, `120×25` PNG, `-applet-list`, isolated server + `sva-remote.exe discover` with bit-for-bit Agent Skill SHA-256 parity.
-- **Independent Post-Fix Review (5 Fresh Reviewers `A–E`):** Recorded in [`06-INDEPENDENT-REVIEW-VERDICTS.md`](./06-INDEPENDENT-REVIEW-VERDICTS.md) upon completion of Step D.
+- **Independent Post-Fix Review (5 Fresh Reviewers `A–E`):** **5 / 5 APPROVED (`0 CRITICAL`, `0 HIGH`, `0 MEDIUM`):**
+  - Reviewer A (`2fa6229d`, Go Engine & Concurrency): **`APPROVED WITH OBSERVATIONS`**
+  - Reviewer B (`ade459af`, Browser Studio, WASM & Widget Runtime): **`APPROVED`** (after `1acfbef` resolved `H1`/`M1`/`M2`/`L1`/`L3`)
+  - Reviewer C (`eb1e4757`, Components, Applets, Workflows, AI, MCP & Agent Skill): **`APPROVED WITH OBSERVATIONS`** (after `1acfbef` resolved `H1`/`M2`/`M3`)
+  - Reviewer D (`68348f77`, Security, Persistence, Rasterizer, Export & Runtime): **`APPROVED WITH OBSERVATIONS`**
+  - Reviewer E (`251b76f1`, Build, CI, Distribution, Tests, Docs & Roadmap): **`APPROVED WITH OBSERVATIONS`**
+  - Full details recorded in [`06-INDEPENDENT-REVIEW-VERDICTS.md`](./06-INDEPENDENT-REVIEW-VERDICTS.md).
 
 ---
 

@@ -13,7 +13,7 @@
 | **Active Audit Branch** | `stage36a-maintainability-audit` (branched from `main` `c80dee4`; NOT merged into `main`) |
 | **Toolchain & Versions** | Go `1.26.0`, Protocol `1.0.0`, SVA Format `1.0.0`, Project Schema `1.2.0`, Widget Runtime `1.2.1`, Macro Schema `1.0.0` (`43` skills, `22` MCP tools, `3` compiled Go applets) |
 | **Live Managed Test Hosts (Untouched)** | **Kiwiberry** (`192.168.100.40:8088`, `PID 2352304`, `v1.4.0-rc3`, 18 projects preserved); **Hazelnut** (Windows 11 Pro `192.168.111.20`, `C:\SVGAnimator\`, `PID 324`, `v1.4.0-rc3`, 4 projects preserved). |
-| **Documentation (BookStack)** | **Book `478`** (*SVG Animator User Guide* — updated for `v1.4.1`, exported as complete PDF & Installation/Admin PDF); **Book `353`** (*Engineering Log* — updated through Stage 35F Page `696` + Stage 36A audit page). |
+| **Documentation (BookStack)** | **Book `478`** (*SVG Animator User Guide* — updated for `v1.4.1`, exported as complete PDF & Installation/Admin PDF); **Book `353`** (*Engineering Log* — updated through Stage 35F Page `696` + Stage 36A Page `697`). |
 
 ---
 

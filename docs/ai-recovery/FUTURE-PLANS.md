@@ -2,6 +2,8 @@
 
 This document records long-term requirements and architectural ideas. **Presence here does NOT authorise implementation.** Every item is explicitly classified.
 
+> **Authoritative Roadmap (2026-12-30):** See [`docs/roadmap/SVG-ANIMATOR-FEATURE-ROADMAP.md`](../roadmap/SVG-ANIMATOR-FEATURE-ROADMAP.md) (Programmes 1–6, Topics A–I, and Stage 36B recommendation), [`docs/roadmap/FEATURE-STATUS-REGISTER.md`](../roadmap/FEATURE-STATUS-REGISTER.md), and [`docs/roadmap/TECHNICAL-DEBT-REGISTER.md`](../roadmap/TECHNICAL-DEBT-REGISTER.md).
+
 ## Status Taxonomy
 
 - `AGREED REQUIREMENT` — Owner-endorsed architectural requirement for a future stage.
@@ -41,5 +43,6 @@ This document records long-term requirements and architectural ideas. **Presence
 | Item | Classification | Notes |
 |---|---|---|
 | macOS native build, signing, and physical runtime verification | `DEFERRED` | No macOS test machine currently available; macOS remains explicitly unverified |
-| Release packaging automation bundling `sva-remote` binaries + `svg-animator-skill-<ver>.zip` alongside Studio installers | `PROPOSED` | Aligns with `AGENTS.md` §21 release checklist |
-| Formal `v1.4.0` release tag & GitHub/Gitea publication | `DEFERRED` | Awaiting owner merge and release approval |
+| Release packaging automation bundling `sva-remote` binaries + `svg-animator-skill-<ver>.zip` alongside Studio installers | `IMPLEMENTED (v1.4.1)` | Shipped in `v1.4.1` Linux & Windows release pipelines (`TODO-S27-004` DONE) |
+| Formal `v1.4.x` public release tag & GitHub/Gitea publication | `IMPLEMENTED (v1.4.1)` | Publicly released as `v1.4.1` (`2d95af9`, GitHub `id=503519615` & Gitea `id=16`, 17/17 verified assets) |
+| Stage 36B Structural Decomposition & CI Real-Browser E2E (`DEBT-01..14`) | `PROPOSED (Recommended Next Stage)` | Modularize top 9 god files + automate Chrome CDP E2E in CI (`docs/roadmap/SVG-ANIMATOR-FEATURE-ROADMAP.md` Programme 1) |
