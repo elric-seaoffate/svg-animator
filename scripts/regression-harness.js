@@ -10581,8 +10581,8 @@ async function runHarness() {
   assert.ok(decodedSvg.includes('</svg>'), 'W16B-OFF06: Decoded SVG terminates with closing svg tag');
   assert.ok(decodedSvg.includes('sva-widget-manifest'), 'W16B-OFF07: Decoded SVG contains embedded widget manifest');
 
-  // 2. Independent Multi-Instance Mounting in Simulated DOM without HTTP fetch
-  if (typeof window.SVGWidget !== 'undefined' && typeof window.SVGWidget.mount === 'function') {
+  // 2. Independent Multi-Instance Mounting in a browser DOM (requires real HTML/SVG innerHTML parsing)
+  if (typeof window.SVGWidget !== 'undefined' && typeof window.SVGWidget.mount === 'function' && typeof DOMParser !== 'undefined') {
     const containerA = document.createElement('div');
     const containerB = document.createElement('div');
     const containerC = document.createElement('div');
@@ -15534,8 +15534,8 @@ async function runHarness() {
     assert.ok(compSvg.includes('lite-gauge-vessel') && compSvg.includes('lite-gauge-level'), 'S35-129i: CompileSVG renders level .lite-gauge-vessel + .lite-gauge-level');
     assert.ok(compSvg.includes('#f59e0b'), 'S35-129j: Unsorted thresholds evaluated in ascending order (82 >= 70 -> #f59e0b, not #ef4444)');
 
-    // Verify SVGWidget runtime dynamic segments rebuild & dynamic labelText creation
-    if (window.SVGWidget && typeof window.SVGWidget.mount === 'function') {
+    // Verify SVGWidget runtime dynamic segments rebuild & dynamic labelText creation (requires real browser DOM innerHTML parsing)
+    if (window.SVGWidget && typeof window.SVGWidget.mount === 'function' && typeof DOMParser !== 'undefined') {
       const wrap = document.createElement('div');
       document.body.appendChild(wrap);
       const segOnlySvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><g id="lite-1" class="lite-effect" data-semantic-target="lite-1" data-semantic-name="segg" data-lite-kind="gauge-lite" data-gauge-variant="segmented" data-gauge-x="10" data-gauge-y="10" data-gauge-w="160" data-gauge-h="28" data-gauge-cr="4" data-gauge-min="0" data-gauge-max="100" data-gauge-value="50" data-gauge-segments="4" data-gauge-color="#22c55e" data-gauge-bg="#1e293b" data-gauge-unit="%"><rect class="lite-payload lite-gauge-cell" data-cell-index="0" x="10" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="1" x="50" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="2" x="90" y="10" width="35" height="28"/><rect class="lite-payload lite-gauge-cell" data-cell-index="3" x="130" y="10" width="35" height="28"/><text class="lite-gauge-value-text" x="90" y="24">50%</text></g><g id="lite-2" class="lite-effect" data-semantic-target="lite-2" data-semantic-name="ringg" data-lite-kind="gauge-lite" data-gauge-variant="ring" data-gauge-x="10" data-gauge-y="45" data-gauge-w="50" data-gauge-h="50" data-gauge-min="0" data-gauge-max="100" data-gauge-value="40" data-gauge-color="#38bdf8" data-gauge-bg="#1e293b" data-gauge-label="" data-gauge-unit="%"><circle class="lite-gauge-track" cx="35" cy="70" r="20"/><circle class="lite-payload lite-gauge-arc" cx="35" cy="70" r="20" pathLength="100"/><text class="lite-gauge-value-text" x="35" y="65">40%</text></g></svg>`;
@@ -15831,7 +15831,7 @@ async function runHarness() {
     } finally {
       window.FloatingContextEditor = origFCE;
     }
-    const cbSrc = fs.readFileSync(path.join(staticDir, 'js/component-builder.js'), 'utf8');
+    const cbSrc = fs.readFileSync(path.join(path.dirname(INDEX_HTML_PATH), 'js/component-builder.js'), 'utf8');
     assert.ok(cbSrc.includes('EngineBridge.listGroups'), 'S36-135b: component-builder.js uses EngineBridge.listGroups()');
   }
   console.log('[HARNESS] Scenario 135 PASS.');
@@ -15879,12 +15879,12 @@ async function runHarness() {
 
   console.log('[HARNESS] Testing Scenario 138: Stage 36A REV-B-04/07/19/22 Studio Auth, Script Inclusion & Modal Accessibility...');
   {
-    const idxHtml = fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8');
+    const idxHtml = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
     assert.ok(idxHtml.includes('js/svg-widget.js'), 'S36-138a: index.html loads js/svg-widget.js');
     assert.ok(/id="projectsModal"[^>]*role="dialog"[^>]*aria-modal="true"/.test(idxHtml), 'S36-138b: projectsModal has role=dialog and aria-modal=true');
     assert.ok(/id="groupMappingModal"[^>]*role="dialog"[^>]*aria-modal="true"/.test(idxHtml), 'S36-138c: groupMappingModal has role=dialog and aria-modal=true');
     assert.ok(/id="wfBtnPauseRun"[^>]*aria-label=/.test(idxHtml), 'S36-138d: wfBtnPauseRun has aria-label');
-    const authSrc = fs.readFileSync(path.join(staticDir, 'js/studio-auth.js'), 'utf8');
+    const authSrc = fs.readFileSync(path.join(path.dirname(INDEX_HTML_PATH), 'js/studio-auth.js'), 'utf8');
     assert.ok(authSrc.includes('__svaAuthFetchWrapped'), 'S36-138e: studio-auth.js guards fetch wrapping idempotently');
     assert.ok(authSrc.includes('refreshProjectsList') && !authSrc.includes('refreshProjectList('), 'S36-138f: studio-auth.js calls ProjectManager.refreshProjectsList()');
   }

@@ -109,10 +109,10 @@
       const newW = (snap.canvas && snap.canvas.width) ? Number(snap.canvas.width) : prevW;
       const newH = (snap.canvas && snap.canvas.height) ? Number(snap.canvas.height) : prevH;
       if (newW !== prevW || newH !== prevH) {
-        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
-          try { window.Stage.fitToScreen(); } catch (_) {}
-        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
           try { window.StageViewport.fitToScreen(); } catch (_) {}
+        } else if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
         }
       }
     },

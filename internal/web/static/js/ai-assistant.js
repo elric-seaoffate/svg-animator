@@ -606,10 +606,10 @@
         if (typeof window.triggerRender === 'function') {
           window.triggerRender();
         }
-        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
-          try { window.Stage.fitToScreen(); } catch (_) {}
-        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
           try { window.StageViewport.fitToScreen(); } catch (_) {}
+        } else if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
         }
         const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);
         if (statusEl) {
@@ -828,10 +828,10 @@
       if (runAfterApply) {
         closeModal();
         if (typeof window.triggerRender === 'function') window.triggerRender();
-        if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
-          try { window.Stage.fitToScreen(); } catch (_) {}
-        } else if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
+        if (window.StageViewport && typeof window.StageViewport.fitToScreen === 'function') {
           try { window.StageViewport.fitToScreen(); } catch (_) {}
+        } else if (window.Stage && typeof window.Stage.fitToScreen === 'function') {
+          try { window.Stage.fitToScreen(); } catch (_) {}
         }
         const playRes = startPlaybackIfApplicable(appliedPlan, res.snapshot);
         if (statusEl) {
