@@ -1,7 +1,7 @@
 # SVG Animator Studio — Technical Debt & Deferred Refactoring Register
 
-**Last Updated:** `2026-12-30` (Stage 36A.1 Adversarial Security Assurance Update — all 14 Stage 36A debt items preserved intact)  
-**Scope:** Architectural, structural, testing, and operational debt intentionally deferred from Stage 36A / Stage 36A.1 into Stage 36B+ (zero unresolved Critical or High security/correctness defects remain). Based on Stage 36A.1 adversarial findings (`docs/audits/stage36a1/07-RESIDUAL-RISK-AND-RELEASE-READINESS.md`), security-bearing splits (`DEBT-05`, `DEBT-04`, `DEBT-06`, `DEBT-07`) are recommended first when Stage 36B is authorised.
+**Last Updated:** `2027-01-01` (Stage 36A.2 Final Integration Assurance Update — all 14 Stage 36A debt items preserved intact and sequenced into 6 Stage 36B workstreams)  
+**Scope:** Architectural, structural, testing, and operational debt intentionally deferred from Stage 36A / 36A.1 / 36A.2 into Stage 36B+ (zero unresolved Critical, High, or Medium security/correctness defects remain). See [`docs/audits/stage36a2/STAGE36B-REFACTORING-PLAN.md`](../audits/stage36a2/STAGE36B-REFACTORING-PLAN.md) for the complete 6-workstream sequenced execution plan (`DEBT-05` → `DEBT-04/06/07` → `DEBT-02/10` → `DEBT-03` → `DEBT-01/09` → `DEBT-08/12/13/14`, with `DEBT-11` retained for Stage 38). Zero structural refactoring has been started.
 
 ---
 
