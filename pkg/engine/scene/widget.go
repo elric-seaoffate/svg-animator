@@ -73,7 +73,7 @@ func IsolateSVGWidget(rawSVG string, opts WidgetIsolationOptions) (string, map[s
 	reStrayScriptTag := regexp.MustCompile(`(?is)</?(?:[a-zA-Z_][a-zA-Z0-9._-]*:)?script\b[^>]*>`)
 	reAppJSONType := regexp.MustCompile(`(?i)(?:^|\s)type\s*=\s*["']application/json["']`)
 	reManifestID := regexp.MustCompile(`(?i)(?:^|\s)id\s*=\s*["'](?:[^"']*__)?sva-widget-manifest["']`)
-	for pass := 0; pass < 8; pass++ {
+	for pass := 0; ; pass++ {
 		before := rawSVG
 		rawSVG = reAnyScript.ReplaceAllStringFunc(rawSVG, func(block string) string {
 			sub := reAnyScript.FindStringSubmatch(block)

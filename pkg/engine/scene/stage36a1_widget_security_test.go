@@ -108,8 +108,10 @@ func TestStage36A1_ADV_A09_CompileSVGRejectsUnsafeImageHrefAndExternalColorURL(t
 }
 
 func TestStage36A1_PostReviewA2_A5_IsolateScriptReconstructionAndLiteColors(t *testing.T) {
-	// A #2: Split <scr<script>ipt> reconstruction and <svg:script> namespace-prefixed tags
-	malformed := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"><scr<script>ipt>marker1()</scr<script>ipt><svg:script>marker2()</svg:script><rect width="10" height="10"/></svg>`
+	// A #2 / S36A2-INT-02: Deeply nested (10-layer) <scr<script>ipt> reconstruction and <svg:script> namespace-prefixed tags
+	deepOpen := strings.Repeat("<scr", 10) + "<script>" + strings.Repeat("ipt>", 10)
+	deepClose := strings.Repeat("</scr", 10) + "<script>" + strings.Repeat("ipt>", 10)
+	malformed := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">` + deepOpen + `marker1()` + deepClose + `<svg:script>marker2()</svg:script><rect width="10" height="10"/></svg>`
 	iso, _, _ := IsolateSVGWidget(malformed, WidgetIsolationOptions{InstanceID: "test"})
 	low := strings.ToLower(iso)
 	if strings.Contains(low, "<script") || strings.Contains(low, ":script") || strings.Contains(low, "marker1") || strings.Contains(low, "marker2") {

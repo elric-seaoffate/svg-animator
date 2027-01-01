@@ -18,6 +18,12 @@ jobs:
       RELEASE_VERSION: ${{ inputs.version || '1.4.1' }}
 
     steps:
+      - name: Normalize release version (strip leading v if supplied)
+        shell: pwsh
+        run: |
+          $ver = ($env:RELEASE_VERSION -replace '^v', '')
+          "RELEASE_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Disable Git autocrlf for deterministic cross-OS asset hashes
         shell: pwsh
         run: git config --global core.autocrlf false

@@ -1041,7 +1041,8 @@ func executeAgentExport(
 		rCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		if err := rasterizer.ExportContext(rCtx, htmlPath, outPath, rasterFmt, dur, fps, "once", "", "", nil, width, height); err != nil {
-			return nil, "", "", http.StatusInternalServerError, "RASTERIZER_ERROR", err.Error()
+			fmt.Fprintf(os.Stderr, "[AgentExport] rasterizer error: %v\n", err)
+			return nil, "", "", http.StatusInternalServerError, "RASTERIZER_ERROR", "Rasterizer export failed"
 		}
 		outInfo, statErr := os.Stat(outPath)
 		if statErr != nil {

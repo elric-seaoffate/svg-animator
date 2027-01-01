@@ -85,6 +85,9 @@ func TestStage36A1_D_HIGH04_DTCompatRejectsArchiveAbuseAndDisguisedScripts(t *te
 		{"self_closing_script_href", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script href="data:text/javascript,alert(1)"/></svg>`},
 		{"namespaced_svg_script", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:script>alert(1)</svg:script></svg>`},
 		{"namespaced_foreign_object", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:foreignObject width="10" height="10"/></svg>`},
+		{"smil_set_tag", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><set attributeName="href" to="javascript:alert(1)"/></svg>`},
+		{"file_uri_href", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="file:///etc/passwd" width="10" height="10"/></svg>`},
+		{"backslash_unc_href", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="\\evil.example\share\x.png" width="10" height="10"/></svg>`},
 	} {
 		z := makeZip(map[string][]byte{
 			"widget-manifest.json": validManifest,

@@ -324,7 +324,9 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 		idCounts := make(map[string]int)
 		blockedWidgetTags := map[string]bool{
 			"foreignobject": true, "iframe": true, "object": true, "embed": true,
-			"applet": true, "audio": true, "video": true, "canvas": true, "form": true, "input": true,
+			"applet": true, "audio": true, "video": true, "canvas": true, "form": true,
+			"input": true, "button": true, "set": true, "animatecolor": true,
+			"handler": true, "listener": true,
 		}
 		for {
 			tok, derr := dec.Token()
@@ -376,13 +378,18 @@ func ValidateWidgetPackageDTCompatibility(zipBytes []byte) DTCompatibilityReport
 					}
 					if local == "href" || local == "src" {
 						hasHrefOrSrc = true
-						lowerVal := strings.ToLower(val)
+						lowerVal := strings.ToLower(strings.ReplaceAll(val, "\\", "/"))
+						isSafeRasterData := false
+						for _, pfx := range []string{"data:image/png", "data:image/jpeg", "data:image/jpg", "data:image/webp", "data:image/gif"} {
+							if strings.HasPrefix(lowerVal, pfx) && len(lowerVal) > len(pfx) && (lowerVal[len(pfx)] == ';' || lowerVal[len(pfx)] == ',') {
+								isSafeRasterData = true
+								break
+							}
+						}
 						if strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") ||
 							strings.HasPrefix(lowerVal, "//") || strings.HasPrefix(lowerVal, "javascript:") ||
-							strings.HasPrefix(lowerVal, "vbscript:") ||
-							(strings.HasPrefix(lowerVal, "data:") && !strings.HasPrefix(lowerVal, "data:image/png") &&
-								!strings.HasPrefix(lowerVal, "data:image/jpeg") && !strings.HasPrefix(lowerVal, "data:image/jpg") &&
-								!strings.HasPrefix(lowerVal, "data:image/webp") && !strings.HasPrefix(lowerVal, "data:image/gif")) {
+							strings.HasPrefix(lowerVal, "vbscript:") || strings.HasPrefix(lowerVal, "file:") ||
+							(strings.HasPrefix(lowerVal, "data:") && !isSafeRasterData) {
 							addErr(fmt.Sprintf("SVG contains blocked external or unsafe URI %q on <%s>", val, t.Name.Local))
 						}
 					} else if reDTExternalURL.MatchString(val) {

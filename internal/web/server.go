@@ -1722,7 +1722,8 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Render canceled", http.StatusRequestTimeout)
 				return
 			}
-			http.Error(w, fmt.Sprintf("Rasterizer error: %v", err), http.StatusInternalServerError)
+			fmt.Fprintf(os.Stderr, "[ExportBundle] rasterizer error: %v\n", err)
+			http.Error(w, "Rasterizer export failed", http.StatusInternalServerError)
 			return
 		}
 
@@ -1780,7 +1781,8 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Render canceled", http.StatusRequestTimeout)
 			return
 		}
-		http.Error(w, fmt.Sprintf("Rasterizer error: %v", err), http.StatusInternalServerError)
+		fmt.Fprintf(os.Stderr, "[Export] rasterizer error: %v\n", err)
+		http.Error(w, "Rasterizer export failed", http.StatusInternalServerError)
 		return
 	}
 
