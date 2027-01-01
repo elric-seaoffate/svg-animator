@@ -52,17 +52,22 @@
 
 ---
 
-## 3. Exact 7-File Version Bump Checklist (Execute ONLY After Owner Approves `v1.4.2`)
+## 3. Exact 12-File Version Bump Checklist (Execute ONLY After Owner Approves `v1.4.2`)
 
-Do **not** modify these until explicit owner approval of `--no-ff` merge + `v1.4.2` publication:
+Do **not** modify these until explicit owner approval of `--no-ff` merge + `v1.4.2` publication (matches every version-bearing file bumped in `v1.4.1` commit `2d95af9`):
 
-1. `cmd/svg-animator/main.go` — `AppVersion = "1.4.2"`
-2. `cmd/sva-remote/main.go` — `RemoteVersion = "1.4.2"`
-3. `packaging/windows/svg-animator.iss` — `#define MyAppVersion "1.4.2"`
-4. `scripts/build-release.sh` — default `VERSION` fallback `1.4.2`
-5. `scripts/build-windows-installer.ps1` — default `$Version = "1.4.2"`
-6. `.github/workflows/build-distributions.yml` & `.github/workflows/build-windows-installer.yml` — default dispatch input `"1.4.2"`
-7. `docs/release_notes.md` + `docs/installation/PACKAGE-MANIFEST.md` (and refresh `widget-runtime-manifest.json` + `./scripts/build-wasm.sh` if source commit metadata changes, then commit prior to tagging `v1.4.2`)
+1. `cmd/svg-animator/main.go:25` — `Version = "1.4.2"`
+2. `cmd/sva-remote/main.go:31` — `ClientVersion = "1.4.2"`
+3. `packaging/windows/svg-animator.iss:10,13,16` — `#define AppVersion "1.4.2"`, `SourceDir "..\..\release\v1.4.2\win-stage"`, and `OutputDir "..\..\release\v1.4.2"`
+4. `scripts/build-release.sh:7` — `VERSION="${1:-1.4.2}"`
+5. `scripts/build-windows-installer.ps1:10,13` — `.EXAMPLE` version reference and `[string]$Version = "1.4.2"`
+6. `.github/workflows/build-distributions.yml:7,9,46,117` — manual dispatch description/default `"1.4.2"` and both Linux/Windows `env.RELEASE_VERSION` fallback `'1.4.2'` literals
+7. `.github/workflows/build-windows-installer.yml:7,9,18` — manual dispatch description/default `"1.4.2"` and `env.RELEASE_VERSION` fallback `'1.4.2'` literal
+8. `skills/svg-animator/manifest.json:4` — `"version": "1.4.2"` (embedded via `//go:embed`, served at `/api/agent/v1/skill/manifest.json`, and exported inside `svg-animator-skill-1.4.2.zip`)
+9. `docs/installation/README.md` — version header and download filenames (bundled inside all Linux `.tar.gz`/`.deb`, Windows `.exe`/`.zip`, and `svg-animator-1.4.2-installation-manual.zip`)
+10. `docs/installation/PACKAGE-MANIFEST.md` — `1.4.2` package filenames & verification manifest references
+11. `README.md` — top-level public release download instructions
+12. `docs/release_notes.md` — final `v1.4.2` release notes (plus refresh `internal/web/static/widget-runtime-manifest.json` and rebuild `internal/web/static/wasm/engine.wasm` via `./scripts/build-wasm.sh` prior to tagging `v1.4.2` if source metadata changes)
 
 ---
 
@@ -84,8 +89,8 @@ Do **not** modify these until explicit owner approval of `--no-ff` merge + `v1.4
 | 12 | `RELEASE_NOTES.md` | Documentation | Final `v1.4.2` release notes |
 | 13 | `LICENSE` | Legal | Repository root `LICENSE` (unchanged) |
 | 14 | `THIRD_PARTY_NOTICES.md` | Legal | Repository root `THIRD_PARTY_NOTICES.md` (unchanged; 0 new deps) |
-| 15 | `RELEASE-MANIFEST-v1.4.2.md` | Provenance | Committed to `docs/distribution/` & attached |
-| 16 | `RELEASE-MANIFEST-v1.4.2.json` | Provenance | Committed to `docs/distribution/` & attached |
+| 15 | `RELEASE-MANIFEST-v1.4.2.md` | Provenance | Generated after Step 5.5 CI completion, attached to draft release in Step 8.3, and committed to `docs/distribution/` on `main` post-publish (matching `c80dee4` after `v1.4.1`) |
+| 16 | `RELEASE-MANIFEST-v1.4.2.json` | Provenance | Generated after Step 5.5 CI completion, attached to draft release in Step 8.3, and committed to `docs/distribution/` on `main` post-publish (matching `c80dee4` after `v1.4.1`) |
 | 17 | `SHA256SUMS.txt` | Checksums | SHA-256 digests for all 16 companion release assets (`sha256sum -c` verified) |
 
 ---
@@ -93,13 +98,14 @@ Do **not** modify these until explicit owner approval of `--no-ff` merge + `v1.4
 ## 5. CI Verification & Provenance Matrix (Post-Merge Mandatory Gate — Closes `RES-03`)
 
 1. Merge `stage36a2-release-readiness` into `main` via `--no-ff` (preserving full Stage 36A / 36A.1 / 36A.2 history).
-2. Apply the 7-file `v1.4.2` version bump + release notes commit on `main`, run full Go `-count=1` & `-race`, 3-OS `go vet`, `shellcheck`, `verify-architecture.sh`, and `139/139` Node/WASM.
+2. Apply the 12-file `v1.4.2` version bump + release notes commit on `main`, run full Go `-count=1` & `-race`, 3-OS `go vet`, `shellcheck`, `verify-architecture.sh`, and `139/139` Node/WASM.
 3. Push `main` to `origin`, `gitea`, and `github` (verify matching SHA across all 3 remotes).
 4. Create annotated tag `v1.4.2` on the verified `main` commit and push tag to all 3 remotes.
 5. Wait for GitHub Actions `build-distributions.yml` (`ubuntu-latest` + `windows-latest`) to complete with `conclusion: success`:
    - Verify **3-runner bit-for-bit parity** on `engine.wasm` and `svg-animator-skill-1.4.2.zip` (Linux CI == Windows CI == Blackgrape local).
    - Run `bash scripts/verify-distribution.sh` on both downloaded Linux and Windows CI artifact directories (`0 failures`).
    - Run clean install & upgrade smoke tests on Linux AMD64 (`.deb` upgrade `1.4.1 → 1.4.2` + `systemd` + Chrome 155 `-smoke-test`) and physical Windows 11 Pro (Inno Setup `1.4.1 → 1.4.2` upgrade + Portable ZIP `-smoke-test`).
+   - Generate `RELEASE-MANIFEST-v1.4.2.{md,json}` and `SHA256SUMS.txt` from the verified CI + BookStack PDF assets, attach them in the draft-first release (§8), and commit `docs/distribution/RELEASE-MANIFEST-v1.4.2.{md,json}` to `main` post-publish without altering the immutable `v1.4.2` tag.
 
 ---
 

@@ -15,7 +15,7 @@
 | **Full Go Race Detector** | `go test -race -count=1 ./...` | **PASS** | `21/21` Go packages PASS (`0` data races) |
 | **3-OS Static Analysis** | `go vet ./...` (`linux/amd64`), `GOOS=windows GOARCH=amd64 go vet ./...`, `GOOS=darwin GOARCH=arm64 go vet ./...` | **PASS** | `0` warnings/errors across Linux, Windows, and macOS compilation targets |
 | **Shell Script Lint** | `shellcheck -S warning scripts/*.sh` | **PASS** | `0` warnings/errors |
-| **Architecture & Parity Gate** | `bash scripts/verify-architecture.sh` | **PASS** | `ARCH-01..ARCH-10` PASS (`0` DOM calls in `engine-bridge.js`, `246 == 246` tracked controls, `37/37` script order parity) |
+| **Architecture & Parity Gate** | `bash scripts/verify-architecture.sh` | **PASS** | Exit `0` (`7 PASS`, `3 WARNING` — `ARCH-04`/`05`/`06` legacy Layer-3 UI notifications; `246 == 246` tracked controls, `37/37` script order parity); separate direct scan confirmed `0` DOM calls in `engine-bridge.js` |
 | **Node / WASM Regression Harness** | `node scripts/regression-harness.js` | **PASS** | **`139 / 139` scenarios PASS strictly (exit 0)** against canonical `engine.wasm` (`e8b14c10...`) |
 | **WASM Canonical Rebuild Parity** | `./scripts/build-wasm.sh` | **PASS** | Deterministic SHA-256 `e8b14c10ef1f1ecb8d0749c83d9e6c592cfa55202299209c42be8ec3add34d5a` |
 | **Debian Version Ordering** | `dpkg --compare-versions 1.4.1 lt 1.4.2` | **PASS** | Exit `0` (`1.4.1 < 1.4.2` cleanly upgrades `.deb`) |

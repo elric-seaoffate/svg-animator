@@ -14,7 +14,7 @@ Based on Stage 36A.1 adversarial findings, Stage 36B executes **security-bearing
 
 ## 2. Workstream 1 — Go HTTP Server & Workflow Executor Decomposition (`DEBT-05`)
 
-- **Debt Items Covered:** `DEBT-05` (`internal/web/server.go` `2,520` LOC, `internal/web/workflow_handlers.go` `1,787` LOC, `internal/workflow/executor.go` `2,448` LOC)
+- **Debt Items Covered:** `DEBT-05` (`internal/web/server.go` `1,904` LOC, `internal/web/workflow_handlers.go` `1,842` LOC, `internal/workflow/executor.go` `2,530` LOC)
 - **Current Coupling:** Route registration, auth/CSRF/rate-limit middleware, export semaphore gating, JSON decoding, and business logic live inside 150–250-line inline closures in `server.go` and `workflow_handlers.go`; `executor.go` mixes DAG dependency traversal, checkpoint orchestration, retry/rollback mechanics, and per-skill execution switch cases in one file.
 - **Target Responsibilities:**
   - `internal/web/`: Split into cohesive files (`routes_projects.go`, `routes_export.go`, `routes_components.go`, `middleware_guards.go`) plus focused `workflow_handlers_{runs,artifacts,libraries}.go`.
@@ -31,7 +31,7 @@ Based on Stage 36A.1 adversarial findings, Stage 36B executes **security-bearing
 
 ## 3. Workstream 2 — Standalone Widget Runtime & Browser SVG Sanitizer Consolidation (`DEBT-04`, `DEBT-06`, `DEBT-07`)
 
-- **Debt Items Covered:** `DEBT-04` (`svg-widget.js` `4,140` LOC), `DEBT-06` (standalone `js/svg-sanitize.js`), `DEBT-07` (automated headless Chrome CI E2E suite)
+- **Debt Items Covered:** `DEBT-04` (`svg-widget.js` `4,488` LOC), `DEBT-06` (standalone `js/svg-sanitize.js`), `DEBT-07` (automated headless Chrome CI E2E suite)
 - **Current Coupling:** `internal/web/static/js/svg-widget.js` hand-combines SVG/CSS sanitization, XML isolation, manifest parsing, `ALLOWED_WIDGET_PROPERTIES`, `TextLiteController`, `gauge-lite`/`oscilloscope-lite` renderers, and `IntersectionObserver` suspension in one 4.1k-line file; `applet-studio.js` and `component-library.js` currently delegate to `SVGWidget.parseAndSanitizeSVGDocument` with inline fallbacks; real-browser DOMParser/XSS/layout behavior is only tested manually outside CI.
 - **Target Responsibilities:**
   - `internal/web/widget-runtime-src/` (`01-sanitize.js`, `02-manifest.js`, `03-text-lite.js`, `04-effects.js`, `05-mount.js`) deterministically concatenated by a tiny Go generator into the single zero-dependency `internal/web/static/js/svg-widget.js` + `widget-runtime-manifest.json`.
@@ -49,7 +49,7 @@ Based on Stage 36A.1 adversarial findings, Stage 36B executes **security-bearing
 
 ## 4. Workstream 3 — Go Engine Protocol Dispatcher & SVG/Widget Compiler Decomposition (`DEBT-02`, `DEBT-10`, plus `LOW-B-01`/`LOW-B-02`)
 
-- **Debt Items Covered:** `DEBT-02` (`pkg/engine/protocol/commands.go` `5,383` LOC), `DEBT-10` (`pkg/engine/scene/widget.go` `1,897` LOC & `svg_compile.go` `1,769` LOC), plus residual `LOW-B-01` (`image.go` deep copies) & `LOW-B-02` (`component_builder.go` pointer clones)
+- **Debt Items Covered:** `DEBT-02` (`pkg/engine/protocol/commands.go` `5,383` LOC), `DEBT-10` (`pkg/engine/scene/widget.go` `1,932` LOC & `svg_compile.go` `1,531` LOC), plus residual `LOW-B-01` (`image.go` deep copies) & `LOW-B-02` (`component_builder.go` pointer clones)
 - **Current Coupling:** `commands.go` routes every WASM protocol command in one 5.4k-line `switch`; `widget.go` and `svg_compile.go` interleave XML isolation, CSS scoping, raster downsampling, and per-effect SVG emitters; `ApplyAIPlan` cross-caller lock unification noted in `S36-H03`.
 - **Target Responsibilities:**
   - `pkg/engine/protocol/`: Split into `cmd_scene.go`, `cmd_nodes_flows.go`, `cmd_lite_effects.go`, `cmd_groups_components.go`, `cmd_widgets.go`, `cmd_timeline.go`, `cmd_applets.go`, `cmd_ai.go` dispatched via a deterministic `map[string]commandHandler`.
@@ -67,7 +67,7 @@ Based on Stage 36A.1 adversarial findings, Stage 36B executes **security-bearing
 
 ## 5. Workstream 4 — WASM Bridge & Interactive Stage Modularization (`DEBT-03`)
 
-- **Debt Items Covered:** `DEBT-03` (`internal/web/static/js/engine-bridge.js` `5,702` LOC, `internal/web/static/js/stage.js` `3,477` LOC)
+- **Debt Items Covered:** `DEBT-03` (`internal/web/static/js/engine-bridge.js` `5,700` LOC, `internal/web/static/js/stage.js` `3,068` LOC)
 - **Current Coupling:** `engine-bridge.js` mixes core WASM transport, command dispatch wrappers, snapshot hydration, and 5 retained non-WASM fallback blocks; `stage.js` mixes pan/zoom viewport transforms, marquee selection, Bezier editing, crop handles, and camera overlays.
 - **Target Responsibilities:**
   - `engine-bridge.js` (core transport & dispatch) + domain bridge mixins (`bridge-scene.js`, `bridge-effects.js`, `bridge-widgets.js`, `bridge-applets.js`), preserving the **zero-DOM invariant (`0` `document.*` calls)** enforced by `verify-architecture.sh`.
@@ -84,7 +84,7 @@ Based on Stage 36A.1 adversarial findings, Stage 36B executes **security-bearing
 
 ## 6. Workstream 5 — Studio `app.js` Decomposition & Event Coordination Unification (`DEBT-01`, `DEBT-09`)
 
-- **Debt Items Covered:** `DEBT-01` (`internal/web/static/js/app.js` `8,409` LOC), `DEBT-09` (`AppCoordinator` event unification & dead legacy fallback shim retirement)
+- **Debt Items Covered:** `DEBT-01` (`internal/web/static/js/app.js` `8,352` LOC), `DEBT-09` (`AppCoordinator` event unification & dead legacy fallback shim retirement)
 - **Current Coupling:** `app.js` is the single largest file in the repository (`8.4k` LOC), interleaving canvas presets, camera stops, optical shaders, diagnostics, widget parameter controls, and bootstrap with duplicate legacy global shims (`EffectsEngine`, `StageViewport`, `LayersPanel`, `Notifications`).
 - **Target Responsibilities:**
   - Extract cohesive Layer 1 panels (`canvas-panel.js`, `camera-panel.js`, `optics-panel.js`, `widget-params-panel.js`, `diagnostics-panel.js`), bringing every JS file under `<1,200` LOC.
